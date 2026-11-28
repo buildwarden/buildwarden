@@ -437,6 +437,9 @@ push whose failure the next push hid, and found 24 days later by a tag
 
 ## Design review
 
+- r1, 2026-11-28: approved at 529ff0eb. Jeff approved the design as read at 529ff0eb, in one ask covering the whole design: Decisions 1 to 4 as written; a1 (d), a2 (a), a3 (a) with no repository setting changed, a4 (a), each as recommended (a1 flagged, approved with the rest); rule change LINT-04 approved at 529ff0eb. No changes folded in. Order of landing: this item's PR merges after buildwarden/buildwarden#149, which restores #93's trailer.
+  sitting: 2026-11-28T19:05Z-19:10Z UTC, asks: 1 (0 in batches)
+
 ## Consolidation
 
 ## Rollback notes
