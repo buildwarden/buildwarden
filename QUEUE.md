@@ -53,6 +53,7 @@ None.
 - merge buildwarden/buildwarden #148 at `d88e25f`: loop merge of the program sync #148 (main 7535e6c into program/componentization) by REST PUT pinned to 5cd8eaa after wf check -sync passed every point incl. point 10 (mergeable_state clean); the first loop merge through wf-gate-rest (cloud/20261127T105616Z, 2026-11-27)
 - tag-due buildwarden/buildwarden v0.7.0-dev.1 at `d88e25f`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261128T105539Z, 2026-11-28)
 - tag buildwarden/buildwarden v0.7.0-dev.1 at `d88e25f`: created by native-tag.sh (host:windows-any/windows-desktop.attended-20261128T183752Z, 2026-11-28)
+- process-test **native-prepare-windows-exec** at `49dc570`: process test passed at b4a863e8 (entry at 49dc5705): P1 shown (11 skipped windows-hyperv runs confirmed in logs, ~1 attended sitting/week removed through driver phases); P2 no reserved rule reached (machinery only, no rules.paths, guards and settings untouched, prepare restored not widened); P3 agreed (cloud/20261128T185447Z-b, 2026-11-28)
 
 ## Active
 
@@ -60,7 +61,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | release-gate-squash-trailers | process | - | buildwarden/buildwarden | - | 2 implement | x2-implement (cloud, leased to cloud/20261128T185447Z) | - | - | 3 / 4 |
 | 2 | reference-implementation | process | - | buildwarden/buildwarden | - | 2 implement | x2-design-review (human) | - | - | 1 / 6 |
-| 3 | native-prepare-windows-exec | process | - | buildwarden/buildwarden | - | 2 implement | x2-process-test (cloud, leased to cloud/20261128T185447Z-b) | - | - | 2 / 4 |
+| 3 | native-prepare-windows-exec | process | - | buildwarden/buildwarden | - | 2 implement | x2-implement (cloud) | - | - | 2 / 4 |
 | 6 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, book, designs | 1 design | f1-design-r2 (cloud) | - | - | 3 / 8 |
 | 7 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 8 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |

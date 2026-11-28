@@ -104,3 +104,9 @@
   head: d88e25fe2869564852e2af9f32d9a0bb819b0192
   ref: v0.7.0-dev.1
   note: created by native-tag.sh
+- at: 2026-11-28T19:24:00Z
+  by: cloud/20261128T185447Z-b
+  kind: process-test
+  feature: native-prepare-windows-exec
+  head: 49dc5705
+  note: 'process test passed at b4a863e8 (entry at 49dc5705): P1 shown (11 skipped windows-hyperv runs confirmed in logs, ~1 attended sitting/week removed through driver phases); P2 no reserved rule reached (machinery only, no rules.paths, guards and settings untouched, prepare restored not widened); P3 agreed'
