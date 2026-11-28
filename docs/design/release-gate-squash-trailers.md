@@ -1,6 +1,6 @@
 ---
 feature: release-gate-squash-trailers
-status: draft
+status: archived
 drivers: []              # CI configuration, rule text and loop instructions; no driver tree is reached
 seams: []                # no GLOBAL-08 seam changes; the Tier1-Allow trailer form is unchanged
 surfaces: []             # CI and the loop's PR bodies are the process's tools, not a product surface
@@ -445,3 +445,47 @@ push whose failure the next push hid, and found 24 days later by a tag
 ## Rollback notes
 
 ## Archive summary
+
+Approved at design review r1 (2026-11-28, Jeff, at 529ff0eb, including the
+LINT-04 amendment); implemented and published the same day as a process
+item. The PR to `main` carries this design. It merges after
+buildwarden/buildwarden#149 (on `main` at `e4f809fe`), which restored #93's
+lost `Tier1-Allow` trailer.
+
+- **Built.** `main.yml`'s `tier1` job gains **tier1 against the previous
+  release**, on `push` only (to `main` and `program/**`): the base is the
+  latest tag without a suffix reachable from `HEAD`, then `dist/tier1 -base
+  "$prev"` and `dist/tier1 designs -all`, as `release.yml` runs them, with
+  no `-no-design`. LINT-04 names that push run over
+  `last-release-tag..HEAD`. `CONTRIBUTING.md`'s **Suppressing a finding**
+  says a trailer must reach the trunk (a merge commit keeps it, a squash
+  only in its message) and **Cutting a release** says every trunk push runs
+  the release's tier 1. `wf-publish`'s PR body gains a **Tier1-Allow
+  trailers** section when the branch's commits carry any; `workflow-human`
+  item 6 has the program's landing squash keep every `Tier1-Allow` line of
+  the range. No `wf`, `tier1` or `release.yml` code changed.
+- **Decisions taken:** detect on every trunk push rather than at a tag (a1
+  (d)); copy the release's lines rather than share a script, so
+  `release.yml` stays unedited (a2 (a)); text at the merge point, no
+  repository setting changed by the loop (a3 (a)); amend LINT-04 (a4 (a)).
+- **Rejected:** reading trailers from the PRs merged in the range (network
+  in tier 1, a subject convention, and a relaxation of what clears a
+  release-gate finding); a checked-in suppressions file (reverses
+  tier1-static-checks a5); refusing a squash merge (no agent sees it, and
+  rulesets are Jeff's); running the release-range step on PRs (catches
+  nothing a PR's own tier1 does not, and fails every PR on trunk debt); a
+  shared release-gate script; `-no-design` on the new step.
+- **Order of landing, checked before publish:** `origin/main` `e4f809fe`:
+  `tier1 -base v0.6.0` 0 MUST, 1 suppressed, `designs -all` clean.
+  `origin/program/componentization` `d88e25fe`: 1 MUST (RELAY-05, #93's),
+  which #149 clears at the next program sync; until that sync a push to
+  `program/**` fails the new step.
+- **For a future design touching `ci`, `tier1`, `release-gate`,
+  `suppression`, `tier1-allow`, `squash-merge`, `trunk-ci` or
+  `pre-release`:** a suppression lives only in commit trailers on the
+  trunk's history, so any merge that rewrites commits (a squash, the
+  program's landing) must carry them in its message; the trunk-push step
+  is what catches a lost one, and `ci-ok`, the tick's trunk record,
+  FLOW-10's red-trunk hold and `wf tag-next`'s `headGreen` read it with no
+  change. Changing the release gate's tier 1 means changing both
+  `release.yml` and this step, which mirror each other by copy.
