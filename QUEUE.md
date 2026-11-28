@@ -70,7 +70,7 @@ None.
 | Machine | Host names | Last run | Leads | Holds |
 |---|---|---|---|---|
 | macbook | macos-vz, macos-qemu, macos-finch, qemu-any, container-any, macos-any | skipped, 2026-11-28 12:52 (since 2026-11-27): skip: on battery | - | - |
-| windows-desktop | windows-hyperv, container-any, linux-kvm, windows-any | idle, 2026-11-27 17:10: idle: 5 open gaps, nothing moved since 2026-11-27T11:10:17Z | - | - |
+| windows-desktop | windows-hyperv, container-any, linux-kvm, windows-any | failed, 2026-11-28 21:24: session ended unfinished: no digest file on origin/workflow; sweep skipped; claude exited 1 | - | - |
 
 ## Relations
 

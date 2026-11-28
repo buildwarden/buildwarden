@@ -1087,6 +1087,9 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
       Bash): not run. main moved (#145, sync-pr-tier1), but feat/prebuilt-artifacts is still 49b513a (design
       only), under the FLOW-20 hold (q1).
+      2026-11-28 (host:windows-any/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, Git Bash): not
+      run. main moved (#149 to #152, none the artifact lookup), but feat/prebuilt-artifacts is still 49b513a9
+      (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1216,6 +1219,9 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
       Bash): not run. main moved (#145), but feat/workdir-in-context is still 24376c0 (design only), under the
       FLOW-20 hold (q1).
+      2026-11-28 (host:windows-any/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, Git Bash): not
+      run. main moved (#149 to #152), but feat/workdir-in-context is still 24376c04 (design only), under the
+      FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1294,6 +1300,10 @@ gaps:
       -prepare cannot exec tools/relay-vm/hyperv/refresh-cache.sh on Windows ("%1 is not a valid Win32
       application"); filed as native-prepare-windows-exec (follows loop-repository). The VHDX was refreshed by
       hand (relay source 00026f894c50), which the next scheduled prepare still cannot see.
+      2026-11-28 (host:windows-hyperv/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, Git Bash):
+      the scheduled wrapper ran under Git Bash, prepared windows-hyperv (run log line 5, "prepared
+      windows-hyperv ...", now that #152 merged) and named no stale host, and the session pushed through wf
+      commit. Still no led item and no queue step for this machine's hosts, so native-push.sh is unexercised.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1310,6 +1320,8 @@ gaps:
       2026-11-28 (host:windows-hyperv/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
       Bash): not run. No done led item has left a .scratch/ worktree or a squash-merged local branch on
       windows-desktop; nothing to clean.
+      2026-11-28 (host:windows-hyperv/windows-desktop.20261128T214015Z, unattended, main 09d5fa08): not run.
+      Still no led item: .scratch/ is empty, and the local branches are main and workflow only.
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1477,9 +1489,18 @@ gaps:
       say "cleanup: removed detached worktree .scratch/nlf-detached-check" and "cleanup: removed
       .scratch/nlf-plain-check (not a worktree, unchanged for 7 days)". A gone program branch is not yet
       observable: no program item is done. Kept open for the cleanup cases.
+      2026-11-28 (host:windows-any/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, Git Bash): the
+      two staged cleanup cases PASS. The run 20261128T212409Z's log lines 2-3: "cleanup: removed detached
+      worktree .scratch/nlf-detached-check" and "cleanup: removed .scratch/nlf-plain-check (not a worktree,
+      unchanged for 7 days)"; .scratch/ is now empty and git worktree list shows the checkout and
+      .dev/workflow only. That run's session also ended unfinished (log line 9, "Failed to authenticate: OAuth
+      session expired", claude exited 1), and the wrapper recorded it as such: "session ended unfinished: no
+      digest file on origin/workflow; sweep skipped; claude exited 1", status pushed failed. It had made no
+      changes, so nothing was saved under .scratch/leftover/ and this run's prompt named no Unfinished run.
+      Kept open for the cleanup of a gone program branch (no program item is done yet).
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
-    status: open
+    status: done
     what: >-
       On windows-desktop under Git Bash, on feat/native-prepare-windows-exec before Jeff's merge, then on
       main after it: (1) cd tools/workflow && go test ./... -count=1 passes, with each package's time
@@ -1506,3 +1527,13 @@ gaps:
       printed "ok buildwarden/buildwarden windows-hyperv: tools/relay-vm/hyperv/refresh-cache.sh --check",
       where main's wf prints the bare warn; all eight clones and their Entire hooks ok. PR
       buildwarden/buildwarden#152.
+      2026-11-28 (host:windows-hyperv/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, which
+      carries #152; Git Bash, go 1.26.3): main half and case (4) PASS; done. (1) go -C tools/workflow test
+      ./... -count=1 -timeout 20m: all ok (check 369.0 s, about 62% of the 10-minute default; cmd/wf 135.2 s,
+      native 33.5 s, queue 8.8 s). (2) wf native ... -prepare with stderr discarded printed only
+      "prepared<TAB>windows-hyperv<TAB>tools/relay-vm/hyperv/refresh-cache.sh in buildwarden/buildwarden".
+      (3) wf native ... -check printed "ok buildwarden/buildwarden windows-hyperv:
+      tools/relay-vm/hyperv/refresh-cache.sh --check", all eight clones and their Entire hooks ok. (4) the
+      scheduled runs 20261128T212409Z (log line 7) and 20261128T214015Z (log line 5) logged
+      "prepared<TAB>windows-hyperv" after "relay boot VHDX is current (relay source 00026f894c50)", and this
+      run's prompt named no stale host.
