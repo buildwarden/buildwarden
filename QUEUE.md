@@ -60,7 +60,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | release-gate-squash-trailers | process | - | buildwarden/buildwarden | - | 2 implement | x2-implement (cloud, leased to cloud/20261128T185447Z) | - | - | 3 / 4 |
 | 2 | reference-implementation | process | - | buildwarden/buildwarden | - | 2 implement | x2-design-review (human) | - | - | 1 / 6 |
-| 3 | native-prepare-windows-exec | process | - | buildwarden/buildwarden | - | 2 implement | x2-process-test (cloud) | - | - | 1 / 4 |
+| 3 | native-prepare-windows-exec | process | - | buildwarden/buildwarden | - | 2 implement | x2-process-test (cloud, leased to cloud/20261128T185447Z-b) | - | - | 2 / 4 |
 | 6 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, book, designs | 1 design | f1-design-r2 (cloud) | - | - | 3 / 8 |
 | 7 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 8 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |

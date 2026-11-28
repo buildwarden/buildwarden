@@ -25,8 +25,8 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261128T185447Z-b
+      expires: 2026-11-28T21:20:54.841817Z
   - id: x2-implement
     phase: 2
     affinity: cloud
@@ -42,7 +42,7 @@ budget:
     steps: 4
   spent:
     runs: 1
-    steps: 1
+    steps: 2
 questions:
   - id: a1
     kind: assumed
@@ -128,3 +128,6 @@ history:
   - at: 2026-11-28T19:20:37Z
     by: cloud/20261128T185447Z-b
     event: entered phase 2 (implement)
+  - at: 2026-11-28T19:20:54Z
+    by: cloud/20261128T185447Z-b
+    event: claimed x2-process-test until 2026-11-28T21:20:54Z
