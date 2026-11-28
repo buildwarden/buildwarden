@@ -55,7 +55,7 @@ func TestNativeCommand(t *testing.T) {
 	named := filepath.Join(t.TempDir(), "o", "specs.git")
 	gitT(t, filepath.Dir(other), "clone", "-q", "--bare", "origin.git", named)
 	clone := filepath.Join(repo, ".dev", "checkouts", "o", "specs")
-	gitT(t, repo, "clone", "-q", named, filepath.Join(".dev", "checkouts", "o", "specs"))
+	gitT(t, repo, "clone", "-q", filepath.ToSlash(named), filepath.Join(".dev", "checkouts", "o", "specs"))
 	entireHooksIn(t, repo)
 	entireHooksIn(t, clone)
 	out = must(t, dir, "native", append(args, "-check")...)
