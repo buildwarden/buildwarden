@@ -41,7 +41,8 @@ func TestChangeReadsCRLFAsLF(t *testing.T) {
 		{"as committed", committed, "none"},
 		{"with CRLF ends", crlf(committed), "none"},
 		{"with CRLF ends and a new priority",
-			crlf(strings.Replace(committed, "priority: 2", "priority: 3", 1)), "priority"},
+			crlf(strings.Replace(committed, "priority: 2", "priority: 3", 1)),
+			"priority"},
 		{"with CRLF ends and a new status",
 			crlf(strings.Replace(committed, "queued", "done", 1)), "other"},
 	} {

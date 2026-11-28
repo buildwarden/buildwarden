@@ -57,7 +57,8 @@ func TestNativeCommand(t *testing.T) {
 	named := filepath.Join(t.TempDir(), "o", "specs.git")
 	gitT(t, filepath.Dir(other), "clone", "-q", "--bare", "origin.git", named)
 	clone := filepath.Join(repo, ".dev", "checkouts", "o", "specs")
-	gitT(t, repo, "clone", "-q", filepath.ToSlash(named), filepath.Join(".dev", "checkouts", "o", "specs"))
+	gitT(t, repo, "clone", "-q", filepath.ToSlash(named),
+		filepath.Join(".dev", "checkouts", "o", "specs"))
 	entireHooksIn(t, repo)
 	entireHooksIn(t, clone)
 	out = must(t, dir, "native", append(args, "-check")...)
@@ -168,8 +169,10 @@ func TestNativeInterpreter(t *testing.T) {
 		{"windows", []string{"none.sh"}, "none.sh"},
 		{"windows", []string{"missing.sh", "a"}, "missing.sh a"},
 		{"windows", []string{"git", "--version"}, "git --version"},
-		{"windows", []string{"zsh.sh"}, "error: zsh.sh: its interpreter zsh is not on PATH"},
-		{"windows", []string{"bare.sh"}, "error: bare.sh: its #! line names no interpreter"},
+		{"windows", []string{"zsh.sh"},
+			"error: zsh.sh: its interpreter zsh is not on PATH"},
+		{"windows", []string{"bare.sh"},
+			"error: bare.sh: its #! line names no interpreter"},
 		{"linux", []string{"env.sh", "a"}, "env.sh a"},
 		{"linux", []string{"crlf.sh"}, "crlf.sh"},
 		{"linux", []string{"zsh.sh"}, "zsh.sh"},

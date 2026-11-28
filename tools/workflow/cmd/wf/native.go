@@ -208,13 +208,13 @@ func nativePrepare(s *queue.State, m *queue.Machine, o opts) error {
 				continue
 			}
 			for _, argv := range c.profile.Native.Prepare[h] {
+				what := strings.Join(argv, " ") + " in " + c.name
 				if err := runIn(c.dir, argv); err != nil {
-					fmt.Printf("stale\t%s\t%s in %s failed (native.prepare)%s\n",
-						h, strings.Join(argv, " "), c.name, because(err))
+					fmt.Printf("stale\t%s\t%s failed (native.prepare)%s\n",
+						h, what, because(err))
 					break
 				}
-				fmt.Printf("prepared\t%s\t%s in %s\n", h, strings.Join(argv, " "),
-					c.name)
+				fmt.Printf("prepared\t%s\t%s\n", h, what)
 			}
 		}
 	}
@@ -347,7 +347,8 @@ func (c *installCheck) profile(l listedCheckout, m *queue.Machine) {
 			if err != nil {
 				word = "warn"
 			}
-			c.line(word, "%s %s: %s%s", l.name, h, strings.Join(argv, " "), because(err))
+			c.line(word, "%s %s: %s%s", l.name, h, strings.Join(argv, " "),
+				because(err))
 		}
 	}
 }
