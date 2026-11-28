@@ -44,15 +44,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261128T224841Z
+      expires: 2026-11-29T00:48:46.866318824Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
-    runs: 2
-    steps: 3
+    runs: 3
+    steps: 4
 questions:
   - id: a2
     kind: assumed
@@ -169,3 +169,6 @@ history:
   - at: 2026-11-28T18:58:21Z
     by: cloud/20261128T185300Z
     event: 'released f1-design-r2: done-when: surface config implies area cli, not declared; add cli to the design''s areas and re-declare'
+  - at: 2026-11-28T22:48:46Z
+    by: cloud/20261128T224841Z
+    event: claimed f1-design-r2 until 2026-11-29T00:48:46Z
