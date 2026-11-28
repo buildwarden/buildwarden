@@ -50,7 +50,7 @@ steps:
   - id: f2-design-review
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -69,68 +69,75 @@ budget:
     steps: 8
   spent:
     runs: 3
-    steps: 4
+    steps: 5
 questions:
   - id: a2
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Linux finch keeps `finch version` (design Decision 2): by runtime.GOOS, Linux finch is checked with its version query as on main, never started, and does not read start_finch_vm. As Jeff said at r1; confirm.'
     options:
       - (A) as stated
       - (B) vm status on every host, falling back to finch version when it fails
     recommended: (A) as stated
+    answer: (A) as stated
   - id: a3
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Doctor never starts finch''s VM (design Decision 6): it asks finch vm status only. As Jeff said at r1; confirm.'
     options:
       - (A) as stated
       - (B) doctor starts it when start_finch_vm is true
     recommended: (A) as stated
+    answer: (A) as stated
   - id: a5
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Detection prefers a runtime that is up (design Decision 7): a stopped finch is passed over, and is the runtime (started by run) only when none is up and start_finch_vm is true. As Jeff said at r1; confirm.'
     options:
       - (A) as stated
       - '(B) finch first means finch: its VM is started even when podman or docker is up'
       - (C) detection never starts a VM; only a named finch is started
     recommended: (A) as stated
+    answer: (A) as stated
   - id: a6
     kind: assumed
-    status: open
+    status: confirmed
     question: 'The start has no time limit of warden''s own (design Decision 8, settled again under the setting): finch vm start runs until it ends, bounded by finch''s and lima''s own wait; a signal to warden stops it. A limit that kills the start would leave the VM starting behind an error that says it is not, the defect itself.'
     options:
       - (A) as stated
       - (B) a fixed 120 s, a new default with no override; the start is killed and the build fails
       - (C) (B) with a key, such as [driver.container] finch_vm_start_timeout
     recommended: (A) as stated
+    answer: (A) no time limit of warden's own
   - id: a7
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: Jeff asked for the name to be put to him, and it is a new user-facing key (UX-01, UX-03). The setting is [driver.container] start_finch_vm, a boolean key of the container driver''s own (settings.go, beside cli and relay_image), default true, no flag (the kit''s Bool flag can only turn a value on), no environment variable (DRV-C9), read by run and doctor, finch on macOS and Windows only (design Decision 3).'
     options:
       - (A) [driver.container] start_finch_vm = true, as stated
       - (B) [driver.container] finch_vm = "start" | "require", a string with room for more
       - (C) a general [driver.container] start_vm for every runtime with a VM or machine
     recommended: (A) as stated
+    answer: (A) [driver.container] start_finch_vm, boolean, default true
   - id: a8
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: it reads Jeff''s r1 "reports it stopped", which does not say whether the report blocks. With start_finch_vm true, doctor reports a stopped finch VM (start hint and the setting''s name) but is not blocked: it prints ok and exits 0, since the build it vouches for would start the VM; with the setting false it is blocked (design Decision 6).'
     options:
       - (A) as stated
       - (B) blocked whatever the setting says
       - (C) not blocked, and no line either
     recommended: (A) as stated
+    answer: (A) report, not blocked with the setting true; blocked with it false
   - id: a9
     kind: assumed
-    status: open
+    status: confirmed
     question: 'With start_finch_vm true, the start is at the build''s first engine call (checkEngine), not in the probe (design Decision 4): a named finch is asked nothing in the probe whatever the setting says, so a start that fails leaves the output directory, as any failed build does; one placement for both values, Decision 26''s.'
     options:
       - (A) as stated
       - (B) the probe asks finch vm status, and run starts it before writing the state file
     recommended: (A) as stated
+    answer: (A) at the build's first engine call
 history:
   - at: 2026-11-23T22:15:02Z
     by: host:macos-finch/macbook.20261123T220740Z
@@ -198,3 +205,30 @@ history:
   - at: 2026-11-28T22:50:30Z
     by: cloud/20261128T224841Z
     event: entered phase 2 (plan)
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a2 confirmed: (A) as stated'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a3 confirmed: (A) as stated'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a5 confirmed: (A) as stated'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a6 confirmed: (A) no time limit of warden''s own'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a7 confirmed: (A) [driver.container] start_finch_vm, boolean, default true'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a8 confirmed: (A) report, not blocked with the setting true; blocked with it false'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: 'assumed question a9 confirmed: (A) at the build''s first engine call'
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: claimed f2-design-review until 2026-11-29T01:10:22Z
+  - at: 2026-11-28T23:10:22Z
+    by: human/jeff
+    event: done f2-design-review
