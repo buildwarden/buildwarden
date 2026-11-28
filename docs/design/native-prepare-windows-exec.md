@@ -1,6 +1,6 @@
 ---
 feature: native-prepare-windows-exec
-status: draft
+status: archived
 drivers: []              # no driver code changes; the Hyper-V refresh script is run, not edited
 seams: []                # no claim, collector, executor or ledger change
 surfaces: []             # wf and the native wrapper are loop machinery, not the product's CLI
@@ -481,6 +481,75 @@ Written after the process test (FLOW-20). Outline, in order:
 
 ## Consolidation
 
+Branched from `origin/main` at `2fcb53b0` (#145). By Publish `main` was at
+`e4f809fe` (#149), whose two commits (`84173480` and its merge) are empty:
+they restore #93's `Tier1-Allow` trailer and change no file. The branch
+merged it (a merge commit, no conflicts, no tree change), so nothing landed
+to reconcile.
+
+- **FLOW-15 sweep:** loop machinery only. `overview.md` describes the
+  product components, not `tools/workflow`, and is unchanged. No
+  user-facing surface (`surfaces: []`), so no reference docs (UX-01).
+- **Review notes taken:** `TestNativeInterpreter` has a `#!` line with CRLF
+  ends; `interpreter`'s comment names the WSL `bash.exe` that a PATH with
+  `C:\Windows\System32` first finds, and Tier 2 case (2) runs under the
+  scheduled task's PATH.
+- **Gates:** `make lint` (GOOS=linux and GOOS=darwin too) and `make test`
+  green on Windows at `1d4741f1`; `cd tools/workflow && go test ./...
+  -count=1` passes there in 7m26s (`check` 444.9s, about 74% of go test's
+  10-minute default: the slide the native gap records).
+
 ## Rollback notes
 
+Revert the PR's merge commit on `main`. Nothing on the `workflow` branch
+depends on it: no queue schema, stamp or digest format changes. After a
+revert, `wf native -prepare` on windows-desktop stales windows-hyperv again
+on every run (the fault in Problem), and a Windows `wf commit` replay can
+again leave duplicate positions on origin.
+
 ## Archive summary
+
+Process item (FLOW-20 process test r1 passed at `b4a863e8`), implemented
+2026-11-28 on `feat/native-prepare-windows-exec`, its scope widened on
+Jeff's word to the `tools/workflow` tests that failed on Windows.
+
+- **Built.**
+  - `cmd/wf/native.go`: on Windows, a profile command whose `argv[0]` is a
+    file starting `#!` runs through that line's interpreter, found on PATH
+    by base name (`env` skipped, at most one argument kept, CRLF ends
+    read); an interpreter not on PATH is an error naming it. The stale,
+    `-check` warn and toolchain lines end in `: <cause>`; the command's
+    stdout goes to wf's stderr, so `-prepare`'s stdout holds only report
+    lines.
+  - `native/native-tick.sh`: the prompt's `Stale hosts:` sentence names
+    each host with its cause.
+  - `queue/commit.go`: `stateGit.change` reads CRLF as LF. This fixes a
+    production fault: under `core.autocrlf=true` a replayed `wf commit`
+    called every file "other" and pushed duplicate positions;
+    `TestCommitPositions` now reproduces it on every platform.
+  - `queue/digest.go`: repository-relative paths by `path.Join`.
+  - Tests: `wfAt` reads its pipe concurrently (the `cmd/wf` 10-minute hang);
+    `TestNativeCommand`, `TestNativePushClone` and `TestNativeTag` clone
+    their origins by `filepath.ToSlash`; `TestNativeInterpreter`,
+    `TestNativeScript` and `TestChangeReadsCRLFAsLF` added.
+- **Decisions taken:** fix wf, not the profile (a1); choose the interpreter
+  from the `#!` line, not the `.sh` suffix (a2); `check/`'s fast-gate runner
+  unchanged (a3); native validation tracked as backlog
+  `native-prepare-windows-exec-windows` (a4); the fixtures change, never the
+  push, tag and clone guards (a5); CRLF read as LF in `change`, no
+  `.gitattributes` on the workflow branch (a6); the prompt carries the cause
+  (a7).
+- **Rejected:** `[bash, ...]` in `loop-profile.yaml`; a `.sh` suffix rule or
+  `bash` for every non-`.exe`; guards that accept backslash origins; a
+  workflow-branch `.gitattributes`, or `-c core.autocrlf=false` on wf's
+  state git; a longer `go test` timeout for `check`.
+- **For a future design touching `native-prepare`, `windows`, `shebang`,
+  `line-endings` or `tests`:** on Windows `os/exec` runs only Win32
+  programs, so a profile command naming a script relies on `interpreter`;
+  another runner (`check/`'s fast gate, should a profile ever name a script
+  there) needs the same treatment. wf code that compares a state
+  checkout's bytes with git's must read CRLF as LF, as git does. A test
+  fixture's origin is a slash path. `check`'s tests use about 70-74% of go
+  test's default timeout on Windows, and CI runs `tools/workflow`'s tests on
+  Linux only, so a Windows-only break shows first in windows-desktop's
+  `make test`.
