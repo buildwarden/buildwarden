@@ -5,14 +5,15 @@ follows: driver-contract
 trunk: main
 status: in_progress
 round: feature
-phase: 1
+phase: 2
 design: docs/design/finch-version-starts-vm.md
 branch: feat/finch-version-starts-vm
 areas:
   - driver/container
+  - cli
   - book
   - designs
-declared: 3b7cfff
+declared: c09989b
 alters_relationships: false
 design_review: required
 source: 'native driver-contract-runtime-check-finch on main c52926df (host:macos-finch/macbook.20261123T220740Z): finch v1.19.0 starts a stopped VM on ''finch version'' and exits 0 after ~11.8 s, so warden build --runtime finch and warden doctor kill the query at 10 s, report ''`finch version` failed'', and leave the VM starting (Running afterwards); the next build passes. The design''s premise that ''finch version'' exits non-zero with the VM stopped does not hold. Logs: native/macos-finch/2026-11-23/runtime-check.log Jeff''s decision (2026-11-23, attended macbook session): the check uses `finch vm status` as its confirmation that the finch binary works and the VM is available, in place of `finch version`. A VM that is not running is started only when the run is attended (a person at a terminal), with the start shown; unattended, warden refuses up front with the fixable error and the `finch vm start` hint, as today.'
@@ -42,10 +43,26 @@ steps:
   - id: f1-design-r2
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f2-design-review
+    phase: 2
+    affinity: human
     status: pending
     lease:
-      claimed_by: cloud/20261128T224841Z
-      expires: 2026-11-29T00:48:46.866318824Z
+      claimed_by: ""
+      expires: null
+  - id: f2-plan
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - f2-design-review
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -172,3 +189,12 @@ history:
   - at: 2026-11-28T22:48:46Z
     by: cloud/20261128T224841Z
     event: claimed f1-design-r2 until 2026-11-29T00:48:46Z
+  - at: 2026-11-28T22:50:09Z
+    by: cloud/20261128T224841Z
+    event: 'declared at c09989b: areas +cli'
+  - at: 2026-11-28T22:50:30Z
+    by: cloud/20261128T224841Z
+    event: done f1-design-r2
+  - at: 2026-11-28T22:50:30Z
+    by: cloud/20261128T224841Z
+    event: entered phase 2 (plan)
