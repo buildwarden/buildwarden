@@ -640,7 +640,7 @@ func (f *Feature) hasStep(id string) bool {
 }
 
 // ToHumanReview sends a design the umbrella test or the process test did not
-// settle to the human's review: a failed component-design point (U1 to U5)
+// settle to the human's review: a failed component-design point (U1 to U6)
 // or a failed or doubted P2 (FLOW-20). The pending f2-umbrella or
 // x2-process-test gives way to a human design review with the same id
 // suffix, which the phase's gate needs in its place, and design_review
