@@ -44,15 +44,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261128T185300Z
+      expires: 2026-11-28T20:50:03.052598486Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
-    runs: 1
-    steps: 2
+    runs: 2
+    steps: 3
 questions:
   - id: a1
     kind: assumed
@@ -150,3 +150,6 @@ history:
   - at: 2026-11-28T18:49:44Z
     by: human/jeff
     event: 'back to design: Jeff, 2026-11-28 review r1 (changes): drop the attended/unattended distinction, which violates the principle of least surprise. Instead a configuration setting decides whether a stopped finch VM is started automatically when found not running, with a documented default of true (GLOBAL-09 to GLOBAL-11: a named default with its override). So a1 and a4 are withdrawn. Details: doctor never starts the VM and reports it stopped with the start hint and the setting''s name; with the setting false, a build keeps Decision 26: the probe makes no engine call and the build fails at its first engine call; detection prefers a runtime that is already up and starts finch''s VM only when nothing else is up and the setting is true. Linux finch keeps finch version (a2 as recommended). The start''s time limit (a6) is for Design to settle again under the setting.'
+  - at: 2026-11-28T18:50:03Z
+    by: cloud/20261128T185300Z
+    event: claimed f1-design-r2 until 2026-11-28T20:50:03Z
