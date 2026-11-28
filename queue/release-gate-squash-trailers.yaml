@@ -5,19 +5,37 @@ kind: process
 follows: http-body-path-drift
 status: in_progress
 round: process
-phase: 1
+phase: 2
 design: docs/design/release-gate-squash-trailers.md
 branch: feat/release-gate-squash-trailers
+declared: 529ff0eb
 alters_relationships: null
+design_review: required
 source: 'windows-desktop attended native session 20261128T183752Z: the release workflow for v0.7.0-dev.1 (created by native-tag.sh at d88e25fe on program/componentization) failed its tier1 job, https://github.com/buildwarden/buildwarden/actions/runs/46176904798: MUST specs/metadata-http-body/v1.md [RELAY-05 schema-doc] changed without v1.schema.json (tier1 -base v0.6.0). The change is #93 (http-body-path-drift), a prose-only erratum whose PR commits carry ''Tier1-Allow: RELAY-05 specs/metadata-http-body/v1.md: ...'' trailers, but its squash commit 353e8a7d does not, so the release diff v0.6.0..tag finds no allow. On main too (353e8a7d is in main); every pre-release and release tag from main or the program trunk fails the gate until fixed. v0.7.0-dev.1 exists with no release (tags immutable); relay-image passed.'
 steps:
   - id: x1-design
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x2-design-review
+    phase: 2
+    affinity: human
     status: pending
     lease:
-      claimed_by: cloud/20261128T185447Z
-      expires: 2026-11-28T20:54:51.7891604Z
+      claimed_by: ""
+      expires: null
+  - id: x2-implement
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - x2-design-review
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -25,7 +43,43 @@ budget:
   spent:
     runs: 1
     steps: 1
-questions: []
+questions:
+  - id: a1
+    kind: assumed
+    status: open
+    question: 'Flagged: it moves the release gate''s tier 1 (LINT-03, LINT-04) onto every trunk push and adds guidance on merging to a trunk (FLOW-08), rules FLOW-20 reserves to Jeff, and departs from main.yml tier1''s per-push scope. The lasting guard against a merge dropping a Tier1-Allow suppression the release gate needs (design Decisions 1, 3).'
+    options:
+      - '(a) a repository setting only (Jeff''s: no squash, or keep COMMIT_MESSAGES)'
+      - (b) tier1 or the release gate also reads the trailers of the PRs merged in the range
+      - (c) rule or documentation text only (a PR carrying trailers merges with a merge commit)
+      - (d) every push to a trunk or program trunk runs the release gate's tier 1 (tier1 -base <previous final tag>), plus the text of (c) at the merge point
+    recommended: (d)
+  - id: a2
+    kind: assumed
+    status: open
+    question: How the push step is written (design Decision 2).
+    options:
+      - (a) copy release.yml's tier1 lines into main.yml (no -no-design, with tier1 designs -all), release.yml unedited
+      - (b) a shared script that release.yml also calls
+      - (c) as (a) with -no-design
+    recommended: (a)
+  - id: a3
+    kind: assumed
+    status: open
+    question: 'The merge point (design Decision 3): what tells the merger a squash must keep the trailers; no repository setting is changed by the loop.'
+    options:
+      - (a) wf-publish's PR body lists the Tier1-Allow lines verbatim and asks for a merge commit or a squash that keeps them; workflow-human item 6 says the same for the program landing; CONTRIBUTING.md explains it
+      - (b) detection only, no text
+      - (c) (a) plus a repository setting change, which is Jeff's
+    recommended: (a), no setting changed by the loop
+  - id: a4
+    kind: assumed
+    status: open
+    question: The rule text (design Decision 4, Rule changes).
+    options:
+      - (a) amend LINT-04 to name the push run over last-release-tag..HEAD
+      - (b) leave the rules and change only CI
+    recommended: (a)
 history:
   - at: 2026-11-28T18:43:32Z
     by: host:windows-any/windows-desktop.attended-20261128T183752Z
@@ -39,3 +93,12 @@ history:
   - at: 2026-11-28T18:54:51Z
     by: cloud/20261128T185447Z
     event: claimed x1-design until 2026-11-28T20:54:51Z
+  - at: 2026-11-28T19:04:37Z
+    by: cloud/20261128T185447Z
+    event: 'declared at 529ff0eb: design_review unset -> required'
+  - at: 2026-11-28T19:06:06Z
+    by: cloud/20261128T185447Z
+    event: done x1-design
+  - at: 2026-11-28T19:06:06Z
+    by: cloud/20261128T185447Z
+    event: entered phase 2 (implement)
