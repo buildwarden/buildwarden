@@ -364,7 +364,21 @@ nothing is missing from it. There is no other repository.
 
 ## Design review
 
-None yet.
+- r1, 2026-11-28: changes. Read at e6ef4a7, in the attended session
+  (workflow-human).
+  Jeff, 2026-11-28 review r1 (changes): drop the attended/unattended
+  distinction, which violates the principle of least surprise. Instead a
+  configuration setting decides whether a stopped finch VM is started
+  automatically when found not running, with a documented default of true
+  (GLOBAL-09 to GLOBAL-11: a named default with its override). So a1 and a4
+  are withdrawn. Details: doctor never starts the VM and reports it stopped
+  with the start hint and the setting's name; with the setting false, a
+  build keeps Decision 26: the probe makes no engine call and the build
+  fails at its first engine call; detection prefers a runtime that is
+  already up and starts finch's VM only when nothing else is up and the
+  setting is true. Linux finch keeps finch version (a2 as recommended). The
+  start's time limit (a6) is for Design to settle again under the setting.
+  - sitting: 18:37-18:52 UTC, asks: 6
 
 ## Consolidation
 
