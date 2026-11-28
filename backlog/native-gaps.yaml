@@ -1495,3 +1495,14 @@ gaps:
       Tracked, not blocking (design native_validation, a4): a process item's native work is done in an
       attended native session or tracked (FLOW-09). Added at x1-design (cloud/20261128T185447Z-b,
       2026-11-28).
+      2026-11-28 (host:windows-hyperv/windows-desktop.attended-20261128T183752Z, attended, Git Bash, go
+      1.26.3): cases (1) to (3) PASS on feat/native-prepare-windows-exec; kept open for main after the merge
+      and case (4). (1) at 1d4741f1: go test ./... -count=1 -timeout 20m in tools/workflow passed in 7m26s
+      (check 444.9 s, about 74% of the 10-minute default; cmd/wf 183.8 s, native 43.5 s, queue 12.0 s), and
+      make test was green at 1d4741f1 and at the PR head 40f7eae9. (2) at 1d4741f1: wf native -prepare printed
+      "prepared<TAB>windows-hyperv<TAB>tools/relay-vm/hyperv/refresh-cache.sh in buildwarden/buildwarden",
+      with the script's "relay boot VHDX is current" on stderr only. (3) at 40f7eae9, wf built from the branch
+      and run in the dedicated checkout C:\Users\jeff\buildwarden-native (main 7535e6ca): wf native -check
+      printed "ok buildwarden/buildwarden windows-hyperv: tools/relay-vm/hyperv/refresh-cache.sh --check",
+      where main's wf prints the bare warn; all eight clones and their Entire hooks ok. PR
+      buildwarden/buildwarden#152.
