@@ -1477,3 +1477,21 @@ gaps:
       say "cleanup: removed detached worktree .scratch/nlf-detached-check" and "cleanup: removed
       .scratch/nlf-plain-check (not a worktree, unchanged for 7 days)". A gone program branch is not yet
       observable: no program item is done. Kept open for the cleanup cases.
+  - id: native-prepare-windows-exec-windows
+    host: windows-hyperv
+    status: open
+    what: >-
+      On windows-desktop under Git Bash, on feat/native-prepare-windows-exec before Jeff's merge, then on
+      main after it: (1) cd tools/workflow && go test ./... -count=1 passes, with each package's time
+      recorded (check's against go test's 10-minute default; 377 s alone on 2026-11-28); (2) dist/wf
+      native -state .dev/workflow -repo . -machine windows-desktop -prepare prints
+      "prepared<TAB>windows-hyperv<TAB>tools/relay-vm/hyperv/refresh-cache.sh in buildwarden/buildwarden",
+      and the refresh script's own output goes to stderr, not into the captured stdout; (3) wf native
+      ... -check prints ok for windows-hyperv's refresh-cache.sh --check, or a warn that ends in its
+      cause. On main after the merge: (4) the first scheduled run that reaches the native assets stage
+      logs "prepared<TAB>windows-hyperv" and does not skip the host.
+    design: docs/design/native-prepare-windows-exec.md
+    note: >-
+      Tracked, not blocking (design native_validation, a4): a process item's native work is done in an
+      attended native session or tracked (FLOW-09). Added at x1-design (cloud/20261128T185447Z-b,
+      2026-11-28).
