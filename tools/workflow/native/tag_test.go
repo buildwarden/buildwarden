@@ -40,7 +40,7 @@ func newTagRepo(t *testing.T) tagRepo {
 	r.rOrigin = filepath.Join(filepath.Dir(r.origin), "remote", "o", "r.git")
 	r.git(r.dir, "init", "-q", "--bare", r.rOrigin)
 	r.clone = filepath.Join(r.dir, ".dev", "checkouts", "o", "r")
-	r.git(r.dir, "clone", "-q", r.rOrigin, r.clone)
+	r.git(r.dir, "clone", "-q", filepath.ToSlash(r.rOrigin), r.clone)
 	for _, kv := range [][2]string{{"user.name", "t"}, {"user.email", "t@t"},
 		{"commit.gpgsign", "false"}, {"tag.gpgsign", "false"}} {
 		r.git(r.clone, "config", kv[0], kv[1])
@@ -52,7 +52,7 @@ func newTagRepo(t *testing.T) tagRepo {
 	r.out = r.git(r.clone, "rev-parse", "HEAD")
 	r.git(r.clone, "push", "-q", "origin", r.in+":refs/tags/v0.1.0-dev.3")
 	other := filepath.Join(r.dir, ".dev", "checkouts", "o", "s")
-	r.git(r.dir, "clone", "-q", r.rOrigin, other)
+	r.git(r.dir, "clone", "-q", filepath.ToSlash(r.rOrigin), other)
 	r.write("repository: o/here\n", ".dev", "workflow", "config.yaml")
 	stub := "#!/bin/sh\n[ \"$1\" = tags-due ] || exit 1\ncat <<'EOF'\n" + r.due() + "EOF\n"
 	r.write(stub, "dist", "wf")

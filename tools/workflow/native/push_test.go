@@ -173,14 +173,14 @@ func withClone(t *testing.T, r pushRepo) (origin string) {
 	origin = filepath.Join(filepath.Dir(r.origin), "remote", "o", "r.git")
 	r.git(r.dir, "init", "-q", "--bare", origin)
 	clone := filepath.Join(r.dir, ".dev", "checkouts", "o", "r")
-	r.git(r.dir, "clone", "-q", origin, clone)
+	r.git(r.dir, "clone", "-q", filepath.ToSlash(origin), clone)
 	r.git(clone, "commit", "-q", "--allow-empty", "-m", "r")
 	for name, branch := range map[string]string{"w": "feat/item", "v": "feat/solo"} {
 		r.git(clone, "worktree", "add", "-q", "-b", branch,
 			filepath.Join("..", "..", "..", "..", ".scratch", "o", "r", name))
 	}
 	other := filepath.Join(r.dir, ".dev", "checkouts", "o", "s")
-	r.git(r.dir, "clone", "-q", origin, other)
+	r.git(r.dir, "clone", "-q", filepath.ToSlash(origin), other)
 	r.git(other, "commit", "-q", "--allow-empty", "-m", "s")
 	r.git(other, "worktree", "add", "-q", "-b", "feat/item",
 		filepath.Join("..", "..", "..", "..", ".scratch", "o", "r", "s"))
