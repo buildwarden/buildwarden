@@ -1,9 +1,9 @@
 feature: release-gate-squash-trailers
 title: The release gate keeps a squash-merged PR's Tier1-Allow trailers
-priority: 2
+priority: 1
 kind: process
 follows: http-body-path-drift
-status: queued
+status: in_progress
 round: process
 phase: 1
 design: docs/design/release-gate-squash-trailers.md
@@ -16,15 +16,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261128T185447Z
+      expires: 2026-11-28T20:54:51.7891604Z
 budget:
   estimate:
     runs: 1
     steps: 4
   spent:
-    runs: 0
-    steps: 0
+    runs: 1
+    steps: 1
 questions: []
 history:
   - at: 2026-11-28T18:43:32Z
@@ -33,3 +33,9 @@ history:
   - at: 2026-11-28T18:43:32Z
     by: host:windows-any/windows-desktop.attended-20261128T183752Z
     event: 'repos and areas taken from http-body-path-drift: it has none'
+  - at: 2026-11-28T18:54:51Z
+    by: cloud/20261128T185447Z
+    event: started (FLOW-05)
+  - at: 2026-11-28T18:54:51Z
+    by: cloud/20261128T185447Z
+    event: claimed x1-design until 2026-11-28T20:54:51Z

@@ -58,6 +58,7 @@ None.
 
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 1 | release-gate-squash-trailers | process | - | buildwarden/buildwarden | - | 1 design | x1-design (cloud, leased to cloud/20261128T185447Z) | - | - | 1 / 4 |
 | 5 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, book, designs | 1 design | f1-design-r2 (cloud, leased to cloud/20261128T185300Z) | - | - | 3 / 8 |
 | 6 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 7 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
@@ -134,8 +135,7 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 | Pri | Item | Kind | Repositories | Areas | Est. steps |
 |---|---|---|---|---|---|
-| 1 | wf-state-migration-step | process | buildwarden/buildwarden | - | 5 |
-| 2 | release-gate-squash-trailers | process | buildwarden/buildwarden | - | 4 |
+| 2 | wf-state-migration-step | process | buildwarden/buildwarden | - | 5 |
 | 3 | native-prepare-windows-exec | process | buildwarden/buildwarden | - | 4 |
 | 4 | program-land | process | buildwarden/buildwarden | - | 5 |
 | 10 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared | 18 |
