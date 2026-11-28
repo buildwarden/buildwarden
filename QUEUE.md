@@ -58,7 +58,7 @@ None.
 
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | release-gate-squash-trailers | process | - | buildwarden/buildwarden | - | 2 implement | x2-implement (cloud) | - | - | 2 / 4 |
+| 1 | release-gate-squash-trailers | process | - | buildwarden/buildwarden | - | 2 implement | x2-implement (cloud, leased to cloud/20261128T185447Z) | - | - | 3 / 4 |
 | 2 | native-prepare-windows-exec | process | - | buildwarden/buildwarden | - | 1 design | x1-design (cloud, leased to cloud/20261128T185447Z-b) | - | - | 1 / 4 |
 | 3 | reference-implementation | process | - | buildwarden/buildwarden | - | 1 design | x1-design (cloud, leased to cloud/20261128T191500Z) | - | - | 1 / 6 |
 | 6 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, book, designs | 1 design | f1-design-r2 (cloud) | - | - | 3 / 8 |

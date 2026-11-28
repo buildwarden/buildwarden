@@ -34,15 +34,15 @@ steps:
     needs:
       - x2-design-review
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261128T185447Z
+      expires: 2026-11-28T21:13:42.0582988Z
 budget:
   estimate:
     runs: 1
     steps: 4
   spent:
     runs: 1
-    steps: 2
+    steps: 3
 questions:
   - id: a1
     kind: assumed
@@ -124,3 +124,6 @@ history:
   - at: 2026-11-28T19:13:33Z
     by: human/jeff
     event: done x2-design-review
+  - at: 2026-11-28T19:13:42Z
+    by: cloud/20261128T185447Z
+    event: claimed x2-implement until 2026-11-28T21:13:42Z
