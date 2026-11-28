@@ -32,6 +32,10 @@ tamper-evident ledger and streams all of its outputs to a host-side
 
 - Start a feature with a design (FLOW-01); check `docs/design/` for archived
   designs that overlap first.
+- BuildWarden is a reference implementation (GLOBAL-12): trust in a
+  ledger is its operator's. Never make a component depend on
+  BuildWarden's own releases, artifacts or verification, or record the
+  system itself in signed ledger content.
 - Before pushing: `make test` and `make lint`, the latter for each platform whose
   build-tagged files you touched (FLOW-17). If `go` misbehaves, run it through
   `mise exec -- go ...`.

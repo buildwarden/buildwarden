@@ -101,8 +101,8 @@ one monolith (see GLOBAL-08):
 
 1. [`global.md`](./global.md) — cross-cutting principles (comments, errors,
    tests, reproducibility, security boundaries, cross-platform, component
-   independence, defaults and overrides); GLOBAL-09 to GLOBAL-11 cover the
-   whole repository.
+   independence, defaults and overrides, the reference implementation);
+   GLOBAL-09 to GLOBAL-11 cover the whole repository.
 2. [`relay.md`](./relay.md) — the relay: ledger, serving, keys, modes, specs, the
    collector, and configuration through its claim (RELAY-08).
 3. [`orchestrator.md`](./orchestrator.md)
