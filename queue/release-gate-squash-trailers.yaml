@@ -12,6 +12,10 @@ declared: 529ff0eb
 alters_relationships: null
 design_review: required
 source: 'windows-desktop attended native session 20261128T183752Z: the release workflow for v0.7.0-dev.1 (created by native-tag.sh at d88e25fe on program/componentization) failed its tier1 job, https://github.com/buildwarden/buildwarden/actions/runs/46176904798: MUST specs/metadata-http-body/v1.md [RELAY-05 schema-doc] changed without v1.schema.json (tier1 -base v0.6.0). The change is #93 (http-body-path-drift), a prose-only erratum whose PR commits carry ''Tier1-Allow: RELAY-05 specs/metadata-http-body/v1.md: ...'' trailers, but its squash commit 353e8a7d does not, so the release diff v0.6.0..tag finds no allow. On main too (353e8a7d is in main); every pre-release and release tag from main or the program trunk fails the gate until fixed. v0.7.0-dev.1 exists with no release (tags immutable); relay-image passed.'
+pr:
+  number: 150
+  ci: pending
+  head: 5bea9b2725851bdea322be72662eb33e053f01bf
 steps:
   - id: x1-design
     phase: 1
