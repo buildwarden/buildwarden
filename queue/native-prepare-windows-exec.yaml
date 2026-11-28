@@ -5,13 +5,17 @@ kind: process
 follows: loop-repository
 status: in_progress
 round: process
-phase: 2
+phase: 3
 design: docs/design/native-prepare-windows-exec.md
 branch: feat/native-prepare-windows-exec
 declared: b4a863e8
 alters_relationships: null
 design_review: process-test
 source: 'windows-desktop attended native session 20261128T183752Z: on Windows, wf native -prepare and -check exec tools/relay-vm/hyperv/refresh-cache.sh directly (runIn, tools/workflow/cmd/wf/native.go), which fails with ''fork/exec tools/relay-vm/hyperv/refresh-cache.sh: %1 is not a valid Win32 application.'' (reproduced with a 10-line exec.Command program; the script itself succeeds under Git Bash, 2026-11-28). runIn''s error is dropped, so the wrapper logs only ''stale windows-hyperv ... failed (native.prepare)'', and every scheduled windows-desktop run since loop-repository (#130) has skipped windows-hyperv whatever the cache holds (logs 20261124T231002Z to 20261128T051002Z); -check''s warn is the same failure. Fails on main 2fcb53b0. Fix in wf (run a .sh through sh on Windows, print the error) or in docs/development/loop-profile.yaml ([sh, tools/...]). Widened (Jeff, 2026-11-28): also make tools/workflow''s tests pass on Windows, which fail on main there (seen in the driver-contract native validation, 2026-11-22, and on main 2fcb53b0): cmd/wf hits the 10 m go test timeout, TestNativePushClone and TestDigestPage fail; make test runs them on Windows (FLOW-17), and this item''s own Windows test needs them green.'
+pr:
+  number: 152
+  ci: green
+  head: 40f7eae92a37c559c18e18651f459073cf4b44ca
 steps:
   - id: x1-design
     phase: 1
@@ -30,12 +34,19 @@ steps:
   - id: x2-implement
     phase: 2
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - x2-process-test
     lease:
-      claimed_by: cloud/20261128T185447Z-b
-      expires: 2026-11-28T21:24:11.8992024Z
+      claimed_by: ""
+      expires: null
+  - id: x3-merge
+    phase: 3
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -137,3 +148,9 @@ history:
   - at: 2026-11-28T19:24:11Z
     by: cloud/20261128T185447Z-b
     event: claimed x2-implement until 2026-11-28T21:24:11Z
+  - at: 2026-11-28T19:58:45Z
+    by: cloud/20261128T185447Z-b
+    event: done x2-implement
+  - at: 2026-11-28T19:58:45Z
+    by: cloud/20261128T185447Z-b
+    event: entered phase 3 (merge)
