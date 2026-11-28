@@ -1,6 +1,6 @@
 ---
 feature: reference-implementation
-status: draft
+status: archived
 drivers: []              # rule and agent text only; no driver tree is reached
 seams: []                # no seam's specification changes; GLOBAL-12 constrains future seam work
 surfaces: []             # no CLI, config or output change
@@ -453,6 +453,78 @@ parses, LINT-01), and `wf check` for the approved wording (FLOW-14). Tier
 
 ## Consolidation
 
+- **Landed since the fork:** nothing. The branch forked from `origin/main`
+  at `e4f809f` (#149, fix/http-body-trailer), still its head at publish,
+  so no merge was needed and nothing on `main` needed reconciling.
+- **Not yet landed, related:** relay-release-forms-spec's f1-design-r3 is
+  held until this PR is merged (Design review r1). Its redo owns seam 8's
+  row in `componentization.md` and the kit's `driver/relaysource`, which
+  GLOBAL-12 then binds (a6).
+- **Terminology:** "reference implementation", "operator", "configured
+  source" and "verifies nothing by default" read the same in GLOBAL-12,
+  `AGENTS.md`, `componentization.md`'s subsection and U6. FLOW-11's
+  "cancelled before it ran" and "one re-run per run per head, read from
+  `run_attempt`" read the same in `process.md`, `wf-publish.md` and
+  `workflow-tick`; the agents point to FLOW-11 and do not restate it.
+- **FLOW-15 sweep:** text only; no code, so no dead code or duplication.
+  `overview.md` is unchanged: no component flow changes.
+- **Specification changes:** none; `seams: []`.
+
 ## Rollback notes
 
+Revert the PR. No queue field, configuration key or code path changes, so
+nothing else needs undoing; relay-release-forms-spec's held redo would then
+need Jeff's word on what binds it instead.
+
 ## Archive summary
+
+Implemented 2026-11-28 by the cloud loop, as a process item, approved at
+design review r1 (`37fcc44`, read at `743f111`) with a3 changed to (b)
+and every other assumption at its recommendation.
+
+- **Built.** GLOBAL-12 (`docs/development/global.md`, MUST,
+  agent-judgment, indexed in `docs/development/README.md`): BuildWarden is
+  a reference implementation; trust in a ledger is its operator's; no
+  component may make a BuildWarden release, manifest, digest, key or
+  verification a requirement or built-in trust anchor, or record the
+  system itself in signed ledger content; sources and verification are
+  the operator's configuration, and the reference drivers verify nothing
+  by default, a digest the configured source supplies included, unless
+  the operator configures it or a design the human approved says
+  otherwise. FLOW-11 (`docs/development/process.md`) gains a paragraph: a
+  job cancelled before it ran is not a failure or an attempt; it is
+  re-run once per workflow run per head, read from `run_attempt`, then
+  left pending and reported. `AGENTS.md` points to GLOBAL-12 in **Working
+  here**; `componentization.md` gains the subsection **BuildWarden is a
+  reference implementation** and an **Amendments** entry. `wf-review.md`'s
+  umbrella test gains U6 (old U6 and U7 become U7 and U8; a failed U1 to
+  U6 goes to Jeff's review); `wf-design.md`'s range and the `phases.go`
+  comment follow. `wf-publish.md` and `workflow-tick` point to FLOW-11 for
+  re-runs, and their merge line names the REST merge pinned to the head
+  `wf check` passed.
+- **Decisions taken:** a GLOBAL rule, MUST, agent-judgment (a1 a);
+  GLOBAL-08 unamended, GLOBAL-12 reading its "BuildWarden's relay" as any
+  build of it (a2 a); "verifies nothing by default" covers every
+  integrity check of a component (a3 b, Jeff's change); no FLOW-19 or
+  template change (a4 a); one re-run per run per head from `run_attempt`
+  (a5 a); seam 8's row left to relay-release-forms-spec (a6 a); the new
+  point is U6, renumbering the rest (a7 a).
+- **Rejected:** a RELAY or ORCH rule; a SHOULD; an `automated` check; a
+  blanket ban on verification; provenance-only default verification (a3
+  a); amending GLOBAL-08; a FLOW-19 list entry; re-runs per session or
+  per job, counting a cancel as a FLOW-11 attempt, or a `human` step
+  after it; rewording seam 8 here; appending the point as U8.
+- **Validated.** `make lint` and `make test` green; text only, no native
+  host, and no tier-2 report (a process item has no Review phase).
+- **For future designs touching `reference-implementation`, `trust`,
+  `operator-configuration`, `component-independence`,
+  `relay-release-forms`, `umbrella-test`, `ci-repair`, `ci-rerun` or
+  `program`:** a published digest, manifest or key of BuildWarden's is
+  information about a release, never a trust root or a default check;
+  where a component comes from and how it is verified is configuration
+  the operator sets, honored exclusively (GLOBAL-10), and absent it the
+  reference verifies nothing. Facts about the relay or another component
+  are unsigned, optional metadata at most, never signed ledger content or
+  a field a reader needs. A program design must pass U6. A CI job
+  cancelled before it ran is FLOW-11's re-run once per run per head, never
+  a repair attempt; agents point to FLOW-11 rather than restate it.
