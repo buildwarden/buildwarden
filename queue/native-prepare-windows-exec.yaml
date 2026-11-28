@@ -1,9 +1,9 @@
 feature: native-prepare-windows-exec
 title: wf on Windows - native runs the profile's .sh commands and says why one failed; its tests pass
-priority: 3
+priority: 2
 kind: process
 follows: loop-repository
-status: queued
+status: in_progress
 round: process
 phase: 1
 design: docs/design/native-prepare-windows-exec.md
@@ -16,15 +16,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261128T185447Z-b
+      expires: 2026-11-28T20:55:25.194895Z
 budget:
   estimate:
     runs: 1
     steps: 4
   spent:
-    runs: 0
-    steps: 0
+    runs: 1
+    steps: 1
 questions: []
 history:
   - at: 2026-11-28T18:41:46Z
@@ -36,3 +36,9 @@ history:
   - at: 2026-11-28T19:30:00Z
     by: human/jeff
     event: 'scope widened on Jeff''s word (attended, windows-desktop.attended-20261128T183752Z): also the tools/workflow tests that fail on Windows (cmd/wf timeout, TestNativePushClone, TestDigestPage)'
+  - at: 2026-11-28T18:55:25Z
+    by: cloud/20261128T185447Z-b
+    event: started (FLOW-05)
+  - at: 2026-11-28T18:55:25Z
+    by: cloud/20261128T185447Z-b
+    event: claimed x1-design until 2026-11-28T20:55:25Z
