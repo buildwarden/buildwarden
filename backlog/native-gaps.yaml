@@ -1090,6 +1090,8 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, Git Bash): not
       run. main moved (#149 to #152, none the artifact lookup), but feat/prebuilt-artifacts is still 49b513a9
       (design only), under the FLOW-20 hold (q1).
+      2026-11-28 (host:windows-any/windows-desktop.20261128T231003Z, unattended, main 09d5fa08): not run,
+      nothing changed. feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1222,6 +1224,8 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.20261128T214015Z, unattended, main 09d5fa08, Git Bash): not
       run. main moved (#149 to #152), but feat/workdir-in-context is still 24376c04 (design only), under the
       FLOW-20 hold (q1).
+      2026-11-28 (host:windows-any/windows-desktop.20261128T231003Z, unattended, main 09d5fa08): not run,
+      nothing changed. feat/workdir-in-context is still 24376c04 (design only), under the FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1304,6 +1308,10 @@ gaps:
       the scheduled wrapper ran under Git Bash, prepared windows-hyperv (run log line 5, "prepared
       windows-hyperv ...", now that #152 merged) and named no stale host, and the session pushed through wf
       commit. Still no led item and no queue step for this machine's hosts, so native-push.sh is unexercised.
+      2026-11-28 (host:windows-hyperv/windows-desktop.20261128T231003Z, unattended, main 09d5fa08, Git Bash):
+      the 23:10Z scheduled run started under Git Bash with no stale host named, after the 21:40Z run stamped
+      "outcome: worked" (claude exited 0). Woken by feat/finch-version-starts-vm (d582f328, design only).
+      Still no led item and no queue step for this machine's hosts, so native-push.sh is unexercised.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1322,6 +1330,9 @@ gaps:
       windows-desktop; nothing to clean.
       2026-11-28 (host:windows-hyperv/windows-desktop.20261128T214015Z, unattended, main 09d5fa08): not run.
       Still no led item: .scratch/ is empty, and the local branches are main and workflow only.
+      2026-11-28 (host:windows-hyperv/windows-desktop.20261128T231003Z, unattended, main 09d5fa08): not run,
+      nothing changed. No led item; .scratch/ holds only an empty leftover/, git worktree list the checkout
+      and .dev/workflow only.
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1498,6 +1509,10 @@ gaps:
       digest file on origin/workflow; sweep skipped; claude exited 1", status pushed failed. It had made no
       changes, so nothing was saved under .scratch/leftover/ and this run's prompt named no Unfinished run.
       Kept open for the cleanup of a gone program branch (no program item is done yet).
+      2026-11-28 (host:windows-any/windows-desktop.20261128T231003Z, unattended, main 09d5fa08, Git Bash): not
+      run, nothing changed. No program item is done, so no gone program branch to clean; program/componentization
+      is still d88e25fe. The 21:40Z run's digest was found: native/status/windows-desktop.yaml stamps it
+      "outcome: worked", "claude exited 0". Kept open.
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
     status: done
