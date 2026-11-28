@@ -33,6 +33,13 @@ alters_relationships: true
 design_review: required
 source: 'Filed on Jeff''s word, 2026-11-20, as driver-contract''s plan task 38 (its assumed question a11, answered (a)): the componentization umbrella lists seam 8 (relay release forms: each form, host-mode binary per platform, unikernel image, appliance image, OCI image, with a published hash, and the devices a relay VM needs) among the seams that get a specification, but no phase writes it; K1 defines the four form names and four file roles as provisional Go constants of the kit (driver/relaysource) and writes no seam 8 text. This S-track program item (FLOW-20) writes the specification, in buildwarden/buildwarden-specs with its conformance, before M6 adopts a relay release. Areas undeclared until its design.'
 steps:
+  - id: f1-answer-q1
+    phase: 1
+    affinity: human
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
   - id: f0-branch-setup
     phase: 0
     affinity: cloud
@@ -58,6 +65,8 @@ steps:
     phase: 1
     affinity: cloud
     status: pending
+    needs:
+      - f1-answer-q1
     lease:
       claimed_by: ""
       expires: null
@@ -199,6 +208,14 @@ questions:
       - (b) this item's specs PR changes them and goes to specs main by Jeff's merge
       - (c) the directory added by hand
     recommended: (a)
+  - id: q1
+    kind: blocking
+    status: open
+    question: 'Hold (Jeff, 2026-11-28): redo f1-design-r3 only once reference-implementation''s GLOBAL-12 is on main, so the redo is written and umbrella-tested (U6) against it.'
+    options:
+      - resume it
+    recommended: resume it
+    resumes: reference-implementation merged to main
 history:
   - at: 2026-11-20T22:53:31Z
     by: human/jeff
@@ -263,3 +280,6 @@ history:
   - at: 2026-11-28T19:10:35Z
     by: human/jeff
     event: 'back to design: Jeff, 2026-11-28 review r2 (changes), on b1 and the role of BuildWarden. BuildWarden is a reference implementation: it shows the model, the ledger specification, and the promise of a complete-inputs document provided and signed by secured infrastructure providers, through an already-working system that build executors may use or replace with their own internally secured version suited to their architecture. It standardizes interfaces and components and offers reasonable optimizations; it must not deep-couple them. (1) The ledger records inputs and the build environment, which may include statically incorporated inputs such as system libraries. It does not record the relay in a signed way: anything about the relay is metadata, only as trustworthy as the system around it, which is outside the relay''s control. Drop b7''s signed or required relay record; at most unsigned, optional metadata. (2) An internally patched or rebuilt relay is not less trustworthy than an official build, and nothing may create that expectation for consumers: no trust root in BuildWarden''s releases, no pinning of BuildWarden''s manifest hash built into BuildWarden. (3) The manifest is descriptive only (files, platforms, roles, digests as information). (4) The reference drivers verify nothing by default: they run what the operator''s configured source gives them (a release, an internal mirror, a local path, or a self-built environment); sources are configurable and pluggable. (5) b2 to b4 (launch interface, environment requirements, platforms) and b6 (the preference list with self-built) stand as interface standards unless the redo finds they assume (1) to (4). Rework b1, b5, b7 to b13 and the umbrella amendments (b8) accordingly. b14 is not yet asked.'
+  - at: 2026-11-28T19:39:20Z
+    by: human/jeff
+    event: 'on hold (q1, resumes: reference-implementation merged to main): Hold (Jeff, 2026-11-28): redo f1-design-r3 only once reference-implementation''s GLOBAL-12 is on main, so the redo is written and umbrella-tested (U6) against it.'

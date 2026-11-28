@@ -27,7 +27,7 @@ steps:
   - id: x2-design-review
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -46,66 +46,73 @@ budget:
     steps: 6
   spent:
     runs: 1
-    steps: 1
+    steps: 2
 questions:
   - id: a1
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: a rule about trust that bounds what any future security design may add (GLOBAL-06). GLOBAL-12''s severity and check: MUST, agent-judgment (tier 2 on diffs, the design review and U6 on designs). Design, Decision 1, Questions a1.'
     options:
       - (a) MUST, agent-judgment
       - (b) MUST-review
       - (c) SHOULD
     recommended: '(a): a finding blocks like any MUST; no deterministic pattern tells a trust root from an operator-set digest'
+    answer: (a) MUST, agent-judgment
   - id: a2
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: reads an earlier decision of Jeff''s (GLOBAL-08''s asymmetry). GLOBAL-08 stands unamended; GLOBAL-12 says GLOBAL-08''s "BuildWarden''s relay" is any build of it, from any source the operator configures. Design, Questions a2.'
     options:
       - (a) one sentence in GLOBAL-12, GLOBAL-08 unchanged
       - (b) amend GLOBAL-08's non-substitution sentence too
     recommended: '(a): the asymmetry is about other implementations, not other builds'
+    answer: (a) one sentence in GLOBAL-12, GLOBAL-08 unchanged
   - id: a3
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: touches what a driver checks before it runs the relay (env-relay). "Verifies nothing by default" covers the provenance of components only; the ledger''s signatures, the build''s TLS trust and a digest the operator''s own configured source supplies are not verification in this sense. Design, Decision 3, Questions a3.'
     options:
       - (a) provenance of components only
       - (b) every integrity check
     recommended: '(a): the rule must not forbid integrity mechanisms'
+    answer: (b) every integrity check, a digest the configured source supplies included; folded in at 37fcc44
   - id: a4
     kind: assumed
-    status: open
+    status: confirmed
     question: 'No FLOW-19 or template change: GLOBAL-12 is read in the review like any rule, and U6 covers program items. Design, Questions a4.'
     options:
       - (a) no change
       - (b) add GLOBAL-12 to FLOW-19's list of what the review shows, or a template prompt
     recommended: '(a): lean; no further reserved-rule change'
+    answer: (a) no change
   - id: a5
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: sets how many CI re-runs the loop takes without Jeff (FLOW-20''s reserved limits). A job cancelled before it ran is re-run once per workflow run per head across all sessions, read from run_attempt; after it, CI pending, reported in the return and the digest''s Blocked on Jeff; never a FLOW-11 attempt. Design, Decision 6, Questions a5.'
     options:
       - (a) once per run per head, from run_attempt, then pending and reported
       - (b) once per job per session
       - (c) a human step after the first cancel
     recommended: '(a): every session reads the same answer; (b) is what re-ran twice on 11-24'
+    answer: (a) once per run per head, from run_attempt, then pending and reported
   - id: a6
     kind: assumed
-    status: open
+    status: confirmed
     question: Seam 8's row in componentization.md is left to relay-release-forms-spec's redo; this item adds the principle subsection (a published digest is information, never a trust root) and an Amendments entry. Design, Decision 5, Questions a6.
     options:
       - (a) leave the row to relay-release-forms-spec
       - (b) reword seam 8's row here
     recommended: '(a): that redo owns seam 8 under Jeff''s r1 and r2'
+    answer: (a) leave the row to relay-release-forms-spec
   - id: a7
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Numbering: the new point is U6; old U6 and U7 become U7 and U8; a failed U6 goes to Jeff''s review like U1 to U5; wf-design.md''s range and the phases.go comment follow. Design, Decision 4, Questions a7.'
     options:
       - (a) as stated
       - (b) append as U8 after the agreement point
     recommended: '(a): component-design points stay contiguous'
+    answer: (a) as stated
 history:
   - at: 2026-11-28T19:12:21Z
     by: human/jeff
@@ -125,3 +132,30 @@ history:
   - at: 2026-11-28T19:19:14Z
     by: cloud/20261128T191500Z
     event: entered phase 2 (implement)
+  - at: 2026-11-28T19:39:11Z
+    by: human/jeff
+    event: 'assumed question a1 confirmed: (a) MUST, agent-judgment'
+  - at: 2026-11-28T19:39:11Z
+    by: human/jeff
+    event: 'assumed question a2 confirmed: (a) one sentence in GLOBAL-12, GLOBAL-08 unchanged'
+  - at: 2026-11-28T19:39:11Z
+    by: human/jeff
+    event: 'assumed question a3 confirmed: (b) every integrity check, a digest the configured source supplies included; folded in at 37fcc44'
+  - at: 2026-11-28T19:39:11Z
+    by: human/jeff
+    event: 'assumed question a4 confirmed: (a) no change'
+  - at: 2026-11-28T19:39:12Z
+    by: human/jeff
+    event: 'assumed question a5 confirmed: (a) once per run per head, from run_attempt, then pending and reported'
+  - at: 2026-11-28T19:39:12Z
+    by: human/jeff
+    event: 'assumed question a6 confirmed: (a) leave the row to relay-release-forms-spec'
+  - at: 2026-11-28T19:39:12Z
+    by: human/jeff
+    event: 'assumed question a7 confirmed: (a) as stated'
+  - at: 2026-11-28T19:39:12Z
+    by: human/jeff
+    event: claimed x2-design-review until 2026-11-28T21:39:12Z
+  - at: 2026-11-28T19:39:12Z
+    by: human/jeff
+    event: done x2-design-review
