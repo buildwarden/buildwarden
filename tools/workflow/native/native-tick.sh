@@ -598,8 +598,11 @@ prepared=$(dist/wf native -state .dev/workflow -repo . -machine "$machine" -prep
 printf '%s\n' "$prepared"
 stale=$(printf '%s\n' "$prepared" | awk -F '\t' '$1 == "stale" { printf "%s%s", sep, $2; sep = " " }')
 [ -z "$stale" ] || echo "native assets: native.prepare failed; skipping $stale this run"
+# Each stale line's third field says which command failed and why, so the
+# session can say why in the digest without the run log.
+causes=$(printf '%s\n' "$prepared" | awk -F '\t' '$1 == "stale" { printf "%s%s: %s", sep, $2, $3; sep = "; " }')
 skip=""
-[ -z "$stale" ] || skip=" Stale hosts: $stale (native.prepare failed); skip their steps and gaps this run and say why in the digest."
+[ -z "$stale" ] || skip=" Stale hosts: $stale (native.prepare failed: $causes); skip their steps and gaps this run and say why in the digest."
 leftovers=""
 [ -z "$leftover" ] || leftovers=" Leftovers: $leftover."
 tags=$(tags_due "$gate_out")

@@ -494,7 +494,8 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.BoolVar(&o.clones, "clones", false,
 		"native: print each second repository the machine lists, with its trunk")
 	fs.BoolVar(&o.prepare, "prepare", false,
-		"native: run the profiles' native.prepare for the machine's hosts")
+		"native: run the profiles' native.prepare for the machine's hosts, a #! script "+
+			"through its interpreter on Windows; a failure prints a stale line with its cause")
 	fs.StringVar(&o.repository, "repository", "",
 		"areas: owner/name, the repository whose map under repos/ to read; its tree is "+
 			"its clone under -checkouts")
