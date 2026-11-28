@@ -1,10 +1,10 @@
 feature: reference-implementation
 title: 'BuildWarden is a reference implementation: trust is the operator''s, components standardize interfaces and never hard-link to BuildWarden''s releases or verification'
-priority: 1
+priority: 2
 kind: process
 status: in_progress
 round: process
-phase: 2
+phase: 3
 design: docs/design/reference-implementation.md
 branch: feat/reference-implementation
 areas:
@@ -16,6 +16,10 @@ declared: 743f111
 alters_relationships: null
 design_review: required
 source: 'Jeff, 2026-11-28 attended (relay-release-forms-spec review r2), after the second design in a row over-validated (r1''s per-form trust root, r2''s pinned manifest hash in every launcher): capture durably that BuildWarden is a reference implementation. It shows the model, the ledger specification and the promise of a complete-inputs document provided and signed by secured infrastructure providers, through an already-working system that build executors may use or replace with their own internally secured version. The ledger records inputs and the build environment (including statically incorporated inputs such as system libraries), not the system itself: anything about the relay or other components is metadata, only as trustworthy as the system around it. An internally patched or rebuilt component is not less trustworthy than an official build, and nothing may create that expectation. Components standardize interfaces and offer reasonable optimizations without deep coupling; sources (releases, internal mirrors, local, self-built) and verification policy are the operator''s configuration, and the reference drivers verify nothing by default. Capture it in three places (Jeff): a GLOBAL rule in docs/development (GLOBAL-12, checked in review), a pointer in AGENTS.md''s Working here, and the principle with an umbrella-test point in componentization.md and wf-review''s umbrella test. Folded in on Jeff''s word: the agents'' one-re-run limit for runner-capacity cancels (two agents exceeded it on 11-24, one counting ''attempt 1 of 3''), and wf-publish.md''s leftover ''--merge --match-head-commit'' line beside the REST merge.'
+pr:
+  number: 151
+  ci: green
+  head: 279285f9e027b14ee70f234d0764ec7e56a6290e
 steps:
   - id: x1-design
     phase: 1
@@ -34,12 +38,19 @@ steps:
   - id: x2-implement
     phase: 2
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - x2-design-review
     lease:
-      claimed_by: cloud/20261128T193934Z
-      expires: 2026-11-28T21:39:36.933575946Z
+      claimed_by: ""
+      expires: null
+  - id: x3-merge
+    phase: 3
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -162,3 +173,9 @@ history:
   - at: 2026-11-28T19:39:36Z
     by: cloud/20261128T193934Z
     event: claimed x2-implement until 2026-11-28T21:39:36Z
+  - at: 2026-11-28T19:49:51Z
+    by: cloud/20261128T193934Z
+    event: done x2-implement
+  - at: 2026-11-28T19:49:51Z
+    by: cloud/20261128T193934Z
+    event: entered phase 3 (merge)
