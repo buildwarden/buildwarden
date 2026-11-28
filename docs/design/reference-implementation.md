@@ -433,13 +433,13 @@ parses, LINT-01), and `wf check` for the approved wording (FLOW-14). Tier
 
 ## Design review
 
-- r1, 2026-11-28: approved at {SHA}, read at 743f111. Jeff reviewed the
+- r1, 2026-11-28: approved at 37fcc44, read at 743f111. Jeff reviewed the
   design in the attended session (workflow-human).
   - Each rule change was asked on its own:
-    - rule change GLOBAL-12 approved at {SHA} (asked at 743f111; its
+    - rule change GLOBAL-12 approved at 37fcc44 (asked at 743f111; its
       default-verification bullet and closing paragraph reworded by a3's
       fold-in)
-    - rule change FLOW-11 approved at {SHA}
+    - rule change FLOW-11 approved at 37fcc44
   - a1 (a), a2 (a), a5 (a): as recommended.
   - a3 (b), a change: "verifies nothing by default" covers every integrity
     check of a component, a digest the configured source supplies
