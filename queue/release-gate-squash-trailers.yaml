@@ -1,6 +1,6 @@
 feature: release-gate-squash-trailers
 title: The release gate keeps a squash-merged PR's Tier1-Allow trailers
-priority: 3
+priority: 2
 kind: process
 follows: http-body-path-drift
 status: in_progress

@@ -1,10 +1,9 @@
 feature: reference-implementation
 title: 'BuildWarden is a reference implementation: trust is the operator''s, components standardize interfaces and never hard-link to BuildWarden''s releases or verification'
-priority: 2
 kind: process
-status: in_progress
+status: done
 round: process
-phase: 3
+phase: 4
 design: docs/design/reference-implementation.md
 branch: feat/reference-implementation
 areas:
@@ -47,7 +46,14 @@ steps:
   - id: x3-merge
     phase: 3
     affinity: cloud
-    status: pending
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x4-close
+    phase: 4
+    affinity: cloud
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -179,3 +185,18 @@ history:
   - at: 2026-11-28T19:49:51Z
     by: cloud/20261128T193934Z
     event: entered phase 3 (merge)
+  - at: 2026-11-28T19:52:00Z
+    by: cloud/20261128T193934Z
+    event: done x3-merge
+  - at: 2026-11-28T19:52:00Z
+    by: cloud/20261128T193934Z
+    event: entered phase 4 (close)
+  - at: 2026-11-28T19:52:05Z
+    by: cloud/20261128T193934Z
+    event: claimed x4-close until 2026-11-28T21:52:05Z
+  - at: 2026-11-28T19:52:05Z
+    by: cloud/20261128T193934Z
+    event: done x4-close
+  - at: 2026-11-28T19:52:05Z
+    by: cloud/20261128T193934Z
+    event: closed; feature done
