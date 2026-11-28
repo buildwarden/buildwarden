@@ -2,24 +2,44 @@ package check
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
 const programTrunk = "program/componentization"
 
-// fakeGitHub is what the gate reads from GitHub in the tests.
+// fakeGitHub is what the gate reads from GitHub in the tests. states, when
+// set, are the mergeable_state values its reads of the PR return in turn, the
+// last one repeated; moved, when set, is the head every read after the first
+// returns. reads counts the reads of the PR.
 type fakeGitHub struct {
 	view     PRView
 	runs     []CheckRun
 	required []string
+	states   []string
+	moved    string
+	reads    int
 }
 
-func (g *fakeGitHub) PR(string, int) (PRView, error)               { return g.view, nil }
+func (g *fakeGitHub) PR(string, int) (PRView, error) {
+	v := g.view
+	if len(g.states) > 0 {
+		v.Mergeable = g.states[min(g.reads, len(g.states)-1)]
+	}
+	if g.moved != "" && g.reads > 0 {
+		v.Head = g.moved
+	}
+	g.reads++
+	return v, nil
+}
+
 func (g *fakeGitHub) CheckRuns(string, string) ([]CheckRun, error) { return g.runs, nil }
 func (g *fakeGitHub) Required(string, string) ([]string, error)    { return g.required, nil }
 
@@ -51,7 +71,8 @@ func gateFixture(t *testing.T, designText string, edit func(work string)) *gated
 	s.Config.Repositories[0].ProgramTrunk = programTrunk
 	wf := t.TempDir()
 	report(t, wf, head, nil)
-	gh := &fakeGitHub{view: PRView{Base: programTrunk, Head: head, Branch: "feat/demo"},
+	gh := &fakeGitHub{view: PRView{Base: programTrunk, Head: head, Branch: "feat/demo",
+		Mergeable: "clean"},
 		runs: []CheckRun{{"ci-ok", "completed", "success"},
 			{"sessions-private", "completed", "success"},
 			{"push-only", "completed", "skipped"}},
@@ -381,7 +402,7 @@ func syncFixture(t *testing.T, conflict bool) (Env, *fakeGitHub, string) {
 	git(t, w, "push", "-q", "origin", branch)
 	git(t, w, "fetch", "-q", "origin")
 	head := fullHead(t, w, branch)
-	g.gh.view = PRView{Base: programTrunk, Head: head, Branch: branch}
+	g.gh.view = PRView{Base: programTrunk, Head: head, Branch: branch, Mergeable: "clean"}
 	recordSync(t, g.env, branch, head)
 	return g.env, g.gh, mainSHA
 }
@@ -475,4 +496,295 @@ func TestSyncReadyResolution(t *testing.T) {
 	if rs := SyncReady(env, hereRepo, 7); !OK(rs) {
 		t.Fatalf("a reviewed resolution: %s", failures(rs))
 	}
+}
+
+// TestMergeReadyFetchesTheProgramTrunk: point 4 reads the program trunk as
+// origin has it when the gate runs, not the ref last fetched, so a program
+// trunk that moved since fails it (FLOW-08, D1 of program-autonomy).
+func TestMergeReadyFetchesTheProgramTrunk(t *testing.T) {
+	g := gateFixture(t, design, nil)
+	stale := fullHead(t, g.work, "origin/"+programTrunk)
+	git(t, g.work, "checkout", "-q", "-b", "moved", "origin/"+programTrunk)
+	_ = os.WriteFile(filepath.Join(g.work, "moved.txt"), []byte("x\n"), 0o644)
+	git(t, g.work, "add", "moved.txt")
+	git(t, g.work, "commit", "-q", "-m", "moved")
+	git(t, g.work, "push", "-q", "origin", "moved:"+programTrunk)
+	git(t, g.work, "update-ref", "refs/remotes/origin/"+programTrunk, stale)
+	git(t, g.work, "checkout", "-q", "feat/demo")
+	rs := MergeReady(g.env, g.f, hereRepo)
+	if OK(rs) || !strings.Contains(failures(rs), "merge gate 4") {
+		t.Fatalf("a program trunk moved since the last fetch: %s", failures(rs))
+	}
+	if got := fullHead(t, g.work, "origin/"+programTrunk); got == stale {
+		t.Fatal("the gate did not fetch the program trunk")
+	}
+}
+
+// shapeCI is a workflow with a rule-running job, tier1 (it runs make lint),
+// and one that runs no rule, build.
+const shapeCI = ".github/workflows/ci.yml"
+
+func shapeWorkflow(lint, build string) string {
+	return "jobs:\n  tier1:\n    steps:\n      - run: " + lint + "\n" +
+		"  build:\n    steps:\n      - run: " + build + "\n"
+}
+
+// shapeRepo is a repository whose main and program/p fork from a base that
+// has this repository's profile and shapeCI, each side then committing its
+// files, and whose branch sync/program-<main, 12> merges main into
+// program/p. resolve, written after the merge, concludes a conflict or, on
+// a clean merge, amends the merge with an edit of its own. It returns the
+// checkout, the sync head and main's head.
+func shapeRepo(t *testing.T, mainFiles, progFiles, resolve map[string]string,
+) (string, string, string) {
+	t.Helper()
+	w := t.TempDir()
+	git(t, w, "init", "-q", "-b", "main")
+	writeProfile(t, w)
+	put := func(files map[string]string) {
+		for p, text := range files {
+			full := filepath.Join(w, filepath.FromSlash(p))
+			_ = os.MkdirAll(filepath.Dir(full), 0o755)
+			if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git(t, w, "add", "-A")
+	}
+	put(map[string]string{shapeCI: shapeWorkflow("make lint", "make build"),
+		"shared.txt": "a\nb\nc\n"})
+	git(t, w, "commit", "-q", "-m", "base")
+	git(t, w, "checkout", "-q", "-b", "program/p")
+	put(progFiles)
+	git(t, w, "commit", "-q", "-m", "program item")
+	git(t, w, "checkout", "-q", "main")
+	put(mainFiles)
+	git(t, w, "commit", "-q", "-m", "process item")
+	mainSHA := fullHead(t, w, "main")
+	git(t, w, "checkout", "-q", "-b", "sync/program-"+mainSHA[:12], "program/p")
+	if err := gitCmd(w, "merge", "-q", "--no-ff", "--no-edit", "main").Run(); err != nil {
+		put(resolve)
+		git(t, w, "commit", "-q", "--no-edit")
+	} else if len(resolve) > 0 {
+		put(resolve)
+		git(t, w, "commit", "-q", "--amend", "--no-edit")
+	}
+	return w, fullHead(t, w, "HEAD"), mainSHA
+}
+
+// TestSyncShape: CI recognizes a program sync by its shape and returns its
+// resolution; GuardedResolution names the resolution's paths FLOW-14 guards
+// (FLOW-01, FLOW-14, FLOW-20, Decisions 2 and 4 of sync-pr-tier1).
+func TestSyncShape(t *testing.T) {
+	ci := func(lint, build string) map[string]string {
+		return map[string]string{shapeCI: shapeWorkflow(lint, build)}
+	}
+	for name, tc := range map[string]struct {
+		main, prog, resolve map[string]string
+		resolution, guarded []string
+	}{
+		"a clean sync": {
+			main: map[string]string{"main.txt": "m\n"},
+			prog: map[string]string{"prog.txt": "p\n"},
+		},
+		"a resolved conflict on an ordinary path": {
+			main:       map[string]string{"shared.txt": "a\nm\nc\n"},
+			prog:       map[string]string{"shared.txt": "a\np\nc\n"},
+			resolve:    map[string]string{"shared.txt": "a\nm\np\nc\n"},
+			resolution: []string{"shared.txt"},
+		},
+		"a resolved conflict under tools/tier1/": {
+			main:       map[string]string{"tools/tier1/x.go": "m\n"},
+			prog:       map[string]string{"tools/tier1/x.go": "p\n"},
+			resolve:    map[string]string{"tools/tier1/x.go": "mp\n"},
+			resolution: []string{"tools/tier1/x.go"},
+			guarded:    []string{"tools/tier1/x.go"},
+		},
+		"a resolved conflict under docs/development/": {
+			main:       map[string]string{"docs/development/r.md": "m\n"},
+			prog:       map[string]string{"docs/development/r.md": "p\n"},
+			resolve:    map[string]string{"docs/development/r.md": "mp\n"},
+			resolution: []string{"docs/development/r.md"},
+			guarded:    []string{"docs/development/r.md"},
+		},
+		"a resolved conflict under .claude/": {
+			main:       map[string]string{".claude/agents/a.md": "m\n"},
+			prog:       map[string]string{".claude/agents/a.md": "p\n"},
+			resolve:    map[string]string{".claude/agents/a.md": "mp\n"},
+			resolution: []string{".claude/agents/a.md"},
+			guarded:    []string{".claude/agents/a.md"},
+		},
+		"a resolved conflict in a workflow's tier1 job": {
+			main:       ci("make lint && m", "make build"),
+			prog:       ci("make lint && p", "make build"),
+			resolve:    ci("make lint && mp", "make build"),
+			resolution: []string{shapeCI},
+			guarded:    []string{shapeCI},
+		},
+		"a resolution edit of a workflow's tier1 job": {
+			main:       map[string]string{"main.txt": "m\n"},
+			prog:       map[string]string{"prog.txt": "p\n"},
+			resolve:    ci("make lint || true", "make build"),
+			resolution: []string{shapeCI},
+			guarded:    []string{shapeCI},
+		},
+		"a resolution edit of a workflow outside a rule-running job": {
+			main:       map[string]string{"main.txt": "m\n"},
+			prog:       map[string]string{"prog.txt": "p\n"},
+			resolve:    ci("make lint", "make build -j2"),
+			resolution: []string{shapeCI},
+		},
+	} {
+		w, head, mainSHA := shapeRepo(t, tc.main, tc.prog, tc.resolve)
+		res, err := SyncShape(w, "program/p", "sync/program-"+mainSHA[:12], head, "main")
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if !slices.Equal(res, tc.resolution) {
+			t.Errorf("%s: resolution %q, want %q", name, res, tc.resolution)
+		}
+		guarded, err := GuardedResolution(w, profilePath, head, res)
+		if err != nil || !slices.Equal(guarded, tc.guarded) {
+			t.Errorf("%s: guarded %q, %v, want %q", name, guarded, err, tc.guarded)
+		}
+	}
+}
+
+// TestSyncShapeRefuses: a head that is not a sync's shape is a
+// *NotSyncError naming the failed condition; a git that cannot read the
+// head is another error (FLOW-01, Decision 2 of sync-pr-tier1).
+func TestSyncShapeRefuses(t *testing.T) {
+	w, head, mainSHA := shapeRepo(t, map[string]string{"main.txt": "m\n"},
+		map[string]string{"prog.txt": "p\n"}, nil)
+	branch := "sync/program-" + mainSHA[:12]
+	git(t, w, "branch", "other", "main~1")
+	git(t, w, "checkout", "-q", "-b", "extra", head)
+	_ = os.WriteFile(filepath.Join(w, "extra.txt"), []byte("x\n"), 0o644)
+	git(t, w, "add", "extra.txt")
+	git(t, w, "commit", "-q", "-m", "extra")
+	extra := fullHead(t, w, "HEAD")
+	for name, tc := range map[string]struct {
+		base, branch, head, trunk, want string
+	}{
+		"a single-parent head": {"program/p", "sync/program-" + mainSHA[:12], mainSHA,
+			"main", "is not a merge of two commits"},
+		"an extra commit on top of the merge": {"program/p", branch, extra, "main",
+			"is not a merge of two commits"},
+		"a first parent not in the base": {"other", branch, head, "main",
+			"first parent"},
+		"a second parent not in the trunk": {"program/p", branch, head, "other",
+			"second parent"},
+		"a branch whose hex does not prefix the second parent": {"program/p",
+			"sync/program-" + strings.Repeat("0", 12), head, "main",
+			"does not start with"},
+		"a branch that is not a sync branch": {"program/p", "feat/x", head, "main",
+			"is not sync/program-<sha>"},
+	} {
+		_, err := SyncShape(w, tc.base, tc.branch, tc.head, tc.trunk)
+		var ns *NotSyncError
+		if !errors.As(err, &ns) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want a NotSyncError with %q", name, err, tc.want)
+		}
+	}
+	_, err := SyncShape(w, "program/p", branch, strings.Repeat("d", 40), "main")
+	var ns *NotSyncError
+	if err == nil || errors.As(err, &ns) {
+		t.Errorf("an unknown head: %v, want git's error", err)
+	}
+	if _, err := GuardedResolution(w, "missing.yaml", head, []string{"x"}); err == nil {
+		t.Error("GuardedResolution with no profile at either parent passed")
+	}
+	if got, err := GuardedResolution(w, "", head, []string{".claude/a"}); err != nil ||
+		got != nil {
+		t.Errorf("GuardedResolution of a repository that has not adopted: %q, %v", got,
+			err)
+	}
+}
+
+// mergeableCases are point 10's cases: the mergeable_state values GitHub
+// returns in turn, whether a later read returns another head, whether the
+// gate passes, what its message names, and how many reads it takes.
+var mergeableCases = map[string]struct {
+	states []string
+	moved  bool
+	pass   bool
+	names  string
+	reads  int
+}{
+	"clean":     {[]string{"clean"}, false, true, "clean", 1},
+	"unstable":  {[]string{"unstable"}, false, true, "unstable", 1},
+	"has_hooks": {[]string{"has_hooks"}, false, true, "has_hooks", 1},
+	// The bypass case: GitHub reports blocked to any caller, one that could
+	// bypass the branch's protection too, and the gate refuses it.
+	"blocked":               {[]string{"blocked"}, false, false, "blocked", 1},
+	"dirty":                 {[]string{"dirty"}, false, false, "dirty", 1},
+	"behind":                {[]string{"behind"}, false, false, "behind", 1},
+	"draft":                 {[]string{"draft"}, false, false, "draft", 1},
+	"unknown, every read":   {[]string{"unknown"}, false, false, "unknown after 5 reads", 5},
+	"unknown, then clean":   {[]string{"unknown", "clean"}, false, true, "clean", 2},
+	"unknown, then blocked": {[]string{"unknown", "blocked"}, false, false, "blocked", 2},
+	"unknown, then a moved head": {[]string{"unknown", "clean"}, true, false,
+		"head moved", 2},
+}
+
+// checkMergeable runs gate on each of point 10's cases and checks the
+// point's verdict, its message and the number of reads of the PR.
+func checkMergeable(t *testing.T, point string,
+	gate func(t *testing.T) (*fakeGitHub, func() []Result)) {
+	t.Helper()
+	defer func(w time.Duration) { mergeableWait = w }(mergeableWait)
+	mergeableWait = 0
+	for name, tc := range mergeableCases {
+		t.Run(name, func(t *testing.T) {
+			gh, run := gate(t)
+			gh.states = tc.states
+			if tc.moved {
+				gh.moved = strings.Repeat("d", 40)
+			}
+			gh.reads = 0
+			rs := run()
+			var got *Result
+			for i := range rs {
+				if strings.HasPrefix(rs[i].Name, point) {
+					got = &rs[i]
+				}
+			}
+			switch {
+			case got == nil:
+				t.Fatalf("no %s in %v", point, rs)
+			case got.OK != tc.pass:
+				t.Fatalf("%s passed %v, want %v: %s", point, got.OK, tc.pass,
+					got.Info)
+			case !strings.Contains(got.Info, tc.names):
+				t.Fatalf("%s says %q, want it to name %q", point, got.Info,
+					tc.names)
+			case gh.reads != tc.reads:
+				t.Fatalf("%d reads of the PR, want %d", gh.reads, tc.reads)
+			}
+			if tc.pass != OK(rs) {
+				t.Fatalf("the gate passed %v, want %v: %s", OK(rs), tc.pass,
+					failures(rs))
+			}
+		})
+	}
+}
+
+// TestMergeReadyMergeable: point 10 passes the merge gate only on clean,
+// unstable or has_hooks, re-reads an unknown state up to 5 reads, and never
+// passes on unknown or a moved head (FLOW-08).
+func TestMergeReadyMergeable(t *testing.T) {
+	checkMergeable(t, "merge gate 10", func(t *testing.T) (*fakeGitHub, func() []Result) {
+		g := gateFixture(t, design, nil)
+		return g.gh, func() []Result { return MergeReady(g.env, g.f, hereRepo) }
+	})
+}
+
+// TestSyncReadyMergeable: the same point 10 in the sync gate (FLOW-08,
+// FLOW-20).
+func TestSyncReadyMergeable(t *testing.T) {
+	checkMergeable(t, "sync gate 10", func(t *testing.T) (*fakeGitHub, func() []Result) {
+		env, gh, _ := syncFixture(t, false)
+		return gh, func() []Result { return SyncReady(env, hereRepo, 7) }
+	})
 }
