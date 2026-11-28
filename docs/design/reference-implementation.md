@@ -93,9 +93,13 @@ text itself uses since `wf-gate-rest`.
    signed ledger content) and says plainly that verification an operator
    configures is honored, and that the ledger's own signatures are the
    ledger, not trust in the system. Lost: a blanket "no verification".
-3. **"Verifies nothing by default" is about where components come from**
-   (a3), with "unless a design the human approved says otherwise". Lost:
-   no exception (a future approved need would need a rule change).
+3. **"Verifies nothing by default" covers every integrity check of a
+   component** (a3, Jeff: (b)), a digest the configured source supplies
+   included, with "unless the operator configures it or a design the human
+   approved says otherwise". The ledger's own hashes and signatures are its
+   output, not a check. Lost: provenance only (a3 (a), which let a
+   source-supplied digest be checked by default); no exception (a future
+   approved need would need a rule change).
 4. **The umbrella test gains U6** for program designs; the existing U6 and
    U7 become U7 and U8. A failed U6 is component design, so it goes to
    Jeff's review like U1 to U5 (a7). Lost: a FLOW-19 list entry (a4).
@@ -136,7 +140,7 @@ None.
   against BuildWarden's releases unless configured; the ledger's
   signatures, the build's TLS trust and a digest the operator's own
   configured source supplies are not "verification" in this sense; (b)
-  every integrity check. Proceeding with (a). Confirm. Flagged: touches
+  every integrity check. Jeff: (b), on 2026-11-28; folded into GLOBAL-12. Flagged: touches
   what a driver checks before it runs the relay (env-relay).
 - **a4. No FLOW-19 or template change.** Options: (a) none: GLOBAL-12 is
   a rule like any other, which the review reads, and U6 covers program
@@ -191,7 +195,7 @@ A subsection after **Where the program ends**:
 > component's build comes from (a release, an internal mirror, a local
 > path, a self-built environment) and how it is verified are the
 > operator's configuration, and the reference drivers verify nothing by
-> default. The ledger records the build's inputs and environment; what is
+> default, not even a digest the source itself supplies. The ledger records the build's inputs and environment; what is
 > known about the relay or another component is unsigned metadata at
 > most, as trustworthy as the system around it
 > (`specs/build-ledger/v1.md`, **What the record proves**). A relay the
@@ -287,8 +291,9 @@ entries:
 
 ## Defaults and overrides
 
-- **The reference implementation verifies nothing by default about where
-  its components came from** (GLOBAL-12, new default as a rule). Obvious
+- **The reference implementation verifies nothing by default**: no
+  integrity check of a component runs unless configured (GLOBAL-12, new
+  default as a rule; a3 (b)). Obvious
   choice (GLOBAL-09): trust is the operator's, so the operator says what
   to check. Override: the operator's configured verification, used
   exclusively (GLOBAL-10), or a design the human approved. No fallback.
@@ -346,15 +351,16 @@ Current: none. Proposed, after GLOBAL-11:
 >   an allow list, nothing) are configured, and each source is used as any
 >   other (GLOBAL-10). A release may be the default source; it is not a
 >   preferred one.
-> - **The reference implementation verifies nothing by default** about
->   where its components came from, unless a design the human approved
->   (FLOW-19) says otherwise: it runs what the configured source gives it.
+> - **The reference implementation verifies nothing by default.** No
+>   integrity check of a component (a digest, a signature, an allow list),
+>   not even of a digest the configured source itself supplies, runs unless
+>   the operator configures it or a design the human approved (FLOW-19)
+>   says otherwise: it runs what the configured source gives it.
 >
 > This rule does not forbid integrity mechanisms. Verification the
-> operator configures is honored, a digest that the configured source
-> itself supplies may be checked, and the ledger's own hashes and
-> signatures (RELAY-01 to RELAY-05) are what the ledger is, not trust in
-> the system.
+> operator configures is honored, and the ledger's own hashes and
+> signatures (RELAY-01 to RELAY-05) are what the ledger produces, not a
+> check of the system.
 >
 > The agent part judges a design, in its review (FLOW-19) and, for a
 > program item, the umbrella test, and a diff, in tier 2. Each of these is
@@ -426,6 +432,24 @@ parses, LINT-01), and `wf check` for the approved wording (FLOW-14). Tier
    `workflow-tick/SKILL.md`.
 
 ## Design review
+
+- r1, 2026-11-28: approved at {SHA}, read at 743f111. Jeff reviewed the
+  design in the attended session (workflow-human).
+  - Each rule change was asked on its own:
+    - rule change GLOBAL-12 approved at {SHA} (asked at 743f111; its
+      default-verification bullet and closing paragraph reworded by a3's
+      fold-in)
+    - rule change FLOW-11 approved at {SHA}
+  - a1 (a), a2 (a), a5 (a): as recommended.
+  - a3 (b), a change: "verifies nothing by default" covers every integrity
+    check of a component, a digest the configured source supplies
+    included, unless the operator configures it or an approved design says
+    otherwise. Folded into GLOBAL-12, Decision 3, Defaults and the
+    componentization.md subsection.
+  - a4, a6, a7 as recommended (batch).
+  - Sequencing: relay-release-forms-spec's f1-design-r3 is held until this
+    item's PR is merged to main.
+  - sitting: 2026-11-28, asks: 8 (1 a batch covering a4, a6 and a7)
 
 ## Consolidation
 
