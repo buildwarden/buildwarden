@@ -429,6 +429,56 @@ Written after the process test (FLOW-20). Outline, in order:
 
 ## Design review
 
+- r1, 2026-11-28: process test passed at b4a863e8 (FLOW-20). Judged by a
+  wf-review session that did not write the design (worker
+  cloud/20261128T185447Z-b's x2-process-test).
+  - **P1, payoff shown.** Checked, not taken on the design's word: 11 of the
+    114 run logs in `~/.local/state/buildwarden-native/logs` contain
+    "skipping windows-hyperv", the first 20261120T231002Z and the last
+    20261127T111001Z, as Problem says; `backlog/native-gaps.yaml` holds both
+    windows-hyperv gaps it names (`loop-native-lead-windows-wrapper`,
+    `loop-native-lead-cleanup`), each `status: open`; `componentization.md`
+    row K3's done-when is native validation, and the Hyper-V pilot (K3)
+    and the drivers' build-link classes (S3) are program rows. While the
+    host is stale every `host:windows-hyperv` step or gap waits for an
+    attended sitting of Jeff's with nothing to judge, FLOW-20's third kind;
+    the figure, about one such sitting a week (two with a return), at least
+    30 minutes each, through the driver phases, is reached from K1's pace
+    and shown. The test half removes the FLOW-17 push confirmation with one
+    answer on windows-desktop. Cost: one process item of four steps. Met.
+  - **P2, no reserved rule touched.** Read by effect. The paths reached
+    (`tools/workflow/cmd/wf/native.go` and its tests,
+    `tools/workflow/queue/commit.go`, `digest.go`,
+    `tools/workflow/native/native-tick.sh`, `push_test.go`, `tag_test.go`)
+    are machinery, none in the profile's `rules.paths`
+    (`docs/development/`, `tools/tier1/`, `tools/workflow/check/`,
+    `docs/design/TEMPLATE.md`); `rule_changes` is empty; `.claude/`,
+    `config.yaml`, `hosts.yaml` and the settings allow lists are untouched,
+    so no limit, budget or permission rises. The restored windows-hyperv
+    prepare is not new authority: before #130 (480e205c) the wrapper ran
+    `tools/relay-vm/hyperv/refresh-cache.sh` itself unattended
+    (`native-tick.sh:339` at 480e205c^), and the profile still names that
+    command; Decision 1 only makes the command mean on Windows what it
+    means on Linux and macOS. A failed prepare still stales its host. The
+    push and tag guards (`native-push.sh:75-78`, `native-tag.sh`) and wf's
+    clone check are unchanged; only the fixtures' origin spelling changes,
+    to a form the guards already accept, and the refusal cases still
+    refuse. `stateGit.change` (T3) decides only whether `settle` rewrites a
+    renumbered file; it gates nothing of Jeff's and stops no loop, and
+    reading CRLF as LF narrows "other" only for a CR-only difference, which
+    git itself reports clean. The tests that stop the loop (`make test`)
+    keep what they assert; T1 and the fixtures make them deterministic, T3
+    and T5 fix the code they found. The prompt change in `native-tick.sh`
+    adds the cause to the stale-host sentence and keeps "skip their steps
+    and gaps this run". No rule about security, merging, pushing or tags
+    changes; `security_boundary: none` holds.
+  - **P3.** Agreed on P1 and P2.
+  - Notes for Implement, not findings: on Windows `LookPath("bash")` can
+    resolve to WSL's `C:\Windows\System32\bash.exe` when Git's `usr/bin`
+    is not ahead of it on `PATH`; Tier 2 case (2) should run under the
+    scheduled task's `PATH`. `TestNativeInterpreter` could add a `#!` line
+    with CRLF ends, as checkouts under `core.autocrlf=true` may carry them.
+
 ## Consolidation
 
 ## Rollback notes
