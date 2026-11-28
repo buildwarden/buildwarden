@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -51,31 +52,34 @@ func (s *State) Digest() ([]string, error) {
 	return out, nil
 }
 
+// digestDay builds one day's page. Its paths are slash-separated from the
+// state's root, as wf commit stages them; at reaches them on disk.
 func (s *State) digestDay(day string) ([]string, error) {
-	page := filepath.Join(DigestDir, day+".md")
-	dir := filepath.Join(DigestDir, day)
+	at := func(p string) string { return filepath.Join(s.Dir, filepath.FromSlash(p)) }
+	page := path.Join(DigestDir, day+".md")
+	dir := path.Join(DigestDir, day)
 	var out []string
-	old, err := os.ReadFile(filepath.Join(s.Dir, page))
+	old, err := os.ReadFile(at(page))
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
 		return nil, err
 	case !strings.HasPrefix(string(old), digestMark):
-		moved := filepath.Join(dir, earlierPage)
-		if _, err := os.Stat(filepath.Join(s.Dir, moved)); err == nil {
+		moved := path.Join(dir, earlierPage)
+		if _, err := os.Stat(at(moved)); err == nil {
 			return nil, fmt.Errorf("%s was written by hand, and %s already exists: "+
 				"move its text into a run's file by hand", page, moved)
 		}
-		if err := os.WriteFile(filepath.Join(s.Dir, moved), old, 0o644); err != nil {
+		if err := os.WriteFile(at(moved), old, 0o644); err != nil {
 			return nil, err
 		}
 		out = append(out, moved)
 	}
-	text, err := DigestPage(filepath.Join(s.Dir, dir), day)
+	text, err := DigestPage(at(dir), day)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(s.Dir, page), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(at(page), []byte(text), 0o644); err != nil {
 		return nil, err
 	}
 	return append(out, page), nil
