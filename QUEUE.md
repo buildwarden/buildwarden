@@ -52,6 +52,7 @@ None.
 - sync buildwarden/buildwarden sync/program-7535e6ca3d28 at `5cd8eaa`: sync/program-7535e6ca3d28 pushed at 5cd8eaac41af: a clean merge (cloud/20261127T105616Z, 2026-11-27)
 - merge buildwarden/buildwarden #148 at `d88e25f`: loop merge of the program sync #148 (main 7535e6c into program/componentization) by REST PUT pinned to 5cd8eaa after wf check -sync passed every point incl. point 10 (mergeable_state clean); the first loop merge through wf-gate-rest (cloud/20261127T105616Z, 2026-11-27)
 - tag-due buildwarden/buildwarden v0.7.0-dev.1 at `d88e25f`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261128T105539Z, 2026-11-28)
+- tag buildwarden/buildwarden v0.7.0-dev.1 at `d88e25f`: created by native-tag.sh (host:windows-any/windows-desktop.attended-20261128T183752Z, 2026-11-28)
 
 ## Active
 

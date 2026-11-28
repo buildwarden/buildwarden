@@ -97,3 +97,10 @@
   head: d88e25fe2869564852e2af9f32d9a0bb819b0192
   ref: v0.7.0-dev.1
   note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-11-28T18:38:03Z
+  by: host:windows-any/windows-desktop.attended-20261128T183752Z
+  kind: tag
+  repo: buildwarden/buildwarden
+  head: d88e25fe2869564852e2af9f32d9a0bb819b0192
+  ref: v0.7.0-dev.1
+  note: created by native-tag.sh
