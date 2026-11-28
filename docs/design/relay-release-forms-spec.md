@@ -965,6 +965,35 @@ first (LOOP-02):
   amended (b8); `repos` unchanged, `areas` widened from `designs` to seven,
   `seams` from one to three.
 
+- r2, 2026-11-28: changes. Read at e5be8a8, in the attended session
+  (workflow-human), stopped at b1.
+  Jeff, 2026-11-28 review r2 (changes), on b1 and the role of BuildWarden.
+  BuildWarden is a reference implementation: it shows the model, the ledger
+  specification, and the promise of a complete-inputs document provided and
+  signed by secured infrastructure providers, through an already-working
+  system that build executors may use or replace with their own internally
+  secured version suited to their architecture. It standardizes interfaces
+  and components and offers reasonable optimizations; it must not deep-
+  couple them. (1) The ledger records inputs and the build environment,
+  which may include statically incorporated inputs such as system libraries.
+  It does not record the relay in a signed way: anything about the relay is
+  metadata, only as trustworthy as the system around it, which is outside
+  the relay's control. Drop b7's signed or required relay record; at most
+  unsigned, optional metadata. (2) An internally patched or rebuilt relay is
+  not less trustworthy than an official build, and nothing may create that
+  expectation for consumers: no trust root in BuildWarden's releases, no
+  pinning of BuildWarden's manifest hash built into BuildWarden. (3) The
+  manifest is descriptive only (files, platforms, roles, digests as
+  information). (4) The reference drivers verify nothing by default: they
+  run what the operator's configured source gives them (a release, an
+  internal mirror, a local path, or a self-built environment); sources are
+  configurable and pluggable. (5) b2 to b4 (launch interface, environment
+  requirements, platforms) and b6 (the preference list with self-built)
+  stand as interface standards unless the redo finds they assume (1) to (4).
+  Rework b1, b5, b7 to b13 and the umbrella amendments (b8) accordingly. b14
+  is not yet asked.
+  - sitting: 18:55-19:10 UTC, asks: 2
+
 ## Consolidation
 
 ## Rollback notes
