@@ -36,7 +36,7 @@ steps:
   - id: f1-answer-q1
     phase: 1
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -210,11 +210,12 @@ questions:
     recommended: (a)
   - id: q1
     kind: blocking
-    status: open
+    status: answered
     question: 'Hold (Jeff, 2026-11-28): redo f1-design-r3 only once reference-implementation''s GLOBAL-12 is on main, so the redo is written and umbrella-tested (U6) against it.'
     options:
       - resume it
     recommended: resume it
+    answer: 'resume it (Jeff, 2026-11-28): reference-implementation merged to main at 4140bef (PR #151)'
     resumes: reference-implementation merged to main
 history:
   - at: 2026-11-20T22:53:31Z
@@ -283,3 +284,9 @@ history:
   - at: 2026-11-28T19:39:20Z
     by: human/jeff
     event: 'on hold (q1, resumes: reference-implementation merged to main): Hold (Jeff, 2026-11-28): redo f1-design-r3 only once reference-implementation''s GLOBAL-12 is on main, so the redo is written and umbrella-tested (U6) against it.'
+  - at: 2026-11-28T19:52:52Z
+    by: human/jeff
+    event: 'blocking question q1 answered: resume it (Jeff, 2026-11-28): reference-implementation merged to main at 4140bef (PR #151)'
+  - at: 2026-11-28T19:52:52Z
+    by: human/jeff
+    event: done f1-answer-q1
