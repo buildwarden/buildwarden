@@ -12,7 +12,7 @@ areas:
   - driver/container
   - book
   - designs
-declared: e6ef4a7
+declared: 3b7cfff
 alters_relationships: false
 design_review: required
 source: 'native driver-contract-runtime-check-finch on main c52926df (host:macos-finch/macbook.20261123T220740Z): finch v1.19.0 starts a stopped VM on ''finch version'' and exits 0 after ~11.8 s, so warden build --runtime finch and warden doctor kill the query at 10 s, report ''`finch version` failed'', and leave the VM starting (Running afterwards); the next build passes. The design''s premise that ''finch version'' exits non-zero with the VM stopped does not hold. Logs: native/macos-finch/2026-11-23/runtime-check.log Jeff''s decision (2026-11-23, attended macbook session): the check uses `finch vm status` as its confirmation that the finch binary works and the VM is available, in place of `finch version`. A VM that is not running is started only when the run is attended (a person at a terminal), with the start shown; unattended, warden refuses up front with the fixable error and the `finch vm start` hint, as today.'
@@ -38,7 +38,7 @@ steps:
     lease:
       claimed_by: ""
       expires: null
-    note: 'Blocking native validation (design Validation plan; FLOW-09), on the branch after consolidation, on macOS with finch v1.19.0 or later. (1) VM Running: finch vm status prints Running (record exit code and time); warden doctor --runtime finch and warden doctor print container runtime: finch and ok; a default build succeeds and its ledger verifies. (2) finch vm stop; finch vm status prints Stopped (exit code, time); run it three times, the VM is still Stopped. (3) Unattended (the session''s own shell; record that /dev/tty does not open): with the VM stopped, time warden build --runtime finch is refused within 2 s with "container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)" and the finch vm start hint, leaves no output directory, and the VM is still Stopped; the same with nothing named. (4) VM stopped: time warden doctor --runtime finch and time warden doctor are each blocked within 2 s naming the state, exit 1 with no ok, VM still Stopped; the same under script -q /dev/null (a controlling terminal): doctor does not start it. (5) Attended, simulated with script -q /dev/null dist/warden build --runtime finch ... (or by Jeff at a terminal if the session cannot run script): with the VM stopped, the build prints the start line and finch''s output, the VM is Running, and the build succeeds and verifies; the same with nothing named. (6) go test ./driver/container/... passes on macOS. Do not run finch vm remove or finch vm init. Leave the VM Running, as found. Evidence under native/macos-finch/<date>/.'
+    note: 'Blocking native validation (design Validation plan; FLOW-09), on the branch after consolidation, on macOS with finch v1.19.0 or later, with [driver.container] start_finch_vm unset (true, the default) and false (in a file given with --config). (1) VM Running: finch vm status prints Running (record exit code and time); warden doctor --runtime finch and warden doctor print container runtime: finch and ok; a default build succeeds and its ledger verifies. (2) finch vm stop; finch vm status prints Stopped (exit code, time); run it three times, the VM is still Stopped. Record finch vm start --help. (3) Setting true (unset), VM stopped: time warden build --runtime finch prints the start line naming [driver.container] start_finch_vm and the default, then finch''s output; the VM is Running; the build succeeds and verifies. Record the start''s duration. Stop the VM and repeat with nothing named, recording which other runtimes are installed and up; then once more from a shell with no controlling terminal (the session''s own): same result, there is no attended distinction. (4) Setting false, VM stopped: time warden build --config <file> --runtime finch fails within about 12 s with "its VM is not running (`finch vm status`: Stopped)" and the fix naming the setting and the file, leaves its output directory, VM still Stopped; with nothing named, refused before any output directory with the state and setting named, VM still Stopped. (5) Doctor, VM stopped: setting true, warden doctor --runtime finch and warden doctor each print container runtime: finch, the line naming the setting and finch vm start, and ok, exit 0, within 12 s, VM still Stopped; setting false, each blocked with the error naming the setting, exit 1, no ok, VM still Stopped. (6) Where podman or docker can be up: with it up and finch stopped, warden build with nothing named uses it and finch stays Stopped; where neither is installed, record that. (7) go test ./driver/container/... passes on macOS. Do not run finch vm remove or finch vm init. Leave the VM Running, as found. Evidence under native/macos-finch/<date>/.'
   - id: f1-design-r2
     phase: 1
     affinity: cloud
@@ -54,56 +54,66 @@ budget:
     runs: 2
     steps: 3
 questions:
-  - id: a1
-    kind: assumed
-    status: open
-    question: 'Flagged: it defines Jeff''s "attended" (2026-11-23) for the first time, and option B is a change to the driver-contract seam. A run is attended when the container driver has a controlling terminal (design Decision 3): /dev/tty (macOS, Linux) or CONIN$ (Windows) opens; warden passes nothing, no setting. warden runs the driver with pipes for its standard streams, so the driver cannot test them itself.'
-    options:
-      - '(A) as stated: the driver''s controlling terminal, no seam change'
-      - '(B) warden tests its own stdin and stderr with isatty and passes attended in run''s request: a change to specs/driver-contract/v1.md'
-      - (C) an explicit setting, [driver.container] start_vm
-    recommended: (A) as stated
   - id: a2
     kind: assumed
     status: open
-    question: 'Linux finch keeps `finch version` (design Decision 2): by runtime.GOOS, Linux finch, which has no VM and no vm command, is checked with its version query as on main and never started; macOS and Windows use finch vm status. No fallback from vm status to finch version.'
+    question: 'Linux finch keeps `finch version` (design Decision 2): by runtime.GOOS, Linux finch is checked with its version query as on main, never started, and does not read start_finch_vm. As Jeff said at r1; confirm.'
     options:
-      - (A) as stated
-      - (B) vm status on every host, falling back to finch version when it fails
-    recommended: (A) as stated
+      - '(A) as stated'
+      - '(B) vm status on every host, falling back to finch version when it fails'
+    recommended: '(A) as stated'
   - id: a3
     kind: assumed
     status: open
-    question: 'warden doctor never starts finch''s VM (design Decision 6): it reports a stopped finch as blocked with the start hint, attended or not; Jeff''s "the run" is read as a build or shell, and doctor is a check (UX-04).'
+    question: 'Doctor never starts finch''s VM (design Decision 6): it asks finch vm status only. As Jeff said at r1; confirm.'
     options:
-      - (A) as stated
-      - (B) doctor at a terminal starts it as a build does
-    recommended: (A) as stated
-  - id: a4
-    kind: assumed
-    status: open
-    question: 'Flagged: departs from driver-contract Decision 26 (Jeff, 2026-11-22: the probe makes no engine call; an engine that is down fails at the build''s first call, leaving the output directory) for finch, on a reading of Jeff''s 2026-11-23 "refuses up front". The unattended refusal of a stopped finch is in the probe of run, before any output directory; the attended start is in run, outside the probe''s 30 s limit (design Decision 4).'
-    options:
-      - '(A) as stated: refuse in the probe, start in run'
-      - '(B) Decision 26''s placement: the probe asks nothing; run''s first engine call refuses or starts, leaving the output directory'
-    recommended: (A) as stated
+      - '(A) as stated'
+      - '(B) doctor starts it when start_finch_vm is true'
+    recommended: '(A) as stated'
   - id: a5
     kind: assumed
     status: open
-    question: Detection with nothing named passes a stopped finch over like any runtime that is down, and an attended build starts finch's VM only when no runtime is up and finch is installed with its VM Stopped (design Decision 7).
+    question: 'Detection prefers a runtime that is up (design Decision 7): a stopped finch is passed over, and is the runtime (started by run) only when none is up and start_finch_vm is true. As Jeff said at r1; confirm.'
     options:
-      - (A) as stated
-      - '(B) finch first means finch: an attended build starts its VM even when podman or docker is up'
-      - (C) detection never starts a VM; only a named finch is started
-    recommended: (A) as stated
+      - '(A) as stated'
+      - '(B) finch first means finch: its VM is started even when podman or docker is up'
+      - '(C) detection never starts a VM; only a named finch is started'
+    recommended: '(A) as stated'
   - id: a6
     kind: assumed
     status: open
-    question: 'The attended `finch vm start` has no time limit of its own (design Decision 4): the person at the terminal sees its output and can interrupt it.'
+    question: 'The start has no time limit of warden''s own (design Decision 8, settled again under the setting): finch vm start runs until it ends, bounded by finch''s and lima''s own wait; a signal to warden stops it. A limit that kills the start would leave the VM starting behind an error that says it is not, the defect itself.'
     options:
-      - (A) as stated
-      - (B) a limit such as 120 s, a new default with no override
-    recommended: (A) as stated
+      - '(A) as stated'
+      - '(B) a fixed 120 s, a new default with no override; the start is killed and the build fails'
+      - '(C) (B) with a key, such as [driver.container] finch_vm_start_timeout'
+    recommended: '(A) as stated'
+  - id: a7
+    kind: assumed
+    status: open
+    question: 'Flagged: Jeff asked for the name to be put to him, and it is a new user-facing key (UX-01, UX-03). The setting is [driver.container] start_finch_vm, a boolean key of the container driver''s own (settings.go, beside cli and relay_image), default true, no flag (the kit''s Bool flag can only turn a value on), no environment variable (DRV-C9), read by run and doctor, finch on macOS and Windows only (design Decision 3).'
+    options:
+      - '(A) [driver.container] start_finch_vm = true, as stated'
+      - '(B) [driver.container] finch_vm = "start" | "require", a string with room for more'
+      - '(C) a general [driver.container] start_vm for every runtime with a VM or machine'
+    recommended: '(A) as stated'
+  - id: a8
+    kind: assumed
+    status: open
+    question: 'Flagged: it reads Jeff''s r1 "reports it stopped", which does not say whether the report blocks. With start_finch_vm true, doctor reports a stopped finch VM (start hint and the setting''s name) but is not blocked: it prints ok and exits 0, since the build it vouches for would start the VM; with the setting false it is blocked (design Decision 6).'
+    options:
+      - '(A) as stated'
+      - '(B) blocked whatever the setting says'
+      - '(C) not blocked, and no line either'
+    recommended: '(A) as stated'
+  - id: a9
+    kind: assumed
+    status: open
+    question: 'With start_finch_vm true, the start is at the build''s first engine call (checkEngine), not in the probe (design Decision 4): a named finch is asked nothing in the probe whatever the setting says, so a start that fails leaves the output directory, as any failed build does; one placement for both values, Decision 26''s.'
+    options:
+      - '(A) as stated'
+      - '(B) the probe asks finch vm status, and run starts it before writing the state file'
+    recommended: '(A) as stated'
 history:
   - at: 2026-11-23T22:15:02Z
     by: host:macos-finch/macbook.20261123T220740Z
@@ -153,3 +163,6 @@ history:
   - at: 2026-11-28T18:50:03Z
     by: cloud/20261128T185300Z
     event: claimed f1-design-r2 until 2026-11-28T20:50:03Z
+  - at: 2026-11-28T18:53:58Z
+    by: cloud/20261128T185300Z
+    event: 'declared at 3b7cfff: nothing changed'
