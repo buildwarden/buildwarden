@@ -23,7 +23,7 @@ steps:
   - id: x2-design-review
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -42,11 +42,11 @@ budget:
     steps: 4
   spent:
     runs: 1
-    steps: 1
+    steps: 2
 questions:
   - id: a1
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: it moves the release gate''s tier 1 (LINT-03, LINT-04) onto every trunk push and adds guidance on merging to a trunk (FLOW-08), rules FLOW-20 reserves to Jeff, and departs from main.yml tier1''s per-push scope. The lasting guard against a merge dropping a Tier1-Allow suppression the release gate needs (design Decisions 1, 3).'
     options:
       - '(a) a repository setting only (Jeff''s: no squash, or keep COMMIT_MESSAGES)'
@@ -54,32 +54,36 @@ questions:
       - (c) rule or documentation text only (a PR carrying trailers merges with a merge commit)
       - (d) every push to a trunk or program trunk runs the release gate's tier 1 (tier1 -base <previous final tag>), plus the text of (c) at the merge point
     recommended: (d)
+    answer: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)
   - id: a2
     kind: assumed
-    status: open
+    status: confirmed
     question: How the push step is written (design Decision 2).
     options:
       - (a) copy release.yml's tier1 lines into main.yml (no -no-design, with tier1 designs -all), release.yml unedited
       - (b) a shared script that release.yml also calls
       - (c) as (a) with -no-design
     recommended: (a)
+    answer: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)
   - id: a3
     kind: assumed
-    status: open
+    status: confirmed
     question: 'The merge point (design Decision 3): what tells the merger a squash must keep the trailers; no repository setting is changed by the loop.'
     options:
       - (a) wf-publish's PR body lists the Tier1-Allow lines verbatim and asks for a merge commit or a squash that keeps them; workflow-human item 6 says the same for the program landing; CONTRIBUTING.md explains it
       - (b) detection only, no text
       - (c) (a) plus a repository setting change, which is Jeff's
     recommended: (a), no setting changed by the loop
+    answer: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)
   - id: a4
     kind: assumed
-    status: open
+    status: confirmed
     question: The rule text (design Decision 4, Rule changes).
     options:
       - (a) amend LINT-04 to name the push run over last-release-tag..HEAD
       - (b) leave the rules and change only CI
     recommended: (a)
+    answer: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)
 history:
   - at: 2026-11-28T18:43:32Z
     by: host:windows-any/windows-desktop.attended-20261128T183752Z
@@ -102,3 +106,21 @@ history:
   - at: 2026-11-28T19:06:06Z
     by: cloud/20261128T185447Z
     event: entered phase 2 (implement)
+  - at: 2026-11-28T19:13:32Z
+    by: human/jeff
+    event: 'assumed question a1 confirmed: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)'
+  - at: 2026-11-28T19:13:32Z
+    by: human/jeff
+    event: 'assumed question a2 confirmed: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)'
+  - at: 2026-11-28T19:13:32Z
+    by: human/jeff
+    event: 'assumed question a3 confirmed: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)'
+  - at: 2026-11-28T19:13:32Z
+    by: human/jeff
+    event: 'assumed question a4 confirmed: as recommended, Jeff, 2026-11-28 (design review r1, approved at 529ff0eb)'
+  - at: 2026-11-28T19:13:33Z
+    by: human/jeff
+    event: claimed x2-design-review until 2026-11-28T21:13:33Z
+  - at: 2026-11-28T19:13:33Z
+    by: human/jeff
+    event: done x2-design-review
