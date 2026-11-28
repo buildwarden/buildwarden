@@ -5,7 +5,7 @@ kind: process
 follows: loop-repository
 status: in_progress
 round: process
-phase: 3
+phase: 4
 design: docs/design/native-prepare-windows-exec.md
 branch: feat/native-prepare-windows-exec
 declared: b4a863e8
@@ -42,6 +42,13 @@ steps:
       expires: null
   - id: x3-merge
     phase: 3
+    affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x4-close
+    phase: 4
     affinity: cloud
     status: pending
     lease:
@@ -154,3 +161,9 @@ history:
   - at: 2026-11-28T19:58:45Z
     by: cloud/20261128T185447Z-b
     event: entered phase 3 (merge)
+  - at: 2026-11-28T20:51:09Z
+    by: cloud/20261128T205109Z
+    event: done x3-merge
+  - at: 2026-11-28T20:51:09Z
+    by: cloud/20261128T205109Z
+    event: entered phase 4 (close)

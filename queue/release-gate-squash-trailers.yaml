@@ -5,7 +5,7 @@ kind: process
 follows: http-body-path-drift
 status: in_progress
 round: process
-phase: 3
+phase: 4
 design: docs/design/release-gate-squash-trailers.md
 branch: feat/release-gate-squash-trailers
 declared: 529ff0eb
@@ -42,6 +42,13 @@ steps:
       expires: null
   - id: x3-merge
     phase: 3
+    affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x4-close
+    phase: 4
     affinity: cloud
     status: pending
     lease:
@@ -144,3 +151,9 @@ history:
   - at: 2026-11-28T19:46:56Z
     by: cloud/20261128T185447Z
     event: entered phase 3 (merge)
+  - at: 2026-11-28T20:51:09Z
+    by: cloud/20261128T205109Z
+    event: done x3-merge
+  - at: 2026-11-28T20:51:09Z
+    by: cloud/20261128T205109Z
+    event: entered phase 4 (close)
