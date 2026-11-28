@@ -1,11 +1,11 @@
 feature: release-gate-squash-trailers
 title: The release gate keeps a squash-merged PR's Tier1-Allow trailers
-priority: 1
+priority: 3
 kind: process
 follows: http-body-path-drift
 status: in_progress
 round: process
-phase: 2
+phase: 3
 design: docs/design/release-gate-squash-trailers.md
 branch: feat/release-gate-squash-trailers
 declared: 529ff0eb
@@ -14,7 +14,7 @@ design_review: required
 source: 'windows-desktop attended native session 20261128T183752Z: the release workflow for v0.7.0-dev.1 (created by native-tag.sh at d88e25fe on program/componentization) failed its tier1 job, https://github.com/buildwarden/buildwarden/actions/runs/46176904798: MUST specs/metadata-http-body/v1.md [RELAY-05 schema-doc] changed without v1.schema.json (tier1 -base v0.6.0). The change is #93 (http-body-path-drift), a prose-only erratum whose PR commits carry ''Tier1-Allow: RELAY-05 specs/metadata-http-body/v1.md: ...'' trailers, but its squash commit 353e8a7d does not, so the release diff v0.6.0..tag finds no allow. On main too (353e8a7d is in main); every pre-release and release tag from main or the program trunk fails the gate until fixed. v0.7.0-dev.1 exists with no release (tags immutable); relay-image passed.'
 pr:
   number: 150
-  ci: pending
+  ci: green
   head: 5bea9b2725851bdea322be72662eb33e053f01bf
 steps:
   - id: x1-design
@@ -34,12 +34,19 @@ steps:
   - id: x2-implement
     phase: 2
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - x2-design-review
     lease:
-      claimed_by: cloud/20261128T185447Z
-      expires: 2026-11-28T21:13:42.0582988Z
+      claimed_by: ""
+      expires: null
+  - id: x3-merge
+    phase: 3
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -131,3 +138,9 @@ history:
   - at: 2026-11-28T19:13:42Z
     by: cloud/20261128T185447Z
     event: claimed x2-implement until 2026-11-28T21:13:42Z
+  - at: 2026-11-28T19:46:56Z
+    by: cloud/20261128T185447Z
+    event: done x2-implement
+  - at: 2026-11-28T19:46:56Z
+    by: cloud/20261128T185447Z
+    event: entered phase 3 (merge)

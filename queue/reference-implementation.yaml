@@ -1,6 +1,6 @@
 feature: reference-implementation
 title: 'BuildWarden is a reference implementation: trust is the operator''s, components standardize interfaces and never hard-link to BuildWarden''s releases or verification'
-priority: 2
+priority: 1
 kind: process
 status: in_progress
 round: process

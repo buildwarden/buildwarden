@@ -1,6 +1,6 @@
 feature: native-prepare-windows-exec
 title: wf on Windows - native runs the profile's .sh commands and says why one failed; its tests pass
-priority: 3
+priority: 2
 kind: process
 follows: loop-repository
 status: in_progress
