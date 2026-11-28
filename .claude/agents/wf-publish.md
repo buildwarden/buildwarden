@@ -63,7 +63,12 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**
   section lists each queue item that `follows` this one, as "<slug> (follows <feature>)", or says
-  none (FLOW-09). Record `pr.number` in the queue file. When the queue
+  none (FLOW-09). When `git log --format=%B <trunk>..<head>` has lines
+  matching `^Tier1-Allow:`, a **Tier1-Allow trailers** section lists each
+  such line verbatim, and says: "Merge with a merge commit, or keep these
+  lines in the squash message: tier 1 reads them from the trunk's history,
+  and a squash that drops them fails the next push's `ci` (LINT-04)."
+  Otherwise the body has no such section. Record `pr.number` in the queue file. When the queue
   already records a PR (the item was sent back and is published again),
   push to it and mark it ready (`gh api -X POST
   repos/<owner>/<name>/pulls/<n>/ccr/ready_for_review`); open no second one. Then repair CI:

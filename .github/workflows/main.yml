@@ -78,7 +78,8 @@ jobs:
       - run: golangci-lint run -c ../../.golangci.yml
         working-directory: tools/tier1
 
-  # Tier-1 static checks over the PR's diff, or a push's (LINT-02, LINT-04).
+  # Tier-1 static checks over the PR's diff, or a push's, and on a push also
+  # over the release range (LINT-02, LINT-04).
   tier1:
     # Runs on every PR; it needs changes only so a failed classifier shows once.
     needs: changes
@@ -133,6 +134,16 @@ jobs:
           ./dist/tier1 -base "$BASE" -json $FLAGS > tier1.json || code=$?
           ./dist/tier1 -base "$BASE" $FLAGS || true
           exit "${code:-0}"
+      # LINT-04: the release gate's tier 1, as release.yml runs it, on every
+      # push to a trunk or program trunk. The push's own tier1 judges only
+      # before..after, so a finding a merge brings into the release range
+      # (a Tier1-Allow trailer a squash dropped) would show first at a tag.
+      - name: tier1 against the previous release
+        if: github.event_name == 'push'
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' HEAD)
+          ./dist/tier1 -base "$prev"
+          ./dist/tier1 designs -all
       # FLOW-14: an enforcement change is also checked by tier1 built from the
       # base; a no-op unless the PR changes tools/tier1/ or tools/workflow/check/.
       # PRs only: the approvals it reads name commits on the PR's branch, which
