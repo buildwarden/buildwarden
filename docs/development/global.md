@@ -238,6 +238,67 @@ fallback is chosen by a return to Design (FLOW-06).
 
 ---
 
+### GLOBAL-12 — BuildWarden is a reference implementation
+
+**Severity:** MUST
+**Check:** agent-judgment
+
+BuildWarden shows the model, the ledger specification and the promise of
+a complete-inputs document signed by secured infrastructure, through a
+system that works as shipped. An operator may run it as it is, or
+replace any of its components with their own, internally secured
+version. So:
+
+- **Trust in a ledger is its operator's.** A ledger is exactly as
+  trustworthy as the orchestrator, the host and the infrastructure that
+  produced it ([What the record proves](../../specs/build-ledger/v1.md#what-the-record-proves)).
+  Nothing makes BuildWarden's project, releases or keys a root of that
+  trust.
+- **The ledger records the build's inputs and its environment**,
+  statically incorporated inputs such as system libraries included, not
+  the system that produced it. What is known about the relay, a driver or
+  another component (its version, release form, source or digest) is
+  unsigned metadata at most: optional, and never needed by a reader.
+- **A rebuilt or patched component is not less trustworthy than an
+  official one.** No interface, record, check, message or document
+  treats a component the operator built, patched, mirrored or forked as
+  second-class, or leads a consumer to expect an official build.
+- **Components standardize interfaces.** A component meets the others at
+  a seam (GLOBAL-08) and may offer reasonable optimizations behind it,
+  but none hard-links to BuildWarden's own releases, artifacts or
+  verification: no release URL, manifest, digest or key of BuildWarden's
+  is built in as a requirement or a trust anchor. GLOBAL-08's asymmetry
+  stands: the orchestrator runs BuildWarden's relay and executor, and
+  which build of them it runs, from which source, is the operator's.
+- **Sources and verification are operator configuration.** Where a
+  component comes from (a release, an internal mirror, a local path, a
+  self-built environment) and how it is checked (a digest, a signature,
+  an allow list, nothing) are configured, and each source is used as any
+  other (GLOBAL-10). A release may be the default source; it is not a
+  preferred one.
+- **The reference implementation verifies nothing by default.** No
+  integrity check of a component (a digest, a signature, an allow list),
+  not even of a digest the configured source itself supplies, runs unless
+  the operator configures it or a design the human approved (FLOW-19)
+  says otherwise: it runs what the configured source gives it.
+
+This rule does not forbid integrity mechanisms. Verification the
+operator configures is honored, and the ledger's own hashes and
+signatures (RELAY-01 to RELAY-05) are what the ledger produces, not a
+check of the system.
+
+The agent part judges a design, in its review (FLOW-19) and, for a
+program item, the umbrella test, and a diff, in tier 2. Each of these is
+a finding: a BuildWarden release, manifest, digest, key or verification
+required by a component or a specification, or built in as its trust
+anchor; a signed ledger record of the system or its components, or such
+a field a reader needs; wording that ranks an official build above a
+rebuilt one; a source or a verification that is not configuration;
+verification on by default that no approved design names. The fix makes
+it configuration or unsigned, optional metadata, or removes it.
+
+---
+
 ## Deployment modes and the ledger's role
 
 The **default reference stack** is the relay plus the opinionated orchestrator
