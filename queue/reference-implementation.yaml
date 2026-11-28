@@ -1,10 +1,10 @@
 feature: reference-implementation
 title: 'BuildWarden is a reference implementation: trust is the operator''s, components standardize interfaces and never hard-link to BuildWarden''s releases or verification'
-priority: 3
+priority: 2
 kind: process
 status: in_progress
 round: process
-phase: 1
+phase: 2
 design: docs/design/reference-implementation.md
 branch: feat/reference-implementation
 areas:
@@ -12,16 +12,34 @@ areas:
   - book
   - designs
   - loop
+declared: 743f111
 alters_relationships: null
+design_review: required
 source: 'Jeff, 2026-11-28 attended (relay-release-forms-spec review r2), after the second design in a row over-validated (r1''s per-form trust root, r2''s pinned manifest hash in every launcher): capture durably that BuildWarden is a reference implementation. It shows the model, the ledger specification and the promise of a complete-inputs document provided and signed by secured infrastructure providers, through an already-working system that build executors may use or replace with their own internally secured version. The ledger records inputs and the build environment (including statically incorporated inputs such as system libraries), not the system itself: anything about the relay or other components is metadata, only as trustworthy as the system around it. An internally patched or rebuilt component is not less trustworthy than an official build, and nothing may create that expectation. Components standardize interfaces and offer reasonable optimizations without deep coupling; sources (releases, internal mirrors, local, self-built) and verification policy are the operator''s configuration, and the reference drivers verify nothing by default. Capture it in three places (Jeff): a GLOBAL rule in docs/development (GLOBAL-12, checked in review), a pointer in AGENTS.md''s Working here, and the principle with an umbrella-test point in componentization.md and wf-review''s umbrella test. Folded in on Jeff''s word: the agents'' one-re-run limit for runner-capacity cancels (two agents exceeded it on 11-24, one counting ''attempt 1 of 3''), and wf-publish.md''s leftover ''--merge --match-head-commit'' line beside the REST merge.'
 steps:
   - id: x1-design
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x2-design-review
+    phase: 2
+    affinity: human
     status: pending
     lease:
-      claimed_by: cloud/20261128T191500Z
-      expires: 2026-11-28T21:12:41.623065308Z
+      claimed_by: ""
+      expires: null
+  - id: x2-implement
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - x2-design-review
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -29,7 +47,65 @@ budget:
   spent:
     runs: 1
     steps: 1
-questions: []
+questions:
+  - id: a1
+    kind: assumed
+    status: open
+    question: 'Flagged: a rule about trust that bounds what any future security design may add (GLOBAL-06). GLOBAL-12''s severity and check: MUST, agent-judgment (tier 2 on diffs, the design review and U6 on designs). Design, Decision 1, Questions a1.'
+    options:
+      - (a) MUST, agent-judgment
+      - (b) MUST-review
+      - (c) SHOULD
+    recommended: '(a): a finding blocks like any MUST; no deterministic pattern tells a trust root from an operator-set digest'
+  - id: a2
+    kind: assumed
+    status: open
+    question: 'Flagged: reads an earlier decision of Jeff''s (GLOBAL-08''s asymmetry). GLOBAL-08 stands unamended; GLOBAL-12 says GLOBAL-08''s "BuildWarden''s relay" is any build of it, from any source the operator configures. Design, Questions a2.'
+    options:
+      - (a) one sentence in GLOBAL-12, GLOBAL-08 unchanged
+      - (b) amend GLOBAL-08's non-substitution sentence too
+    recommended: '(a): the asymmetry is about other implementations, not other builds'
+  - id: a3
+    kind: assumed
+    status: open
+    question: 'Flagged: touches what a driver checks before it runs the relay (env-relay). "Verifies nothing by default" covers the provenance of components only; the ledger''s signatures, the build''s TLS trust and a digest the operator''s own configured source supplies are not verification in this sense. Design, Decision 3, Questions a3.'
+    options:
+      - (a) provenance of components only
+      - (b) every integrity check
+    recommended: '(a): the rule must not forbid integrity mechanisms'
+  - id: a4
+    kind: assumed
+    status: open
+    question: 'No FLOW-19 or template change: GLOBAL-12 is read in the review like any rule, and U6 covers program items. Design, Questions a4.'
+    options:
+      - (a) no change
+      - (b) add GLOBAL-12 to FLOW-19's list of what the review shows, or a template prompt
+    recommended: '(a): lean; no further reserved-rule change'
+  - id: a5
+    kind: assumed
+    status: open
+    question: 'Flagged: sets how many CI re-runs the loop takes without Jeff (FLOW-20''s reserved limits). A job cancelled before it ran is re-run once per workflow run per head across all sessions, read from run_attempt; after it, CI pending, reported in the return and the digest''s Blocked on Jeff; never a FLOW-11 attempt. Design, Decision 6, Questions a5.'
+    options:
+      - (a) once per run per head, from run_attempt, then pending and reported
+      - (b) once per job per session
+      - (c) a human step after the first cancel
+    recommended: '(a): every session reads the same answer; (b) is what re-ran twice on 11-24'
+  - id: a6
+    kind: assumed
+    status: open
+    question: Seam 8's row in componentization.md is left to relay-release-forms-spec's redo; this item adds the principle subsection (a published digest is information, never a trust root) and an Amendments entry. Design, Decision 5, Questions a6.
+    options:
+      - (a) leave the row to relay-release-forms-spec
+      - (b) reword seam 8's row here
+    recommended: '(a): that redo owns seam 8 under Jeff''s r1 and r2'
+  - id: a7
+    kind: assumed
+    status: open
+    question: 'Numbering: the new point is U6; old U6 and U7 become U7 and U8; a failed U6 goes to Jeff''s review like U1 to U5; wf-design.md''s range and the phases.go comment follow. Design, Decision 4, Questions a7.'
+    options:
+      - (a) as stated
+      - (b) append as U8 after the agreement point
+    recommended: '(a): component-design points stay contiguous'
 history:
   - at: 2026-11-28T19:12:21Z
     by: human/jeff
@@ -40,3 +116,12 @@ history:
   - at: 2026-11-28T19:12:41Z
     by: cloud/20261128T191500Z
     event: claimed x1-design until 2026-11-28T21:12:41Z
+  - at: 2026-11-28T19:18:13Z
+    by: cloud/20261128T191500Z
+    event: 'declared at 743f111: design_review unset -> required'
+  - at: 2026-11-28T19:19:14Z
+    by: cloud/20261128T191500Z
+    event: done x1-design
+  - at: 2026-11-28T19:19:14Z
+    by: cloud/20261128T191500Z
+    event: entered phase 2 (implement)
