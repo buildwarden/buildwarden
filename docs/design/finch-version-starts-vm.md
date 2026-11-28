@@ -538,6 +538,17 @@ and nothing is checked of it beyond its own `vm status` answer.
     **Design**) and GLOBAL-09 to GLOBAL-11 (**Defaults and overrides**
     unchanged). The Questions are as they stood: a7 and a8 flagged; a2, a3
     and a5 to confirm; a6 and a9 for Jeff to decide.
+- r2, 2026-11-28: approved at c09989b, read at c09989b. Jeff re-reviewed
+  r1's delta in the attended session (workflow-human): the setting in place
+  of the attended test, its placement, doctor's verdict, the start's limit.
+  - a7 (A): `[driver.container] start_finch_vm`, a boolean, default true.
+  - a8 (A): doctor reports a stopped finch and is not blocked with the
+    setting true; blocked with it false.
+  - a6 (A): no time limit of warden's own on `finch vm start`.
+  - a9 (A): the start is at the build's first engine call.
+  - a2, a3, a5 (A), confirmed (batch).
+  - Nothing was folded in.
+  - sitting: 2026-11-28, asks: 6 (1 a batch covering a2, a3 and a5)
 
 ## Consolidation
 
