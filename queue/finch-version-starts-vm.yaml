@@ -5,7 +5,7 @@ follows: driver-contract
 trunk: main
 status: in_progress
 round: feature
-phase: 2
+phase: 1
 design: docs/design/finch-version-starts-vm.md
 branch: feat/finch-version-starts-vm
 areas:
@@ -39,19 +39,10 @@ steps:
       claimed_by: ""
       expires: null
     note: 'Blocking native validation (design Validation plan; FLOW-09), on the branch after consolidation, on macOS with finch v1.19.0 or later. (1) VM Running: finch vm status prints Running (record exit code and time); warden doctor --runtime finch and warden doctor print container runtime: finch and ok; a default build succeeds and its ledger verifies. (2) finch vm stop; finch vm status prints Stopped (exit code, time); run it three times, the VM is still Stopped. (3) Unattended (the session''s own shell; record that /dev/tty does not open): with the VM stopped, time warden build --runtime finch is refused within 2 s with "container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)" and the finch vm start hint, leaves no output directory, and the VM is still Stopped; the same with nothing named. (4) VM stopped: time warden doctor --runtime finch and time warden doctor are each blocked within 2 s naming the state, exit 1 with no ok, VM still Stopped; the same under script -q /dev/null (a controlling terminal): doctor does not start it. (5) Attended, simulated with script -q /dev/null dist/warden build --runtime finch ... (or by Jeff at a terminal if the session cannot run script): with the VM stopped, the build prints the start line and finch''s output, the VM is Running, and the build succeeds and verifies; the same with nothing named. (6) go test ./driver/container/... passes on macOS. Do not run finch vm remove or finch vm init. Leave the VM Running, as found. Evidence under native/macos-finch/<date>/.'
-  - id: f2-design-review
-    phase: 2
-    affinity: human
-    status: pending
-    lease:
-      claimed_by: ""
-      expires: null
-  - id: f2-plan
-    phase: 2
+  - id: f1-design-r2
+    phase: 1
     affinity: cloud
     status: pending
-    needs:
-      - f2-design-review
     lease:
       claimed_by: ""
       expires: null
@@ -153,3 +144,9 @@ history:
   - at: 2026-11-23T23:33:31Z
     by: cloud/20261123T232256Z-4
     event: entered phase 2 (plan)
+  - at: 2026-11-28T18:49:44Z
+    by: human/jeff
+    event: kept f6-validate-macos-finch pending for phase 6
+  - at: 2026-11-28T18:49:44Z
+    by: human/jeff
+    event: 'back to design: Jeff, 2026-11-28 review r1 (changes): drop the attended/unattended distinction, which violates the principle of least surprise. Instead a configuration setting decides whether a stopped finch VM is started automatically when found not running, with a documented default of true (GLOBAL-09 to GLOBAL-11: a named default with its override). So a1 and a4 are withdrawn. Details: doctor never starts the VM and reports it stopped with the start hint and the setting''s name; with the setting false, a build keeps Decision 26: the probe makes no engine call and the build fails at its first engine call; detection prefers a runtime that is already up and starts finch''s VM only when nothing else is up and the setting is true. Linux finch keeps finch version (a2 as recommended). The start''s time limit (a6) is for Design to settle again under the setting.'
