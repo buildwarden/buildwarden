@@ -12,10 +12,13 @@ surfaces: [config, output]
                          # build prints the VM's start (UX-01)
 repos: []                # this repository only
 merge_first: []
-areas: [driver/container, book, designs]
+areas: [driver/container, cli, book, designs]
                          # driver/container: settings.go, runtime.go, command.go and their
-                         # tests; book: the guide's configuration.md, drivers.md and cli.md,
-                         # overview.md's container pseudocode (FLOW-15); designs: this design
+                         # tests; cli: cmd/warden/precedence_test.go, a case for the new
+                         # config key (warden reads it from the driver's describe, so no
+                         # cmd/warden code changes); book: the guide's configuration.md,
+                         # drivers.md and cli.md, overview.md's container pseudocode
+                         # (FLOW-15); designs: this design
 security_boundary: none  # no isolation, relay or ledger code is reached: the change is which
                          # host commands the driver runs to see and start finch's VM
 alters_relationships: false
@@ -25,7 +28,7 @@ design_review: required  # blocking native validation (macos-finch), a new defau
 native_validation:
   - {host: macos-finch, blocking: true, reason: "the defect and the fix are finch's own behaviour on macOS (its version query starts a stopped VM; vm status and vm start); no fake runtime in tier 0 shows what finch prints per state, that vm status leaves the VM stopped, how long a real start takes, or a build on a VM the driver started"}
 tier2_gaps: []
-rules: [GLOBAL-09, GLOBAL-10, GLOBAL-11, UX-01, UX-03, UX-04, UX-08, UX-09, ORCH-01, TEST-01,
+rules: [GLOBAL-09, GLOBAL-10, GLOBAL-11, GLOBAL-12, UX-01, UX-03, UX-04, UX-08, UX-09, ORCH-01, TEST-01,
         TEST-02, TEST-04, FLOW-01, FLOW-02, FLOW-06, FLOW-07, FLOW-09, FLOW-12, FLOW-15,
         FLOW-19]
 rule_changes: []
@@ -297,7 +300,8 @@ a1 and a4 are withdrawn (r1).
 
 ## Design
 
-All of it is in `driver/container`, and in the book.
+The code is in `driver/container`, with one test in `cmd/warden`, and the
+rest in the book.
 
 - **`settings.go`.** A third `drivercmd.Setting`: `Name: "start-finch-vm",
   Type: drivercmd.Bool, Key: "driver.container.start_finch_vm", Commands:
@@ -327,6 +331,14 @@ All of it is in `driver/container`, and in the book.
   that it is on `PATH`. `doctor` prints Decision 6's line under `container
   runtime: finch` when the VM is stopped and the setting true. `reap`,
   `clean` and `attach` never start it.
+- **`cmd/warden/precedence_test.go`** (area `cli`). `warden` takes the key
+  from the container driver's `describe` and reads it from the config file
+  in the contract's precedence, as it does `cli` and `relay_image`, so no
+  code in `cmd/warden` changes. The table gains a case for
+  `[driver.container] start_finch_vm`: default `true`, and the file's
+  `start_finch_vm = false` reaching the container driver's `run` (through
+  `driverSetting`), so the `config` surface is tested end to end; a
+  non-boolean value is refused as for any `Bool` key.
 - **Docs (UX-01, FLOW-15).**
   - `docs/book/src/guide/configuration.md`, the config reference: the key
     `start_finch_vm = true` under `[driver.container]` in **Full Reference**,
@@ -349,8 +361,13 @@ All of it is in `driver/container`, and in the book.
   - `docs/book/src/concepts/overview.md`: the container driver's pseudocode
     (detection, probe, build's first engine call with the start, doctor).
 
-The area map has what this needs (`driver/container`, `book`, `designs`);
-nothing is missing from it. There is no other repository.
+The area map has what this needs (`driver/container`, `cli`, `book`,
+`designs`); nothing is missing from it. There is no other repository.
+
+**GLOBAL-12.** The change reaches no ledger content, release, digest, key or
+verification: it decides which host commands the driver runs to see and
+start finch's VM. Nothing is recorded about finch or its VM in the ledger,
+and nothing is checked of it beyond its own `vm status` answer.
 
 ## Defaults and overrides
 
@@ -416,7 +433,9 @@ nothing is missing from it. There is no other repository.
   setting; doctor never runs `vm start`, prints the line and is not blocked
   with the setting true, and is blocked with it false (a8); doctor's re-ask
   skips a finch whose state is known; `TestDoctorAsksEachRuntimeAtMostTwice`
-  and the slow-hint tests still pass; `describe` lists the new key; on Linux
+  and the slow-hint tests still pass; `describe` lists the new key;
+  `cmd/warden`'s precedence table resolves `[driver.container]
+  start_finch_vm` to `true` unset and to the file's `false`; on Linux
   the existing finch version-query tests still pass and the key is not read
   (a2).
 - **Tier 1**: unchanged checks; the surface check (UX-03) sees the new key
@@ -477,7 +496,9 @@ nothing is missing from it. There is no other repository.
 4. Tests in `driver/container` as under **Validation plan** (TEST-01,
    TEST-02, TEST-04); the existing finch expectations in
    `runtime_answers_test.go`, `runtime_test.go` and `runtime_named_test.go`
-   updated (rework of Decision 26's finch query, FLOW-06).
+   updated (rework of Decision 26's finch query, FLOW-06); and the
+   `start_finch_vm` case in `cmd/warden/precedence_test.go` (GLOBAL-09,
+   GLOBAL-10).
 5. Docs: `configuration.md` (Full Reference and The container runtime),
    `drivers.md` (Container Driver), `cli.md` (doctor), `overview.md`
    (UX-01, FLOW-15).
@@ -510,6 +531,13 @@ nothing is missing from it. There is no other repository.
     again as none of warden's own (Decision 8, a6); the Validation plan's
     native cases cover the setting true and false; the docs add the config
     reference and the container driver guide.
+  - f1-design-r2, second attempt (2026-11-28): the done-when check found
+    the `config` surface implies area `cli`; `cli` is declared, with the
+    precedence test it covers (**Design**, Implementation plan step 4).
+    Re-checked against `main`'s rules, GLOBAL-12 among them (no finding:
+    **Design**) and GLOBAL-09 to GLOBAL-11 (**Defaults and overrides**
+    unchanged). The Questions are as they stood: a7 and a8 flagged; a2, a3
+    and a5 to confirm; a6 and a9 for Jeff to decide.
 
 ## Consolidation
 
