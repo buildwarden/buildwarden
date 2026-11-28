@@ -60,7 +60,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | release-gate-squash-trailers | process | - | buildwarden/buildwarden | - | 1 design | x1-design (cloud, leased to cloud/20261128T185447Z) | - | - | 1 / 4 |
 | 2 | native-prepare-windows-exec | process | - | buildwarden/buildwarden | - | 1 design | x1-design (cloud, leased to cloud/20261128T185447Z-b) | - | - | 1 / 4 |
-| 5 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, book, designs | 1 design | f1-design-r2 (cloud, leased to cloud/20261128T185300Z) | - | - | 3 / 8 |
+| 5 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, book, designs | 1 design | f1-design-r2 (cloud) | - | - | 3 / 8 |
 | 6 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 7 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 8 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
