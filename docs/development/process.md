@@ -682,6 +682,16 @@ failure before escalating to a `human` step. A failure that does not reproduce i
 treated as a flaky test under TEST-04: quarantined and filed as a defect, never
 retried until green.
 
+A job that was cancelled before any of its steps ran (no runner took it:
+runner capacity, a queue timeout) is not a failure and not an attempt. Any
+loop session, in any phase, re-runs it at most once per workflow run per
+head, in all sessions together: a run whose `run_attempt` is above 1 has had
+its re-run. When the re-run is cancelled the same way, or was already used,
+the session re-runs nothing, records the head's CI as pending with the run's
+URL, and reports it in its return and the run's digest; a later push or the
+human's re-run settles it. A job that ran a step and then failed is a failure
+under the paragraph above.
+
 ---
 
 ### FLOW-12 — Merged designs are archived for reuse

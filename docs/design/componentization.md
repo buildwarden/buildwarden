@@ -273,6 +273,23 @@ what was drafted and what was decided.
 The Go relay (`relay/`, `cmd/relay`, `tools/relay-vm`) stays in this
 repository until every driver has adopted the Rust relay, and is then retired.
 
+### BuildWarden is a reference implementation
+
+Every component, seam and phase of this program is designed to
+GLOBAL-12. A seam standardizes an interface; no component hard-links to
+BuildWarden's own releases, artifacts or verification. Where a
+component's build comes from (a release, an internal mirror, a local
+path, a self-built environment) and how it is verified are the
+operator's configuration, and the reference drivers verify nothing by
+default, not even a digest the source itself supplies. The ledger records the build's inputs and environment; what is
+known about the relay or another component is unsigned metadata at
+most, as trustworthy as the system around it
+(`specs/build-ledger/v1.md`, **What the record proves**). A relay the
+operator rebuilt or patched is as trustworthy as one BuildWarden
+released. A release's published digests (seam 8) are information about
+that release, never a trust root. The umbrella test's U6 checks each
+program design against this.
+
 ### The seams
 
 Every boundary between components is one of these. Seams 1 to 9 each get a
@@ -710,6 +727,10 @@ Decisions 4 and 5, seams 1, 6 and 9 and the K1, K2 and S4 rows were reworded,
 and the sentences that follow from them. The wording each had is in
 [`driver-contract`](driver-contract.md), under **Amendments to the umbrella
 design**.
+
+**2026-11-28, by `reference-implementation`**, approved in its design review.
+Added the subsection **BuildWarden is a reference implementation** under
+Design. Nothing amended in place.
 
 ## Consolidation
 
