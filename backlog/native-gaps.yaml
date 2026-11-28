@@ -1084,6 +1084,9 @@ gaps:
       the FLOW-20 hold (q1).
       2026-11-27 (host:windows-any/windows-desktop.20261127T111001Z, unattended, main 7535e6ca): not run,
       nothing changed. feat/prebuilt-artifacts is still 49b513a (design only), under the FLOW-20 hold (q1).
+      2026-11-28 (host:windows-any/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
+      Bash): not run. main moved (#145, sync-pr-tier1), but feat/prebuilt-artifacts is still 49b513a (design
+      only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1210,6 +1213,9 @@ gaps:
       the FLOW-20 hold (q1).
       2026-11-27 (host:windows-any/windows-desktop.20261127T111001Z, unattended, main 7535e6ca): not run,
       nothing changed. feat/workdir-in-context is still 24376c0 (design only), under the FLOW-20 hold (q1).
+      2026-11-28 (host:windows-any/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
+      Bash): not run. main moved (#145), but feat/workdir-in-context is still 24376c0 (design only), under the
+      FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1282,6 +1288,12 @@ gaps:
       2026-11-20 (host:windows-hyperv/windows-desktop.20261120T224051Z, unattended, main be13847): the
       scheduled run started under Git Bash and pushed through wf commit; no led item and no queue step
       for this machine's hosts, so native-push.sh is still unexercised.
+      2026-11-28 (host:windows-hyperv/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
+      Bash): not run; no item is led, so native-push.sh is still unexercised. Found: every scheduled
+      windows-desktop run since loop-repository (#130) has skipped windows-hyperv as stale, because wf native
+      -prepare cannot exec tools/relay-vm/hyperv/refresh-cache.sh on Windows ("%1 is not a valid Win32
+      application"); filed as native-prepare-windows-exec (follows loop-repository). The VHDX was refreshed by
+      hand (relay source 00026f894c50), which the next scheduled prepare still cannot see.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1295,6 +1307,9 @@ gaps:
       item's leftovers on the machine, which only a led item's .scratch/ worktree makes; none yet.
       2026-11-20 (host:windows-hyperv/windows-desktop.20261120T224051Z, unattended, main be13847): not run.
       No .scratch/ directory or local feature branch on windows-desktop; nothing to clean.
+      2026-11-28 (host:windows-hyperv/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
+      Bash): not run. No done led item has left a .scratch/ worktree or a squash-merged local branch on
+      windows-desktop; nothing to clean.
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1448,3 +1463,17 @@ gaps:
       native/status/windows-desktop.yaml (its last stamp, 05:10Z, has outcome, reason and since only).
       Cleanup: no .scratch/ worktree or leftover run (.scratch/leftover/ empty), no detached worktree, no
       gone program branch, and the prompt named no leftovers.
+      2026-11-28 (host:windows-any/windows-desktop.attended-20261128T183752Z, attended, main 2fcb53b0, Git
+      Bash): two more cases PASS, read from the run logs under ~/.local/state/buildwarden-native/logs, which
+      an attended session can read. "Sweep skipped" reason: 20261127T111001Z.log line 45, "sweep skipped (no
+      process environment on MINGW64_NT-10.0-26300)" (in the log, not the status stamp, which keeps outcome,
+      reason and since). Program-trunk fingerprint, isolated: that run woke on "a trunk, a program trunk or a
+      waiting branch moved" (log line 3), and between the 05:10Z idle run and 11:10Z only
+      buildwarden/buildwarden program/componentization moved (d88e25fe, 11:05Z): main 7535e6ca, both waiting
+      branches and every other listed repository's main and program/componentization (git log of each clone's
+      origin, 2026-11-27T05:10Z..11:10Z) did not. Cleanup: staged in C:\Users\jeff\buildwarden-native for the
+      next scheduled run (2026-11-28T23:10Z) a clean detached worktree .scratch/nlf-detached-check
+      (origin/main) and a non-worktree directory .scratch/nlf-plain-check (mtime 2026-11-18); its log should
+      say "cleanup: removed detached worktree .scratch/nlf-detached-check" and "cleanup: removed
+      .scratch/nlf-plain-check (not a worktree, unchanged for 7 days)". A gone program branch is not yet
+      observable: no program item is done. Kept open for the cleanup cases.
