@@ -65,17 +65,19 @@ func checkedRunner(set driver.Settings) (*runner, error) {
 	return d, nil
 }
 
-// buildRunner checks set's relay image and resolves its runtime.
+// buildRunner checks set's relay image and resolves its runtime, as a
+// build does (resolveBuildRuntime).
 func buildRunner(set driver.Settings) (*runner, error) {
 	img, _ := set.String("relay-image")
 	if err := checkRelayImage(img, set.Source("relay-image")); err != nil {
 		return nil, err
 	}
-	rt, err := resolveRuntime(set)
+	rt, startVM, err := resolveBuildRuntime(set)
 	if err != nil {
 		return nil, err
 	}
-	return &runner{runtime: rt, relayOrigin: set.Source("relay-image")}, nil
+	return &runner{runtime: rt, relayOrigin: set.Source("relay-image"),
+		startFinchVM: startVM}, nil
 }
 
 // run is the build: the runtime resolved once more, as after a probe, and

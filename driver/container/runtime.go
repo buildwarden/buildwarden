@@ -73,19 +73,48 @@ func runtimeNames(conj string) string {
 // (doctorRuntime), so it reports the runtime a build runs on. Another
 // value is refused here, before anything is looked up, run or created, and
 // so are settings that could not be read: in reap and attach they are
-// resolved on this first read (DRV-C10).
+// resolved on this first read (DRV-C10). It never chooses a runtime that
+// is down: clean, reap and attach start nothing.
 func resolveRuntime(set driver.Settings) (string, error) {
+	rt, _, err := resolveRuntimeFor(set, false)
+	return rt, err
+}
+
+// resolveBuildRuntime is resolveRuntime for run and its probe. With none
+// named and none up, a finch whose VM is stopped is the runtime when
+// start_finch_vm is true, startVM saying its start is pending for run's
+// first engine call (checkEngine); with it false, detection's error names
+// the setting, in the probe (Decision 7). A runtime that is up is chosen
+// over starting finch.
+func resolveBuildRuntime(set driver.Settings) (rt string, startVM bool, err error) {
+	return resolveRuntimeFor(set, true)
+}
+
+// resolveRuntimeFor is resolveRuntime, and resolveBuildRuntime for a build.
+func resolveRuntimeFor(set driver.Settings, build bool) (string, bool, error) {
 	v, _ := set.String("runtime")
 	if err := set.Err(); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if v == "" {
-		return detectRuntime()
+		rt, installed, finch := detect()
+		if rt != "" {
+			return rt, false, nil
+		}
+		offWhere := ""
+		if build && finch.state == vmStopped {
+			start, where := startFinchVM(set)
+			if start {
+				return "finch", true, nil
+			}
+			offWhere = where
+		}
+		return "", false, detectionError(installed, finch, offWhere)
 	}
 	if name, ok := supportedRuntime(v); ok {
-		return name, nil
+		return name, false, nil
 	}
-	return "", unsupportedRuntime(v, set.Source("runtime"))
+	return "", false, unsupportedRuntime(v, set.Source("runtime"))
 }
 
 // checkNamedRuntime refuses the runtime rt that set names, when it does,
@@ -141,7 +170,7 @@ func doctorRuntime(set driver.Settings) (string, error) {
 		return "", err
 	}
 	if v == "" {
-		rt, installed := detect()
+		rt, installed, finch := detect()
 		if rt != "" {
 			return rt, nil
 		}
@@ -150,7 +179,7 @@ func doctorRuntime(set driver.Settings) (string, error) {
 				return "", answeredSlowly(name)
 			}
 		}
-		return "", detectionError(installed)
+		return "", detectionError(installed, finch, "")
 	}
 	rt, err := resolveRuntime(set)
 	if err != nil {
@@ -235,40 +264,58 @@ func unsupportedRuntime(value, source string) error {
 }
 
 // detectRuntime probes for a working container runtime, in runtimes'
-// order, and explains the fix when none answers.
+// order, and explains the fix when none answers. It starts nothing.
 func detectRuntime() (string, error) {
-	rt, installed := detect()
+	rt, installed, finch := detect()
 	if rt == "" {
-		return "", detectionError(installed)
+		return "", detectionError(installed, finch, "")
 	}
 	return rt, nil
 }
 
-// detect asks each installed runtime, in runtimes' order, its version
-// query with answerTimeout, and returns the first that answers, "" when
-// none does, and the ones installed up to it.
-func detect() (string, []string) {
+// detect asks each installed runtime, in runtimes' order, its check with
+// answerTimeout, and returns the first that answers, "" when none does,
+// the ones installed up to it, and what finch's VM state query said when
+// finch was asked it (finchHasVM).
+func detect() (string, []string, finchVM) {
 	var installed []string
+	var finch finchVM
 	for _, name := range runtimes {
 		if _, err := lookPath(name); err != nil {
 			continue
 		}
 		installed = append(installed, name)
+		if checksVMStatus(name) {
+			if finch = finchVMState(answerTimeout); finch.state == vmRunning {
+				return name, installed, finch
+			}
+			continue
+		}
 		if runtimeAnswers(name, answerTimeout) {
-			return name, installed
+			return name, installed, finch
 		}
 	}
-	return "", installed
+	return "", installed, finch
 }
 
 // detectionError is the error for a detection that found no runtime up,
-// the runtimes in installed installed.
-func detectionError(installed []string) error {
+// the runtimes in installed installed. When finch was asked its VM's
+// state, it is the first installed, and the error is finch's (Decision 5),
+// offWhere as finchVMProblem takes it.
+func detectionError(installed []string, finch finchVM, offWhere string) error {
 	if len(installed) == 0 {
 		return driver.Fixable(
 			"install Finch (brew install --cask finch && finch vm init), "+
 				"Podman or Docker, or use a VM driver (--driver qemu or vz)",
 			"no container runtime found (tried finch, podman, docker)")
+	}
+	if finch.asked {
+		what, fix := finchVMProblem(finch, offWhere)
+		msg := "container runtime finch is installed but " + what
+		if others := installed[1:]; len(others) > 0 {
+			msg += "; also installed, not running: " + strings.Join(others, ", ")
+		}
+		return driver.Fixable(fix, "%s", msg)
 	}
 	// Installed but not answering: almost always its VM or daemon is down.
 	return notAnswering(installed[0], strings.Join(installed, ", "))
