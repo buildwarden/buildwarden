@@ -280,7 +280,16 @@ gaps:
       ingress), which only the relay's host mode uses (the vz driver, `--mode=host`), not the qemu relay VM;
       program/componentization (10d1f99e) has no change of its own over main. The 2026-11-23 Linux pass
       stands; the Windows half still waits on the deferred qemu-windows-guest-package.
-    status: open
+      2026-11-28 (host:qemu-any/macbook.attended-20261129T034957Z, Jeff present, main 09d5fa08, QEMU 11.1.1, relay
+      initramfs rebuilt with `make relay-vm`): Linux half re-passed. `warden build --driver qemu --image
+      ~/Library/Caches/warden/images/alpine_3_21.qcow2` (HTTP fetch of the main APKINDEX, 488116 bytes) SUCCEEDED;
+      `inspect --verify-disks`: ENVIRONMENT vm-disk-chain/v1 payload verified, qemu linux/arm64, disk
+      alpine_3_21.qcow2 sha256:ebaef97d702d `local` [ok], 5 seed files, 11 signatures valid, all channels closed; an
+      environment.json edited after the build is rejected ("payload MISMATCH", exit 1). program/componentization
+      (d88e25fe) has no code of its own over main. Deferred: only the Windows half is left, and it waits on
+      qemu-windows-guest-package, which Jeff deferred with the other macos-qemu Windows gaps on 2026-11-23 (native
+      on native is the minimum; cross-OS builds are a nice-to-have). Log: native/qemu-any/2026-11-28/main-disk.log.
+    status: deferred
   - id: hyperv-eval-image-verify-disks
     host: windows-hyperv
     what: A pinned eval image with --verify-disks.
@@ -1246,6 +1255,8 @@ gaps:
       changed. feat/workdir-in-context is still 24376c0 (design only), under the FLOW-20 hold (q1).
       2026-11-25 (host:macos-finch/macbook.20261125T124005Z, unattended, main 66e6f670): not run.
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-11-28 (host:macos-finch/macbook.attended-20261129T034957Z, Jeff present, main 09d5fa08): not run.
+      feat/workdir-in-context is design only, held under FLOW-20 (q1).
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1284,6 +1295,10 @@ gaps:
       worked (an unchanged outcome is not pushed). wf next offered no step to any of this machine's hosts
       (seven items blocked on human steps or PR merges, none led), so native-push.sh is still unexercised,
       and no run with the session remote unset.
+      2026-11-28 (host:macos-vz/macbook.attended-20261129T034957Z, Jeff present): no new scheduled run to read. The
+      2026-11-26 run was idle ("5 open gaps, nothing moved since 2026-11-25T12:40:15Z", no agent started); 2026-11-27
+      and 2026-11-28 were skipped on battery (native/status/macbook.yaml). Still open: no led item, so
+      native-push.sh is unexercised, and no run with the session remote unset, which needs Jeff to unset it.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1406,6 +1421,19 @@ gaps:
       native/macos-finch/2026-11-28/finch-version-starts-vm/); it replaces the version query with `finch vm
       status`, so this entry's cases (1)-(3) are to be rerun on main once that item merges. Case 6 (concurrent
       builds, SIGKILL, a second HOME) still needs an attended run.
+      2026-11-28 (host:macos-finch/macbook.attended-20261129T034957Z, Jeff present, main 09d5fa08, finch v1.19.0):
+      (4) case 6 PASSES. With a build's warden and driver both killed (SIGKILL) and its warden.toml deleted,
+      `warden clean --config tmp2.toml --driver container` ([build] tmpdir set to another directory than the build's)
+      prints "Cleaning up after build <id>" and removes its build, relay and holder containers, network, relay image,
+      work directory, stage directory, lock and record (7 resources), exit 0; a running build with another HOME (try 3)
+      and a running build in the same HOME (same-HOME run) are each left alone and then SUCCEED with their ledgers
+      verifying. `ps -A -ww -o pid,ppid,args` before the clean shows the killed build's `finch container wait`
+      waiter with ppid 1 and each running build's under its live warden-driver-container. Side finding, on main:
+      builds under two HOMEs started together often get the same subnet (finch's network create does not refuse
+      an overlap when two creates race, and each HOME has its own network lock), so the later build fails at the
+      relay tunnel; filed as container-subnet-cross-home-race (follows driver-contract). (1)-(3) are superseded by
+      finch-version-starts-vm, which passed its own macos-finch validation (8df453ab); they are to be rerun on main
+      once it merges. Logs: native/macos-finch/2026-11-28/driver-contract-case6/.
   - id: native-loop-fixes-macbook
     host: macos-any
     status: open
@@ -1445,6 +1473,16 @@ gaps:
       program/componentization (10d1f99e, 17:33Z) and main (66e6f670, 18:51Z) moved. (3) .scratch/ is empty
       and no local branch is a program item's. (4) not rerun (passed as found on 2026-11-23; its open FAIL
       case would edit an owner's clone). Kept open for (1)-(3) and (4)'s Entire-hooks FAIL.
+      2026-11-28 (host:macos-any/macbook.attended-20261129T034957Z, Jeff present, main 09d5fa08): (4) the Entire-hooks
+      FAIL passes: with post-commit moved aside in the buildwarden-driver-vz clone, `install-macos.sh check` prints
+      "FAIL Entire git hooks in .../buildwarden-driver-vz: post-commit missing or not Entire's; run entire enable in
+      ... (FLOW-18)" and "FAIL wf native -check", 1 problem, exit 1 (the hook was restored, checksum matched, the
+      clone stayed clean). (4) the finch warning still FAILS, as on 2026-11-23: with the VM Stopped the check passes
+      with no warning in 14 s and the VM is Running after, because the container-any check's `finch info`
+      (install-macos.sh:58) starts it before the macos-finch profile check runs; this needs a change to
+      tools/workflow/native/install-macos.sh (a process item, Jeff's call). (1)-(3) not observable: the
+      2026-11-26 run was idle (nothing moved), and 2026-11-27 and 2026-11-28 were skipped on battery. Logs:
+      native/macos-any/2026-11-28/. Kept open for (1)-(3) and (4)'s finch warning.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open

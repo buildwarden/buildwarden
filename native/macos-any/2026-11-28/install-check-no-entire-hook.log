@@ -1,0 +1,12 @@
+# post-commit moved aside in the buildwarden-driver-vz clone (restored after)
+$ tools/workflow/native/install-macos.sh check
+  ok    entire: sessions will be recorded (FLOW-18); Entire CLI 0.12.2
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-container
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-qemu
+  FAIL  Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-vz: post-commit missing or not Entire's; run entire enable in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-vz (FLOW-18)
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-relay
+wf: 1 problems
+  FAIL  wf native -check: see above
+1 problem(s).
+[exit 1]

@@ -1,0 +1,46 @@
+04:10:08 executing: K=v7hnyyym R=9jner2j7
+04:10:08 kill -9 K warden 173 and driver 186
+.scratch/c6/c6b.sh: line 11:   173 Killed: 9               ( cd kproj && exec $W build --driver container --tmpdir $D/tmp1 -o $D/outK2 . ) > K2.log 2>&1
+--- ps -A -ww -o pid,ppid,args | container wait
+  516   202 finch container wait warden-build-9jner2j7
+  532     1 finch container wait warden-build-v7hnyyym
+--- before clean: finch ps; locks; tmp1
+warden-build-v7hnyyym Up
+warden-build-9jner2j7 Up
+warden-holder-v7hnyyym Up
+warden-holder-9jner2j7 Up
+warden-relay-v7hnyyym Up
+warden-relay-9jner2j7 Up
+build-container-9jner2j7.json
+build-container-9jner2j7.lock
+build-container-9jner2j7.state
+build-container-v7hnyyym.json
+build-container-v7hnyyym.lock
+build-container-v7hnyyym.state
+warden-container-v7hnyyym-2708197178
+warden-stage-v7hnyyym
+$ warden clean --config /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2.toml --driver container
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2.toml (--config)
+Cleaning up after build v7hnyyym (container)
+Removing container: warden-build-v7hnyyym
+Removing container: warden-relay-v7hnyyym
+Removing container: warden-holder-v7hnyyym
+Removing network: warden-v7hnyyym
+Removing image: warden-relay:v7hnyyym
+Removing /Users/jeff/src/buildwarden-native/.scratch/c6/tmp1/warden-container-v7hnyyym-2708197178
+Kept the cache (85411 MB, /Users/jeff/Library/Caches/warden); --cache removes it
+Removed 7 resource(s).
+[exit 0]
+--- after clean: finch ps -a; networks; locks; tmp1
+warden-build-9jner2j7 Up
+warden-holder-9jner2j7 Up
+warden-relay-9jner2j7 Up
+warden-9jner2j7
+build-container-9jner2j7.json
+build-container-9jner2j7.lock
+build-container-9jner2j7.state
+R exit 0
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/c6/outR2)
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+--- end: finch ps -a

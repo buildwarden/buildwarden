@@ -1,0 +1,114 @@
+03:52:43 started K warden=87872, R warden=87873, H (HOME=/Users/jeff/src/buildwarden-native/.scratch/c6/home2) warden=87874
+03:52:55 builds executing: K.log R.log H.log 
+ids: K=4ag7hdc3 R=s016c3qc H=qud21ic3
+03:52:55 kill -9 K warden 87872 and driver 87890
+.scratch/c6/c6.sh: line 14: 87872 Killed: 9               ( cd kproj && exec $W build --driver container --tmpdir $D/tmp1 -o $D/outK . ) > K.log 2>&1
+--- finch ps after the kill
+warden-build-qud21ic3 Up
+warden-holder-qud21ic3 Up
+warden-relay-qud21ic3 Up
+warden-build-s016c3qc Up
+warden-build-4ag7hdc3 Up
+warden-holder-s016c3qc Up
+warden-holder-4ag7hdc3 Up
+warden-relay-s016c3qc Up
+warden-relay-4ag7hdc3 Up
+--- ps -A -ww -o pid,ppid,args (warden and finch container wait)
+87873 87871 /Users/jeff/src/buildwarden-native/dist/warden build --driver container -o /Users/jeff/src/buildwarden-native/.scratch/c6/outR rproj
+87874 87871 /Users/jeff/src/buildwarden-native/dist/warden build --driver container -o /Users/jeff/src/buildwarden-native/.scratch/c6/outH hproj
+87914 87874 /Users/jeff/src/buildwarden-native/dist/warden-driver-container run
+87915 87873 /Users/jeff/src/buildwarden-native/dist/warden-driver-container run
+88531     1 finch container wait warden-build-4ag7hdc3
+88538 88531 /Applications/Finch/lima/bin/limactl shell finch sudo -E nerdctl container wait warden-build-4ag7hdc3
+88541 88538 /usr/bin/ssh -F /dev/null -o IdentityFile="/Applications/Finch/lima/data/_config/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NoHostAuthenticationForLocalhost=yes -o PreferredAuthentications=publickey -o Compression=no -o BatchMode=yes -o IdentitiesOnly=yes -o GSSAPIAuthentication=no -o Ciphers="^aes128-gcm@openssh.com,aes256-gcm@openssh.com" -o User=jeff -o ControlMaster=auto -o ControlPath="/Applications/Finch/lima/data/finch/ssh.sock" -o ControlPersist=yes -o ForwardAgent=yes -o LogLevel=ERROR -p 60139 127.0.0.1 -- cd /Users/jeff/src/buildwarden-native/.scratch/c6/kproj || cd /Users/jeff ; exec "$SHELL" -l -c 'sudo -E nerdctl container wait warden-build-4ag7hdc3'
+88550 87915 finch container wait warden-build-s016c3qc
+88568 88550 /Applications/Finch/lima/bin/limactl shell finch sudo -E nerdctl container wait warden-build-s016c3qc
+88594 88568 /usr/bin/ssh -F /dev/null -o IdentityFile="/Applications/Finch/lima/data/_config/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NoHostAuthenticationForLocalhost=yes -o PreferredAuthentications=publickey -o Compression=no -o BatchMode=yes -o IdentitiesOnly=yes -o GSSAPIAuthentication=no -o Ciphers="^aes128-gcm@openssh.com,aes256-gcm@openssh.com" -o User=jeff -o ControlMaster=auto -o ControlPath="/Applications/Finch/lima/data/finch/ssh.sock" -o ControlPersist=yes -o ForwardAgent=yes -o LogLevel=ERROR -p 60139 127.0.0.1 -- cd /Users/jeff/src/buildwarden-native/.scratch/c6 || cd /Users/jeff ; exec "$SHELL" -l -c 'sudo -E nerdctl container wait warden-build-s016c3qc'
+88807 87914 finch container wait warden-build-qud21ic3
+88811 88807 /Applications/Finch/lima/bin/limactl shell finch sudo -E nerdctl container wait warden-build-qud21ic3
+88826 88811 /usr/bin/ssh -F /dev/null -o IdentityFile="/Applications/Finch/lima/data/_config/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NoHostAuthenticationForLocalhost=yes -o PreferredAuthentications=publickey -o Compression=no -o BatchMode=yes -o IdentitiesOnly=yes -o GSSAPIAuthentication=no -o Ciphers="^aes128-gcm@openssh.com,aes256-gcm@openssh.com" -o User=jeff -o ControlMaster=auto -o ControlPath="/Applications/Finch/lima/data/finch/ssh.sock" -o ControlPersist=yes -o ForwardAgent=yes -o LogLevel=ERROR -p 60139 127.0.0.1 -- cd /Users/jeff/src/buildwarden-native/.scratch/c6/home2 ; exec "$SHELL" -l -c 'sudo -E nerdctl container wait warden-build-qud21ic3'
+--- K's warden.toml deleted; locks, K's stage dir
+build-container-4ag7hdc3.json
+build-container-4ag7hdc3.lock
+build-container-4ag7hdc3.state
+build-container-s016c3qc.json
+build-container-s016c3qc.lock
+build-container-s016c3qc.state
+hyperv-network.lock
+hyperv-prepare.lock
+network.lock
+qemu-windows-prepare-arm64.lock
+build-container-qud21ic3.json
+build-container-qud21ic3.lock
+build-container-qud21ic3.state
+network.lock
+warden-container-4ag7hdc3-789221199
+warden-stage-4ag7hdc3
+--- finch network ls
+NETWORK ID      NAME               FILE
+dbb5a93f2bc4    warden-4ag7hdc3    /etc/cni/net.d/finch/nerdctl-warden-4ag7hdc3.conflist
+4b3cdeb53e27    warden-qud21ic3    /etc/cni/net.d/finch/nerdctl-warden-qud21ic3.conflist
+f8a5c9c741af    warden-s016c3qc    /etc/cni/net.d/finch/nerdctl-warden-s016c3qc.conflist
+17f29b073143    bridge             /etc/cni/net.d/nerdctl-bridge.conflist
+                host               
+                none               
+$ warden clean --driver container --tmpdir /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2
+[warden] ERROR: unknown flag --tmpdir for driver "container"
+  To fix: see 'warden clean --driver container --help' for the flags this driver takes
+[exit 1]
+--- after clean: finch ps -a
+warden-build-qud21ic3 Up
+warden-holder-qud21ic3 Up
+warden-relay-qud21ic3 Up
+warden-build-s016c3qc Up
+warden-build-4ag7hdc3 Up
+warden-holder-s016c3qc Up
+warden-holder-4ag7hdc3 Up
+warden-relay-s016c3qc Up
+warden-relay-4ag7hdc3 Up
+--- finch network ls
+NETWORK ID      NAME               FILE
+dbb5a93f2bc4    warden-4ag7hdc3    /etc/cni/net.d/finch/nerdctl-warden-4ag7hdc3.conflist
+4b3cdeb53e27    warden-qud21ic3    /etc/cni/net.d/finch/nerdctl-warden-qud21ic3.conflist
+f8a5c9c741af    warden-s016c3qc    /etc/cni/net.d/finch/nerdctl-warden-s016c3qc.conflist
+17f29b073143    bridge             /etc/cni/net.d/nerdctl-bridge.conflist
+                host               
+                none               
+--- locks
+build-container-4ag7hdc3.json
+build-container-4ag7hdc3.lock
+build-container-4ag7hdc3.state
+build-container-s016c3qc.json
+build-container-s016c3qc.lock
+build-container-s016c3qc.state
+hyperv-network.lock
+hyperv-prepare.lock
+network.lock
+qemu-windows-prepare-arm64.lock
+build-container-qud21ic3.json
+build-container-qud21ic3.lock
+build-container-qud21ic3.state
+network.lock
+--- tmp1
+warden-container-4ag7hdc3-789221199
+warden-stage-4ag7hdc3
+--- R and H wardens alive: R H
+R exit 0
+H exit 0
+--- R
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/c6/outR)
+--- H
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/c6/outH)
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+--- end: finch ps -a
+warden-build-4ag7hdc3 Exited (0) 7 seconds ago
+warden-holder-4ag7hdc3 Up
+warden-relay-4ag7hdc3 Up
+NETWORK ID      NAME               FILE
+dbb5a93f2bc4    warden-4ag7hdc3    /etc/cni/net.d/finch/nerdctl-warden-4ag7hdc3.conflist
+17f29b073143    bridge             /etc/cni/net.d/nerdctl-bridge.conflist
+                host               
+                none               

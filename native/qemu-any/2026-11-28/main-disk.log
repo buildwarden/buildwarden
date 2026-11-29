@@ -1,0 +1,26 @@
+# qemu-environment-descriptors Linux half, host:qemu-any/macbook.attended-20261129T034957Z, Jeff present
+# main 09d5fa08, QEMU emulator version 11.1.1, relay initramfs rebuilt with make relay-vm
+$ dist/warden build --driver qemu --image ~/Library/Caches/warden/images/alpine_3_21.qcow2 --timeout 15m -o .scratch/qed/out-disk .scratch/qed/ctx
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] preparing build environment...
+[warden] starting relay...
+[warden] starting build...
+[warden] running...
+nameserver 100.127.255.253
+fetched 488116 bytes
+warden: build SUCCEEDED (output: .scratch/qed/out-disk)
+[exit 0]
+$ dist/warden inspect --verify-disks .scratch/qed/out-disk
+  ENVIRONMENT  vm-disk-chain/v1  payload verified
+    qemu linux/arm64
+    disk     alpine_3_21.qcow2  197.5 MB  sha256:ebaef97d702d  local  [ok]
+    seed     5 per-build files
+✅ ENVIRONMENT  (895 bytes)
+  SIGNATURES: ✅ All 11 signatures valid
+  COMPLETENESS: ✅ All channels closed
+$ (environment.json edited after the build) dist/warden inspect --verify-disks .scratch/qed/out-tamper
+  ENVIRONMENT  vm-disk-chain/v1  payload MISMATCH
+    FAIL: environment.json does not match the signed environment record
+✅ ENVIRONMENT  (895 bytes)
+error: environment verification failed: environment.json does not match the signed environment record
+[exit 1]

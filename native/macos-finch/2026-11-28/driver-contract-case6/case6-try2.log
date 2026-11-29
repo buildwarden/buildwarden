@@ -1,0 +1,52 @@
+03:55:53 started K warden=89502, R warden=89503, H (HOME=/Users/jeff/src/buildwarden-native/.scratch/c6/home2) warden=89504
+03:58:55 builds executing: K.log R.log 
+ids: K=7a8awon5 R=gvpq8wii H=hz7g85lu
+03:58:55 kill -9 K warden 89502 and driver 
+.scratch/c6/c6.sh: line 14: kill: (89502) - No such process
+--- finch ps after the kill
+--- ps -A -ww -o pid,ppid,args (warden and finch container wait)
+--- K's warden.toml deleted; locks, K's stage dir
+hyperv-network.lock
+hyperv-prepare.lock
+network.lock
+qemu-windows-prepare-arm64.lock
+network.lock
+--- finch network ls
+NETWORK ID      NAME      FILE
+17f29b073143    bridge    /etc/cni/net.d/nerdctl-bridge.conflist
+                host      
+                none      
+$ warden clean --config /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2.toml --driver container  (tmp2.toml: [build] tmpdir = tmp2)
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2.toml (--config)
+Kept the cache (85411 MB, /Users/jeff/Library/Caches/warden); --cache removes it
+Nothing to clean.
+[exit 0]
+--- after clean: finch ps -a
+--- finch network ls
+NETWORK ID      NAME      FILE
+17f29b073143    bridge    /etc/cni/net.d/nerdctl-bridge.conflist
+                host      
+                none      
+--- locks
+hyperv-network.lock
+hyperv-prepare.lock
+network.lock
+qemu-windows-prepare-arm64.lock
+network.lock
+--- tmp1
+--- R and H wardens alive:  
+R exit 0
+H exit 1
+--- R
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/c6/outR)
+--- H
+warden: build FAILED
+[warden] ERROR: connecting to relay: relaycfg: relay at 127.0.0.1:60225 never accepted the tunnel: context deadline exceeded (last error: unexpected EOF)
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+error: read /Users/jeff/src/buildwarden-native/.scratch/c6/outH: is a directory
+--- end: finch ps -a
+NETWORK ID      NAME      FILE
+17f29b073143    bridge    /etc/cni/net.d/nerdctl-bridge.conflist
+                host      
+                none      

@@ -1,0 +1,34 @@
+feature: container-subnet-cross-home-race
+title: Container builds under two HOMEs sharing one runtime can get the same subnet
+priority: 4
+follows: driver-contract
+status: queued
+round: feature
+phase: 0
+design: docs/design/container-subnet-cross-home-race.md
+branch: feat/container-subnet-cross-home-race
+alters_relationships: null
+source: 'Found by host:macos-finch/macbook.attended-20261129T034957Z (Jeff present) running driver-contract''s case 6 on main 09d5fa08, finch v1.19.0, macbook arm64. Two container builds started together, one with another HOME, share finch''s VM but take driver.AllocateNetwork''s HostLock("network") in different lock directories (each HOME''s user cache), so it no longer serializes them; the loop then relies on the runtime refusing an overlapping /29, and finch''s network create refuses it in sequence but not when two creates race (two creates of the same /29 started together both succeeded in 4 of 5 trials). Both builds get the same subnet and relay IP; the later one fails with ''relay at 127.0.0.1:<port> never accepted the tunnel'' or ''claim rejected: tunnel HTTP 401: unauthorized'' (it reached the other build''s relay, which refused its claim token). Two HOMEs: 3 of 4 trials failed, and 2 of 3 case-6 runs; one HOME: 12 of 12 concurrent builds succeeded. Not seen to misroute a build: the claim token is refused. The same holds for any two users sharing one runtime (sudo, a shared docker or podman daemon). Logs: native/macos-finch/2026-11-28/driver-contract-case6/ (concurrency/, case6-try2.log, case6-try3.log).'
+steps:
+  - id: f0-branch-setup
+    phase: 0
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+budget:
+  estimate:
+    runs: 1
+    steps: 8
+  spent:
+    runs: 0
+    steps: 0
+questions: []
+history:
+  - at: 2026-11-29T04:12:01Z
+    by: host:macos-finch/macbook.attended-20261129T034957Z
+    event: queued at position 4 (asked 8)
+  - at: 2026-11-29T04:12:01Z
+    by: host:macos-finch/macbook.attended-20261129T034957Z
+    event: 'repos and areas taken from driver-contract: it has none'

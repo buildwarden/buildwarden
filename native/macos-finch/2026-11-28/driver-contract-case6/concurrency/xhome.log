@@ -1,0 +1,8 @@
+trial 1 a: build FAILED |  | ERROR: connecting to relay: relaycfg: relay at 127.0.0.1:60765 never accepted the tunnel: context deadline exc
+trial 1 b: build SUCCEEDED |  | 
+trial 2 a: build SUCCEEDED |  | 
+trial 2 b: build SUCCEEDED |  | 
+trial 3 a: build FAILED |  | ERROR: connecting to relay: relaycfg: relay at 127.0.0.1:60814 never accepted the tunnel: context deadline exc
+trial 3 b: build SUCCEEDED |  | 
+trial 4 a: build FAILED |  | ERROR: connecting to relay: relaycfg: relay at 127.0.0.1:60850 never accepted the tunnel: context deadline exc
+trial 4 b: build SUCCEEDED |  | 

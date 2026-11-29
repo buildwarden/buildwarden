@@ -1,0 +1,10 @@
+# finch v1.19.0 network create, same /29, run from a shell (2026-11-28T20:09-08:00)
+$ finch network create --subnet 10.254.254.0/29 bwtest-seq1; finch network create --subnet 10.254.254.0/29 bwtest-seq2
+level=fatal msg="subnet 10.254.254.0/29 overlaps with other one on this address space"   (second refused, in sequence)
+# five races: two creates of 10.254.253.0/29 started together, then counted
+race 1: 1 created
+race 2: 2 created
+race 3: 2 created
+race 4: 2 created
+race 5: 2 created
+# same-HOME control: 4 trials x 3 concurrent builds (all overlapping): 12 of 12 SUCCEEDED

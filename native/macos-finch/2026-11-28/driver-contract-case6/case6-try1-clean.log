@@ -1,0 +1,16 @@
+$ warden clean --driver container   (after try 1; K=4ag7hdc3 killed, its build container exited, holder and relay Up)
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+Cleaning up after build 4ag7hdc3 (container)
+Removing container: warden-build-4ag7hdc3
+Removing container: warden-relay-4ag7hdc3
+Removing container: warden-holder-4ag7hdc3
+Removing network: warden-4ag7hdc3
+Removing image: warden-relay:4ag7hdc3
+Removing /Users/jeff/src/buildwarden-native/.scratch/c6/tmp1/warden-container-4ag7hdc3-789221199
+Kept the cache (85411 MB, /Users/jeff/Library/Caches/warden); --cache removes it
+Removed 7 resource(s).
+[exit 0]
+NETWORK ID      NAME      FILE
+17f29b073143    bridge    /etc/cni/net.d/nerdctl-bridge.conflist
+                host      
+                none      

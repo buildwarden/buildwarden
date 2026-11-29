@@ -1,0 +1,54 @@
+# finch vm status before: Stopped
+$ tools/workflow/native/install-macos.sh check
+Checking /Users/jeff/src/buildwarden-native for machine macbook
+  ok    macOS arm64 (27.2.1)
+  ok    git: /usr/bin/git
+  ok    go: /Users/jeff/.local/share/mise/shims/go
+  ok    make: /usr/bin/make
+  ok    jq: /usr/bin/jq
+  ok    claude: /opt/homebrew/bin/claude
+  ok    go builds tools/workflow (needs 1.26.3)
+  ok    claude is logged in
+  ok    entire: sessions will be recorded (FLOW-18); Entire CLI 0.12.2
+  ok    origin is https://github.com/buildwarden/buildwarden.git
+  ok    checkout is clean
+  ok    native-push.sh is executable
+  ok    can fetch origin
+  ok    can push the workflow branch
+  ok    1352G free
+  ok    hosts.yaml: macbook serves macos-vz, macos-qemu, macos-finch, qemu-any, container-any, macos-any
+  ok    codesign (macos-vz entitlement)
+  ok    qemu (macos-qemu)
+  ok    finch (macos-finch)
+  ok    qemu (qemu-any)
+  ok    container runtime: finch (container-any)
+  warn  no check for host macos-any on macOS
+  ok    the clone /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-container has origin https://github.com/buildwarden/buildwarden-driver-container.git
+  ok    the clone of buildwarden/buildwarden-driver-container is clean
+  ok    the clone /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-qemu has origin https://github.com/buildwarden/buildwarden-driver-qemu.git
+  ok    the clone of buildwarden/buildwarden-driver-qemu is clean
+  ok    the clone /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-vz has origin https://github.com/buildwarden/buildwarden-driver-vz.git
+  ok    the clone of buildwarden/buildwarden-driver-vz is clean
+  ok    the clone /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-relay has origin https://github.com/buildwarden/buildwarden-relay.git
+  ok    the clone of buildwarden/buildwarden-relay is clean
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-container
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-qemu
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-driver-vz
+  ok    Entire git hooks in /Users/jeff/src/buildwarden-native/.dev/checkouts/buildwarden/buildwarden-relay
+go version go1.26.5 darwin/arm64
+  ok    buildwarden/buildwarden toolchain: go version
+  ok    buildwarden/buildwarden macos-vz: sh -c codesign -d --entitlements - dist/warden 2>&1 | grep -q com.apple.security.virtualization
+QEMU emulator version 11.1.1
+Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+  ok    buildwarden/buildwarden macos-qemu: qemu-system-aarch64 --version
+  ok    buildwarden/buildwarden macos-finch: sh -c finch vm status | grep -qx Running
+QEMU emulator version 11.1.1
+Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+  ok    buildwarden/buildwarden qemu-any: qemu-system-aarch64 --version
+  ok    clones and profiles (wf native -check)
+  ok    installed: /Users/jeff/Library/LaunchAgents/com.buildwarden.native-tick.plist
+  ok    a scheduled wake is set
+Ready.
+[exit 0, 14 s]
+# finch vm status after: Running

@@ -1,0 +1,91 @@
+03:59:13 started K warden=91605, R warden=91606, H (HOME=/Users/jeff/src/buildwarden-native/.scratch/c6/home2) warden=91607
+a build FAILED before executing
+03:59:20 builds executing: K.log H.log 
+ids: K=ojanm83x R=0outlb7v H=xxbgzs4f
+03:59:20 kill -9 K warden 91605 and driver 91624
+.scratch/c6/c6.sh: line 14: 91605 Killed: 9               ( cd kproj && exec $W build --driver container --tmpdir $D/tmp1 -o $D/outK . ) > K.log 2>&1
+--- finch ps after the kill
+warden-build-ojanm83x Up
+warden-build-xxbgzs4f Up
+warden-holder-ojanm83x Up
+warden-holder-xxbgzs4f Up
+warden-relay-ojanm83x Up
+warden-relay-xxbgzs4f Up
+--- ps -A -ww -o pid,ppid,args (warden and finch container wait)
+91607 91604 /Users/jeff/src/buildwarden-native/dist/warden build --driver container -o /Users/jeff/src/buildwarden-native/.scratch/c6/outH hproj
+91649 91607 /Users/jeff/src/buildwarden-native/dist/warden-driver-container run
+92114 91649 finch container wait warden-build-xxbgzs4f
+92118 92114 /Applications/Finch/lima/bin/limactl shell finch sudo -E nerdctl container wait warden-build-xxbgzs4f
+92121 92118 /usr/bin/ssh -F /dev/null -o IdentityFile="/Applications/Finch/lima/data/_config/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NoHostAuthenticationForLocalhost=yes -o PreferredAuthentications=publickey -o Compression=no -o BatchMode=yes -o IdentitiesOnly=yes -o GSSAPIAuthentication=no -o Ciphers="^aes128-gcm@openssh.com,aes256-gcm@openssh.com" -o User=jeff -o ControlMaster=auto -o ControlPath="/Applications/Finch/lima/data/finch/ssh.sock" -o ControlPersist=yes -o ForwardAgent=yes -o LogLevel=ERROR -p 60139 127.0.0.1 -- cd /Users/jeff/src/buildwarden-native/.scratch/c6/home2 ; exec "$SHELL" -l -c 'sudo -E nerdctl container wait warden-build-xxbgzs4f'
+92122     1 finch container wait warden-build-ojanm83x
+92126 92122 /Applications/Finch/lima/bin/limactl shell finch sudo -E nerdctl container wait warden-build-ojanm83x
+92129 92126 /usr/bin/ssh -F /dev/null -o IdentityFile="/Applications/Finch/lima/data/_config/user" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NoHostAuthenticationForLocalhost=yes -o PreferredAuthentications=publickey -o Compression=no -o BatchMode=yes -o IdentitiesOnly=yes -o GSSAPIAuthentication=no -o Ciphers="^aes128-gcm@openssh.com,aes256-gcm@openssh.com" -o User=jeff -o ControlMaster=auto -o ControlPath="/Applications/Finch/lima/data/finch/ssh.sock" -o ControlPersist=yes -o ForwardAgent=yes -o LogLevel=ERROR -p 60139 127.0.0.1 -- cd /Users/jeff/src/buildwarden-native/.scratch/c6/kproj || cd /Users/jeff ; exec "$SHELL" -l -c 'sudo -E nerdctl container wait warden-build-ojanm83x'
+--- K's warden.toml deleted; locks, K's stage dir
+build-container-ojanm83x.json
+build-container-ojanm83x.lock
+build-container-ojanm83x.state
+hyperv-network.lock
+hyperv-prepare.lock
+network.lock
+qemu-windows-prepare-arm64.lock
+build-container-xxbgzs4f.json
+build-container-xxbgzs4f.lock
+build-container-xxbgzs4f.state
+network.lock
+warden-container-ojanm83x-2503211902
+warden-stage-ojanm83x
+--- finch network ls
+NETWORK ID      NAME               FILE
+5eb0304e51a4    warden-ojanm83x    /etc/cni/net.d/finch/nerdctl-warden-ojanm83x.conflist
+4974182767f6    warden-xxbgzs4f    /etc/cni/net.d/finch/nerdctl-warden-xxbgzs4f.conflist
+17f29b073143    bridge             /etc/cni/net.d/nerdctl-bridge.conflist
+                host               
+                none               
+$ warden clean --config /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2.toml --driver container  (tmp2.toml: [build] tmpdir = tmp2)
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/c6/tmp2.toml (--config)
+Cleaning up after build ojanm83x (container)
+Removing container: warden-build-ojanm83x
+Removing container: warden-relay-ojanm83x
+Removing container: warden-holder-ojanm83x
+Removing network: warden-ojanm83x
+Removing image: warden-relay:ojanm83x
+Removing /Users/jeff/src/buildwarden-native/.scratch/c6/tmp1/warden-container-ojanm83x-2503211902
+Kept the cache (85411 MB, /Users/jeff/Library/Caches/warden); --cache removes it
+Removed 7 resource(s).
+[exit 0]
+--- after clean: finch ps -a
+warden-build-xxbgzs4f Up
+warden-holder-xxbgzs4f Up
+warden-relay-xxbgzs4f Up
+--- finch network ls
+NETWORK ID      NAME               FILE
+4974182767f6    warden-xxbgzs4f    /etc/cni/net.d/finch/nerdctl-warden-xxbgzs4f.conflist
+17f29b073143    bridge             /etc/cni/net.d/nerdctl-bridge.conflist
+                host               
+                none               
+--- locks
+hyperv-network.lock
+hyperv-prepare.lock
+network.lock
+qemu-windows-prepare-arm64.lock
+build-container-xxbgzs4f.json
+build-container-xxbgzs4f.lock
+build-container-xxbgzs4f.state
+network.lock
+--- tmp1
+--- R and H wardens alive:  H
+R exit 1
+H exit 0
+--- R
+warden: build FAILED
+[warden] ERROR: connecting to relay: relaycfg: claim rejected: tunnel HTTP 401: unauthorized
+--- H
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/c6/outH)
+error: read /Users/jeff/src/buildwarden-native/.scratch/c6/outR: is a directory
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+--- end: finch ps -a
+NETWORK ID      NAME      FILE
+17f29b073143    bridge    /etc/cni/net.d/nerdctl-bridge.conflist
+                host      
+                none      
