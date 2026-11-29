@@ -60,6 +60,7 @@ None.
 - sync buildwarden/buildwarden sync/program-8fafdf244411 at `26cae80`: sync/program-8fafdf244411 pushed at 26cae809b687: a clean merge (cloud/20261129T105626Z, 2026-11-29)
 - process-test **install-check-finch-vm-stopped** buildwarden/buildwarden design at `2f3af3b`: process test passed at 56d72a6: P1 about one re-run a week of the known-failing case (4) finch check removed (backlog native-loop-fixes-macbook, 2026-11-23 and 2026-11-28 attended); P2 warn-only branches stay warn-only, install refuses only on FAIL as before, the check takes one action fewer, no rule, settings, limit, gate, security, merge, push or tag change; P3 agreed (cloud/20261129T105626Z-2, 2026-11-29)
 - tag buildwarden/buildwarden-relay v0.1.0-dev.1 at `07a9649`: created by native-tag.sh (host:windows-hyperv/windows-desktop.20261129T111002Z, 2026-11-29)
+- merge buildwarden/buildwarden #154 at `75306b5`: Program sync merged: main 8fafdf2 into program/componentization (d88e25f -> 75306b5), clean merge, wf check -sync passed, REST merge pinned to 26cae80. Brings #149's Tier1-Allow trailer and #150, so the release gate's RELAY-05 MUST that failed v0.7.0-dev.1 is suppressed (checked locally: tier1 -base v0.6.0 on 26cae80, 0 MUST). (cloud/20261129T105626Z, 2026-11-29)
 
 ## Active
 
