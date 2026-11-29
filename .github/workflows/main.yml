@@ -263,6 +263,19 @@ jobs:
       # vz-nocgo-build).
       - if: runner.os == 'Linux'
         run: make release-build
+      # The release's own goreleaser run, as a snapshot: no tag, no signature,
+      # nothing published. Otherwise only a release tag runs .goreleaser.yaml,
+      # and its before hooks failed every release from v0.6.0 to v0.7.0-dev.2
+      # unseen. The image references are placeholders; release.yml passes the
+      # digests it pushed.
+      - if: runner.os == 'Linux'
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: '~> v2'
+          args: release --snapshot --clean --skip=sign,publish
+        env:
+          HOLDER_IMAGE: ghcr.io/buildwarden/holder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          NETNS_IMAGE: ghcr.io/buildwarden/netns@sha256:0000000000000000000000000000000000000000000000000000000000000000
 
   # Build-only: docs.yml deploys from main and holds pages: write, so PRs build
   # the book here instead (design ci-path-filters, Decision 7).
