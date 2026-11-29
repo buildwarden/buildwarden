@@ -484,26 +484,135 @@ and nothing is checked of it beyond its own `vm status` answer.
 
 ## Implementation plan
 
-1. `driver/container/settings.go`: the `start-finch-vm` setting and
-   `startFinchVM` (Decision 3; GLOBAL-09, GLOBAL-10, UX-03).
-2. `driver/container/runtime.go`: `finchVMState`, finch's check on macOS and
-   Windows, `detect`'s finch state and `resolveRuntime`'s stopped-finch
-   choice, `doctorRuntime`, the messages, `versionQuery`'s comment corrected
-   (Decisions 1, 2, 5, 6, 7; GLOBAL-10, UX-08, UX-09).
-3. `driver/container/command.go`: `checkEngine`'s finch branches and the
-   start with its line, no deadline of its own; doctor's line (Decisions 4,
-   6, 8; GLOBAL-11, UX-04).
-4. Tests in `driver/container` as under **Validation plan** (TEST-01,
-   TEST-02, TEST-04); the existing finch expectations in
-   `runtime_answers_test.go`, `runtime_test.go` and `runtime_named_test.go`
-   updated (rework of Decision 26's finch query, FLOW-06); and the
-   `start_finch_vm` case in `cmd/warden/precedence_test.go` (GLOBAL-09,
-   GLOBAL-10).
-5. Docs: `configuration.md` (Full Reference and The container runtime),
-   `drivers.md` (Container Driver), `cli.md` (doctor), `overview.md`
-   (UX-01, FLOW-15).
-6. `make test`, and `make lint` for linux, darwin and windows, since the
-   finch branches are by platform (FLOW-17).
+Code (`driver/container`; nothing in `driver/` outside it, and no code in
+`cmd/warden`, changes: ORCH-01):
+
+1. `driver/container/settings.go`: a third `drivercmd.Setting`,
+   `start-finch-vm`, `Type: drivercmd.Bool`, `Key:
+   "driver.container.start_finch_vm"`, `Commands: run, doctor`, the Usage
+   the **Design** gives, no `Flag`, no `Env`; and `startFinchVM(set)`,
+   returning the value when set, else `true`, with `set.Source` for the
+   messages ("the default" or "in <file>") (Decision 3; GLOBAL-09,
+   GLOBAL-10, UX-03, UX-08).
+2. `driver/container/runtime.go`: `finchVMState(timeout)` runs `finch vm
+   status` under a context with `WaitDelay` 1 s, as the version query does,
+   and returns `Running`, `Stopped`, `Nonexistent`, unknown or a timeout,
+   with the first line finch printed; it never starts the VM. The choice of
+   check for finch is by `runtime.GOOS` (macOS and Windows: `vm status`;
+   Linux: `finch version`), never a fallback (Decisions 1, 2; GLOBAL-11).
+3. `driver/container/runtime.go`, rework of Decision 26's finch query
+   (FLOW-06): `runtimeAnswers(name, timeout)` for finch on macOS and Windows
+   is `finchVMState(timeout) == Running`, else as on `main`;
+   `versionQuery` and `versionCommand` stay for docker, podman and Linux
+   finch, and `versionQuery`'s comment drops the disproved premise and says
+   what finch v1.19.0 does (Decisions 1, 2; GLOBAL-11).
+4. `driver/container/runtime.go`: Decision 5's four errors and fixes
+   (stopped with the setting false, naming the setting and its source; did
+   not start; `Nonexistent` with `finch vm init`; failed or unknown status,
+   quoting its first line), a named finch's saying where it was named
+   through `namedRuntimeFix` (Decision 5; UX-04, UX-08).
+5. `driver/container/runtime.go`: `detect` keeps its order and its 3 s, and
+   returns finch's VM state when finch was asked; `resolveRuntime` with
+   nothing named returns finch only when none is up, finch is `Stopped` and
+   `startFinchVM` is true, marked as a start pending for `run`; with the
+   setting false, detection's error is Decision 5's for the stopped finch,
+   in the probe. `clean`, `reap` and `attach` detect or read the state file
+   without starting anything (Decision 7; GLOBAL-09, GLOBAL-10, GLOBAL-11,
+   UX-04).
+6. `driver/container/runtime.go`: `doctorRuntime` per Decision 6: `vm
+   status` only (named: 10 s; detected: 3 s); a stopped finch with the
+   setting true is returned as doctor's runtime with its stopped state;
+   with the setting false, Decision 5's error; `Nonexistent` or unknown
+   blocks either way; the 10 s re-ask is skipped for a finch whose 3 s
+   query gave a state and made once when it timed out (Decision 6, a3, a8;
+   UX-04, UX-09).
+7. `driver/container/command.go`: `checkEngine` is the first engine call of
+   a named finch, and of a detected finch whose start is pending, on macOS
+   and Windows: `finchVMState` (10 s), then Decision 4's branches;
+   `startFinchVMNow(w)` prints the start line naming the setting and its
+   source, runs `finch vm start` with stdout and stderr on the driver's
+   standard error under the build's context and no deadline of its own,
+   asks the state again, and fails with Decision 5's error when the start
+   fails or the state is not `Running`. The VM is left running. docker,
+   podman and Linux finch keep today's `checkEngine`; `preflight` is
+   unchanged; nothing about finch or its VM reaches the ledger (Decisions 4,
+   8, a6, a9; GLOBAL-09, GLOBAL-10, GLOBAL-11, GLOBAL-12, UX-04).
+8. `driver/container/command.go`: `doctor` prints Decision 6's line under
+   `container runtime: finch` when the VM is stopped and the setting true,
+   then `ok` and exit 0; it never runs `vm start`. `reap`, `clean` and
+   `attach` never start the VM (Decision 6, a8; UX-04, UX-09).
+
+Tests (tier 0, `make test` on every platform; TEST-01, TEST-02, TEST-04:
+deterministic, with the fake's sleep past a test-sized deadline, no real
+finch):
+
+9. Tier 0: the fake finch in `driver/container`'s tests answers `vm status`
+   from a fixture (Running, Stopped, Nonexistent, an unknown word, a
+   failure, a sleep past the deadline) and `vm start` (sets the fixture to
+   Running, leaves it Stopped, or fails), records each call, and the setting
+   is set through the kit's settings as a config file would set it
+   (TEST-01, TEST-02, TEST-04).
+10. Tier 0, rework (FLOW-06): the existing finch expectations in
+    `runtime_answers_test.go`, `runtime_test.go` and `runtime_named_test.go`
+    are updated to `vm status` on macOS and Windows; on Linux the existing
+    finch version-query tests still pass and the key is not read (a2)
+    (TEST-01, TEST-02).
+11. Tier 0, the check and messages: `finch version` is never run on macOS
+    and Windows; each state's message and fix, with the setting's name and
+    source in them (Decisions 1, 5; UX-04, UX-08, TEST-02).
+12. Tier 0, a named finch: the probe makes no call to it, setting true and
+    false; setting unset or true and VM stopped: `run` prints the line naming
+    the default (or the file), runs `vm start` once, asks the state again
+    and goes on, or fails with the start hint when the start fails or the
+    state after it is not `Running`; setting false: `run` never runs `vm
+    start` and fails at `checkEngine` with the error naming the file; a
+    `Nonexistent` or unknown finch is never started (Decisions 4, 8;
+    GLOBAL-10, TEST-02).
+13. Tier 0, detection: podman up and finch stopped chooses podman and starts
+    nothing (a5); none up and finch stopped, setting true: the probe passes
+    and `run` starts finch; setting false: the probe fails with detection's
+    error naming the setting (Decision 7; GLOBAL-09, TEST-02).
+14. Tier 0, doctor: never runs `vm start`; prints the line and is not
+    blocked with the setting true, blocked with it false (a8); its re-ask
+    skips a finch whose state is known; `TestDoctorAsksEachRuntimeAtMostTwice`
+    and the slow-hint tests still pass; `describe` lists the new key
+    (Decision 6; UX-04, UX-09, TEST-02).
+15. Tier 0, `cmd/warden/precedence_test.go` (area `cli`): a case for
+    `[driver.container] start_finch_vm`, resolving to `true` unset and the
+    file's `false` reaching the container driver's `run` through
+    `driverSetting`; a non-boolean value is refused as for any `Bool` key
+    (GLOBAL-10, UX-08, TEST-02).
+
+Docs (UX-01, FLOW-15):
+
+16. `docs/book/src/guide/configuration.md`: `start_finch_vm = true` with its
+    comment under `[driver.container]` in **Full Reference**; in **The
+    container runtime**, Detection's finch sentence (`finch vm status`, and
+    Linux finch's `finch version` with no VM); in **A runtime that is not
+    installed or not running**, the paragraph on the start and the new
+    example errors, as the **Design** gives them (UX-01, UX-03).
+17. `docs/book/src/guide/drivers.md`, **Choosing the runtime** under
+    **Container Driver**: a build starts a stopped finch VM unless
+    `start_finch_vm = false`, a runtime already up is chosen over starting
+    finch, and doctor reports a stopped VM without starting it (UX-01).
+18. `docs/book/src/guide/cli.md`, **warden doctor**: finch is checked with
+    `finch vm status` on macOS and Windows, doctor never starts the VM, and a
+    stopped VM with the setting true is reported, not blocking (UX-01,
+    UX-04).
+19. `docs/book/src/concepts/overview.md`, **Container driver** pseudocode:
+    detection with finch's state, the probe, the build's first engine call
+    with the start, and doctor (FLOW-15).
+
+Gates:
+
+20. Tier 1 (TEST-02): `make lint`'s surface check sees the new key in
+    `settings.go` and in `configuration.md` (UX-03); the other tier-1 checks
+    are unchanged.
+21. `make test`, and `make lint` with `GOOS` linux, darwin and windows, since
+    the finch branches are by platform, before each push (TEST-01, FLOW-17).
+
+Native validation is the queue's `f6-validate-macos-finch`, blocking
+(FLOW-09), with the cases of **Validation plan**; this plan adds none.
 
 ## Design review
 
