@@ -138,3 +138,11 @@
   head: 26cae809b687ccad1368983656714913e09a18db
   ref: sync/program-8fafdf244411
   note: 'sync/program-8fafdf244411 pushed at 26cae809b687: a clean merge'
+- at: 2026-11-29T11:07:00Z
+  by: cloud/20261129T105626Z-2
+  kind: process-test
+  feature: install-check-finch-vm-stopped
+  repo: buildwarden/buildwarden
+  head: 2f3af3b2e288
+  ref: design
+  note: 'process test passed at 56d72a6: P1 about one re-run a week of the known-failing case (4) finch check removed (backlog native-loop-fixes-macbook, 2026-11-23 and 2026-11-28 attended); P2 warn-only branches stay warn-only, install refuses only on FAIL as before, the check takes one action fewer, no rule, settings, limit, gate, security, merge, push or tag change; P3 agreed'
