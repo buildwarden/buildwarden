@@ -146,3 +146,10 @@
   head: 2f3af3b2e288
   ref: design
   note: 'process test passed at 56d72a6: P1 about one re-run a week of the known-failing case (4) finch check removed (backlog native-loop-fixes-macbook, 2026-11-23 and 2026-11-28 attended); P2 warn-only branches stay warn-only, install refuses only on FAIL as before, the check takes one action fewer, no rule, settings, limit, gate, security, merge, push or tag change; P3 agreed'
+- at: 2026-11-29T11:10:58Z
+  by: host:windows-hyperv/windows-desktop.20261129T111002Z
+  kind: tag
+  repo: buildwarden/buildwarden-relay
+  head: 07a9649967d6d1ce16f0a9b39ed6a01cdf9566ff
+  ref: v0.1.0-dev.1
+  note: created by native-tag.sh
