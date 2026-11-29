@@ -1,6 +1,6 @@
 ---
 feature: install-check-finch-vm-stopped
-status: draft
+status: archived
 drivers: []              # no driver code changes: the install script asks finch for its VM's
                          # state, as driver/container already does, and edits nothing there
 seams: []                # no claim, collector, executor, ledger or driver-contract change
@@ -408,6 +408,86 @@ Written after the process test (FLOW-20). Outline, in order:
 
 ## Consolidation
 
+Implement and publish, 2026-11-29 (FLOW-10, FLOW-15), on
+`feat/install-check-finch-vm-stopped` at `0c0a62d`. Branched from
+`origin/main` at `8fafdf24` (#153, `feat/finch-version-starts-vm`); `main`
+had not moved by publish, so nothing landed to reconcile and no merge of
+`main` was needed.
+
+- **Departure from the Design, wording only:** `TestInstallMacosFinch`
+  skips on Windows as well as where bash is missing, which the Design did
+  not name. Git Bash cannot take a Windows temporary directory as its
+  `PATH`, and the script is macOS's; CI runs `tools/workflow`'s tests on
+  Linux, where it runs.
+  No decision changes; nothing goes back to Design.
+- **Review notes taken** (x2-process-test): the fakes' `PATH` is set after
+  the script is sourced, since sourcing prepends Homebrew's directories;
+  the queue's `areas: [loop]` covers the diff (this design is the only
+  `docs/design/` path).
+- **Terminology:** the script, its comments, the test and this design use
+  the same words: `finch vm status` and its states `Running`, `Stopped`,
+  `Nonexistent`; `finch vm start` and `finch vm init` as the named fixes.
+- **FLOW-15 sweep:** loop machinery only. `make deadcode`: no Go outside a
+  test changes, so its list is `main`'s. Duplication: `finch_vm` is the one finch
+  query, shared by both hosts; the test's helpers (`writeFakeRuntimes`,
+  `runCheckHosts`, `finchCalls`) are its own and repeat no existing helper.
+  `docs/book/src/concepts/overview.md` describes product components, not
+  `tools/workflow`, and is unchanged. No user-facing surface
+  (`surfaces: []`), so no reference docs (UX-01).
+- **Seams:** `seams: []`, so no **Specification changes** section (LOOP-02).
+- **Rules proposed:** none. **Follow-ups filed:** none. **Regressions
+  `main` already has:** none found.
+- **`dist/wf check`**, its trial-merge lines: it printed none (no other
+  item's branch to trial-merge).
+- **Gates:** `make lint` and `make test` pass at the archive commit.
+
 ## Rollback notes
 
+Revert the PR's merge commit on `main`. Nothing on the `workflow` branch
+depends on it: no queue schema, stamp or digest format changes. After a
+revert, `install-macos.sh check` again runs `finch info`, which starts a
+stopped finch VM and reports it `ok` (the fault in Problem), and case (4)
+of `native-loop-fixes-macbook` cannot pass.
+
 ## Archive summary
+
+Process item (FLOW-20 process test r1 passed at `56d72a6`), implemented
+2026-11-29 on `feat/install-check-finch-vm-stopped`.
+
+- **Built.**
+  - `tools/workflow/native/install-macos.sh`: `finch_vm` runs `finch vm
+    status` once per run and keeps its trimmed stdout, or `failed`; it is
+    the only finch command the script runs. `finch_hint` warns per state:
+    `Stopped` names `finch vm start`, `Nonexistent` names `finch vm init`,
+    a failed query or another word is quoted. `check_host container-any`
+    asks `docker info` and `podman info` as before, then finch's VM state;
+    `check_host macos-finch` reports the VM's state. Neither is ever a
+    FAIL. The subcommand `case` runs only when the script is executed, not
+    sourced, so a test can call `check_host`.
+  - `tools/workflow/native/native_test.go`: `TestInstallMacosFinch`, seven
+    cases (Running, Stopped, Nonexistent, status fails, an unknown word,
+    docker answers, no finch) against fake `finch`, `docker` and `podman`;
+    it asserts the lines, no FAIL, at most one finch call and that call
+    `finch vm status`. Skips where bash is missing and on Windows.
+- **Decisions taken:** finch's probe is `finch vm status` and nothing starts
+  or inits the VM (Decision 1); a VM that is not Running is a warn naming
+  its fix, never a FAIL (Decision 2, Jeff); the `macos-finch` line names
+  the state too (a1); finch-version-starts-vm's reading of the states
+  (a2); `loop-profile.yaml` unchanged (Decision 3); macOS only (a3); the
+  native re-check is case (4) of `native-loop-fixes-macbook` on main after
+  the merge (a4); no time limit on the query (a5).
+- **Rejected:** keeping `finch info` and running `check_clones` first;
+  `finch info` after a `Running` status; editing the profile's
+  `native.check` to print the hint; the same probe in
+  `install-windows.ps1` (its `Check-ContainerHost` still runs `finch info`
+  when docker and podman both fail); a timeout on the query; `Nonexistent`
+  or a failure as a FAIL.
+- **For a future design touching `install-check`, `finch`, `finch-vm` or
+  `probe`:** on finch v1.19.0 `finch info` and `finch version` start a
+  stopped VM; only `finch vm status` reports it without side effect. The
+  install check is report-only and must stay so; a host check that needs a
+  runtime's engine must not start it. `install-windows.ps1` has the same
+  `finch info` probe, unobserved on windows-desktop: a Windows finding is
+  its own item. The script can be sourced for tests; keep the subcommand
+  dispatch behind the `BASH_SOURCE` guard, and set a test's fake `PATH`
+  after sourcing.
