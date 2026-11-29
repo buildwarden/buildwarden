@@ -376,9 +376,10 @@ type finchVM struct {
 	// said is the first line finch printed, its stdout's or else its
 	// stderr's, for the error.
 	said string
-	// timedOut is a query that did not end within its timeout: no state,
-	// and not a VM known to be down.
+	// timedOut is a query that did not end within its timeout, waited: no
+	// state, and not a VM known to be down.
 	timedOut bool
+	waited   time.Duration
 }
 
 // finchVMState asks finch for its VM's state with `finch vm status`,
@@ -399,7 +400,7 @@ func finchVMState(timeout time.Duration) finchVM {
 		vm.said = firstLine(stderr.Bytes())
 	}
 	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		vm.timedOut = ctx.Err() != nil
+		vm.timedOut, vm.waited = ctx.Err() != nil, timeout
 		return vm
 	}
 	switch s := strings.TrimSpace(string(out)); s {
@@ -407,6 +408,59 @@ func finchVMState(timeout time.Duration) finchVM {
 		vm.state = s
 	}
 	return vm
+}
+
+// finchVMProblem words what is wrong with finch's VM as vm says, to follow
+// "is installed but", and its fix (Decision 5). offWhere is where
+// start_finch_vm is false, as startFinchVM words it, when a command read it
+// and it is; "" otherwise.
+func finchVMProblem(vm finchVM, offWhere string) (what, fix string) {
+	switch vm.state {
+	case vmStopped:
+		fix = "start its VM: finch vm start"
+		if offWhere != "" {
+			fix += "; a build starts it itself when [driver.container] " +
+				"start_finch_vm is true, and it is false " + offWhere
+		}
+		return "its VM is not running (`finch vm status`: Stopped)", fix
+	case vmNonexistent:
+		return "has no VM (`finch vm status`: Nonexistent)", "create it: finch vm init"
+	}
+	return "`finch vm status` failed: " + vmSaid(vm), "check finch: finch vm status"
+}
+
+// vmSaid words what finch's status query gave that is not a state: no
+// answer in time, or its first line, quoted, as it may hold anything.
+func vmSaid(vm finchVM) string {
+	if vm.timedOut {
+		return "no answer within " + seconds(vm.waited)
+	}
+	return strconv.Quote(vm.said)
+}
+
+// finchVMError is the error for a finch whose VM is not running, as vm
+// says, for a build and for detection.
+func finchVMError(vm finchVM, offWhere string) error {
+	what, fix := finchVMProblem(vm, offWhere)
+	return driver.Fixable(fix, "container runtime finch is installed but %s", what)
+}
+
+// namedFinchVMError is doctor's error for the finch that source names,
+// whose VM is not running as vm says: where it was named, and how to name
+// another there, as for any named runtime (namedRuntimeFix).
+func namedFinchVMError(source string, vm finchVM, offWhere string) error {
+	what, fix := finchVMProblem(vm, offWhere)
+	setting, other := namedRuntimeFix(source)
+	return driver.Fixable(fix+", "+other,
+		"%s names the container runtime finch, which is installed but %s",
+		setting, what)
+}
+
+// finchVMDidNotStart is the error for a `finch vm start` that failed, how
+// saying how: its exit status, or the state finch gave after it.
+func finchVMDidNotStart(how string) error {
+	return driver.Fixable("start it by hand and see finch's error: finch vm start",
+		"container runtime finch's VM did not start (`finch vm start`%s)", how)
 }
 
 // firstLine is the first line of b that is not blank, trimmed.
