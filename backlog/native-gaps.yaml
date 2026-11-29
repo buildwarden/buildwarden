@@ -1273,6 +1273,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
       2026-11-28 (host:macos-finch/macbook.attended-20261129T034957Z, Jeff present, main 09d5fa08): not run.
       feat/workdir-in-context is design only, held under FLOW-20 (q1).
+      2026-11-29 (host:macos-finch/macbook.attended-20261129T131839Z, Jeff present, main 89b6de32): not run.
+      feat/workdir-in-context is still 24376c04 (design only), held under FLOW-20 (q1).
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1315,6 +1317,14 @@ gaps:
       2026-11-26 run was idle ("5 open gaps, nothing moved since 2026-11-25T12:40:15Z", no agent started); 2026-11-27
       and 2026-11-28 were skipped on battery (native/status/macbook.yaml). Still open: no led item, so
       native-push.sh is unexercised, and no run with the session remote unset, which needs Jeff to unset it.
+      2026-11-29 (host:macos-vz/macbook.attended-20261129T131839Z, Jeff present, main 89b6de32): the 12:40Z
+      scheduled run started under launchd with its release stage, found work through wf gate (a due tag and four
+      gaps), and then failed: claude could not authenticate ("OAuth session expired and could not be refreshed",
+      exit 1), and the wrapper recorded "session ended unfinished: no digest file on origin/workflow; claude
+      exited 1" (a544fc8b), as designed. The due tag it named (buildwarden/buildwarden v0.7.0-dev.2) was created
+      by this attended session with native-tag.sh. wf next still offers this machine no step (every item waits
+      on a human step, none led), so native-push.sh is unexercised; no run with the session remote unset. Log:
+      native/macos-any/2026-11-29/nightly-20261129T124005Z.log.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1418,7 +1428,7 @@ gaps:
       native/qemu-any/2026-11-23/config-lookup-main.log.
   - id: driver-contract-runtime-check-finch
     host: macos-finch
-    status: open
+    status: done
     what: >-
       On main after PR #135 merges (or on feat/driver-contract before it): the container driver's
       runtime check as decided at r4 CI repair (Jeff, 2026-11-22). (1) With finch's VM stopped and
@@ -1471,6 +1481,20 @@ gaps:
       relay tunnel; filed as container-subnet-cross-home-race (follows driver-contract). (1)-(3) are superseded by
       finch-version-starts-vm, which passed its own macos-finch validation (8df453ab); they are to be rerun on main
       once it merges. Logs: native/macos-finch/2026-11-28/driver-contract-case6/.
+      2026-11-29 (host:macos-finch/macbook.attended-20261129T131839Z, Jeff present, main 89b6de32 with
+      finch-version-starts-vm #153, finch v1.19.0): DONE. (1)-(3) rerun on main as the fix decided them. VM
+      Running: `doctor --runtime finch` and `doctor` print "container runtime: finch", ok (0.26 s, 0.07 s); a
+      build SUCCEEDED (8.7 s). VM Stopped (`finch vm status` Stopped, exit 0): a build with --runtime finch, and
+      one naming nothing with no controlling terminal, each print "finch's VM is stopped; starting it (finch vm
+      start), as [driver.container] start_finch_vm is true (the default)" and SUCCEED (18.5 s, 19.0 s), the
+      ledgers verify (23 signatures valid, channels closed), and the VM is Running after; both doctor forms
+      exit 0 in 0.06 s with the line naming the setting and `finch vm start`, and leave the VM Stopped; with
+      start_finch_vm = false, doctor and build in both forms exit 1 in 0.06-0.08 s with "its VM is not running
+      (`finch vm status`: Stopped)" and a fix naming the setting and the file, and the VM stays Stopped.
+      Detection order is not checkable here (finch is the only runtime installed) and is left to tier 0. (4)
+      passed on 2026-11-28. Log: native/macos-finch/2026-11-29/main-runtime-check/ (cases.log; in its first
+      pass 3b, 5 and 4 ran with the VM Running after 3a started it, and are rerun with it Stopped below the
+      note).
   - id: native-loop-fixes-macbook
     host: macos-any
     status: open
@@ -1520,6 +1544,18 @@ gaps:
       tools/workflow/native/install-macos.sh (a process item, Jeff's call). (1)-(3) not observable: the
       2026-11-26 run was idle (nothing moved), and 2026-11-27 and 2026-11-28 were skipped on battery. Logs:
       native/macos-any/2026-11-28/. Kept open for (1)-(3) and (4)'s finch warning.
+      2026-11-29 (host:macos-any/macbook.attended-20261129T131839Z, Jeff present, main 89b6de32 with
+      install-check-finch-vm-stopped #155): (4) the finch warning PASSES: with the VM Stopped, `install-macos.sh
+      check` prints "warn finch's VM is Stopped (finch vm status; this check does not start it): finch vm start"
+      for macos-finch and container-any and the macos-finch profile check warns, "Ready.", exit 0 in 2 s, and the
+      VM is still Stopped after. (4) is done. (1) in part: the 2026-11-29T12:40Z scheduled run's claude failed to
+      authenticate ("OAuth session expired and could not be refreshed", exit 1); the wrapper recorded it failed,
+      "session ended unfinished: no digest file on origin/workflow; claude exited 1" (native/status/macbook.yaml,
+      a544fc8b), and the gate stamp did not move (gate-macbook.json still 2026-11-25T12:40:15Z). The session
+      changed nothing, so no leftover was saved and the hand-on of .scratch/leftover/<run>/ is still not
+      observed. (2) not isolated: that run's gate found main, a program trunk or a waiting branch moved. (3)
+      .scratch/ is empty and no local branch is a program item's. Kept open for (1)'s leftover hand-on, (2) and
+      (3). Logs: native/macos-any/2026-11-29/.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open

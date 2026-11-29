@@ -1,0 +1,397 @@
+=== case 1
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --driver container --runtime finch
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+ok
+[exit 0, .26 s]
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --driver container
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+ok
+[exit 0, .07 s]
+$ /Users/jeff/src/buildwarden-native/dist/warden build --driver container --runtime finch --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out1 case
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] Build ID: hkbf5epx
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.1 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.2 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.3 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.4 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.5 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21:                                                    resolved       |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+index-sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab:    done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+manifest-sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7: done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+config-sha256:ed2dcc5679354d1c17b64f71343e311652c575a6551bbce979eab00644a14eee:   done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+elapsed: 0.6 s                                                                    total:   0.0 B (0.0 B/s)                                         
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-29T05:20:13-08:00" level=warning msg="failed to remove hosts file for container \"10681834c1221d7fe7ebbdb47429fcee0bbce370f1904e9d145a244369eb688c\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/10681834c1221d7fe7ebbdb47429fcee0bbce370f1904e9d145a244369eb688c: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/main-finch/out1)
+[exit 0, 8.65 s]
+✅ GET https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/jq-1.8.2-r0.apk (151812 bytes)
+
+════════════════════════════════════════════════════════════════════════════════
+  SUMMARY: 22 records, 7 requests, 2.7 MB audited
+  SIGNATURES: ✅ All 23 signatures valid
+  COMPLETENESS: ✅ All channels closed
+════════════════════════════════════════════════════════════════════════════════
+[exit 0, .02 s]
+=== case 2
+$ finch vm stop
+time="2026-11-29T05:20:17-08:00" level=info msg="Stopping credential daemon" pid=86695
+time="2026-11-29T05:20:17-08:00" level=info msg="Sent SIGTERM to credential daemon" pid=86695
+time="2026-11-29T05:20:17-08:00" level=info msg="Stopping existing Finch virtual machine..."
+time="2026-11-29T05:20:19-08:00" level=info msg="Finch virtual machine stopped successfully"
+[exit 0, 2.38 s]
+[finch vm status] Stopped (exit 0)
+[finch vm status] Stopped (exit 0)
+[finch vm status] Stopped (exit 0)
+Start the virtual machine
+
+Usage:
+  finch vm start [flags]
+
+Flags:
+  -h, --help   help for start
+
+Global Flags:
+      --debug   running under debug mode
+=== case 3a
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden build --driver container --runtime finch --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out3a case
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+time="2026-11-29T05:20:25-08:00" level=info msg="Starting existing Finch virtual machine..."
+time="2026-11-29T05:20:37-08:00" level=info msg="Finch virtual machine started successfully"
+time="2026-11-29T05:20:37-08:00" level=info msg="Credential daemon started" pid=24459
+[warden] Build ID: 6mqrfjr6
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.1 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.2 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.3 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.4 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.5 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.6 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21:                                                    resolved       |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+index-sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab:    done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+manifest-sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7: done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+config-sha256:ed2dcc5679354d1c17b64f71343e311652c575a6551bbce979eab00644a14eee:   done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+elapsed: 0.7 s                                                                    total:   0.0 B (0.0 B/s)                                         
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-29T05:20:41-08:00" level=warning msg="failed to remove hosts file for container \"c85db1b8777ce8c6a72e1161330905e4665f2702c52cf9b0a1cae29d704775f5\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/c85db1b8777ce8c6a72e1161330905e4665f2702c52cf9b0a1cae29d704775f5: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/main-finch/out3a)
+[exit 0, 18.49 s]
+✅ GET https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/jq-1.8.2-r0.apk (151812 bytes)
+
+════════════════════════════════════════════════════════════════════════════════
+  SUMMARY: 22 records, 7 requests, 2.7 MB audited
+  SIGNATURES: ✅ All 23 signatures valid
+  COMPLETENESS: ✅ All channels closed
+════════════════════════════════════════════════════════════════════════════════
+[exit 0, .01 s]
+[finch vm status] Running (exit 0)
+=== case 3b
+[finch vm status] Running (exit 0)
+other runtimes: 
+$ /Users/jeff/src/buildwarden-native/dist/warden build --driver container --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out3b case
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] Build ID: ac6x3nbh
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.1 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.2 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.3 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.4 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.5 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21:                                                    resolved       |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+index-sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab:    done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+manifest-sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7: done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+config-sha256:ed2dcc5679354d1c17b64f71343e311652c575a6551bbce979eab00644a14eee:   done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+elapsed: 0.6 s                                                                    total:   0.0 B (0.0 B/s)                                         
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-29T05:20:47-08:00" level=warning msg="failed to remove hosts file for container \"9cc5aa96707c988380daf9d952d260b446f975fca65bfab640cb56a6ca2cf11b\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/9cc5aa96707c988380daf9d952d260b446f975fca65bfab640cb56a6ca2cf11b: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/main-finch/out3b)
+[exit 0, 6.80 s]
+✅ GET https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/jq-1.8.2-r0.apk (151812 bytes)
+
+════════════════════════════════════════════════════════════════════════════════
+  SUMMARY: 22 records, 7 requests, 2.7 MB audited
+  SIGNATURES: ✅ All 23 signatures valid
+  COMPLETENESS: ✅ All channels closed
+════════════════════════════════════════════════════════════════════════════════
+[exit 0, .01 s]
+[finch vm status] Running (exit 0)
+=== case 5
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --driver container --runtime finch
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+ok
+[exit 0, .06 s]
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --driver container
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+ok
+[exit 0, .06 s]
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container --runtime finch
+config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+container runtime: finch
+ok
+[exit 0, .07 s]
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container
+config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+container runtime: finch
+ok
+[exit 0, .06 s]
+[finch vm status] Running (exit 0)
+=== case 4
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden build --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container --runtime finch --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out4a case
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+[warden] Build ID: qk8bhyph
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.1 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.2 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.3 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.4 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.5 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21:                                                    resolved       |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+index-sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab:    done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+manifest-sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7: done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+config-sha256:ed2dcc5679354d1c17b64f71343e311652c575a6551bbce979eab00644a14eee:   done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+elapsed: 0.6 s                                                                    total:   0.0 B (0.0 B/s)                                         
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-29T05:20:55-08:00" level=warning msg="failed to remove hosts file for container \"2a132aa5f7dd51cb11e6bfd4b815485d692b657459f1ba6a050c2d47ea891118\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/2a132aa5f7dd51cb11e6bfd4b815485d692b657459f1ba6a050c2d47ea891118: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/main-finch/out4a)
+[exit 0, 6.20 s]
+out4a
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden build --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out4b case
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+[warden] Build ID: 1og3vdq2
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.1 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.2 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.3 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.4 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.5 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21:                                                    resolved       |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+index-sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab:    done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+manifest-sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7: done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+config-sha256:ed2dcc5679354d1c17b64f71343e311652c575a6551bbce979eab00644a14eee:   done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+elapsed: 0.6 s                                                                    total:   0.0 B (0.0 B/s)                                         
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-29T05:21:01-08:00" level=warning msg="failed to remove hosts file for container \"c388f309f2a59facc7498d477ccfa1e93a21f4ba5e3dcccb947d409014ea93ca\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/c388f309f2a59facc7498d477ccfa1e93a21f4ba5e3dcccb947d409014ea93ca: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/main-finch/out4b)
+[exit 0, 6.49 s]
+out4b
+[finch vm status] Running (exit 0)
+=== note: 3a started the VM, so 3b, 5 and 4 above ran with it Running; rerun with the VM stopped below
+=== case 2 (VM stopped first)
+$ finch vm stop
+time="2026-11-29T05:21:12-08:00" level=info msg="Stopping credential daemon" pid=24459
+time="2026-11-29T05:21:12-08:00" level=info msg="Sent SIGTERM to credential daemon" pid=24459
+time="2026-11-29T05:21:12-08:00" level=info msg="Stopping existing Finch virtual machine..."
+time="2026-11-29T05:21:14-08:00" level=info msg="Finch virtual machine stopped successfully"
+[exit 0, 2.28 s]
+[finch vm status] Stopped (exit 0)
+[finch vm status] Stopped (exit 0)
+[finch vm status] Stopped (exit 0)
+Start the virtual machine
+
+Usage:
+  finch vm start [flags]
+
+Flags:
+  -h, --help   help for start
+
+Global Flags:
+      --debug   running under debug mode
+=== case 5 (VM stopped first)
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --driver container --runtime finch
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+finch's VM is stopped; a build starts it ([driver.container] start_finch_vm is true, the default); to start it now: finch vm start
+ok
+[exit 0, .06 s]
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --driver container
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+finch's VM is stopped; a build starts it ([driver.container] start_finch_vm is true, the default); to start it now: finch vm start
+ok
+[exit 0, .06 s]
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container --runtime finch
+config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+[warden] driver container: --runtime names the container runtime finch, which is installed but its VM is not running (`finch vm status`: Stopped)
+[warden] ERROR: --runtime names the container runtime finch, which is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml, or pass --runtime another runtime, or leave it out
+[exit 1, .06 s]
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden doctor --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container
+config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+[warden] driver container: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+[warden] ERROR: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml
+[exit 1, .07 s]
+[finch vm status] Stopped (exit 0)
+=== case 4 (VM stopped first)
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden build --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container --runtime finch --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out4a case
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+[warden] driver container: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+warden: build FAILED
+[warden] ERROR: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml
+[exit 1, .08 s]
+out4a
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden build --config /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml --driver container --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out4b case
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml (--config)
+[warden] driver container: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+[warden] ERROR: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /Users/jeff/src/buildwarden-native/.scratch/main-finch/off.toml
+[exit 1, .06 s]
+ls: out4b: No such file or directory
+[finch vm status] Stopped (exit 0)
+=== case 3c (VM stopped first)
+not a tty
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/dist/warden build --driver container --output /Users/jeff/src/buildwarden-native/.scratch/main-finch/out3c case
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+time="2026-11-29T05:21:21-08:00" level=info msg="Starting existing Finch virtual machine..."
+time="2026-11-29T05:21:33-08:00" level=info msg="Finch virtual machine started successfully"
+time="2026-11-29T05:21:33-08:00" level=info msg="Credential daemon started" pid=25839
+[warden] Build ID: lpo5bgmw
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.1 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.2 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.3 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.4 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21: resolving      |[32m[0m--------------------------------------| 
+elapsed: 0.5 s                 total:   0.0 B (0.0 B/s)                                         
+docker.io/library/alpine:3.21:                                                    resolved       |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+index-sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab:    done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+manifest-sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7: done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+config-sha256:ed2dcc5679354d1c17b64f71343e311652c575a6551bbce979eab00644a14eee:   done           |[32m++++++++++++++++++++++++++++++++++++++[0m| 
+elapsed: 0.6 s                                                                    total:   0.0 B (0.0 B/s)                                         
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-29T05:21:37-08:00" level=warning msg="failed to remove hosts file for container \"02f70c819654b331a35184cbf18b263c0cd824a1069ba3b153296a6a90139026\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/02f70c819654b331a35184cbf18b263c0cd824a1069ba3b153296a6a90139026: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/main-finch/out3c)
+[exit 0, 19.00 s]
+✅ GET https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/jq-1.8.2-r0.apk (151812 bytes)
+
+════════════════════════════════════════════════════════════════════════════════
+  SUMMARY: 22 records, 7 requests, 2.7 MB audited
+  SIGNATURES: ✅ All 23 signatures valid
+  COMPLETENESS: ✅ All channels closed
+════════════════════════════════════════════════════════════════════════════════
+[exit 0, .02 s]
+[finch vm status] Running (exit 0)
