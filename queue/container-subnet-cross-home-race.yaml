@@ -2,9 +2,10 @@ feature: container-subnet-cross-home-race
 title: Container builds under two HOMEs sharing one runtime can get the same subnet
 priority: 4
 follows: driver-contract
+trunk: main
 status: in_progress
 round: feature
-phase: 0
+phase: 1
 design: docs/design/container-subnet-cross-home-race.md
 branch: feat/container-subnet-cross-home-race
 alters_relationships: null
@@ -13,10 +14,17 @@ steps:
   - id: f0-branch-setup
     phase: 0
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f1-design
+    phase: 1
+    affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261129T105626Z
-      expires: 2026-11-29T13:15:10.606053168Z
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -38,3 +46,12 @@ history:
   - at: 2026-11-29T11:15:10Z
     by: cloud/20261129T105626Z
     event: claimed f0-branch-setup until 2026-11-29T13:15:10Z
+  - at: 2026-11-29T11:15:48Z
+    by: cloud/20261129T105626Z
+    event: done f0-branch-setup
+  - at: 2026-11-29T11:15:48Z
+    by: cloud/20261129T105626Z
+    event: entered phase 1 (design)
+  - at: 2026-11-29T11:15:48Z
+    by: cloud/20261129T105626Z
+    event: 'trunk in buildwarden/buildwarden: main (FLOW-20)'
