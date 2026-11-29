@@ -1,10 +1,12 @@
 package container
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -327,6 +329,76 @@ func runtimeAnswers(name string, timeout time.Duration) bool {
 		return false
 	}
 	return strings.TrimSpace(string(out)) != ""
+}
+
+// finchHasVM is whether finch runs in a VM on this host, by its platform:
+// on macOS and Windows it does, and its check is `finch vm status`; on
+// Linux it runs without one, has no vm command, and keeps its version query
+// (Decisions 1, 2). It is never a fallback taken when one query fails.
+// Tests set it, to check both on every platform.
+var finchHasVM = runtime.GOOS != "linux"
+
+// The states `finch vm status` prints. Only a stopped VM can be started;
+// finch vm init creates one that does not exist, which is setup.
+const (
+	vmRunning     = "Running"
+	vmStopped     = "Stopped"
+	vmNonexistent = "Nonexistent"
+)
+
+// finchVM is what `finch vm status` said.
+type finchVM struct {
+	// asked is whether finch was asked; detection does not ask one that is
+	// not installed or that it does not reach.
+	asked bool
+	// state is vmRunning, vmStopped or vmNonexistent; "" when the query
+	// failed, timed out or printed anything else.
+	state string
+	// said is the first line finch printed, its stdout's or else its
+	// stderr's, for the error.
+	said string
+	// timedOut is a query that did not end within its timeout: no state,
+	// and not a VM known to be down.
+	timedOut bool
+}
+
+// finchVMState asks finch for its VM's state with `finch vm status`,
+// within timeout. The query never starts the VM, where finch's version
+// query, v1.19.0 found, does. Its trimmed stdout, on an exit of 0, is the
+// state.
+func finchVMState(timeout time.Duration) finchVM {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "finch", "vm", "status")
+	// As in runtimeAnswers: limactl can outlive finch and hold stdout.
+	cmd.WaitDelay = time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	vm := finchVM{asked: true, said: firstLine(out)}
+	if vm.said == "" {
+		vm.said = firstLine(stderr.Bytes())
+	}
+	switch {
+	case err != nil && !errors.Is(err, exec.ErrWaitDelay):
+		vm.timedOut = ctx.Err() != nil
+	default:
+		switch s := strings.TrimSpace(string(out)); s {
+		case vmRunning, vmStopped, vmNonexistent:
+			vm.state = s
+		}
+	}
+	return vm
+}
+
+// firstLine is the first line of b that is not blank, trimmed.
+func firstLine(b []byte) string {
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
 }
 
 // notAnswering is the error for the runtime name, installed as installed
