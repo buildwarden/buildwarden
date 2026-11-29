@@ -54,6 +54,7 @@ None.
 - tag-due buildwarden/buildwarden v0.7.0-dev.1 at `d88e25f`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261128T105539Z, 2026-11-28)
 - tag buildwarden/buildwarden v0.7.0-dev.1 at `d88e25f`: created by native-tag.sh (host:windows-any/windows-desktop.attended-20261128T183752Z, 2026-11-28)
 - process-test **native-prepare-windows-exec** at `49dc570`: process test passed at b4a863e8 (entry at 49dc5705): P1 shown (11 skipped windows-hyperv runs confirmed in logs, ~1 attended sitting/week removed through driver phases); P2 no reserved rule reached (machinery only, no rules.paths, guards and settings untouched, prepare restored not widened); P3 agreed (cloud/20261128T185447Z-b, 2026-11-28)
+- sync buildwarden/buildwarden-relay sync/program-9bfbb7d49c20 at `0047e16`: sync/program-9bfbb7d49c20 pushed at 0047e1693c7f: a clean merge (cloud/20261129T105626Z, 2026-11-29)
 
 ## Active
 
