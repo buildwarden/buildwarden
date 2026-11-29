@@ -200,7 +200,7 @@ func stateRuntime(stateFile string, set driver.Settings) (string, error) {
 
 // reap removes what build req.BuildID left: its containers, network, dev
 // relay image and work directories. A runtime that does not answer is an
-// error, never nothing to remove (DRV-24).
+// error, never nothing to remove (DRV-24); finch's VM is not started.
 func reap(_ context.Context, req *drivercmd.ReapRequest) (int, error) {
 	rt, err := stateRuntime(req.StateFile, req.Settings)
 	if err != nil {
@@ -224,9 +224,11 @@ func reap(_ context.Context, req *drivercmd.ReapRequest) (int, error) {
 // image's shape and the runtime, which it names (DRV-25). It resolves the
 // runtime as the build does, so the two choose the same one, and is the
 // health check of it (doctorRuntime): a named runtime must answer its
-// version query within doctorTimeout, and one that does not blocks it with
-// the fixable error and the start hint (a28). warden prints ok after it
-// when nothing blocks.
+// check within doctorTimeout, and one that does not blocks it with the
+// fixable error and the start hint (a28). It never starts finch's VM: a
+// stopped one that a build would start (start_finch_vm true) is reported
+// on a line under the runtime's, and does not block (Decision 6, a8).
+// warden prints ok after it when nothing blocks.
 func doctor(_ context.Context, req *drivercmd.DoctorRequest) (bool, error) {
 	img, _ := req.Settings.String("relay-image")
 	if err := checkRelayImage(img, req.Settings.Source("relay-image")); err != nil {
@@ -245,7 +247,8 @@ func doctor(_ context.Context, req *drivercmd.DoctorRequest) (bool, error) {
 }
 
 // clean removes the containers, networks and dev relay images of every build
-// that is neither in keep_ids nor waited on by a live driver's waiter (DRV-27).
+// that is neither in keep_ids nor waited on by a live driver's waiter
+// (DRV-27). It detects as resolveRuntime does, and never starts finch's VM.
 func clean(_ context.Context, req *drivercmd.CleanRequest) (int, error) {
 	rt, err := resolveRuntime(req.Settings)
 	if err != nil {
@@ -276,7 +279,8 @@ func clean(_ context.Context, req *drivercmd.CleanRequest) (int, error) {
 }
 
 // attach enters the held build of req.BuildID on the runtime its state file
-// names (DRV-28).
+// names (DRV-28); a held build's runtime is up, and finch's VM is not
+// started.
 func attach(_ context.Context, req *drivercmd.AttachRequest) (int, error) {
 	rt, err := stateRuntime(req.StateFile, req.Settings)
 	if err != nil {
