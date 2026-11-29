@@ -1,10 +1,9 @@
 feature: install-check-finch-vm-stopped
 title: The macOS install check warns when finch's VM is stopped instead of starting it
-priority: 1
 kind: process
-status: in_progress
+status: done
 round: process
-phase: 3
+phase: 4
 design: docs/design/install-check-finch-vm-stopped.md
 branch: feat/install-check-finch-vm-stopped
 areas:
@@ -44,7 +43,14 @@ steps:
   - id: x3-merge
     phase: 3
     affinity: cloud
-    status: pending
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x4-close
+    phase: 4
+    affinity: cloud
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -53,7 +59,7 @@ budget:
     runs: 1
     steps: 5
   spent:
-    runs: 1
+    runs: 2
     steps: 3
 questions: []
 history:
@@ -90,3 +96,18 @@ history:
   - at: 2026-11-29T11:18:52Z
     by: cloud/20261129T105626Z-2
     event: entered phase 3 (merge)
+  - at: 2026-11-29T13:17:50Z
+    by: cloud/20261129T105626Z
+    event: done x3-merge
+  - at: 2026-11-29T13:17:50Z
+    by: cloud/20261129T105626Z
+    event: entered phase 4 (close)
+  - at: 2026-11-29T13:17:51Z
+    by: cloud/20261129T105626Z
+    event: claimed x4-close until 2026-11-29T15:17:51Z
+  - at: 2026-11-29T13:17:51Z
+    by: cloud/20261129T105626Z
+    event: done x4-close
+  - at: 2026-11-29T13:17:51Z
+    by: cloud/20261129T105626Z
+    event: closed; feature done
