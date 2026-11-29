@@ -117,3 +117,17 @@
   head: 0047e1693c7f706c1d5c9149f1c7570a870ce03a
   ref: sync/program-9bfbb7d49c20
   note: 'sync/program-9bfbb7d49c20 pushed at 0047e1693c7f: a clean merge'
+- at: 2026-11-29T11:01:22Z
+  by: cloud/20261129T105626Z
+  kind: merge
+  repo: buildwarden/buildwarden-relay
+  head: 07a9649967d6d1ce16f0a9b39ed6a01cdf9566ff
+  ref: '#4'
+  note: 'Program sync merged: main 9bfbb7d into program/componentization (d2bfd76 -> 07a9649), clean merge, wf check -sync passed, REST merge pinned to 0047e16.'
+- at: 2026-11-29T11:01:22Z
+  by: cloud/20261129T105626Z
+  kind: tag-due
+  repo: buildwarden/buildwarden-relay
+  head: 07a9649967d6d1ce16f0a9b39ed6a01cdf9566ff
+  ref: v0.1.0-dev.1
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
