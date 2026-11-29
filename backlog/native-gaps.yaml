@@ -1401,6 +1401,11 @@ gaps:
       2026-11-25 (host:macos-finch/macbook.20261125T124005Z, unattended, main 66e6f670): not run. Since
       c52926df main changed no driver/container or container-path code (only the relay's host mode, used
       by vz); feat/finch-version-starts-vm is still e6ef4a70, waiting on human step f2-design-review.
+      2026-11-28 (host:macos-finch/macbook.attended-20261129T033923Z, Jeff present): not rerun here. The
+      fix passed its own macos-finch validation on feat/finch-version-starts-vm 8df453ab (f6-validate-macos-finch,
+      native/macos-finch/2026-11-28/finch-version-starts-vm/); it replaces the version query with `finch vm
+      status`, so this entry's cases (1)-(3) are to be rerun on main once that item merges. Case 6 (concurrent
+      builds, SIGKILL, a second HOME) still needs an attended run.
   - id: native-loop-fixes-macbook
     host: macos-any
     status: open
