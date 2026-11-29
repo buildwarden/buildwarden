@@ -232,8 +232,7 @@ func doctorDetect(set driver.Settings) (rt, note string, err error) {
 // the VM at its first engine call, which waits doctorTimeout; one that
 // names nothing skips it.
 func stoppedSlowly(vm finchVM) error {
-	return driver.Fixable(`name it: --runtime finch, WARDEN_CTR_CLI=finch `+
-		`or [driver.container] cli = "finch"; a build that names it starts its VM`,
+	return driver.Fixable(nameItFix("finch")+"; a build that names it starts its VM",
 		"container runtime finch answered `finch vm status` (%s) after more "+
 			"than %s, so builds skip it", vm.state, seconds(answerTimeout))
 }
@@ -257,10 +256,15 @@ func stoppedFinchNote(vm finchVM, set driver.Settings) (note, offWhere string) {
 // passed over but that answered doctor's re-ask: it is up, and a build
 // runs on it only when it is named.
 func answeredSlowly(name string) error {
-	return driver.Fixable(fmt.Sprintf("name it: --runtime %s, WARDEN_CTR_CLI=%s "+
-		"or [driver.container] cli = %q", name, name, name),
+	return driver.Fixable(nameItFix(name),
 		"container runtime %s is running but answered after more than %s, "+
 			"so builds skip it", name, seconds(answerTimeout))
+}
+
+// nameItFix is the fix that names the runtime name at each level.
+func nameItFix(name string) string {
+	return fmt.Sprintf("name it: --runtime %s, WARDEN_CTR_CLI=%s or "+
+		"[driver.container] cli = %q", name, name, name)
 }
 
 // seconds words d in seconds, as messages put it: "3 s".

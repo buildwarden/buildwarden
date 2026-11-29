@@ -578,7 +578,9 @@ finch):
     and the slow-hint tests still pass; `describe` lists the new key
     (Decision 6; UX-04, UX-09, TEST-02).
 15. Tier 0, `cmd/warden/precedence_test.go` (area `cli`): a case for
-    `[driver.container] start_finch_vm`, resolving to `true` unset and the
+    `[driver.container] start_finch_vm`, resolving to `""` unset (the kit
+    gives an unset `Bool` no value; the default `true` is applied in the
+    driver, by `startFinchVM`, and tested in `driver/container`) and the
     file's `false` reaching the container driver's `run` through
     `driverSetting`; a non-boolean value is refused as for any `Bool` key
     (GLOBAL-10, UX-08, TEST-02).
@@ -661,7 +663,85 @@ Native validation is the queue's `f6-validate-macos-finch`, blocking
 
 ## Consolidation
 
-Filled in at Publish.
+Publish, 2026-11-29 (FLOW-10, FLOW-15), on the branch after `415a539`
+(`f6-merge-main`, which merged `origin/main` at `09d5fa0`). Forked from
+`main` at `2fcb53b`.
+
+- **What landed on `main` since the fork.** Four pull requests: #149
+  (`fix/http-body-trailer`), #150 (`release-gate-squash-trailers`), #151
+  (`reference-implementation`, GLOBAL-12) and #152
+  (`native-prepare-windows-exec`): 28 files in `.claude/`, `.github/`,
+  `docs/development/`, `docs/design/`, `AGENTS.md`, `CONTRIBUTING.md` and
+  `tools/workflow/`, none in this branch's paths; the merge was clean.
+  GLOBAL-12, checked against this branch: nothing about finch, its VM or
+  the setting reaches signed ledger content, a release or verification;
+  the start line and finch's output go to the driver's standard error
+  only. No other change bears on the container driver.
+- **Review's departures, carried in** (f4-review report at `f7f0dc8`):
+  - Plan step 15's wording: the precedence test's unset row expects `""`,
+    since the kit gives an unset `Bool` no value; the default `true` is
+    `startFinchVM`'s, in the driver, and tested there. Step 15 now says so.
+  - Accepted as they are, wording only: the start line carries the
+    `[warden] ` prefix every driver progress line has (Decision 4's text
+    follows it; `configuration.md` shows it); detection's error with finch
+    stopped and the setting false adds "; also installed, not running:
+    <others>", keeping what `main`'s detection error named; `reap` and
+    `clean` name `finch vm status` in their not-running error on macOS and
+    Windows, the check Decision 1 made theirs.
+  - The SHOULD (UX-04, `runtime.go` `doctorDetect`): a detected finch whose
+    3 s `finch vm status` timed out and whose 10 s re-ask then said
+    `Stopped`, with `start_finch_vm` true, made doctor print `ok`, though a
+    build that names nothing passes that finch over (its 3 s query times
+    out there too). Fixed in code, within plan step 6: Decision 6 makes the
+    re-ask once when the query timed out and says nothing of the verdict
+    after it; Decision 26's rule is that a runtime only the re-ask hears is
+    one builds skip, blocked with the fix to name it. A `Stopped` from the
+    re-ask with the setting true is now that case (`stoppedSlowly`: "container
+    runtime finch answered `finch vm status` (Stopped) after more than 3 s,
+    so builds skip it", fix naming finch at each level, "a build that names
+    it starts its VM"); `Running` from the re-ask keeps `answeredSlowly`;
+    `Stopped` with the setting false keeps Decision 5's error naming the
+    setting. Tier-0 `TestDoctorBlocksAFinchStoppedOnlyOnTheReask` (a fake
+    whose first `vm status` hangs and whose second says `Stopped`; setting
+    unset, true and false) fails before the fix and passes after it.
+    `configuration.md` (**finch's VM**, with the error), `cli.md` (**warden
+    doctor**) and `overview.md`'s container pseudocode say so. No approved
+    decision changes; nothing goes back to Design.
+- **Terminology and wording.** The design, the guide and the code use the
+  same words: `finch vm status` and its states `Running`, `Stopped`,
+  `Nonexistent`; "start_finch_vm is true (the default)" or "(in <file>)";
+  "builds skip it" for a runtime only doctor's re-ask hears. No term
+  differs from `driver-contract`'s (Decision 26's probe, first engine
+  call, slow hint).
+- **FLOW-15 sweep.**
+  - `make deadcode`: 63 unreachable functions, the same list before and
+    after this pass; none in `driver/container`; the one in `cmd/warden`
+    (`fakeSession.close`, `buildseq_test.go`) is `main`'s and untouched
+    here.
+  - Duplication: the "name it" fix that `answeredSlowly` built is now
+    `nameItFix`, shared with `stoppedSlowly`. The new test reuses
+    `installFinch`, `shortTimeouts`, `newRuntimeTest`, `finchSettingFile`
+    and `callContainer`; the fake's one-off hang is a fixture state
+    (`vmHangsOnce`) beside `vmHangs`.
+  - `docs/book/src/concepts/overview.md`: the container driver's doctor
+    pseudocode gives the re-ask's verdict for finch (above); the rest was
+    updated by plan step 19.
+- **Seams.** `seams: []`; the driver contract's wire is unchanged (the key
+  is the driver's own, DRV-C9), so no **Specification changes** section
+  (LOOP-02).
+- **Rules proposed:** none. **Follow-ups filed:** none. **Regressions
+  `main` already has:** none found.
+- **`dist/wf check`**, its trial-merge lines: it printed none (no other
+  item's branch to trial-merge); its merge line:
+
+  ```
+  ok   current main merged: origin/main is an ancestor of feat/finch-version-starts-vm
+  ```
+
+- **Gates:** `make test` and `make lint` pass on the consolidation commits;
+  `golangci-lint` on `driver/container` and `cmd/warden` with `GOOS`
+  darwin and windows: 0 issues; tier 1's one hint is BOOT-07 on
+  `container.go`, dismissed at review (not a model change).
 
 ## Rollback notes
 
