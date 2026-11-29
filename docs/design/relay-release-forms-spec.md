@@ -1,16 +1,17 @@
 ---
 feature: relay-release-forms-spec
 status: draft
-drivers: [interface]     # the driver contract gains the compatible-shapes declaration and the
-                         # preference key (seam 9). No driver's behaviour changes: none declares
+drivers: [interface]     # the driver contract gains the compatible-shapes declaration and three
+                         # common keys (seam 9). No driver's behaviour changes: none declares
                          # or reads them before its M6 item; the container driver's code changes
                          # only by the kit's renamed identifiers (Cross-driver impact)
 seams: [relay-release-forms, driver-contract, ledger-format]
                          # seam 8, written for the first time, in the specs repository; seam 9,
-                         # specs/driver-contract/v1.md and its suite; seam 4, one optional member
-                         # of the environment metadata (Specification changes)
-surfaces: [config]       # one common key of the driver contract, relay_shapes, documented in the
-                         # book's configuration page; no driver reads it yet (UX-01)
+                         # specs/driver-contract/v1.md and its suite; seam 4, one optional,
+                         # unsigned member of the environment metadata (Specification changes)
+surfaces: [config]       # three common keys of the driver contract, relay_shapes,
+                         # relay_source and relay_verify, documented in the book's
+                         # configuration page; no driver reads them yet (UX-01)
 repos: [buildwarden/buildwarden, buildwarden/buildwarden-specs]
                          # home first: the driver contract, its suite, the kit, the environment
                          # metadata, the umbrella's amendments and this design; the second holds
@@ -25,34 +26,40 @@ areas: [designs, specs, conformance, driver-core, driver/container, cli, book]
                          # conformance/driver/ (cases and the fake); driver-core:
                          # driver/relaysource/ and driver/drivercmd/; driver/container: the
                          # kit's renamed identifiers in two files; cli: the copy of the driver
-                         # contract's schema that cmd/warden embeds; book: the common key in
+                         # contract's schema that cmd/warden embeds; book: the common keys in
                          # docs/book/src/guide/configuration.md
 security_boundary: none  # no code on a boundary changes behaviour: no driver resolves its relay
-                         # through the new kit code before its M6 item. The trust root and the
-                         # environment requirements this design states set M6's posture, so they
-                         # are flagged (b1, b3; Security note)
+                         # through the new kit code before its M6 item. What M6's posture will
+                         # be (sources and verification as the operator's configuration, nothing
+                         # verified by default, the environment's seeded random source) is
+                         # flagged (b1, b3 settled, b15; Security note)
 alters_relationships: true   # seam 8 becomes a contract between relay releases and every driver;
                          # building a relay's environment moves from relay releases to drivers'
-                         # recipes; the driver contract gains the relay's shapes
+                         # recipes; the driver contract gains the relay's shapes, source and
+                         # verification
 design_review: required  # the umbrella test's U1 and U2 fail: the ownership of a relay's
-                         # environment moves to the drivers, and b1 to b8 are component design,
-                         # b14 privileged work, all flagged (Design, The umbrella test)
+                         # environment moves to the drivers, and b1, b5 to b8 and b15 are
+                         # component design, b14 privileged work, all flagged; U6 holds
+                         # (Design, The umbrella test)
 native_validation: []    # nothing runs natively: the suites run in Linux CI, and no driver's
                          # behaviour changes (Validation plan)
 tier2_gaps: []           # no implementation of seam 8 exists yet; what no case checks is listed
                          # in each specification's not-machine-checked section (Validation plan)
-rules: [GLOBAL-06, GLOBAL-07, GLOBAL-08, GLOBAL-09, GLOBAL-10, GLOBAL-11, RELAY-02, RELAY-03,
-        RELAY-04, RELAY-05, RELAY-07, RELAY-08, BOOT-01, BOOT-06, BOOT-07, ORCH-01, UX-01, UX-04,
-        TEST-02, TEST-03, TEST-05, FLOW-01, FLOW-02, FLOW-03, FLOW-05, FLOW-06, FLOW-07, FLOW-08,
-        FLOW-09, FLOW-12, FLOW-14, FLOW-19, FLOW-20, LOOP-02, LOOP-04, LOOP-07, LOOP-08]
+rules: [GLOBAL-06, GLOBAL-07, GLOBAL-08, GLOBAL-09, GLOBAL-10, GLOBAL-11, GLOBAL-12, RELAY-02,
+        RELAY-03, RELAY-04, RELAY-05, RELAY-07, RELAY-08, BOOT-01, BOOT-06, BOOT-07, ORCH-01,
+        UX-01, UX-04, TEST-02, TEST-03, TEST-05, FLOW-01, FLOW-02, FLOW-03, FLOW-05, FLOW-06,
+        FLOW-07, FLOW-08, FLOW-09, FLOW-12, FLOW-14, FLOW-19, FLOW-20, LOOP-02, LOOP-04,
+        LOOP-07, LOOP-08]
 rule_changes: []         # no rule moves here: RELAY-04's restatement stays M6's, and GLOBAL-08's
                          # list of seams the adoption item's (Rule changes)
-concepts: [relay-release-forms, release-manifest, published-hash, native-binary, relay-shape,
-           self-built, relay-recipe, shape-preference, relay-launch-interface,
-           relay-environment-requirements, relay-source, driver-contract, environment-metadata,
-           seams, specs-repo, conformance, program]
-related: [componentization.md, driver-contract.md, seam-specs.md, program-north-star.md,
-          hyperv-relay-per-build-channel.md, firecracker-driver.md, unified-bootstrap.md]
+concepts: [relay-release-forms, release-manifest, native-binary, relay-shape, self-built,
+           relay-recipe, shape-preference, relay-source, relay-verification,
+           relay-launch-interface, relay-environment-requirements, reference-implementation,
+           operator-configuration, trust, driver-contract, environment-metadata, seams,
+           specs-repo, conformance, program]
+related: [componentization.md, reference-implementation.md, driver-contract.md, seam-specs.md,
+          program-north-star.md, hyperv-relay-per-build-channel.md, firecracker-driver.md,
+          unified-bootstrap.md]
 ---
 
 # Seam 8: the relay's release, its native binary and its shapes
@@ -69,23 +76,33 @@ devices a relay VM needs. The list is open-ended." No phase row writes it.
 constants of the kit (`driver/relaysource`), and seam 8 is its own S-track
 item, "to exist before M6 adopts a release". This is that item.
 
-Its first design (read at `40f6c52`) wrote the four forms down as the seam,
-each with its launch interface and a relay VM's device list. Jeff sent it
-back in review r1 (2026-11-23) to start over from first principles: *drivers
-dictate the relay environment they need to enforce the boundary on their
-build environment.* The relay's release is a native binary per platform,
-always; every other shape a relay can take is an optional prebuilt
-convenience, specified when the relay can output it, and a driver that finds
-none it can use builds its own environment around the binary. His notes are
-quoted in full under **Design review**, r1.
+Its first design (read at `40f6c52`) wrote the four forms down as the seam.
+Jeff sent it back in review r1 (2026-11-23) to start over from first
+principles: *drivers dictate the relay environment they need to enforce the
+boundary on their build environment.* The relay's release is a native binary
+per platform, always; every other shape a relay can take is an optional
+prebuilt convenience, specified when the relay can output it, and a driver
+that finds none it can use builds its own environment around the binary.
+
+The second design (read at `e5be8a8`) did that, and made the release
+manifest's hash the trust root, pinned in every launcher's release, with a
+required ledger record of which relay ran. Jeff sent it back in review r2
+(2026-11-28): BuildWarden is a reference implementation. Trust in a ledger is
+its operator's; nothing about the relay is signed into it or needed by its
+reader; a rebuilt or patched relay is not second-class; the manifest is
+descriptive; and where a relay comes from and how it is checked are the
+operator's configuration, with nothing verified by default. That is now
+GLOBAL-12, and the umbrella's subsection **BuildWarden is a reference
+implementation**: "A release's published digests (seam 8) are information
+about that release, never a trust root." Both reviews are quoted in full
+under **Design review**. This third design is written against them.
 
 What is missing, concretely:
 
-- **No release to pin.** Nothing names a relay release or publishes a hash
-  for it. K1's `RelayFile.SHA256` and `Relay.Verify` exist and check
-  nothing: no driver checks a hash, and the container driver's default is
-  the moving tag `ghcr.io/buildwarden/relay:latest`. K1 left the pinned
-  source's "manifest and hash format" to seam 8.
+- **No description of a release.** Nothing says what a relay release
+  consists of: which files, for which platforms, in which roles, of what
+  size and digest. K1 left the source's "manifest and hash format" to
+  seam 8.
 - **No written interface for the binary.** How a launcher starts the relay
   executable (its mode, its claim address, its frame socket, its claim
   token) is code in five drivers and the relay VM's init.
@@ -94,19 +111,23 @@ What is missing, concretely:
   seeded before the relay makes its keys (RELAY-03), and the M0 spike found
   that Hermit fails closed without one; nothing says that every environment
   a relay runs in must give it one, or what else it must give.
-- **No way for a driver to say which shapes it can run, or for a user to
-  choose.** K1's `RelayForm` is a closed list of four names that no release
-  publishes, and the driver contract says nothing of the relay's shape.
-- **No record of which relay ran.** K1 left "whether a build's record should
-  name the relay's form and version" to seam 8 and M6.
+- **No way for a driver to say which shapes it can run, or for an operator
+  to choose the shape, the source or the checks.** K1's `RelayForm` is a
+  closed list of four names that no release publishes; the driver contract
+  says nothing of the relay; and K1's `Relay.Verify` checks a file against
+  "the published" hash, a check of BuildWarden's release built into the kit
+  (`reference-implementation`, What is not changed, leaves it to this redo).
+- **Nothing a reader may learn of the relay, and nothing it must.** K1 left
+  "whether a build's record should name the relay's form and version" to
+  seam 8 and M6; GLOBAL-12 now bounds the answer.
 
 Today's drivers already build their relay's environment themselves: qemu
 and firecracker boot an Alpine kernel and initramfs with the Go relay
 appended per build, Hyper-V builds its boot disk on the host
 (`refresh-cache.sh`), vz runs the binary as a host process, and the
 container driver's development build makes an image from the binary
-(`driver-contract`, The relay source). What they lack is a release to build
-from, a pin to check it against and an interface to start it on.
+(`driver-contract`, The relay source). What they lack is a described release
+to build from and an interface to start it on.
 
 M6 is wave 5, but the relay's M2 and M3 produce releases now, and the relay
 repository's profile is to declare seam 8 among its consumables (LOOP-08
@@ -114,22 +135,32 @@ step 5). They need the core before their first release.
 
 ## Prior art
 
-- [`componentization`](componentization.md): seam 8's row; Decisions 3
-  (specifications with black-box suites in the specs repository), 11 (native
-  binaries usable at host level on every supported OS and architecture, and
-  unikernel images; more forms may follow), 12 (the appliance and the OCI
-  image on the kernel network path; the unikernel and host mode on the
-  relay's own stack); a3 (host mode Linux first, then macOS); the
-  Cross-driver table's column "Relay form expected at M6", which this design
-  amends (**Amendments to the umbrella design**). Its Defaults and overrides
-  names "which relay release form each driver uses and how it is
-  overridden (K1, M6)" as a default the program adds; Decision 8 is it.
+- [`componentization`](componentization.md): seam 8's row; the subsection
+  **BuildWarden is a reference implementation** (a release's published
+  digests are information, never a trust root), which every Decision below
+  follows; Decisions 3 (specifications with black-box suites in the specs
+  repository), 11 (native binaries usable at host level on every supported
+  OS and architecture, and unikernel images; more forms may follow), 12 (the
+  appliance and the OCI image on the kernel network path; the unikernel and
+  host mode on the relay's own stack); a3 (host mode Linux first, then
+  macOS); the Cross-driver table's column "Relay form expected at M6", which
+  this design amends (**Amendments to the umbrella design**). Its Defaults
+  and overrides names "which relay release form each driver uses and how it
+  is overridden (K1, M6)" as a default the program adds; Decisions 4 and 8
+  are it.
+- [`reference-implementation`](reference-implementation.md) and GLOBAL-12,
+  its rule: trust in a ledger is the operator's; the system is unsigned,
+  optional metadata at most; no component hard-links to BuildWarden's
+  releases, manifests, digests, keys or verification; sources and
+  verification are configuration; nothing is verified by default. Its a6
+  leaves seam 8's row and the kit's `Relay.Verify` to this redo. The
+  umbrella test's U6 checks it.
 - [`driver-contract`](driver-contract.md) (K1): Decision 11 and a3 (the relay
   source is a kit library; "K1 adds no relay key", which this design departs
-  from on Jeff's r1 note (8), b6); a11 (this item); the relay source's
-  per-driver table, the evidence that drivers already self-build; the
-  precedence and the common keys (DRV-C4, DRV-C8), which the preference key
-  follows; its **Amendments to the umbrella design**, whose form this
+  from on Jeff's r1 note (8) and r2 note (4), b6 and b15); a11 (this item);
+  the relay source's per-driver table, the evidence that drivers already
+  self-build; the precedence and the common keys (DRV-C4, DRV-C8), which the
+  new keys follow; its **Amendments to the umbrella design**, whose form this
   design's amendments take.
 - [`seam-specs`](seam-specs.md) (S1): the specs repository's conventions
   (document sections, numbered requirements, `not-machine-checked.txt`,
@@ -151,6 +182,10 @@ step 5). They need the core before their first release.
   pre-release tags `<directory>/vX.Y.Z-dev.N`.
 - `prebuilt-artifacts` (approved at `7a85a33`, held): "how a relay states its
   version becomes seam 8's to say" (b10).
+- `specs/build-ledger/v1.md`: **What the record proves** (the record is as
+  trustworthy as the orchestrator and the host), and metadata "is never part
+  of the signature input" (Metadata), which is why Decision 10's member is
+  unsigned by construction.
 - The VZ spike report, `spike/REPORT.md` on `buildwarden-relay` `main`: a
   virtio entropy device on every relay VM, the kernel refusing to produce
   random data without one.
@@ -159,10 +194,12 @@ step 5). They need the core before their first release.
   installer that finds no wheel for its platform builds from the source,
   saying so. Decisions 2, 7 and 8 follow it, with the difference that a
   self-built relay is not compiled: the binary is the same, and only its
-  environment is built.
-- Standards: GLOBAL-08 (versioned seams), GLOBAL-09 to GLOBAL-11 (the
-  preference list's default and its named fallback), RELAY-03 (keys made in
-  memory at start, which needs entropy), RELAY-04 (three modes), RELAY-07
+  environment is built. Like `pip`'s `--index-url` and `--require-hashes`,
+  where the files come from and whether their digests are checked are the
+  installer's configuration (Decision 4).
+- Standards: GLOBAL-08 (versioned seams), GLOBAL-09 to GLOBAL-11 (the keys'
+  defaults and the named fallback), GLOBAL-12 (above), RELAY-03 (keys made
+  in memory at start, which needs entropy), RELAY-04 (three modes), RELAY-07
   (no build state on the relay's disk), RELAY-08 and BOOT-06 (pre-claim
   values only on the boot channel), TEST-05 (seams tested by the specs
   repository's suites), LOOP-02 (specification first), LOOP-07 (adoption by
@@ -172,16 +209,17 @@ step 5). They need the core before their first release.
 
 1. **Seam 8 is one specification, `relay-release-forms`, in the specs
    repository, and version 1 is its core only.** Requirement prefix `FORM`;
-   two roles, the *release* (what the relay's release publishes) and the
-   *launcher* (a driver, the harness, or an integrator's tool that starts a
-   relay from a release). The core is the manifest and its published hash
-   (Decisions 3 and 4), the native binaries and their roles (Decision 2), the
-   binary's launch interface (Decision 5) and what the relay requires of any
-   environment it runs in (Decision 6). It defines no shape (Decision 7).
-   The directory has the document `v1.md`, the manifest's schema
-   `v1.manifest.schema.json`, `not-machine-checked.txt`, the suite in
-   `cases/`, `bw-conformance-relay-release-forms` and a `CHANGELOG.md` from
-   `v0.1.0`.
+   two roles, the *release* (what a relay's release publishes, whoever built
+   it) and the *launcher* (a driver, the harness, or an integrator's tool
+   that starts a relay from a release). The core is the descriptive manifest
+   (Decision 3), the native binaries and their roles (Decision 2), what a
+   launcher may and may not do about where a release comes from and how it
+   is checked (Decision 4), the binary's launch interface (Decision 5) and
+   what the relay requires of any environment it runs in (Decision 6). It
+   defines no shape (Decision 7). The directory has the document `v1.md`,
+   the manifest's schema `v1.manifest.schema.json`,
+   `not-machine-checked.txt`, the suite in `cases/`,
+   `bw-conformance-relay-release-forms` and a `CHANGELOG.md` from `v0.1.0`.
    - *Rejected: version 1 with the four forms of K1 and their devices*, the
      first design. Review r1: a shape is specified only once the relay's
      own release can output it, and none can today.
@@ -201,55 +239,91 @@ step 5). They need the core before their first release.
    repository's own binaries use. The manifest says, per binary, which
    modes it runs (`host`, `container`, `vm`). Roles are an open
    vocabulary: version 1 defines `binary`, a shape's document may define
-   more, and a launcher ignores a file whose role it does not use (b4).
+   more, and a launcher ignores a file whose role it does not use. These
+   are the release's interface, whoever builds it: an operator's own build
+   of the relay is a release when it meets them (settled by r2 note (5),
+   b4).
    - *Rejected: archives (`.tar.gz`) as the released files.* A launcher
-     would unpack before it can hash what it runs, and the hash would name
-     the archive, not the executable.
+     would unpack before it can use or hash what it runs.
    - *Rejected: a binary per mode.* The relay chooses its mode from its
      arguments; one executable per platform is what is tested.
 
-3. **A release is described by one manifest.** `relay-release.json`, valid
-   against `v1.manifest.schema.json`, published beside the release's files.
-   Its members: `manifest_version` (1); `relay` (the implementation's name)
-   and `version`; `specs`, the specification releases the relay implements
+3. **A release is described by one manifest, which is descriptive only.**
+   `relay-release.json`, valid against `v1.manifest.schema.json`, published
+   beside the release's files. Its members: `manifest_version` (1); `relay`
+   (the implementation's name, free text) and `version` (free text, the
+   producer's); `specs`, the specification releases the relay implements
    (`relay-claim/v0.1.0`, ...); `binaries`, each with `os`, `arch`, `modes`,
    the least memory it runs in, and its file (a name relative to the
    manifest, the size, the SHA-256); and `shapes`, an open list whose entries
    each name a shape (`<name>/v<N>`, Decision 7), its files by role in the
-   same form, or for an image its reference by digest, and whatever else
-   that shape's document defines. Version 1's schema checks the common
-   members of a shape entry and nothing of a particular shape. A relay
-   states its version here and nowhere this specification requires (b10).
+   same form, or for an image its reference, and whatever else that shape's
+   document defines. Version 1's schema checks the common members of a shape
+   entry and nothing of a particular shape. The sizes and digests are
+   *information about the release*: what its producer says the files are.
+   The specification gives them no standing beyond that: no member is a
+   trust root, no producer is named or preferred, and a manifest an operator
+   writes for their own rebuilt or patched relay is a manifest like any
+   other (GLOBAL-12; Jeff's r2 notes (2) and (3)). A relay states its
+   version here and nowhere this specification requires (b10).
    - *Rejected: a `SHA256SUMS` file alone.* It says nothing of platform,
      mode or shape.
    - *Rejected: a sidecar per file*, or an OCI artifact for every file: a
-     launcher would fetch and trust N small files, or need a registry client
-     to start a host binary.
+     launcher would fetch N small files, or need a registry client to start
+     a host binary.
+   - *Rejected: a published hash of the manifest as the release's identity*
+     (`relay-release.json.sha256`, the second design). Review r2, note (3):
+     the manifest is descriptive. A producer may publish such a file as
+     information; the specification neither requires nor reads it.
+   - *Rejected: a `producer` or `official` member.* It would let a reader
+     rank one build above another, which GLOBAL-12 forbids.
 
-4. **The manifest's SHA-256 is the release's published hash and the trust
-   root; a self-built environment is first-class.** A release publishes the
-   manifest's hash with it (`relay-release.json.sha256`, and its release
-   notes). A launcher that adopts a release holds its version and that hash
-   in its own release (M6's "adopt relay version X" sets both), checks the
-   manifest it fetched against the pin before it reads it, checks each file
-   it uses against the manifest before it runs anything, and never takes
-   the hash to check from the place it fetched the manifest. A shape and a
-   self-built environment rest on the same pin: a shape's files are
-   checked against the manifest; a self-built environment is the pinned
-   binary, checked the same way, plus the driver's recipe, which ships in
-   the driver's own release and is trusted as the driver is. Neither is a
-   lesser path, and reproducing a self-built environment bit for bit is not
-   required, for validation or otherwise (Jeff's r1 notes (5) and (6)). A
-   signature over the manifest is allowed and not required in version 1
-   (b1).
-   - *Rejected: per-file hashes pinned by the consumer.* One value per
-     release is what an adopt item can review.
-   - *Rejected: the hash fetched beside the manifest.* It detects a damaged
-     download and not a replaced one.
-   - *Rejected for version 1: a required signature.* A pinned hash already
-     ties a driver's release to one relay release; a signature helps a
-     launcher that pins nothing, which version 1 does not have. It can be
-     added compatibly.
+4. **No trust root: where a release comes from and how it is checked are
+   the operator's configuration, and a launcher checks nothing by default.**
+   The specification states, as launcher requirements:
+   1. A launcher takes its release from a *source* the operator configures:
+      a base location holding a manifest (an `https` URL or a directory,
+      the relay's own release or an internal mirror alike), a manifest
+      file, or a single binary file (a release with that one binary and no
+      shape). A launcher MAY have a default source; it uses it as it would
+      any other, and the specification names none.
+   2. A launcher MUST NOT require a particular producer's release,
+      manifest, digest, key or signature, and MUST NOT build one in as a
+      trust anchor. Nothing it says, records or refuses treats a source or
+      a build as more or less trustworthy than another.
+   3. A launcher checks nothing unless the operator configures a check.
+      Version 1 names the checks a launcher offers, so that every launcher
+      means the same by them: `none` (the default: the launcher uses what
+      the source gives it, sizes and digests in the manifest included, as
+      information); `manifest` (each file the launcher uses is checked
+      against the size and SHA-256 the source's own manifest states); and
+      `sha256:<hex>` (the manifest the source gives is checked against the
+      digest the operator supplies, and then each file used against it, as
+      `manifest`). A launcher MAY offer more checks (a signature, an allow
+      list) as its own configuration.
+   4. A check the operator configured that fails is an error that names
+      the file, the source and the configuration that asked for the check,
+      before anything is run; it is never a reason to try another source,
+      shape or path.
+   A self-built environment is the binary the source gives plus the
+   driver's recipe, as first-class as any shape (Jeff's r1 note (6));
+   reproducing one bit for bit is not required, for validation or otherwise
+   (r1 note (5)). What makes a relay trustworthy is the system the operator
+   runs it in, as **What the record proves** already says (b1).
+   - *Rejected: the manifest's hash pinned in each launcher's release, the
+     trust root* (the second design's Decision 4). Review r2, note (2), and
+     GLOBAL-12: a BuildWarden digest built in as a trust anchor, and an
+     official build ranked above a rebuilt one.
+   - *Rejected: `manifest` as the default check.* GLOBAL-12's last bullet:
+     not even a digest the source itself supplies is checked unless the
+     operator configures it. It would also say nothing an operator's own
+     mirror could not change with the files.
+   - *Rejected: a required signature over the manifest.* A required key of
+     a producer's is what GLOBAL-12 rules out; a launcher may offer a
+     signature check as configuration (point 3).
+   - *Rejected: no named checks, each launcher its own.* Then `manifest`
+     would mean one thing to one driver and another to the next, under a
+     key every driver shares (Decision 8).
    - *Rejected: reproducible self-built environments*, with a digest of the
      built environment to compare. Review r1, note (5).
 
@@ -268,20 +342,20 @@ step 5). They need the core before their first release.
    gateway in vm mode are the environment's to configure before the binary
    starts (Decision 6); how they and the token reach that environment, a
    relay seed or a kernel command line, is the recipe's or the shape's,
-   under RELAY-08 and BOOT-06 (b2).
+   under RELAY-08 and BOOT-06 (settled by r2 note (5), b2).
    - *Rejected: the VM boot channel (`warden.*` words, the relay seed) in
      the core.* It is how one kind of environment feeds the binary, and the
-     environment is the driver's (Decision 9) or a shape's (Decision 7).
+     environment is the driver's (Decision 10) or a shape's (Decision 7).
    - *Rejected: argument templates in the manifest.* Every launcher would
      carry a template engine, and RELAY-08 could no longer be checked by
      reading one document.
    - *Rejected: the Go relay's detected mode and its defaults* (`--fd=3`,
      `--subnet`, a claim address on every interface). Each is a guess
-     GLOBAL-11 rules out; they are the Go relay's divergences (Decision 12).
+     GLOBAL-11 rules out; they are the Go relay's divergences (Decision 13).
 
 6. **What the relay requires of any environment it runs in.** Stated once,
    for every launcher, recipe and shape, and checked by none of the relay's
-   own code beyond refusing to start (b3):
+   own code beyond refusing to start (settled by r2 note (5), b3):
    1. *Entropy.* The environment's random source is seeded before the
       relay starts: on a VM, an entropy device, or the processor's or
       firmware's source where the hypervisor gives none (`RDSEED`, the UEFI
@@ -304,6 +378,9 @@ step 5). They need the core before their first release.
    6. *Memory.* At least what the manifest states for the binary.
    7. *Output.* Its standard error kept by the launcher (a driver's
       `relay.log`).
+   These are requirements of the relay's function (its keys, its
+   certificates, its network), not of any producer: a relay the operator
+   built meets them the same way.
    - *Rejected: devices per hypervisor in the core* (two NICs in order, a
      console, an optical drive). They are one recipe's or one shape's
      choices; the core states the need, not the device.
@@ -321,18 +398,25 @@ step 5). They need the core before their first release.
    a release of the core. A shape's document says which roles its files
    have, how a launcher starts it (its boot channel, which carries only the
    pre-claim values), which `relay-claim` mode's requirements it meets, and
-   how it meets each of Decision 6's requirements. A new major version of a
-   shape is a new name. Version 1 of the core names none, and a launcher
-   ignores a shape entry it does not run (b5).
+   how it meets each of Decision 6's requirements. It describes; it adds no
+   trust root and no check of its own: Decision 4's sources and checks
+   apply to a shape's files as to the binary, and an operator who builds
+   the same shape themselves has that shape. A new major version of a shape
+   is a new name. Version 1 of the core names none, and a launcher ignores
+   a shape entry it does not run (b5).
    - *Rejected: a minor version of the core per shape.* Every shape's
      release would wait on, and be versioned with, the core's.
    - *Rejected: unversioned shape names.* A driver declares what it can
      run, and an incompatible change to a shape would make that declaration
      false without anything changing in the driver.
+   - *Rejected: a shape's document defining its own verification* (a
+     signed image, say, required). That is a check of the producer's, which
+     GLOBAL-12 leaves to the operator's configuration.
 
-8. **A driver resolves its relay by a preference list of shapes, and falls
-   back, by name, to building its own environment from the binary.** The
-   driver contract (seam 9, `specs/driver-contract/v1.md`) gains:
+8. **A driver resolves its relay by a preference list of shapes from the
+   source the operator configured, and falls back, by name, to building
+   its own environment from the binary.** The driver contract (seam 9,
+   `specs/driver-contract/v1.md`) gains:
    - `describe.capabilities.relay_shapes`: the shapes the driver can run,
      its *compatible shapes*, as `<name>/v<N>`; absent means none.
    - A common key, `relay_shapes` (an array of strings): the preference
@@ -342,19 +426,20 @@ step 5). They need the core before their first release.
      error that names the file, the key and its compatible shapes, an entry
      that is neither, an entry given twice, and an entry after
      `self-built`, which could never be reached.
-   - Resolution: the first listed shape that the pinned release carries for
-     the environment's platform. When none is, the driver builds its
-     environment from the binary: the named fallback (GLOBAL-10,
-     GLOBAL-11), which it says on standard error, naming the shapes it
-     looked for and the release, and records (Decision 10). Listing
+   - Resolution: the first listed shape that the release from the
+     configured source (Decision 4) carries for the environment's platform.
+     When none is, the driver builds its environment from the binary: the
+     named fallback (GLOBAL-10, GLOBAL-11), which it says on standard
+     error, naming the shapes it looked for and the source. Listing
      `self-built` chooses it explicitly at its place in the list; the
      fallback is that same path, taken at the end of the list.
-   - A listed shape that the release carries and that does not verify, or
-     a recipe that fails, is an error that names it, never a reason to try
-     the next entry.
+   - A listed shape whose check, configured under Decision 4, fails, or a
+     recipe that fails, is an error that names it, never a reason to try
+     the next entry. With no check configured, nothing is checked and so
+     nothing of this kind fails.
    - Unset, the list is the driver's default, which it states in the key's
      `usage` as every common key's default is stated. At M6 each bundled
-     driver's default is `[]`: it self-builds (Decision 11).
+     driver's default is `[]`: it self-builds (Decision 12).
    A driver that runs a release of seam 8 honours the key; a driver that
    runs no relay of the project's (an integrator's, with its own) lists
    neither. New requirements follow `DRV-70` and `DRV-C12` (b6).
@@ -364,93 +449,149 @@ step 5). They need the core before their first release.
    - *Rejected: `warden` resolves the relay.* The orchestrator reads none of
      a driver's configuration (Configuration), and only the driver knows
      what it can build.
-   - *Rejected: no fallback when the user lists shapes and omits
+   - *Rejected: no fallback when the operator lists shapes and omits
      `self-built`.* GLOBAL-10 would allow it, but Jeff's r1 note (3) has the
-     list "falling back to self-building"; a user who wants a shape or
+     list "falling back to self-building"; an operator who wants a shape or
      nothing has no way to say so in version 1, which b6 asks.
    - *Rejected: a silent fallback.* Review r1, note (3).
+   - *Rejected: falling back to self-built when a shape's check fails.* A
+     failed check the operator asked for is the operator's to see, not a
+     preference to route around (GLOBAL-11).
 
-9. **Self-build recipes live with the drivers, or in the kit where they are
-   shared; seam 8 does not specify them.** A *recipe* is the driver's code
-   that builds a relay environment around the pinned binary and starts it:
-   today's `tools/relay-vm` initramfs with the relay appended, Hyper-V's
-   boot disk, the container driver's image built from the binary, vz's host
-   process. A recipe meets Decision 6, starts the binary on Decision 5's
-   interface, and gives it its pre-claim values under RELAY-08 and BOOT-06.
-   It is identified by the driver's name and version and the recipe's name.
-   A recipe two drivers would share (a Linux VM's initramfs, an image from
-   the binary) belongs in the kit. No recipe is written or moved in this
-   item; each driver's M6 item writes or adopts its own (Jeff's r1 note
-   (4)).
+9. **The source and the check are two more common keys of the driver
+   contract.** Jeff's r2 note (4): sources are configurable and pluggable.
+   - `relay_source` (a string): the source of Decision 4, point 1: an
+     `https` URL or a local path of a directory holding
+     `relay-release.json`, of a manifest file, or of a single binary. Unset,
+     the driver's default source, stated in the key's `usage`; set, used
+     exclusively (GLOBAL-10). A value the driver cannot read is an error
+     that names where it was set, and no other source is tried.
+   - `relay_verify` (a string): the check of Decision 4, point 3: `none`,
+     `manifest` or `sha256:<64 lowercase hex digits>`. Unset, `none`
+     (GLOBAL-12), and the key's `usage` says so. A driver refuses another
+     value with a `fixable` error, and MAY accept its own further checks,
+     named in its `usage`.
+   - A driver's own key that names a relay (the container driver's
+     `relay_image`, a path a driver takes) stays the driver's; how each
+     driver reconciles it with `relay_source` is its M6 item's, and this
+     item changes none.
+   Pluggable is the kit's: the resolver takes a source through an
+   interface (Decision 13), so a driver or an integrator adds a kind of
+   source without a change to the contract (b15).
+   - *Rejected: each driver's own source and check keys.* Every driver
+     would spell "check the manifest" its own way, and an operator moving
+     between drivers would have to learn each.
+   - *Rejected: no keys until M6.* The keys are the contract's half of
+     Decision 4, and the driver suite can check their refusals now; the
+     second design added `relay_shapes` here on the same reasoning.
+   - *Rejected: a list of sources tried in order.* A fallback between
+     sources is a merge GLOBAL-10 rules out; an operator who wants a mirror
+     names it.
 
-10. **The ledger records which relay ran, as metadata the driver supplies.**
-    The `environment` metadata schema (seam 4,
-    `specs/metadata-environment/v1.md`) gains an optional member `relay`:
-    `version` and `manifest_sha256` of the pinned release, `path` (the
-    shape's name, or `self-built`), and for a self-built environment
-    `recipe` (`<driver>/<recipe>@<driver version>`); for a relay a user's
-    override named, `origin` (the key or variable) and no hash. The driver
-    puts it in `claim_values.environment.metadata`, which the relay already
+10. **Recipes live with the drivers, or in the kit where they are shared;
+    seam 8 does not specify them.** A *recipe* is the driver's code that
+    builds a relay environment around the binary the source gives and
+    starts it: today's `tools/relay-vm` initramfs with the relay appended,
+    Hyper-V's boot disk, the container driver's image built from the binary,
+    vz's host process. A recipe meets Decision 6, starts the binary on
+    Decision 5's interface, and gives it its pre-claim values under
+    RELAY-08 and BOOT-06. A recipe two drivers would share (a Linux VM's
+    initramfs, an image from the binary) belongs in the kit. No recipe is
+    written or moved in this item; each driver's M6 item writes or adopts
+    its own (Jeff's r1 note (4)).
+
+11. **The ledger may carry what the driver knows of its relay, as unsigned,
+    optional metadata, and needs none of it.** The `environment` metadata
+    schema (seam 4, `specs/metadata-environment/v1.md`) gains an optional
+    member `relay`, every field of it optional: `version` (as the source's
+    manifest states it), `path` (the shape's name, or `self-built`),
+    `recipe` (for a self-built environment, `<driver>/<recipe>`), `source`
+    (the configured source as the operator gave it, or the key that named a
+    relay), and `manifest_sha256` (the digest of the manifest the driver
+    read, as information, whether or not anything was checked). A driver
+    MAY put it in `claim_values.environment.metadata`, which the relay
     writes into the environment record unchanged (CLAIM-28); no claim field
-    and no relay code changes. It is unsigned and driver-attested, as the
-    rest of that metadata is, and says so. The driver contract requires it
-    of a driver that runs a release of seam 8. This revisits the first
-    design's a6 (b7).
-    - *Rejected: nothing recorded, left to M6.* With self-built
-      environments first-class, the record is how a reader of a ledger
-      tells a shape from a recipe, and the metadata already travels.
-    - *Rejected: a claim field the relay records itself.* It changes seam 1
-      and the relay for a value the relay cannot check either.
-    - *Rejected: part of a signed environment payload.* The payload
-      describes the build's environment, not the relay's, and a new payload
-      type is a larger change to seam 4.
+    and no relay code changes. Record metadata is never part of the
+    signature input (`specs/build-ledger/v1.md`, Metadata), so the member is
+    unsigned by construction; the schema's document says that it is
+    driver-attested, that a reader MUST NOT need it to read or verify a
+    ledger, and that it says nothing of whether a relay is trustworthy. It
+    has no member that names a producer or an official build. The driver
+    contract requires nothing of it. This revisits the first design's a6
+    and the second's Decision 10 (b7).
+    - *Rejected: the member required of a driver that runs a release of
+      seam 8* (the second design). Review r2, note (1): at most optional.
+    - *Rejected: a claim field the relay records, or a signed payload.*
+      Review r2, note (1), and GLOBAL-12: the system itself in signed
+      ledger content.
+    - *Rejected: nothing in seam 4.* Each driver would then put its own
+      keys in the free part of the metadata, and the same fact would read
+      differently per driver; one optional member costs a reader nothing.
 
-11. **Program order: M6 self-builds first, and shapes are adopted driver by
-    driver later.** Each driver's M6 item pins the Rust relay's binary
-    release and builds its environment from it with its own or the kit's
-    recipe; its default preference list is `[]`. A shape becomes a choice
-    once its document is released and the relay outputs it, and a driver
-    adopts it in an item of its own, adding it to its compatible shapes and,
-    if it is the better default, to its default list. The relay's M2 and M3
-    still build and validate the appliance, the OCI image and the unikernel
-    against the suites; they are shapes only once each is specified (Jeff's
-    r1 note (7); **Amendments to the umbrella design**).
+12. **Program order: M6 self-builds first, and shapes are adopted driver by
+    driver later.** Each driver's M6 item makes the Rust relay's release
+    its default source and builds its environment from the binary with its
+    own or the kit's recipe; its default preference list is `[]` and its
+    default check `none`. A shape becomes a choice once its document is
+    released and the relay outputs it, and a driver adopts it in an item of
+    its own, adding it to its compatible shapes and, if it is the better
+    default, to its default list. The relay's M2 and M3 still build and
+    validate the appliance, the OCI image and the unikernel against the
+    suites; they are shapes only once each is specified (Jeff's r1 note
+    (7); **Amendments to the umbrella design**).
 
-12. **The kit gets the shape vocabulary and the resolver; the manifest
-    reader, fetching and recipes come with the first adoption.** In
-    `driver/relaysource`, K1's four forms become the binary plus an
-    extensible set of shapes: `RelayForm` becomes `Shape`, an open string
-    `<name>/v<N>` with the reserved `SelfBuilt`; `Relay.Form` becomes
-    `Relay.Shape`; the four roles keep only `binary` as the core's, the
-    others becoming the provisional roles of the container driver's and the
-    VM drivers' existing relays. A resolver takes the preference list, the
-    compatible shapes and what a release carries for a platform (an
-    interface), and returns the path and, for the fallback, its reason. In
-    `driver/drivercmd`, `Capabilities` gains `RelayShapes`, and the common
-    key `relay_shapes` is checked at the points DRV-C7 gives. The container
-    driver's Go relay image is named by a provisional shape local to it,
-    `go-relay-oci` (a known divergence, not a shape of seam 8). Reading and
-    verifying a manifest, fetching a release and the shared recipes are the
-    first M6 adoption's: until a release of seam 8 exists there is nothing
-    to fetch (b9).
+13. **The kit gets the shape vocabulary, the source interface, the resolver
+    and the keys' checks; reading and fetching a release and the recipes
+    come with the first adoption.** In `driver/relaysource`:
+    - K1's four forms become the binary plus an extensible set of shapes:
+      `RelayForm` becomes `Shape`, an open string `<name>/v<N>` with the
+      reserved `SelfBuilt`; `Relay.Form` becomes `Relay.Shape`; the four
+      roles keep only `binary` as the core's, the others becoming the
+      provisional roles of the container driver's and the VM drivers'
+      existing relays.
+    - `RelayFile.SHA256`, "the published hash the file must have", becomes
+      `RelayFile.Want`, the digest a *configured* check expects, set only
+      when `relay_verify` asks for one; a digest a source states is carried
+      as information in the description and never fills it. `Relay.Verify`
+      keeps its shape and checks only `Want`; its message no longer says
+      "the published" file but names the configuration that asked for the
+      check ("the relay's binary <path> (from <source>) has SHA-256 <x>, not
+      the <y> that relay_verify = manifest in <file> expects"). A test holds
+      that a release whose manifest states digests, with no check
+      configured, is used without hashing anything.
+    - A `Check` type parsed from `relay_verify` (`none`, `manifest`,
+      `sha256:`), and a resolver that takes the preference list, the
+      compatible shapes, the check and what a source's release carries for
+      a platform (an interface, `Release`), and returns the path and, for
+      the fallback, its reason.
+    In `driver/drivercmd`, `Capabilities` gains `RelayShapes`, and the
+    common keys `relay_shapes`, `relay_source` and `relay_verify` are checked
+    at the points DRV-C7 gives. The container driver's Go relay image is
+    named by a provisional shape local to it, `go-relay-oci` (a known
+    divergence, not a shape of seam 8). Reading a manifest and fetching a
+    release from a source, and the shared recipes, are the first M6
+    adoption's: until a release of seam 8 exists there is nothing to read
+    (b9).
 
-13. **The Go relay is a known divergence.** Its releases publish no
-    manifest; its default image is `:latest`; its binary detects its mode
-    and defaults `--fd`, `--subnet` and its claim address; its VM init
-    takes `warden.net=dhcp` when the word is absent. The specification lists
-    each under Known divergences, and nothing of the Go relay changes: M6
-    retires it (b11).
+14. **The Go relay is a known divergence.** Its releases publish no
+    manifest; its binary detects its mode and defaults `--fd`, `--subnet`
+    and its claim address; its VM init takes `warden.net=dhcp` when the word
+    is absent. The specification lists each under Known divergences, and
+    nothing of the Go relay changes: M6 retires it (b11). Its moving default
+    image tag is not a divergence: version 1 requires no pin.
 
-14. **This repository adopts seam 8 later, by a reconciliation item.**
+15. **This repository adopts seam 8 later, by a reconciliation item.**
     Pinning it (`tools/conformance/relay-release-forms/go.mod`), adding it to
     GLOBAL-08's list of versioned seams and tier 1's `seams` (with
     `driver/relaysource/` as its code), its row in the book's seams page, and
-    the manifest reader of Decision 12 are `adopt relay-release-forms at
+    the manifest reader of Decision 13 are `adopt relay-release-forms at
     <version>` (LOOP-07), which FLOW-20 lets the loop file once a
-    pre-release is tagged. The driver contract and the environment metadata,
-    which live here, change in this item (b12).
+    pre-release is tagged. Pinning a specification's version for the
+    conformance suite is this repository's choice of the interface it
+    tests, not a trust anchor of any component. The driver contract and the
+    environment metadata, which live here, change in this item (b12).
 
-15. **Seam 8's first pre-release waits for the specs repository's
+16. **Seam 8's first pre-release waits for the specs repository's
     workflows to know its directory.** The `release` and `implementations`
     workflows name the six directories in their own text, on the specs
     repository's `main` as on its program trunk, and changing them is CI and
@@ -470,146 +611,164 @@ flagged below and answered in the design review this design requires
 ### Assumed
 
 Each says what this design proceeds with, the options weighed and the
-recommendation. The first design's a1 to a12 are withdrawn, as review r1
-said.
+recommendation. The first design's a1 to a12 were withdrawn in review r1;
+the second design's b2, b3 and b4 are settled by review r2 (below); b1, b5
+to b13 are reworked and b15 is new, as review r2 asked.
 
-- **b1. The trust root: the manifest's hash, pinned; self-built
-  first-class.** Proceeding with Decision 4: one manifest per release, its
-  SHA-256 the published hash; a launcher pins version and hash in its own
-  release, checks the manifest and every file it uses before it runs
-  anything, never takes the hash from where it fetched the manifest; a
-  self-built environment is the pinned binary plus the driver's recipe,
-  trusted as the driver is; no reproducibility; a signature allowed, not
-  required. Options: (a) as stated; (b) as (a), with a required signature
-  over the manifest (cosign keyless, as `warden`'s checksums are signed);
-  (c) per-file pins; (d) the hash fetched beside the manifest. Recommended:
-  (a): it is r1's notes (1), (5) and (6) made precise, one reviewable value
-  per adopted release, and (b) can be added compatibly. **Flagged:**
-  component design, the security posture of the component that signs the
-  ledger, and a new contract.
-- **b2. The binary's launch interface.** Proceeding with Decision 5:
-  `--mode`, `--claim-addr`, `--fd` (host), `--build-if` (vm),
-  `WARDEN_CLAIM_TOKEN`; every value required, no detected mode or default;
-  the environment configures the vm-mode addresses; a boot channel is the
-  recipe's or the shape's. Options: (a) as stated; (b) the Go relay's
-  interface as it is, defaults and detection included; (c) a configuration
-  file in place of arguments; (d) the VM boot channel (`warden.*` words, the
-  relay seed) in the core as well. Recommended: (a): it is what the Go relay
-  takes, less its guesses (GLOBAL-11), and (d) fixes one kind of
-  environment in the core. **Flagged:** component design, the contract
-  between every release and every launcher.
-- **b3. What the relay requires of any environment.** Proceeding with
-  Decision 6: a seeded random source (an entropy device, or the processor's
-  or firmware's), a clock within 5 minutes of UTC, the network of its mode,
-  the privilege to bind 53, 80 and 443, no persistent storage, the stated
-  memory, and its standard error kept. Options: (a) as stated; (b) as (a),
-  with a VM device list in the core (two NICs build link first, a console,
-  an entropy device); (c) entropy required for VM environments only; (d) a
-  different clock tolerance. Recommended: (a): r1's note (2) names entropy
-  for RELAY-03 as the example, and devices are a recipe's or a shape's.
-  **Flagged:** component design, the seam's contract and the relay's key
-  posture (RELAY-03).
-- **b4. The platforms and files of the binary.** Proceeding with Decision
-  2: `linux/amd64` and `linux/arm64` required, others optional; each a plain
-  file; Linux binaries statically linked; modes stated per binary; the
-  roles open, `binary` the only one of the core. Options: (a) as stated;
-  (b) no required platform; (c) every platform the relay supports required;
-  (d) archives. Recommended: (a): every self-built environment runs a Linux
-  binary, and an empty root file system is the simplest recipe.
-  **Flagged:** component design, a requirement on every relay release.
+- **b1. No trust root; sources and checks are the operator's; nothing
+  checked by default.** Proceeding with Decisions 3 and 4: the manifest is
+  descriptive, its digests information; a launcher takes its release from a
+  source the operator configures, requires no producer's release, manifest,
+  digest, key or signature, checks nothing unless configured, and offers
+  the named checks `none` (default), `manifest` and `sha256:<hex>`; a
+  configured check that fails is an error, never a fallback. Options: (a)
+  as stated; (b) as (a), without named checks, each launcher its own; (c)
+  as (a), with `manifest` the default check; (d) the second design's pinned
+  manifest hash. Recommended: (a): Jeff's r2 notes (2) to (4) and GLOBAL-12
+  made precise, and the named checks give `relay_verify` one meaning for
+  every driver; (c) and (d) are what GLOBAL-12's last two bullets forbid.
+  **Flagged:** component design, the security posture of the component
+  that signs the ledger, and a new contract.
 - **b5. Shapes: names and where each is specified.** Proceeding with
   Decision 7: `<name>/v<N>`, each in its own directory
   (`relay-shape-<name>`) with its own tag, saying its roles, start, claim
-  mode and how it meets Decision 6; none in version 1. Options: (a) as
-  stated; (b) unversioned names; (c) each shape a section added to the core
-  in a minor release. Recommended: (a): a shape is released when the relay
-  can output it (r1 note (2)) and changes on its own. **Flagged:** component
-  design, how the seam grows.
+  mode and how it meets Decision 6, and adding no trust root or check of
+  its own; none in version 1. Options: (a) as stated; (b) unversioned names;
+  (c) each shape a section added to the core in a minor release; (d) as
+  (a), a shape's document free to require its own verification.
+  Recommended: (a): a shape is released when the relay can output it (r1
+  note (2)) and changes on its own; (d) is a producer's check GLOBAL-12
+  leaves to the operator. **Flagged:** component design, how the seam
+  grows.
 - **b6. The driver contract: compatible shapes and the preference list.**
   Proceeding with Decision 8: `capabilities.relay_shapes`, the common key
   `relay_shapes` with the reserved `self-built`, refused unless a subset of
   the compatible shapes with no repeat and nothing after `self-built`; the
-  first listed shape the release carries, else the named, reported
-  fallback; a shape that fails to verify is an error; the default each
-  driver's, `[]` at M6. Options: (a) as stated; (b) as (a), with the
-  fallback only when the key is unset or lists `self-built` (an explicit
-  list without it fails when no listed shape is in the release); (c) a key
-  of each driver's own; (d) `warden` resolves the relay. Recommended: (a):
-  r1's notes (3) and (8); (b) is the stricter reading of GLOBAL-10 and is
-  Jeff's to choose. It departs from K1's a3 ("K1 adds no relay key") on his
-  newer direction. **Flagged:** component design, a change to the driver
-  contract.
-- **b7. The ledger records which relay ran.** Proceeding with Decision 10:
-  an optional `relay` member of the `environment` metadata (version,
-  manifest hash, path, recipe or origin), supplied by the driver in
-  `claim_values.environment.metadata`, unsigned and driver-attested,
-  required of a driver that runs a release of seam 8. Options: (a) as
-  stated; (b) nothing recorded, left to M6 (the first design's a6); (c) a
-  claim field the relay records; (d) a signed payload. Recommended: (a): r1
-  asked to revisit, and it needs no relay or claim change. **Flagged:**
-  component design, a change to seam 4's content.
+  first listed shape the configured source's release carries, else the
+  named, reported fallback; a configured check that fails is an error; the
+  default each driver's, `[]` at M6. Reworked from the second design only
+  where it assumed a pin ("the pinned release", "a shape that fails
+  verification"), as r2 note (5) asked. Options: (a) as stated; (b) as (a),
+  with the fallback only when the key is unset or lists `self-built` (an
+  explicit list without it fails when no listed shape is in the release);
+  (c) a key of each driver's own; (d) `warden` resolves the relay.
+  Recommended: (a): r1's notes (3) and (8), and r2 note (5) has the list
+  stand; (b) is the stricter reading of GLOBAL-10 and is Jeff's to choose.
+  It departs from K1's a3 ("K1 adds no relay key") on his newer direction.
+  **Flagged:** component design, a change to the driver contract.
+- **b7. What the ledger may say of the relay.** Proceeding with Decision
+  11: an optional `relay` member of the `environment` metadata, every field
+  optional (version, path, recipe, source, the manifest's digest as
+  information), unsigned by construction, driver-attested, never needed by
+  a reader, required of no driver, with nothing that names a producer or an
+  official build. Options: (a) as stated; (b) nothing in seam 4, each
+  driver free to put its own keys in the metadata; (c) as (a), without
+  `manifest_sha256` and `source`. Recommended: (a): r2 note (1) allows "at
+  most unsigned, optional metadata", and one member read the same for
+  every driver costs a reader nothing; (c) is the smaller record if Jeff
+  prefers it. **Flagged:** component design, a change to seam 4's content.
 - **b8. The umbrella's amendments.** Proceeding with the wording under
-  **Amendments to the umbrella design**: seam 8's row, the Cross-driver
-  column and its sentence, the M6 row, Defaults and overrides, the
-  "Later" sentence and the RELAY-04 row. Options: (a) as proposed; (b) also
-  amend Decision 11 to name the native binary as the source distribution
-  and the unikernel as a shape; (c) amend nothing and let this design
-  stand beside the umbrella. Recommended: (a): Decision 11 still holds read
-  as shapes, and (c) leaves the umbrella stating forms r1 rejected.
-  **Flagged:** component design, the program's design.
-- **b9. The kit's scope in this item.** Proceeding with Decision 12: the
-  shape vocabulary, the resolver over an interface and the key's check
-  here; the manifest reader, fetching and recipes with the first adoption.
-  Options: (a) as stated; (b) the manifest reader and verification here as
-  well; (c) no kit change until M6. Recommended: (a): r1's note (8) names
-  `driver/relaysource`, and (b) implements a seam this repository has not
-  pinned (LOOP-07). Strategy: the order of work inside the program.
+  **Amendments to the umbrella design**: seam 8's row (a descriptive
+  manifest, digests as information, sources and checks the operator's), the
+  Cross-driver column and its sentence, the M6 row (the release a driver's
+  default source, not a pin), Defaults and overrides, the "Later" sentence
+  and the RELAY-04 row. Options: (a) as proposed; (b) also amend Decision
+  11 to name the native binary as the source distribution and the unikernel
+  as a shape; (c) amend nothing and let this design stand beside the
+  umbrella. Recommended: (a): Decision 11 still holds read as shapes, and
+  (c) leaves the umbrella's seam 8 row saying "with a published hash", which
+  its own subsection now reads as information only. **Flagged:** component
+  design, the program's design.
+- **b9. The kit's scope in this item.** Proceeding with Decision 13: the
+  shape vocabulary, `RelayFile.Want` in place of the published hash, the
+  `Check` type, the source interface, the resolver and the keys' checks
+  here; reading and fetching a release and the recipes with the first
+  adoption. Options: (a) as stated; (b) the manifest reader and fetching
+  here as well; (c) no kit change until M6, `Relay.Verify` as it is.
+  Recommended: (a): r1's note (8) names `driver/relaysource`, (b) implements
+  a seam this repository has not pinned (LOOP-07), and (c) leaves the kit
+  saying "the published" hash, which `reference-implementation` left to this
+  redo. Strategy: the order of work inside the program.
 - **b10. Names and how a relay states its version.** Proceeding with:
   directory `relay-release-forms`, prefix `FORM`, manifest
-  `relay-release.json`; the version in the manifest only. Options: (a) as
-  stated; (b) rename the directory `relay-release`, now that "forms" are a
-  binary and shapes; (c) each file also states its version
+  `relay-release.json`; the version in the manifest only, free text.
+  Options: (a) as stated; (b) rename the directory `relay-release`, now that
+  "forms" are a binary and shapes; (c) each file also states its version
   (`prebuilt-artifacts` Decision 4). Recommended: (a): the seam's name in
   the umbrella and the queue, and a kernel or image cannot carry a version
   line. Strategy.
-- **b11. The Go relay as a known divergence** (Decision 13). Options: (a) as
-  stated; (b) its release publishes a manifest now (release configuration,
-  Jeff's). Recommended: (a): M6 retires it. Strategy.
-- **b12. Adoption of seam 8 here by a reconciliation item** (Decision 14),
+- **b11. The Go relay as a known divergence** (Decision 14): no manifest, a
+  detected mode and flag defaults, `warden.net=dhcp`; its `:latest` tag no
+  longer listed. Options: (a) as stated; (b) its release publishes a
+  manifest now (release configuration, Jeff's). Recommended: (a): M6
+  retires it. Strategy.
+- **b12. Adoption of seam 8 here by a reconciliation item** (Decision 15),
   while the driver contract and the environment metadata change in this
   item. Options: (a) as stated; (b) this item also pins seam 8 and amends
   GLOBAL-08 and tier 1's `seams`. Recommended: (a): (b) pins a
   specification before any release of it, and adds a rule change. Strategy:
   the order LOOP-07 gives.
 - **b13. What the suites check.** Proceeding with: seam 8's suite checks a
-  release (the manifest against its schema and the published hash; each
-  file's size and hash; the required platforms; and, for the binary built
-  for the harness's host, a start in host mode on Decision 5's interface in
-  the Linux sandbox with the `exec` launcher, serving its claim endpoint and
-  refusing a request without its token, and refusing to start without a
-  required argument); Decision 6 and every launcher requirement are listed
-  as not machine-checked. The driver suite checks `relay_shapes` in
-  `describe` and the key's refusals in a probe, against the fake; the
-  resolution, the fallback's message and the metadata are not
-  machine-checked, since the suite sees no relay. Options: (a) as stated;
-  (b) static release checks only; (c) a recipe case. Recommended: (a).
-  Strategy.
-- **b14. The specs workflows' directory list** (Decision 15). Options: (a)
+  release against the specification (the manifest against its schema; each
+  file present with the size and digest its own manifest states, the
+  release's consistency with itself; the required platforms; and, for the
+  binary built for the harness's host, a start in host mode on Decision 5's
+  interface in the Linux sandbox with the `exec` launcher, serving its
+  claim endpoint and refusing a request without its token, and refusing to
+  start without a required argument). It is a conformance suite an operator
+  runs against any release, their own build included, not a check a
+  launcher makes. Decision 6 and the launcher requirements of Decision 4
+  are listed as not machine-checked. The driver suite checks `relay_shapes`
+  in `describe` and the three keys' refusals in a probe, against the fake;
+  the resolution, the fallback's message, that nothing is checked with
+  `relay_verify` unset, and the metadata are not machine-checked, since the
+  suite sees no relay. Options: (a) as stated; (b) static release checks
+  only; (c) a recipe case. Recommended: (a). Strategy.
+- **b14. The specs workflows' directory list** (Decision 16). Options: (a)
   Jeff changes the specs repository's `release` and `implementations`
   workflows to read the list from the `Makefile`'s `SPECS`, so that no later
   specification needs the change; (b) this item's specs pull request changes
   them and goes to the specs repository's `main` by his merge; (c) he adds the
   directory by hand. Recommended: (a). **Flagged:** privileged work (CI
   and release configuration), Jeff's.
+- **b15. The source and the check as common keys.** Proceeding with
+  Decision 9: `relay_source` (an `https` URL or a local path of a release
+  directory, a manifest or one binary; unset, the driver's stated default,
+  used as any other source) and `relay_verify` (`none` by default,
+  `manifest`, `sha256:<hex>`, and a driver's own further checks), each used
+  exclusively, a value the driver cannot use an error with no other source
+  tried; sources pluggable through the kit's interface; a driver's own
+  relay key reconciled in its M6 item. Options: (a) as stated; (b) each
+  driver's own keys, at its M6 item; (c) as (a), `relay_source` a list
+  tried in order. Recommended: (a): r2 note (4) has sources configurable and
+  pluggable, and one meaning per key across drivers is what made
+  `relay_shapes` common; (c) is a fallback between sources GLOBAL-10 rules
+  out. **Flagged:** component design, a change to the driver contract and
+  the posture of M6's launchers.
 
 ### Settled, not asked
 
+- **b2, the binary's launch interface (Decision 5); b3, what the relay
+  requires of any environment (Decision 6); b4, the platforms and files of
+  the binary (Decision 2):** settled by review r2, note (5) ("b2 to b4 ...
+  stand as interface standards unless the redo finds they assume (1) to
+  (4)"), not asked. The redo finds none of them assumes a trust root, a
+  producer or a check: each is the release's or the relay's interface,
+  met the same way by an operator's own build. Their wording is the second
+  design's, with that sentence added.
 - Native binary as the source distribution, shapes as later versioned
   additions, the preference list with a named self-built fallback, recipes
-  with the drivers or the kit, no reproducibility, the manifest as trust
-  root, M6 self-building first, and the driver contract changing: settled
-  by review r1's notes (1) to (8), not asked. b1 to b8 ask only what this
-  design adds to them.
+  with the drivers or the kit, no reproducibility, self-built first-class,
+  M6 self-building first, and the driver contract changing: settled by
+  review r1's notes (1) to (8), not asked. r1's "pinned by the release
+  manifest's hash" (note (1)) and "the manifest ... stands as the root"
+  (note (6)) are superseded by review r2's notes (2) and (3) and GLOBAL-12,
+  not asked.
+- No trust root in BuildWarden's releases, the manifest descriptive,
+  nothing verified by default, sources configurable and pluggable, nothing
+  signed or required about the relay in the ledger: settled by review r2's
+  notes (1) to (4) and GLOBAL-12, not asked. b1, b7 and b15 ask only how
+  this design states them.
 - Seam 8 belongs in the specs repository with a black-box suite: settled
   by umbrella Decision 3, not asked.
 
@@ -618,9 +777,9 @@ said.
 ### What the item builds
 
 **In `buildwarden/buildwarden-specs`**, on `feat/relay-release-forms-spec`
-from the specs program trunk (`70457f1`), merged into it by the loop
-(FLOW-20) before the home's pull request (`merge_first`). That repository has
-not adopted the Loop Contract (no profile, LOOP-08), so the fast gate and the
+from the specs program trunk, merged into it by the loop (FLOW-20) before
+the home's pull request (`merge_first`). That repository has not adopted the
+Loop Contract (no profile, LOOP-08), so the fast gate and the
 reference-document checks do not run there (FLOW-03); its CI (`make check`)
 does, and the conventions in its `README.md` are the invariants the change
 keeps (LOOP-04, LOOP-08). It has no area map, so FLOW-05 treats it as one
@@ -633,33 +792,36 @@ its `main`; whichever merges second takes the next harness version.
   package (`doc.go`, `spec.go`, `spec_test.go`, embedding the document as the
   other six do); `cases/`; `cmd/bw-conformance-relay-release-forms/`; `go.mod`.
 - `conformance/`: the `release` role in the target format (a `[release]`
-  table naming the manifest, a path or an `https` URL, and optionally the
-  published hash), a release model, and in-process fixture releases, one
-  that conforms and one per fault the cases look for; the harness's next
-  minor version.
+  table naming the release's source, a path or an `https` URL), a release
+  model, and in-process fixture releases, one that conforms and one per
+  fault the cases look for; the harness's next minor version. The target
+  names no producer and the harness holds no digest of anyone's release.
 - `Makefile`'s `SPECS`, `go.work`'s `use` list, and `README.md`'s index row
   (seam 8, `relay-release-forms`, `FORM`, not yet released), the `release`
   role, and the Implementations table (none yet).
 
 **In `buildwarden/buildwarden`**, on this branch, after the specs merge:
 
-- `specs/driver-contract/v1.md` and `v1.schema.json` (Decision 8): the
-  capability, the common key, the new requirements, the "What a driver
-  needs besides this contract" row for seam 8 pointing at the new document,
-  and the not-machine-checked rows; `cmd/warden/driver-contract-v1.schema.json`,
-  the copy `cmd/warden` embeds and its test compares.
-- `specs/metadata-environment/v1.md` and `v1.schema.json` (Decision 10):
-  the optional `relay` member; tier 1's `schema-doc` check holds the pair
+- `specs/driver-contract/v1.md` and `v1.schema.json` (Decisions 8 and 9):
+  the capability, the three common keys, the new requirements, the "What a
+  driver needs besides this contract" row for seam 8 pointing at the new
+  document, and the not-machine-checked rows;
+  `cmd/warden/driver-contract-v1.schema.json`, the copy `cmd/warden` embeds
+  and its test compares.
+- `specs/metadata-environment/v1.md` and `v1.schema.json` (Decision 11):
+  the optional `relay` member and its paragraph (unsigned, driver-attested,
+  never needed by a reader); tier 1's `schema-doc` check holds the pair
   together (RELAY-05). The `$id` does not change.
-- `conformance/driver/`: the common key in its list, cases for the
-  capability and the key's refusals, and the fake driver declaring two
-  compatible shapes and reading the key.
-- `driver/relaysource/` and `driver/drivercmd/` (Decision 12), and
+- `conformance/driver/`: the three common keys in its list, cases for the
+  capability and the keys' refusals, and the fake driver declaring two
+  compatible shapes and reading the keys.
+- `driver/relaysource/` and `driver/drivercmd/` (Decision 13), and
   `driver/container/container.go` and `relay_source_test.go` for the
   renamed identifiers; no behaviour of the container driver changes.
-- `docs/book/src/guide/configuration.md`: the common key in the `[driver]`
-  example and the sentence that lists the common keys (UX-01). No driver
-  reads it yet, which the page says.
+- `docs/book/src/guide/configuration.md`: the three common keys in the
+  `[driver]` example and the sentence that lists the common keys, with
+  `relay_verify`'s default `none` stated (UX-01). No driver reads them yet,
+  which the page says.
 - `docs/design/componentization.md`: the amendments below, and a dated
   entry in its **Amendments** section, once the review approves them.
 
@@ -673,32 +835,36 @@ The sections are the specs repository's, in its order.
 - **Scope and roles.** The release and the launcher. Outside it: what the
   relay does once claimed (`relay-claim`, `relay-guest-api`, the collector
   documents); each shape (its own document); recipes (the drivers'); the
-  build link's isolation (seam 7); where a launcher keeps its pin; a claim
+  build link's isolation (seam 7); whether a relay is trustworthy, which is
+  the operator's system's (`build-ledger`, What the record proves); a claim
   transport other than TCP (S4).
 - **Transport.** A release is a set of files at one base location with
   `relay-release.json` among them; names in the manifest are relative to
-  it. Nothing binds a release to GitHub.
-- **Messages and fields.** The manifest, member by member (Decision 3); the
-  published hash (Decision 4); the binaries, platforms and roles (Decision
-  2); the shape entry's common members and the naming of shapes (Decision
-  7); the launch interface (Decision 5); the environment requirements
-  (Decision 6).
-- **Ordering.** A launcher checks the manifest against its pin, then each
-  file it uses, then builds or starts the environment, then starts the
-  binary with its values; the release accepts the claim (`relay-claim`).
-- **Errors.** A launcher refuses a manifest whose hash is not the pin, an
-  unknown `manifest_version`, a file whose size or hash differs, an image
-  reference without a digest, each naming the file and where it came from.
-  The binary refuses a missing or malformed argument or token, and an
-  unseeded random source.
-- **Limits.** The manifest's size, names' lengths, hashes as 64 lowercase
+  it. Nothing binds a release to GitHub, to one host or to one producer.
+- **Messages and fields.** The manifest, member by member (Decision 3);
+  the binaries, platforms and roles (Decision 2); the shape entry's common
+  members and the naming of shapes (Decision 7); sources and the named
+  checks (Decision 4); the launch interface (Decision 5); the environment
+  requirements (Decision 6).
+- **Ordering.** A launcher reads the manifest from its configured source,
+  runs the check the operator configured, if any, on it and on each file it
+  uses, then builds or starts the environment, then starts the binary with
+  its values; the release accepts the claim (`relay-claim`).
+- **Errors.** A launcher refuses a manifest it cannot read or whose
+  `manifest_version` it does not know, a platform the release lacks, and,
+  only when the operator configured a check, a manifest or file that does
+  not match it, each naming the file, the source and the configuration. The
+  binary refuses a missing or malformed argument or token, and an unseeded
+  random source.
+- **Limits.** The manifest's size, names' lengths, digests as 64 lowercase
   hexadecimal digits.
 - **Versioning.** `manifest_version` 1; while releases are `v0.x.y` the
-  document may change incompatibly; a new member, role or platform is
-  additive; a launcher ignores a member, role or shape it does not use.
+  document may change incompatibly; a new member, role, platform or named
+  check is additive; a launcher ignores a member, role or shape it does not
+  use.
 - **Conformance.** Which requirements a release meets, which a launcher
   meets, and what a shape's document must state.
-- **Known divergences.** The Go relay's (Decision 13).
+- **Known divergences.** The Go relay's (Decision 14).
 
 ### The driver contract's change
 
@@ -708,22 +874,26 @@ In `specs/driver-contract/v1.md`, numbered by Plan after `DRV-70` and
 - In `describe`'s table: `capabilities.relay_shapes`, the compatible
   shapes. A requirement: each entry matches `<name>/v<N>` and none repeats,
   and `self-built` is not one.
-- In **The common keys of version 1**: `relay_shapes`, an array of strings,
-  the preference list (Decision 8). Adding a common key is a change the
-  **Versions** section lets version 1 make while it is unstable.
-- A configuration requirement: a driver that lists `driver.relay_shapes`
-  refuses an entry that is neither a compatible shape nor `self-built`, a
-  repeat, and an entry after `self-built`, with a `fixable` error naming the
-  file, the key and its compatible shapes, at the points DRV-C7 gives.
-- A build requirement: a driver that runs a release of seam 8 lists the key,
-  resolves as Decision 8 says, reports the fallback on standard error before
-  `relay-started`, and supplies the `relay` metadata of Decision 10.
+- In **The common keys of version 1**: `relay_shapes` (an array of strings,
+  the preference list, Decision 8), `relay_source` and `relay_verify`
+  (strings, Decision 9). Adding a common key is a change the **Versions**
+  section lets version 1 make while it is unstable.
+- Configuration requirements: a driver refuses a `relay_shapes` entry that
+  is neither a compatible shape nor `self-built`, a repeat, and an entry
+  after `self-built`; a `relay_verify` value that is none of the named
+  checks nor one its `usage` names; each with a `fixable` error naming the
+  file and the key, at the points DRV-C7 gives.
+- Build requirements: a driver that runs a release of seam 8 lists the
+  three keys, takes its release from `relay_source` or its stated default,
+  checks only what `relay_verify` asks, resolves as Decision 8 says, and
+  reports the fallback on standard error before `relay-started`. It MAY
+  supply the `relay` metadata of Decision 11.
 - In "What a driver needs besides this contract": seam 8's row names
   `relay-release-forms` for the binary, the release and the environment,
   and the shapes' documents for each shape.
 
-The schema gains the capability and nothing else: the key is a common key's
-entry in `describe.keys`, which the schema already describes.
+The schema gains the capability and nothing else: the keys are common keys'
+entries in `describe.keys`, which the schema already describes.
 
 ### The umbrella test, read by Design
 
@@ -735,8 +905,9 @@ independent session judges them again):
   relay's environment from the relay's releases (the umbrella's "appliance
   image", Track R's M2 and M3 deliverables as release forms) to the
   drivers' recipes, a component's ownership, and it changes seam 9 and seam
-  4 besides, on Jeff's r1 direction.
-- U2 fails: b1 to b8 are component design and b14 privileged work, flagged.
+  4 besides, on Jeff's r1 and r2 direction.
+- U2 fails: b1, b5 to b8 and b15 are component design and b14 privileged
+  work, flagged. b9 to b13 are strategy, assumed.
 - U3 holds: `rule_changes` is empty, and the areas (`designs`, `specs`,
   `conformance`, `driver-core`, `driver/container`, `cli`, `book`) reach no
   rule or machinery path of the profile (`docs/development/`,
@@ -744,10 +915,26 @@ independent session judges them again):
 - U4 holds: `security_boundary: none`; no code on a boundary changes
   behaviour (Security note).
 - U5 holds: the breaks are the Go API of `driver/relaysource` (`RelayForm`,
-  `Relay.Form`) and additions to the driver contract, both of which FLOW-20's
-  Interfaces bullet allows; no CLI flag or config key is removed, and the
-  ledger's wire format and every `$id` are unchanged.
-- U6: `repos` match intake's; intake recorded no areas, so the session
+  `Relay.Form`, `RelayFile.SHA256`) and additions to the driver contract,
+  both of which FLOW-20's Interfaces bullet allows; no CLI flag or config
+  key is removed, and the ledger's wire format and every `$id` are
+  unchanged.
+- U6 holds. No BuildWarden release, manifest, digest, key or verification
+  is a requirement or a built-in anchor anywhere: the manifest is
+  descriptive and names no producer (Decision 3); a launcher requires no
+  producer's artifact and checks nothing unless configured, `none` the
+  default (Decision 4, Decision 9's `relay_verify`); the kit's check
+  expects only a configured digest and its message no longer says "the
+  published" file (Decision 13); a shape adds no check (Decision 7); no
+  launcher pins a manifest, and M6 makes the release a default *source*,
+  which GLOBAL-12 allows ("A release may be the default source; it is not a
+  preferred one"), used as any other (Decisions 9 and 12); the conformance
+  pin of Decision 15 is a test's choice of interface version, in no
+  component. Nothing of the system is signed: the `relay` member is record
+  metadata, outside the signature input, every field optional, required of
+  no driver and needed by no reader (Decision 11). No wording ranks an
+  official build above a rebuilt one (Decisions 2, 3, 6, 7, Security note).
+- U7: `repos` match intake's; intake recorded no areas, so the session
   checks the seven above against the map.
 
 So `design_review: required`.
@@ -755,7 +942,7 @@ So `design_review: required`.
 ## Amendments to the umbrella design
 
 [`componentization`](componentization.md) is archived, and its decisions are
-Jeff's. Review r1's direction changes these sentences; each is made in this
+Jeff's. Reviews r1 and r2 change these sentences; each is made in this
 item's pull request once the review approves it (b8), with an entry in its
 **Amendments** section in the form of `driver-contract`'s: "**<date>, by
 `relay-release-forms-spec`**, approved in its design review. Seam 8's row,
@@ -763,17 +950,19 @@ the M6 row, the Cross-driver table's relay column, and the sentences that
 follow from them were reworded. The wording each had is in
 [`relay-release-forms-spec`](relay-release-forms-spec.md), under
 **Amendments to the umbrella design**." Line numbers are the umbrella's on
-the program trunk at `5b0a000`.
+the program trunk at `75306b5`. The subsection **BuildWarden is a reference
+implementation** is not touched: these amendments bring the rows into line
+with it.
 
 | Where | Current | Proposed |
 |---|---|---|
-| Seam 8 (291) | "Relay release forms \| Relay releases and drivers \| No \| New: each form (host-mode binary per platform, unikernel image, appliance image, OCI image) with a published hash, and the devices a relay VM needs. The list is open-ended." | "Relay release forms \| Relay releases and drivers \| No \| New: a release manifest and its published hash; the native binary per platform, always released, with its launch interface; and what the relay requires of any environment. Prebuilt shapes (an OCI image, VM images, a unikernel) are each a versioned addition once the relay's release outputs them; a driver that runs none of them builds the relay's environment from the binary. The list of shapes is open-ended." |
-| M6 (335) | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository. Then the Go relay is retired." | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository, in which the driver pins the Rust relay's release and builds its relay's environment from the native binary. Then the Go relay is retired. Shapes are adopted driver by driver afterwards." |
-| Later, not scheduled (363-364) | "more relay release forms such as cloud images (seam 8)" | "more relay shapes such as cloud images, and the drivers' adoption of each shape (seam 8)" |
-| Rule table, RELAY-04 (418) | "Three-mode parity is restated for the Rust relay's release forms and its two network paths." | "Three-mode parity is restated for the Rust relay's native binary in each mode, its shapes, and its two network paths." |
-| Defaults and overrides (453) | "which relay release form each driver uses and how it is overridden (K1, M6)," | "which relay shape each driver prefers and how the preference is set, falling back to an environment built from the binary (seam 8's item, M6)," |
-| Cross-driver table heading (465) | "Relay form expected at M6" | "Relay shape a driver may adopt after M6" |
-| Below the table (473-474) | "The relay form is each driver's own decision in its M6 item; the column is what the relay's milestones are built to allow." | "At M6 every driver builds its relay's environment from the native binary. Which shapes it adopts later, and in what order of preference, is each driver's own decision; the column is what the relay's milestones are built to allow." |
+| Seam 8 (308) | "Relay release forms \| Relay releases and drivers \| No \| New: each form (host-mode binary per platform, unikernel image, appliance image, OCI image) with a published hash, and the devices a relay VM needs. The list is open-ended." | "Relay release forms \| Relay releases and drivers \| No \| New: a descriptive release manifest (files, platforms, roles, and digests as information); the native binary per platform, always released, with its launch interface; and what the relay requires of any environment. Prebuilt shapes (an OCI image, VM images, a unikernel) are each a versioned addition once the relay's release outputs them; a driver that runs none of them builds the relay's environment from the binary. Where a driver's relay comes from and what is checked are the operator's configuration, nothing by default. The list of shapes is open-ended." |
+| M6 (352) | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository. Then the Go relay is retired." | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository, in which the Rust relay's release becomes the driver's default relay source and the driver builds its relay's environment from the native binary. Then the Go relay is retired. Shapes are adopted driver by driver afterwards." |
+| Later, not scheduled (380-381) | "more relay release forms such as cloud images (seam 8)" | "more relay shapes such as cloud images, and the drivers' adoption of each shape (seam 8)" |
+| Rule table, RELAY-04 (435) | "Three-mode parity is restated for the Rust relay's release forms and its two network paths." | "Three-mode parity is restated for the Rust relay's native binary in each mode, its shapes, and its two network paths." |
+| Defaults and overrides (470) | "which relay release form each driver uses and how it is overridden (K1, M6)," | "which relay shape each driver prefers, falling back to an environment built from the binary, where its relay comes from, and what is checked (nothing by default), and how each is set (seam 8's item, M6)," |
+| Cross-driver table heading (482) | "Relay form expected at M6" | "Relay shape a driver may adopt after M6" |
+| Below the table (490-491) | "The relay form is each driver's own decision in its M6 item; the column is what the relay's milestones are built to allow." | "At M6 every driver builds its relay's environment from the native binary. Which shapes it adopts later, and in what order of preference, is each driver's own decision; the column is what the relay's milestones are built to allow." |
 
 The Cross-driver table's cells are unchanged under the new heading. Decision
 11 is not amended: its native binaries and unikernel images still hold, read
@@ -781,49 +970,59 @@ as the binary and a shape.
 
 ## Defaults and overrides
 
+- **`relay_source` unset: the driver's default source**, stated in its
+  key's `usage`. At M6 each bundled driver's is the Rust relay's release
+  its M6 item names, a default, not a preferred source (GLOBAL-12); this
+  item sets none, and the specification names none. Overridden by the key
+  in `[driver.<name>]`, else `[driver]`, used exclusively (GLOBAL-10,
+  DRV-C8); a source the driver cannot read is an error, and no other source
+  is tried.
+- **`relay_verify` unset: `none`.** Nothing is checked, not even the
+  digests the source's own manifest states (GLOBAL-12, which settles it).
+  Overridden by the key as above; `manifest` or `sha256:<hex>` turn a check
+  on, and a driver's own further checks are named in its `usage`.
 - **`relay_shapes` unset: the driver's default list**, stated in its key's
   `usage`. At M6 every bundled driver's is `[]`, so it self-builds: the
-  binary is always released, so it is the one path every driver has
-  (GLOBAL-09). Overridden by the key in `[driver.<name>]`, else `[driver]`,
-  used exclusively (GLOBAL-10, DRV-C8).
-- **The named fallback: self-built when no listed shape is in the pinned
-  release for the environment's platform.** Triggered only by the release's
-  manifest carrying no entry for any listed shape on that platform. The
-  user sees one line on standard error before the build starts, naming the
-  shapes looked for, the release and the path taken, and the ledger's
-  environment metadata records `path: self-built` (Decision 10). Its
-  reference documentation is the driver contract and the book's
-  configuration page (UX-01). This item names it; no driver takes it until
-  its M6 item.
-- **Not fallbacks:** a listed shape that does not verify, a recipe that
-  fails, a manifest that does not match the pin, a file that does not
-  match the manifest: each is an error that names it and its fix (UX-04),
-  and nothing else is tried.
+  binary is in every release, so it is the one path every driver has
+  (GLOBAL-09). Overridden by the key as above.
+- **The named fallback: self-built when no listed shape is in the release
+  from the configured source for the environment's platform.** Triggered
+  only by that release's manifest carrying no entry for any listed shape on
+  that platform. The operator sees one line on standard error before the
+  build starts, naming the shapes looked for, the source and the path
+  taken; a driver that supplies Decision 11's metadata records `path:
+  self-built`. Its reference documentation is the driver contract and the
+  book's configuration page (UX-01). This item names it; no driver takes it
+  until its M6 item.
+- **Not fallbacks:** a configured check that fails, a recipe that fails, a
+  manifest that cannot be read, a source that cannot be reached: each is
+  an error that names it and its fix (UX-04), and nothing else is tried.
 - **`capabilities.relay_shapes` absent: no compatible shapes**, so only
   `self-built` is accepted in the key. The obvious reading of a driver that
   declares nothing.
+- **The `relay` metadata absent:** nothing is recorded of the relay, and a
+  reader loses nothing it needs (Decision 11).
 - **The binary's arguments have no defaults** (Decision 5); the Go relay's
   are known divergences.
-- **The pin is the launcher's**, set by its adopt item; there is no default
-  location or hash, and no unpinned path. A user's override of the relay
-  (the container driver's `relay_image`, a path a driver takes) stays that
-  driver's own key, used as given, recorded with its `origin` and no hash.
+- **A driver's own relay key** (the container driver's `relay_image`)
+  stays the driver's, used as given; its relation to `relay_source` is the
+  driver's M6 item's.
 - **Fixed values:** the clock tolerance (5 minutes) and the required
   platforms; nothing overrides them.
-- **The signature** is optional, so its absence is not a fallback, and a
-  present signature never stands in for the pin.
 
 ## Cross-driver impact
 
 No driver's behaviour changes. The container driver's code changes only by
 the kit's renamed identifiers (`RelayForm` to `Shape`, `RelayOCIImage` to
-its local provisional shape); qemu, firecracker, vz and hyperv do not use
-`driver/relaysource` yet (K2). From each driver's M6 item on, it declares
-its compatible shapes (none at first), honours `relay_shapes` with the
-default `[]`, builds its environment from the pinned binary with its recipe
-(qemu and firecracker: the initramfs with the binary; hyperv: its boot disk
-and seed; vz: a host process, or a VM; container: an image from the binary),
-and supplies the `relay` metadata. Shapes follow driver by driver.
+its local provisional shape, `RelayFile.SHA256` to `Want`, which it does not
+set); qemu, firecracker, vz and hyperv do not use `driver/relaysource` yet
+(K2). From each driver's M6 item on, it declares its compatible shapes (none
+at first), honours `relay_shapes`, `relay_source` and `relay_verify` with
+the defaults `[]`, its stated source and `none`, builds its environment from
+the binary with its recipe (qemu and firecracker: the initramfs with the
+binary; hyperv: its boot disk and seed; vz: a host process, or a VM;
+container: an image from the binary), and may supply the `relay` metadata.
+Shapes follow driver by driver.
 
 ## Specification changes
 
@@ -832,21 +1031,21 @@ and supplies the `relay` metadata. Shapes follow driver by driver.
   manifest schema and suite, made in that repository's pull request from
   `feat/relay-release-forms-spec` into `program/componentization`. Its first
   release is `relay-release-forms/v0.1.0-dev.1`, once the specs workflows
-  accept the directory (Decision 15). This repository pins it later
-  (Decision 14). Until it lands, seam 8 is defined by `driver/relaysource`
+  accept the directory (Decision 16). This repository pins it later
+  (Decision 15). Until it lands, seam 8 is defined by `driver/relaysource`
   (the names), the five drivers' relay start code and
   `tools/relay-vm/README.md`.
 - **`driver-contract` (seam 9): changed.** `specs/driver-contract/v1.md`
-  and `v1.schema.json` here: `capabilities.relay_shapes`, the common key
-  `relay_shapes`, and new requirements after `DRV-70` and `DRV-C12`
-  (above); the seam 8 row of "What a driver needs besides this contract";
-  the not-machine-checked rows. Its suite, `conformance/driver/`, gains the
-  cases. The contract version stays 1 (Versions: version 1 may change its
-  common keys while unstable).
+  and `v1.schema.json` here: `capabilities.relay_shapes`, the common keys
+  `relay_shapes`, `relay_source` and `relay_verify`, and new requirements
+  after `DRV-70` and `DRV-C12` (above); the seam 8 row of "What a driver
+  needs besides this contract"; the not-machine-checked rows. Its suite,
+  `conformance/driver/`, gains the cases. The contract version stays 1
+  (Versions: version 1 may change its common keys while unstable).
 - **`ledger-format` (seam 4): changed additively.**
-  `specs/metadata-environment/v1.md` and `v1.schema.json`: the optional
-  `relay` member (Decision 10). The ledger's wire format, the environment
-  record and every `$id` are unchanged.
+  `specs/metadata-environment/v1.md` and `v1.schema.json`: the optional,
+  unsigned `relay` member (Decision 11). The ledger's wire format, the
+  signed environment record and every `$id` are unchanged.
 - **`relay-claim` (seam 1): no change.** Seam 8 refers to CLAIM-2 (the claim
   endpoint), CLAIM-5 and CLAIM-10 (the token before the claim) and CLAIM-28
   (the environment's metadata written as given).
@@ -854,29 +1053,40 @@ and supplies the `relay` metadata. Shapes follow driver by driver.
   recipe or a shape is the launcher that reads it. No Bootstrap comparison
   is needed (BOOT-07).
 
+## Bootstrap comparison
+
+Not needed: `bootstrap-model` is not among `seams`, and no BOOT rule or
+driver's bootstrap changes (BOOT-07).
+
 ## Rule changes
 
 None. RELAY-04's restatement for the Rust relay stays M6's (the umbrella's
 rule table, whose wording b8 amends), RELAY-08 already covers the binary's
-flags and variable as "how the relay is started", and adding seam 8 to
-GLOBAL-08's list of versioned seams is the adoption item's (Decision 14).
+flags and variable as "how the relay is started", GLOBAL-12 is kept as it
+stands, and adding seam 8 to GLOBAL-08's list of versioned seams is the
+adoption item's (Decision 15).
 
 ## Security note
 
 `security_boundary: none`. No code on the host-environment,
 environment-relay or relay boundary changes behaviour: the specification,
 the contract's additions and the kit's resolver are used by no driver before
-its M6 item, and the container driver's change is a rename. What the item
-sets is the posture M6 will have: a launcher that checks a pinned manifest
-and every file before it runs a relay (Decision 4), environments that seed
-the relay's random source before it makes its keys (Decision 6), and a
-fallback that can never be reached by a failed verification (Decision 8).
-Each is flagged (b1, b3, b6). A self-built environment is trusted as the
-driver that builds it is; the ledger says which path ran, as driver-attested
-metadata (Decision 10). For TEST-08, at M6: a launcher refuses a manifest or
-file that does not match its pin; a binary refuses to start without its
-token or a seeded random source; a shape that fails verification fails the
-build rather than falling back.
+its M6 item, and the container driver's change is a rename (its
+`RelayFile.SHA256` is never set today, so `Verify` checks nothing before or
+after). What the item sets is the posture M6 will have, under GLOBAL-12:
+trust in a ledger is the operator's, as **What the record proves** says,
+and the relay's integrity is the system's the operator runs it in. A
+launcher runs what the configured source gives it and checks only what the
+operator configures (Decisions 4 and 9); a configured check that fails is
+never routed around (Decision 8); environments seed the relay's random
+source before it makes its keys (Decision 6). A self-built environment and
+an operator's rebuilt relay stand as any release does. The ledger carries
+nothing about the relay in its signed bytes (Decision 11). Each is flagged
+or settled (b1, b3 settled by r2, b6, b7, b15). For TEST-08, at M6: with
+`relay_verify` unset nothing is hashed; with `manifest` or `sha256:` set, a
+launcher refuses a manifest or file that does not match; a binary refuses to
+start without its token or a seeded random source; a shape whose configured
+check fails fails the build rather than falling back.
 
 ## Validation plan
 
@@ -885,16 +1095,20 @@ build rather than falling back.
   in-process releases, coverage, module and tidy checks), and its CI on the
   pull request into the program trunk. The launch case runs in the Linux
   sandbox against a fixture binary built from the harness's own relay
-  stand-in; no relay's release conforms yet (Decision 13).
+  stand-in; no relay's release conforms yet (Decision 14).
 - **In this repository:** `make test` and `make lint`: the driver suite
-  against the fake (the capability and the key's refusals), the kit's tests
-  for the resolver (every order, the fallback and its message, a failed
-  verification that does not fall back) and for the key's check, the
-  container driver's tests unchanged in behaviour, `cmd/warden`'s schema
-  copy test, and tier 1's `schema-doc` check over the environment metadata.
+  against the fake (the capability and the three keys' refusals), the kit's
+  tests for the resolver (every order, the fallback and its message, a
+  failed configured check that does not fall back), for `Check` parsing,
+  for `Relay.Verify` checking only a configured digest (a release stating
+  digests, with no check configured, is used without hashing), and for the
+  keys' checks; the container driver's tests unchanged in behaviour,
+  `cmd/warden`'s schema copy test, and tier 1's `schema-doc` check over the
+  environment metadata.
 - **Tier 2:** none native. Decision 6 and the launcher requirements are
   listed, with reasons, in seam 8's `not-machine-checked.txt`; they are
-  checked when a driver adopts a release (M6).
+  checked when a driver adopts a release (M6). Tier 2 judges the diff
+  against GLOBAL-12 (its agent part).
 - **Native validation:** none, blocking or tracked: no driver, host or
   platform behaviour changes.
 
@@ -918,7 +1132,7 @@ first (LOOP-02):
    and its **Amendments** entry.
 7. At Publish: the design archived with its summary. Once seam 8's first
    pre-release is tagged, the loop files `adopt relay-release-forms at
-   v0.1.0-dev.1` for this repository (Decision 14).
+   v0.1.0-dev.1` for this repository (Decision 15).
 
 ## Design review
 
@@ -993,6 +1207,44 @@ first (LOOP-02):
   Rework b1, b5, b7 to b13 and the umbrella amendments (b8) accordingly. b14
   is not yet asked.
   - sitting: 18:55-19:10 UTC, asks: 2
+
+  What changed in the redo (f1-design-r3, written against GLOBAL-12 and the
+  umbrella's subsection **BuildWarden is a reference implementation**, on
+  the program trunk at `75306b5`, merged into this branch first):
+  - r2 (2), (3), b1: the trust root is gone. The manifest is descriptive,
+    its digests information, and it names no producer (Decision 3; the
+    `relay-release.json.sha256` requirement dropped). A launcher takes its
+    release from a source the operator configures, requires no producer's
+    release, manifest, digest, key or signature, and checks nothing unless
+    configured; the named checks `none` (default), `manifest` and
+    `sha256:<hex>` (Decision 4). b1 is re-asked on that.
+  - r2 (4): new Decision 9 and b15, the common keys `relay_source` and
+    `relay_verify`; sources pluggable through the kit's interface; no
+    fallback between sources.
+  - r2 (1), b7: the `relay` member of the environment metadata is optional
+    in every field, unsigned by construction (record metadata is outside
+    the signature input), never needed by a reader and required of no
+    driver; no producer or official member (Decision 11).
+  - r2 (5): b2, b3 and b4 are settled, not asked; the redo found none
+    assumes (1) to (4). b6 is reworked only where it assumed a pin (the
+    release from the configured source; a *configured* check that fails is
+    an error) and re-asked.
+  - b5: a shape's document adds no trust root or check (Decision 7). b8:
+    seam 8's row and the M6 row lose "published hash" and "pins" (the
+    release becomes a driver's default source); Defaults and overrides names
+    the source and the check. b9: the kit's `RelayFile.SHA256` ("the
+    published hash") becomes `Want`, set only by a configured check, and
+    `Relay.Verify`'s message names the configuration (Decision 13), which
+    `reference-implementation` left to this redo. b10: the version free
+    text. b11: `:latest` is no longer a divergence. b12: the conformance pin
+    is a test's, not a trust anchor. b13: the suite checks a release's
+    consistency with its own manifest, as any operator may run it; launchers'
+    checks are not machine-checked.
+  - The umbrella test is read with the new U6 (holds, with its evidence) and
+    U7; Decisions renumbered from 9 (the keys are 9; recipes 10, the ledger
+    11, program order 12, the kit 13, the Go relay 14, adoption 15, the
+    specs workflows 16).
+  - b14 unchanged, still not asked.
 
 ## Consolidation
 
