@@ -1,0 +1,33 @@
+feature: install-check-finch-vm-stopped
+title: The macOS install check warns when finch's VM is stopped instead of starting it
+priority: 2
+kind: process
+status: queued
+round: process
+phase: 1
+design: docs/design/install-check-finch-vm-stopped.md
+branch: feat/install-check-finch-vm-stopped
+areas:
+  - loop
+alters_relationships: null
+source: 'Jeff, 2026-11-28, attended macbook session (host:macos-any/macbook.attended-20261129T034957Z): file it. native-loop-fixes-macbook case (4) wants tools/workflow/native/install-macos.sh check to warn when finch''s VM is stopped; it does not, seen 2026-11-23 and again 2026-11-28 on main 09d5fa08 (finch v1.19.0): with the VM Stopped the check passes with no warning in 14 s and the VM is Running after, because check_host''s container-any branch runs `finch info` (install-macos.sh:58), which starts a stopped VM, before wf native -check runs the macos-finch profile check (`finch vm status | grep -qx Running`). Fix: no check starts the VM; the container-any probe uses `finch vm status` for finch (as finch-version-starts-vm does for warden), and a stopped VM is a warn naming `finch vm start`, not a FAIL. Small loop fix, Jeff''s lighter process for loop fixes (2026-11-23); the macbook re-check is native-loop-fixes-macbook''s case (4). Log: native/macos-any/2026-11-28/install-check-finch-stopped.log.'
+steps:
+  - id: x1-design
+    phase: 1
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+budget:
+  estimate:
+    runs: 1
+    steps: 5
+  spent:
+    runs: 0
+    steps: 0
+questions: []
+history:
+  - at: 2026-11-29T04:20:03Z
+    by: human/jeff
+    event: queued at position 2
