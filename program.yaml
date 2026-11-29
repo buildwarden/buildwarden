@@ -1,3 +1,5 @@
 sha: d88e25fe2869564852e2af9f32d9a0bb819b0192
-ci: green
+ci: red
+run: https://github.com/buildwarden/buildwarden/actions/runs/46176904798/job/141077550102
+red_since: d88e25fe2869564852e2af9f32d9a0bb819b0192
 up_to_date: required
