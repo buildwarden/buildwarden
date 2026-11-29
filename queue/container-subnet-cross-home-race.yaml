@@ -23,15 +23,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T105626Z
+      expires: 2026-11-29T13:15:51.950738335Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
     runs: 1
-    steps: 1
+    steps: 2
 questions: []
 history:
   - at: 2026-11-29T04:12:01Z
@@ -55,3 +55,6 @@ history:
   - at: 2026-11-29T11:15:48Z
     by: cloud/20261129T105626Z
     event: 'trunk in buildwarden/buildwarden: main (FLOW-20)'
+  - at: 2026-11-29T11:15:51Z
+    by: cloud/20261129T105626Z
+    event: claimed f1-design until 2026-11-29T13:15:51Z
