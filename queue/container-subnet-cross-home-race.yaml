@@ -2,7 +2,7 @@ feature: container-subnet-cross-home-race
 title: Container builds under two HOMEs sharing one runtime can get the same subnet
 priority: 4
 follows: driver-contract
-status: queued
+status: in_progress
 round: feature
 phase: 0
 design: docs/design/container-subnet-cross-home-race.md
@@ -15,15 +15,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T105626Z
+      expires: 2026-11-29T13:15:10.606053168Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
-    runs: 0
-    steps: 0
+    runs: 1
+    steps: 1
 questions: []
 history:
   - at: 2026-11-29T04:12:01Z
@@ -32,3 +32,9 @@ history:
   - at: 2026-11-29T04:12:01Z
     by: host:macos-finch/macbook.attended-20261129T034957Z
     event: 'repos and areas taken from driver-contract: it has none'
+  - at: 2026-11-29T11:15:10Z
+    by: cloud/20261129T105626Z
+    event: started (FLOW-05)
+  - at: 2026-11-29T11:15:10Z
+    by: cloud/20261129T105626Z
+    event: claimed f0-branch-setup until 2026-11-29T13:15:10Z
