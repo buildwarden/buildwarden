@@ -145,7 +145,8 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 		{"[driver.container] start_finch_vm", "",
 			driverSetting("container", "run", "start-finch-vm"),
 			[]precedenceLevel{
-				{name: "file", file: "[driver.container]\nstart_finch_vm = false\n",
+				{name: "file",
+					file: "[driver.container]\nstart_finch_vm = false\n",
 					want: "false"},
 			}},
 		{"[runtime] relay_image", "", driverSetting("container", "run", "relay-image"),
