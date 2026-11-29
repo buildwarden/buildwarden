@@ -481,19 +481,122 @@ template with macOS finch, and the full release matrix covers it.
 
 ## Implementation plan
 
-Planned in phase 2 from the approved design. In outline:
+Planned from the design as approved at 8c9c573 (Design review r1). Nothing of
+this design is implemented yet, so there is no rework of this feature's own
+code; the rework of `main`'s code the move reaches is tasks 3 and 4 (FLOW-06).
+No rule changes (`rule_changes: []`). TEST-08 runs at the release, not here;
+the Security note is its input.
+Decision 6 changes no code: Hyper-V's and Firecracker's locks, and
+`LockDir()`'s temporary-directory fallback (Defaults and overrides), are
+named in the Archive summary at Publish (FLOW-12), not here.
 
-1. `driver/container/network.go`: `allocateNetwork`, the moved `subnet`
-   type, `subnets(rt)` with the per-runtime template, the overlap test, the
-   yield and its line; errors with fixes (Decisions 1 to 5; GLOBAL-10,
-   GLOBAL-11, UX-04, GLOBAL-07).
-2. `driver/container/container.go`: the call and the field type.
-3. `driver/subnet.go`: remove `AllocateNetwork` and `Subnet`; keep the
-   constants and `RandAlphaNum`; move or drop their tests (FLOW-15's
-   dead-code sweep).
-4. Tier-0 tests of the Validation plan (TEST-01, TEST-02).
-5. The book: `overview.md`, `architecture.md`, `structure.md` (FLOW-15,
-   UX-01).
+1. **Add `driver/container/network.go`: the moved type and the runtime calls
+   (Decisions 4 and 5; GLOBAL-10, GLOBAL-11, GLOBAL-07, ORCH-01).** An
+   unexported `subnet` type with the fields of `main`'s `driver.Subnet`
+   (`CIDR`, `RelayIP`, `BuildIP`). Package variables for the runtime calls,
+   so tier 0 can replace them: create (`ctrctl.NetworkCreate` with driver
+   `bridge` and the block's subnet), remove (`ctrctl.NetworkRm`), and the
+   listing; and one for the pause, so tier 0 records it instead of sleeping.
+   `subnets(rt)` runs clean.go's `listNetworks` through `listNames`, then one
+   `network inspect --format <template>` of every listed name on `ctrctl.Cli`,
+   the template chosen by `rt` as Decision 5 gives it: `finch` and `docker`
+   `{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}`, `podman` `{{.Name}}
+   {{range .Subnets}}{{.Subnet}} {{end}}`, and any other name an error, not a
+   default (GLOBAL-10). It returns each network's name with its IPv4
+   subnets, parsed by `net.ParseCIDR`; IPv6 entries are skipped, a network
+   with none (`host`, `none`) has nothing to overlap, and a line or subnet
+   that does not parse is an error that quotes the runtime's output
+   (GLOBAL-11). An overlap helper: two IPv4 prefixes overlap when either
+   contains the other's network address.
+2. **Add `allocateNetwork(rt, name, w)` in `network.go` (Decisions 1, 2 and 3;
+   GLOBAL-09, GLOBAL-11, UX-04, DRV-55).** As Design's pseudocode, with the
+   comment carrying Decision 1's argument in place of `main`'s comment on
+   `AllocateNetwork`. It takes `driver.HostLock("network")` as on `main`
+   (DRV-55's directory, unchanged); scans blocks 0 to 31 once each; a refused
+   create goes to the next block with no listing; after an accepted create it
+   calls `subnets(rt)`: on an error it removes `name` and fails with
+   "checking the networks after creating <name>: <err>", a failed removal
+   named in the same message, not dropped (Decision 3's removal rule); with no
+   other network on an overlapping subnet it returns the block; otherwise it
+   removes `name` (a failure stops the build with the runtime's error and the
+   fix "run `warden clean` to remove leftover networks of builds that are no
+   longer running", through `driver.Fixable`, not retried), prints
+   `[warden] network <cidr> was also created by <first other> at the same
+   time; trying the next /29`, pauses a random 0 to 100 ms (`math/rand/v2`;
+   no override, a8) and goes on. With every block used: `no available /29
+   subnet in 100.64.87.0/24` with the same `warden clean` fix, through
+   `driver.Fixable` (UX-04). The line goes to the driver's standard error
+   with the other `[warden]` lines, so the function takes that writer `w`
+   (`req.Stderr`, or `os.Stderr` when it is nil, as `logInfo` picks).
+3. **Rework `driver/container/container.go` (Design, "The allocation";
+   ORCH-01).** `setup` calls `allocateNetwork(b.d.runtime, "warden-"+b.buildID,
+   <the request's writer>)` in place of `driver.AllocateNetwork`; `build.subnet` is the `subnet` type.
+   The "Allocating network..." line, the teardown and `b.isolatedNetwork`'s
+   assignment after the call are unchanged. `run_test.go`'s
+   `driver.Subnet{RelayIP: ...}` becomes `subnet{RelayIP: ...}`; any other
+   use the compiler finds is changed the same way.
+4. **Rework `driver/subnet.go` (Decision 4; ORCH-01, FLOW-15).** Remove
+   `Subnet` and `AllocateNetwork` and the imports only they used (`fmt`,
+   `ctrctl`); keep `WardenBaseNet`, `ContainerBaseCIDR`, `anumRunes` and
+   `RandAlphaNum` with their comments. `driver/subnet_test.go` has cases of
+   `RandAlphaNum` only, so nothing moves or is dropped. Confirm with
+   `go build ./...` and `grep -rn 'AllocateNetwork\|driver\.Subnet'` that
+   nothing in `cmd/`, `driver/`, `conformance/` or `tools/` still names them
+   (qemu, vz, hyperv and firecracker do not, Cross-driver impact).
+5. **Tier 0 tests in `driver/container/network_test.go` (Validation plan,
+   tier 0; TEST-01, TEST-02 tier 0, GLOBAL-07).** Pure Go, no runtime, so
+   they run on every platform. A fake runtime replaces the package variables
+   of task 1: an in-memory network store whose create refuses an overlapping
+   subnet unless told to skip the check (as finch's create does in a race),
+   with hooks that order calls between two allocations. One case per bullet
+   of the Validation plan's tier 0: no overlap (kept, no yield line); the
+   Decision 1 interleaving (A creates, B creates, A lists and yields, B lists
+   after A's removal and keeps the first block; the subnets differ); both
+   yield (two yield lines, different blocks); an overlap with a non-warden
+   network yields (a3); a refused create tries the next block with no
+   listing; a listing failure and an unparseable output (the network removed,
+   the error quotes the runtime); a removal failure on a yield (the
+   runtime's error and the `warden clean` fix); all 32 blocks taken (`main`'s
+   message with the fix). The per-runtime template: `finch` and `docker`
+   select `.IPAM.Config`, `podman` `.Subnets`, another name errors; each
+   parses a sample in `driver/container/testdata/` (`network-inspect-docker.txt`,
+   `-finch.txt`, `-podman.txt`), seeded from the runtime's own output where
+   Implement can run it (docker) and otherwise from its documented format,
+   and compared with the native captures in task 8. The race case: 50
+   allocations on real goroutines in two groups, each group serialized by its
+   own lock standing in for one HOME's lock file (a `sync.Mutex` per group;
+   the file lock itself is `driver/hostlock_test.go`'s), against one fake
+   store whose create skips its check; no two kept subnets overlap. Run
+   `go test -race ./driver/container/...`.
+6. **The book (Design, "The book"; FLOW-15, UX-01).** `concepts/overview.md`,
+   the container driver's pseudocode: "start the relay container on a
+   per-build network" gains the allocation (a free `/29` created, checked
+   against the runtime's networks, yielded on an overlap).
+   `concepts/architecture.md`'s container outline: "Create isolated Docker
+   network (100.64.x.0/29)" names the check. `contributing/structure.md`:
+   `driver/subnet.go`'s line ("Subnet allocation, utilities") becomes the
+   address constants and utilities; the container tree gains
+   `network.go  # The per-build network: allocation and its check`; and
+   "Dynamic subnet allocation" says the allocation is in `driver/container`
+   and is checked after create. UX-01 checked: no guide page lists the
+   driver's `[warden]` progress lines (`guide/output.md` documents the output
+   directory, `guide/drivers.md` names the isolated network only), and no
+   key, flag or command changes, so no reference doc is owed.
+7. **The fast gate and the checkpoint (TEST-01, TEST-02 tier 0, FLOW-17).**
+   `make test` and `make lint` green, `GOOS=darwin make lint` and
+   `GOOS=windows make lint` too (`driver/` root and `driver/container` build
+   on all three, GLOBAL-07); then push the branch. Tier 1 (TEST-02 tier 1,
+   the `integration` workflow on docker) runs on the PR because
+   `driver/container/` and the `driver/` root change: every build there runs
+   the check with docker's template, no new case (Validation plan).
+8. **Native validation (TEST-02 tier 2, FLOW-09, TEST-03; Validation plan).**
+   Not Implement's: the blocking `f6-validate-macos-finch` and
+   `f6-validate-container-any` steps Design seeded run on the branch after
+   consolidation, with the cases their notes give. Their captures of
+   `finch network inspect` and `podman network inspect` with the template
+   (macos-finch case 5, container-any case 3) are compared with task 5's
+   `testdata/` samples; a sample that differs in shape is a finding of the
+   step and returns the feature to Implement. No step is added or removed.
 
 ## Design review
 
