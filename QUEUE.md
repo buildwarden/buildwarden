@@ -64,6 +64,7 @@ None.
 - merge buildwarden/buildwarden #154 at `75306b5`: Program sync merged: main 8fafdf2 into program/componentization (d88e25f -> 75306b5), clean merge, wf check -sync passed, REST merge pinned to 26cae80. Brings #149's Tier1-Allow trailer and #150, so the release gate's RELAY-05 MUST that failed v0.7.0-dev.1 is suppressed (checked locally: tier1 -base v0.6.0 on 26cae80, 0 MUST). (cloud/20261129T105626Z, 2026-11-29)
 - tag-due buildwarden/buildwarden v0.7.0-dev.2 at `75306b5`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261129T105626Z, 2026-11-29)
 - assumed **relay-release-forms-spec** at `1939dba`: f1-design-r3 settled strategy questions b9-b13 as assumed (recommended (a) each): b9 kit scope incl. Want and Check; b10 names, relay version as free text; b11 the Go relay a known divergence; b12 adoption later by a reconciliation item; b13 the suites check a release against its own manifest. Jeff may call any back at the design review. (cloud/20261129T105626Z-2, 2026-11-29)
+- tag buildwarden/buildwarden v0.7.0-dev.2 at `75306b5`: created by native-tag.sh (host:macos-any/macbook.attended-20261129T131839Z, 2026-11-29)
 
 ## Active
 
