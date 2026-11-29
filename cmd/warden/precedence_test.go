@@ -78,9 +78,18 @@ func driverSetting(drv, command, name string) func(*testing.T, *Config) string {
 			t.Fatalf("resolving: %v", err)
 		}
 		for _, s := range settings {
-			if s.Name == name && s.Type == drivercmd.Age {
+			if s.Name != name {
+				continue
+			}
+			switch s.Type {
+			case drivercmd.Age:
 				d, _ := set.Age(name)
 				return d.String()
+			case drivercmd.Bool:
+				if b, ok := set.Bool(name); ok {
+					return strconv.FormatBool(b)
+				}
+				return ""
 			}
 		}
 		v, _ := set.String(name)
@@ -129,6 +138,16 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 					want: "docker"},
 				{name: "--runtime", set: setArg("--runtime=finch"),
 					want: "finch"},
+			}},
+		// Unset, the kit gives no value, and the container driver reads it as
+		// true (startFinchVM; driver/container's finch tests); the key has no
+		// flag and no variable (finch-version-starts-vm, Decision 3).
+		{"[driver.container] start_finch_vm", "",
+			driverSetting("container", "run", "start-finch-vm"),
+			[]precedenceLevel{
+				{name: "file",
+					file: "[driver.container]\nstart_finch_vm = false\n",
+					want: "false"},
 			}},
 		{"[runtime] relay_image", "", driverSetting("container", "run", "relay-image"),
 			[]precedenceLevel{
@@ -322,6 +341,23 @@ func TestPrecedenceOneWayLevels(t *testing.T) {
 }
 
 func verbose(c *Config) bool { return c.Output.Verbose }
+
+// A [driver.container] start_finch_vm that is not a boolean is refused
+// when the container driver's run resolves its settings, as any Bool key
+// is (UX-08).
+func TestStartFinchVMMustBeABoolean(t *testing.T) {
+	inConfigFiles(t, "[driver.container]\nstart_finch_vm = \"no\"\n")
+	resetPrecedenceFlags(t)
+	cfg, err := resolveConfig()
+	if err != nil {
+		t.Fatalf("resolveConfig: %v", err)
+	}
+	_, err = drivercmd.Resolve("container", container.Settings, drivercmd.CmdRun,
+		nil, absConfigFile(cfg), os.Environ())
+	if err == nil || !strings.Contains(err.Error(), "start_finch_vm") {
+		t.Errorf("resolving = %v; want start_finch_vm refused as not a boolean", err)
+	}
+}
 
 // TestLoadConfig_Defaults is UX-07's automated part: with no file named, none
 // in the working directory and no variable set, every setting is its default

@@ -49,6 +49,9 @@ type runner struct {
 	runtime string // "finch", "podman" or "docker", supportedRuntime's own
 	// relayOrigin is where the relay-image setting came from, for messages.
 	relayOrigin string
+	// startFinchVM is a detected finch whose VM is stopped, for run's first
+	// engine call to start (resolveBuildRuntime).
+	startFinchVM bool
 }
 
 // build holds the mutable state for a single build invocation.

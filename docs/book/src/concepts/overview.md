@@ -184,23 +184,56 @@ records its bytes.
 
 ```
 resolve the runtime (--runtime, WARDEN_CTR_CLI, [driver.container] cli, else
-    the first of finch, podman, docker that answers; any other value is
+    the first of finch, podman, docker that is up; any other value is
     refused before anything is run) and write it to the state file
-    detection asks each candidate its engine-version query (docker/podman
-    `version --format {{.Server.Version}}`, `finch version`), 3 s each,
-    for every command, doctor included
+    the check: docker/podman `version --format {{.Server.Version}}`; finch
+    on macOS and Windows `finch vm status` (Running is up; Stopped,
+    Nonexistent, a failure, another word or no answer is not; it never
+    starts the VM), on Linux (no VM) `finch version`; by runtime.GOOS,
+    never a fallback
+    detection asks each candidate its check, 3 s each, for every command,
+    doctor included; none up and finch's VM Stopped: run and its probe take
+    finch, its start pending, when [driver.container] start_finch_vm is
+    true (unset = true); false -> detection's error naming the state and
+    the setting, in the probe. clean, reap and attach never take it
     probe: a named runtime not on PATH -> fixable error naming where it was
-    named, before any output directory exists; no engine call; detection
-    is not tried in its place
-    build: a named runtime's first engine call is that query (10 s); it
+    named, before any output directory exists; no engine call (a named
+    finch is asked nothing, whatever start_finch_vm says); detection is
+    not tried in its place
+    build: a named runtime's first engine call is its check (10 s); it
     fails -> fixable "installed but not running", start hint, warden doctor
-    doctor: a named runtime: that query (10 s); not on PATH, failing or not
+    build, finch with a VM (named, or detected with its start pending):
+        state := finch vm status (10 s)
+        Running -> go on
+        Stopped, start_finch_vm true -> print "finch's VM is stopped;
+            starting it (finch vm start), as [driver.container]
+            start_finch_vm is true (<the default | in <file>>)"; run
+            `finch vm start`, output on the driver's stderr, no deadline
+            but the build's context; it fails, or state is not Running
+            after it -> fixable "did not start", fix: finch vm start by
+            hand. The VM is left running
+        Stopped, start_finch_vm false -> fixable "its VM is not running
+            (`finch vm status`: Stopped)", fix names the setting and file
+        Nonexistent -> fixable, fix: finch vm init; anything else ->
+            fixable quoting what finch printed; never started
+        (the output directory is left after any of these, as after any
+        failed build)
+    doctor: a named runtime: its check (10 s); not on PATH, failing or not
     answering -> blocked with the fix. None named: detection, as above, and
     the runtime it chooses is not asked again; none up -> each installed
     candidate asked again, in detection's order, 10 s each: the first that
     answers -> blocked, "running but answered after more than 3 s", fix:
     name it; none -> detection's error and start hint. At most 45 s:
     3 x 3 s + 3 x 10 s = 39 s, plus up to 1 s per query (WaitDelay)
+    doctor, finch with a VM: never starts it. Stopped and start_finch_vm
+    true -> "container runtime: finch" and the line "finch's VM is
+    stopped; a build starts it (...); to start it now: finch vm start",
+    not blocked (detected: before any re-ask, as the build would take it);
+    Stopped and false -> blocked with the build's error; Nonexistent or
+    unknown -> blocked. Detected finch is re-asked only when its 3 s query
+    timed out; the re-ask says Running -> the slow hint above; Stopped and
+    start_finch_vm true -> blocked, "answered `finch vm status` (Stopped)
+    after more than 3 s", fix: name it (builds naming nothing skip it)
 resolve the relay image (driver/relaysource) and verify it
 start the relay container on a per-build network; report relay-started
 

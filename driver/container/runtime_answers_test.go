@@ -1,6 +1,7 @@
 package container
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -34,20 +35,26 @@ const (
 )
 
 // writeRuntime writes a fake runtime name into dir that gives r to its
-// version query and exits 2 to any other call, so a test that passes knows
-// the query was the one versionQuery names. On Windows it is name.cmd,
-// which PATHEXT finds as name.
+// check and exits 2 to any other call, so a test that passes knows the
+// check was the one checkQuery names. For finch with a VM, the check is
+// `vm status`: answers prints Running, fails Stopped, emptyServer an empty
+// line. On Windows it is name.cmd, which PATHEXT finds as name.
 func writeRuntime(t *testing.T, dir, name string, r reply) {
 	t.Helper()
-	query := strings.Join(versionQuery(name), " ")
+	query := strings.Join(checkQuery(name), " ")
+	up, down := "27.3.1", "Client: Docker Engine"
+	downExit := "1"
+	if checksVMStatus(name) {
+		up, down, downExit = vmRunning, vmStopped, "0"
+	}
 	if runtime.GOOS == "windows" {
 		const ping = `"%SystemRoot%\System32\ping.exe" -n `
 		body := map[reply]string{
-			answers:     "echo 27.3.1\r\nexit 0",
-			fails:       "echo Client: Docker Engine\r\nexit 1",
+			answers:     "echo " + up + "\r\nexit 0",
+			fails:       "echo " + down + "\r\nexit " + downExit,
 			hangs:       ping + "30 127.0.0.1\r\nexit 0",
 			emptyServer: "echo.\r\nexit 0",
-			slow:        ping + "3 127.0.0.1 >nul\r\necho 27.3.1\r\nexit 0",
+			slow:        ping + "3 127.0.0.1 >nul\r\necho " + up + "\r\nexit 0",
 		}[r]
 		script := "@echo off\r\nif not \"%*\"==\"" + query + "\" exit 2\r\n" +
 			body + "\r\n"
@@ -58,13 +65,13 @@ func writeRuntime(t *testing.T, dir, name string, r reply) {
 		return
 	}
 	body := map[reply]string{
-		answers: "echo 27.3.1",
-		fails:   "echo 'Client: Docker Engine'\nexit 1",
+		answers: "echo " + up,
+		fails:   "echo '" + down + "'\nexit " + downExit,
 		// Not exec: the shell is what is killed, and sleep, its child,
 		// still holds stdout.
 		hangs:       "/bin/sleep 30",
 		emptyServer: "echo",
-		slow:        "/bin/sleep 2\necho 27.3.1",
+		slow:        "/bin/sleep 2\necho " + up,
 	}[r]
 	writeScript(t, filepath.Join(dir, name),
 		"#!/bin/sh\n[ \"$*\" = '"+query+"' ] || exit 2\n"+body+"\n")
@@ -95,8 +102,19 @@ func onlyOnPath(t *testing.T, dir string) {
 
 // The probe asks each runtime for its engine's version, not for `info`,
 // and counts it up only when the query succeeds within the timeout and
-// prints a version (Decision 26, r4).
+// prints a version (Decision 26, r4); finch with a VM, its VM's state,
+// up only when it is Running (finch-version-starts-vm, Decision 1).
 func TestRuntimeAnswersItsVersionQuery(t *testing.T) {
+	for _, hasVM := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finch with a VM %v", hasVM), func(t *testing.T) {
+			withFinchVM(t, hasVM)
+			runtimeAnswersEach(t)
+		})
+	}
+}
+
+// runtimeAnswersEach checks runtimeAnswers on each runtime and reply.
+func runtimeAnswersEach(t *testing.T) {
 	for _, name := range runtimes {
 		for _, tc := range []struct {
 			what string
@@ -151,13 +169,18 @@ func TestVersionQueryPerRuntime(t *testing.T) {
 	}
 }
 
-// A runtime whose query fails is named with the command that was run.
+// A runtime whose query fails is named with the command that was run:
+// finch's version query on Linux, its VM's state where it has one.
 func TestNotAnsweringNamesTheQuery(t *testing.T) {
-	err := notAnswering("finch", "finch, docker")
-	want := "container runtime finch, docker is installed but not running " +
-		"(`finch version` failed)"
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("notAnswering = %v, want %q", err, want)
+	for hasVM, query := range map[bool]string{false: "finch version",
+		true: "finch vm status"} {
+		withFinchVM(t, hasVM)
+		err := notAnswering("finch", "finch, docker")
+		want := "container runtime finch, docker is installed but not running " +
+			"(`" + query + "` failed)"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("notAnswering = %v, want %q", err, want)
+		}
 	}
 }
 
@@ -326,21 +349,31 @@ func wantStartHint(t *testing.T, err error, msg string) {
 // installed runtime twice, once in detection and once in the re-ask, and
 // no more: its worst case is three queries of answerTimeout and three of
 // doctorTimeout.
+//
+// Where finch has a VM, its query that fails gave no Running state and did
+// not time out: it is not slow, and is not asked again (Decision 6).
 func TestDoctorAsksEachRuntimeAtMostTwice(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell-script fakes need a POSIX shell")
 	}
 	for _, tc := range []struct {
-		name string
-		exit map[string]int
-		want string
+		name  string
+		hasVM bool
+		exit  map[string]int
+		want  string
 	}{
-		{"podman up", map[string]int{"finch": 1, "podman": 0, "docker": 0},
+		{"podman up", false, map[string]int{"finch": 1, "podman": 0, "docker": 0},
 			"finch\npodman\n"},
-		{"none up", map[string]int{"finch": 1, "podman": 1, "docker": 1},
+		{"none up", false, map[string]int{"finch": 1, "podman": 1, "docker": 1},
 			"finch\npodman\ndocker\nfinch\npodman\ndocker\n"},
+		{"podman up, finch with a VM", true,
+			map[string]int{"finch": 1, "podman": 0, "docker": 0}, "finch\npodman\n"},
+		{"none up, finch with a VM", true,
+			map[string]int{"finch": 1, "podman": 1, "docker": 1},
+			"finch\npodman\ndocker\npodman\ndocker\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			withFinchVM(t, tc.hasVM)
 			bin, probed := t.TempDir(), filepath.Join(t.TempDir(), "probed")
 			for name, exit := range tc.exit {
 				script := fmt.Sprintf(
@@ -428,7 +461,7 @@ func TestBuildEngineCheckWaitsDoctorTimeout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = checkEngine("podman", set)
+			err = checkEngine(context.Background(), "podman", set, false)
 			if tc.pass && err != nil {
 				t.Fatalf("checkEngine = %v; want the slow podman to pass", err)
 			}

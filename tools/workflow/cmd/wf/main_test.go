@@ -42,16 +42,28 @@ func wfAt(t *testing.T, dir string, at time.Time, cmd string, args ...string) (s
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The pipe is drained while run runs: a Windows pipe holds about 4 KiB, so
+	// a command that prints more would block in its write until the test times out.
+	type read struct {
+		out []byte
+		err error
+	}
+	done := make(chan read, 1)
+	go func() {
+		out, err := io.ReadAll(r)
+		done <- read{out, err}
+	}()
 	stdout := os.Stdout
 	os.Stdout = w
 	runErr := run(cmd, append([]string{"-state", dir}, args...), at)
 	os.Stdout = stdout
 	_ = w.Close()
-	out, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
+	got := <-done
+	_ = r.Close()
+	if got.err != nil {
+		t.Fatal(got.err)
 	}
-	return string(out), runErr
+	return string(got.out), runErr
 }
 
 // must is wf for a command that has to succeed.
