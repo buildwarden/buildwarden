@@ -208,3 +208,10 @@
   head: 77cd2c276c9cd80424b3c1af66d78c798ab8479e
   ref: v0.7.0-dev.3
   note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-11-29T17:11:06Z
+  by: host:windows-hyperv/windows-desktop.20261129T171002Z
+  kind: tag
+  repo: buildwarden/buildwarden
+  head: 77cd2c276c9cd80424b3c1af66d78c798ab8479e
+  ref: v0.7.0-dev.3
+  note: created by native-tag.sh
