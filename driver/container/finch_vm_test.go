@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -502,4 +503,113 @@ func TestCleanDoesNotStartFinch(t *testing.T) {
 			f.wantCalls("vm status\n")
 		})
 	}
+}
+
+// doctorNote is doctor's line for a stopped finch VM, the setting from
+// where.
+func doctorNote(where string) string {
+	return "finch's VM is stopped; a build starts it ([driver.container] " +
+		"start_finch_vm is true, " + where + "); to start it now: finch vm start\n"
+}
+
+// Doctor never starts finch's VM. A stopped one, named or detected, is
+// reported under its runtime line with the setting's name and the start
+// hint, and does not block it while start_finch_vm is true; it blocks it
+// with the setting false; a VM that does not exist blocks it either way
+// (Decision 6, a3, a8).
+func TestDoctorReportsAStoppedFinch(t *testing.T) {
+	for _, named := range []bool{true, false} {
+		for _, tc := range []struct {
+			state, setting string
+			out, msg, fix  string
+		}{
+			{state: vmStopped, out: "container runtime: finch\n" +
+				doctorNote("the default")},
+			{state: vmStopped, setting: "true", out: "container runtime: finch\n" +
+				doctorNote("in <file>")},
+			{state: vmStopped, setting: "false",
+				msg: "its VM is not running (`finch vm status`: Stopped)",
+				fix: "and it is false in <file>"},
+			{state: vmNonexistent, msg: "has no VM (`finch vm status`: Nonexistent)",
+				fix: "create it: finch vm init"},
+		} {
+			name := fmt.Sprintf("named %v, %s, start_finch_vm %q", named, tc.state,
+				tc.setting)
+			t.Run(name, func(t *testing.T) {
+				f := installFinch(t, tc.state, startUp, nil)
+				r := newRuntimeTest(t)
+				r.configure(finchSettingFile(tc.setting))
+				if named {
+					r.flag = "finch"
+				}
+				res, out, err := callContainer(t, drivercmd.CmdDoctor,
+					&drivercmd.Request{Contract: 1, ConfigFile: r.file, Args: r.args()})
+				f.wantCalls("vm status\n")
+				if tc.msg == "" {
+					want := strings.ReplaceAll(tc.out, "<file>", r.file)
+					if err != nil || res.Blocked || out != want {
+						t.Errorf("doctor = %v:\n%q\nwant unblocked:\n%q", err, out, want)
+					}
+					return
+				}
+				var fe *driver.FixableError
+				if !errors.As(err, &fe) || !strings.Contains(fe.Msg, tc.msg) ||
+					!strings.Contains(fe.Fix, strings.ReplaceAll(tc.fix, "<file>",
+						r.file)) || strings.Contains(out, "container runtime:") {
+					t.Errorf("doctor = %v, printed %q; want blocked with %q, fix %q",
+						err, out, tc.msg, tc.fix)
+				}
+			})
+		}
+	}
+}
+
+// Doctor's re-ask, when detection finds none up, skips a finch whose state
+// it knows: a stopped VM is not slow. It asks once more one whose query
+// timed out.
+func TestDoctorReasksFinchOnlyWhenItTimedOut(t *testing.T) {
+	for _, tc := range []struct {
+		state, calls, msg string
+	}{
+		{vmStopped, "vm status\n", "its VM is not running (`finch vm status`: Stopped)"},
+		{vmHangs, "vm status\nvm status\n",
+			"`finch vm status` failed: no answer within 0.3 s"},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			f := installFinch(t, tc.state, startUp, map[string]reply{"podman": fails})
+			shortTimeouts(t, 200*time.Millisecond, 300*time.Millisecond)
+			r := newRuntimeTest(t)
+			r.configure(finchSettingFile("false"))
+			_, _, err := callContainer(t, drivercmd.CmdDoctor,
+				&drivercmd.Request{Contract: 1, ConfigFile: r.file, Args: r.args()})
+			f.wantCalls(tc.calls)
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, tc.msg) {
+				t.Errorf("doctor = %v; want %q", err, tc.msg)
+			}
+		})
+	}
+}
+
+// describe lists [driver.container] start_finch_vm, a boolean key of run
+// and doctor with no flag (Decision 3).
+func TestDescribeListsStartFinchVM(t *testing.T) {
+	d, err := Driver().Description()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range d.Keys {
+		if k.Key == "driver.container.start_finch_vm" {
+			if k.Type != "boolean" || strings.Join(k.Commands, " ") != "run doctor" {
+				t.Errorf("describe's key %+v", k)
+			}
+			for _, fl := range d.Flags {
+				if strings.Contains(fl.Name, "finch") {
+					t.Errorf("describe has a flag %+v; want the key alone", fl)
+				}
+			}
+			return
+		}
+	}
+	t.Errorf("describe's keys %+v lack driver.container.start_finch_vm", d.Keys)
 }
