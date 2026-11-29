@@ -292,9 +292,11 @@ var (
 // (Decision 26, r4). docker exits non-zero when its daemon does not answer.
 // podman fails the same way when its machine is stopped (macOS, Windows);
 // on Linux it has no server, and the template falls back to the client's
-// version. finch's own `version` asks nerdctl in its VM and fails when the
-// VM is not running; it has no Server.Version, and older releases have no
-// --format, so it is run bare.
+// version. It is finch's query only on Linux, where finch has no VM
+// (finchHasVM): on macOS, finch v1.19.0's `version` (and its `info`)
+// starts a stopped VM and exits 0 once it is up, about 12 s later, so it
+// is not a check there (finch-version-starts-vm). finch has no
+// Server.Version, and older releases have no --format, so it is run bare.
 func versionQuery(name string) []string {
 	if name == "finch" {
 		return []string{"version"}
@@ -311,12 +313,29 @@ func versionCommand(name string) string {
 	return name + " " + args[0]
 }
 
-// runtimeAnswers reports whether name's version query succeeds within
-// timeout and prints a version: an empty one is a docker whose Server
-// section is empty, not an engine that is up. A query that exits 0 and
-// prints a version while a child it left holds stdout ends in
+// checksVMStatus is whether the runtime name is checked by its VM's state
+// (finchVMState), not by its version query: finch where it has a VM.
+func checksVMStatus(name string) bool { return name == "finch" && finchHasVM }
+
+// checkCommand is the runtime name's check as a user would type it, for
+// messages: `finch vm status` or its version query.
+func checkCommand(name string) string {
+	if checksVMStatus(name) {
+		return "finch vm status"
+	}
+	return versionCommand(name)
+}
+
+// runtimeAnswers reports whether name is up within timeout: for finch with
+// a VM, whether `finch vm status` says Running; for another, whether its
+// version query succeeds and prints a version: an empty one is a docker
+// whose Server section is empty, not an engine that is up. A query that
+// exits 0 and prints a version while a child it left holds stdout ends in
 // exec.ErrWaitDelay, and its engine is up.
 func runtimeAnswers(name string, timeout time.Duration) bool {
+	if checksVMStatus(name) {
+		return finchVMState(timeout).state == vmRunning
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, versionQuery(name)...)
@@ -379,14 +398,13 @@ func finchVMState(timeout time.Duration) finchVM {
 	if vm.said == "" {
 		vm.said = firstLine(stderr.Bytes())
 	}
-	switch {
-	case err != nil && !errors.Is(err, exec.ErrWaitDelay):
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		vm.timedOut = ctx.Err() != nil
-	default:
-		switch s := strings.TrimSpace(string(out)); s {
-		case vmRunning, vmStopped, vmNonexistent:
-			vm.state = s
-		}
+		return vm
+	}
+	switch s := strings.TrimSpace(string(out)); s {
+	case vmRunning, vmStopped, vmNonexistent:
+		vm.state = s
 	}
 	return vm
 }
@@ -406,7 +424,7 @@ func firstLine(b []byte) string {
 func notAnswering(name, installed string) error {
 	return driver.Fixable(runtimeStartHint(name),
 		"container runtime %s is installed but not running (`%s` failed)",
-		installed, versionCommand(name))
+		installed, checkCommand(name))
 }
 
 // runtimeStartHint is the command that starts a stopped runtime.
