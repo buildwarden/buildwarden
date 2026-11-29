@@ -1,0 +1,504 @@
+---
+feature: container-subnet-cross-home-race
+status: draft
+drivers: [container, qemu, vz, hyperv, firecracker]
+                         # container: the only caller of the network allocation, which moves
+                         # into driver/container (Decision 4). The other four are declared
+                         # conservatively (FLOW-02, the TEST-02 caveat): the move deletes
+                         # AllocateNetwork and Subnet from driver/subnet.go, a driver/*.go file
+                         # tier 1 counts as shared by every driver. No code of theirs changes
+                         # and none of them calls what is removed (Cross-driver impact)
+seams: []                # the driver contract's wire and requirements are unchanged; the build
+                         # network is driver-internal (the build-link contract, seam 7, is not
+                         # yet written, specs/driver-contract/v1.md) and DRV-55's lock directory
+                         # is untouched
+surfaces: [output]       # output: a [warden] line when a build gives up a /29 another build
+                         # created at the same time (Decision 3), and the allocation's errors
+repos: []                # this repository only
+merge_first: []
+areas: [driver-core, driver/container, book, designs]
+                         # driver-core: driver/subnet.go loses AllocateNetwork and Subnet (the
+                         # constants and RandAlphaNum stay), and subnet_test.go any case of them;
+                         # driver/container: network.go (the allocation, its post-create check,
+                         # the per-runtime subnet listing), network_test.go, container.go's call
+                         # and field type; book: overview.md's container pseudocode (FLOW-15),
+                         # architecture.md's container driver outline and contributing/structure.md's
+                         # allocation line; designs: this design
+security_boundary: env-relay
+                         # declared conservatively: the per-build network is the container
+                         # build's only path to its relay, and the defect let two builds share
+                         # one, so the host's claim and tunnel reached the other build's relay
+                         # (refused by its claim token). The fix restores one network per build;
+                         # it adds no path (Security note, question a5)
+alters_relationships: false
+                         # inside the container driver's existing role: it already owns its
+                         # build network; no component's role or interaction changes
+design_review: required  # security_boundary env-relay, blocking native validation and assumed
+                         # questions, flagged ones among them, rule out skip (FLOW-19)
+native_validation:
+  - {host: macos-finch, blocking: true, reason: "the race is finch's own: its network create refuses an overlapping /29 in sequence but not when two creates race (4 of 5 trials), and two HOMEs on one finch VM reproduce the failure (3 of 4 trials). No fake runtime in tier 0 shows nerdctl's real interleaving, that a completed create is visible to the next network inspect, or finch's inspect output; the fix is shown only by the case-6 concurrency script passing on a real VM"}
+  - {host: container-any, blocking: true, reason: "podman's subnet listing is its own (network inspect's .Subnets, not docker's and nerdctl's .IPAM.Config), so a wrong template fails every podman build; tier 1 CI runs docker only and tier 0 fakes the runtime. Needs a machine with podman (windows-desktop's podman-machine-default); question a7"}
+tier2_gaps: []
+rules: [GLOBAL-06, GLOBAL-07, GLOBAL-09, GLOBAL-10, GLOBAL-11, GLOBAL-12, ORCH-01, UX-01, UX-04,
+        TEST-01, TEST-02, TEST-03, TEST-08, FLOW-01, FLOW-02, FLOW-05, FLOW-06, FLOW-07, FLOW-09,
+        FLOW-12, FLOW-15, FLOW-19, DRV-27, DRV-55]
+rule_changes: []
+concepts: [container-network, subnet-allocation, network-create-race, host-lock, lock-dir,
+           shared-runtime, multi-user, finch, finch-vm, nerdctl, podman, docker, network-inspect,
+           optimistic-allocation, relay-ip, claim-token]
+related: [driver-contract.md, finch-version-starts-vm.md, build-link-subnet.md,
+          hyperv-relay-per-build-channel.md, firecracker-driver.md]
+---
+
+# Container builds under two HOMEs sharing one runtime can get the same subnet
+
+## Problem
+
+The container driver gives each build its own bridge network, a `/29` from
+`100.64.87.0/24` (`driver.ContainerBaseCIDR`): the relay at `.2`, the build at
+`.3`. `driver.AllocateNetwork` scans the 32 blocks and creates a network on
+each in turn until the runtime accepts one, on the premise that the runtime
+refuses a subnet that overlaps an existing network. That refusal is not
+atomic, which `main` knows (the function's comment: "nerdctl, at least, lets
+concurrent creates of the same subnet all succeed"), so the scan runs under
+`driver.HostLock("network")`, a file lock in `driver.LockDir()`.
+
+`LockDir()` is the user cache directory (`os.UserCacheDir()`, DRV-55's
+directory): per HOME, per user. The runtime is not. Finch's VM, a docker
+daemon, and a rootful podman are shared by every HOME and every user that
+reaches them. Two builds under different HOMEs take the "network" lock in two
+different files, so nothing serializes them, and the runtime's non-atomic
+refusal is all that is left.
+
+Found by the macbook's attended run of driver-contract's case 6
+(host:macos-finch/macbook.attended-20261129T034957Z, Jeff present, `main`
+09d5fa08, finch v1.19.0, arm64; logs on the `workflow` branch under
+`native/macos-finch/2026-11-28/driver-contract-case6/`):
+
+- finch's `network create` refused a second create of the same `/29` in
+  sequence, and let both succeed in 4 of 5 trials of two creates started
+  together (`concurrency/network-create-race.txt`);
+- two concurrent builds, one with another HOME: 3 of 4 trials failed
+  (`concurrency/xhome.log`), and 2 of 3 case-6 runs;
+- one HOME: 12 of 12 concurrent builds succeeded (the lock works there).
+
+Both builds get the same subnet and so the same relay IP. The host reaches a
+relay through its port published on `127.0.0.1`, which the VM routes to the
+relay's IP; with two bridges on one subnet that route reaches one of the two
+relays. The other build fails with `relay at 127.0.0.1:<port> never accepted
+the tunnel` or `claim rejected: tunnel HTTP 401: unauthorized`: it reached
+the other build's relay, which refused its claim token. No build was seen
+misrouted past the claim. The same holds for any two users sharing one
+runtime: `sudo`, a shared docker daemon, rootful podman.
+
+## Prior art
+
+- **`driver.AllocateNetwork` and `HostLock` (`main`).** The scan, the
+  runtime's refusal as the availability test, and the lock that makes it
+  atomic on one HOME. This design keeps the scan and the lock and stops
+  relying on the lock for correctness across HOMEs (Decisions 1 and 2).
+- **driver-contract.md, Decision 25 (r4, Jeff, `q3`, 2026-11-21).** The same
+  finding in another shape: "a runtime daemon is shared between users; a lock
+  directory is not". `clean` there learned to see another user's running
+  build by a process scan, since `keep_ids` cannot. This design applies the
+  same reading to allocation: what is shared must be checked in the shared
+  place (the runtime), not in a per-user directory. DRV-55 (the lock
+  directory) and DRV-27 (`clean`) are relied on and unchanged.
+- **finch-version-starts-vm.md (archived 2026-11-29).** Reused: a
+  per-runtime command chosen by the resolved runtime (there `runtime.GOOS`
+  and the runtime's name), "not a fallback"; blocking macos-finch validation
+  because no fake shows finch's real behaviour; GLOBAL-09 to GLOBAL-11 laid
+  out per default.
+- **build-link-subnet.md (archived 2026-11-06).** The VM drivers' link, a
+  fixed `/30` per build segment, has no allocation and so no race; its
+  `disjoint_test.go` keeps `ContainerBaseCIDR` disjoint from the link, which
+  this design leaves where it is. Not reused beyond that.
+- **hyperv-relay-per-build-channel.md, firecracker-driver.md.** Hyper-V
+  picks a relay address and slot under `HostLock("hyperv-network")`, and
+  Firecracker takes slots by `TryHostLock`, both in the same per-user
+  directory. Their shape is the same; whether their resources are shared
+  across users and whether their creates refuse atomically is not known.
+  Out of scope here (question a6).
+- **GLOBAL-12.** Nothing here depends on BuildWarden's releases or records
+  the system in ledger content; the change is the driver's own resource
+  handling.
+
+## Decisions
+
+1. **The runtime is the shared truth: after a create succeeds, the driver
+   checks the runtime's networks for an overlap.** Each attempt is: create
+   `warden-<id>` on the block; if the runtime refuses, try the next block (as
+   now); if it accepts, list the subnets of every network the runtime has
+   (Decision 5) and look for another network whose subnet overlaps the new
+   one. None: the block is the build's. One or more: the build yields the
+   block (Decision 3).
+
+   Why this is safe without any lock: say builds A and B both kept the same
+   block. A's listing missed B's network, so B's create had not completed
+   when A's listing started; A's create had completed before A's listing.
+   So A's create completed before B's create did, and B's listing, after
+   B's create, saw A's network and yielded. A contradiction: at most one
+   keeps a block. It needs only that a create which has returned is seen
+   by a listing started after it, which is far weaker than the atomic
+   check-and-create the runtime lacks. Both may yield (each saw the other);
+   that costs a block, never correctness, and Decision 3 bounds it.
+
+   Alternatives: (b) **a lock every user shares**, a file in a fixed
+   machine-wide directory (`/tmp/buildwarden/locks`, mode 1777): on macOS
+   the temporary directory is per user (`$TMPDIR` under `/var/folders`), so
+   it needs a fixed path outside the platform's conventions (GLOBAL-07);
+   a shared, writable lock lets any local user stall every other user's
+   builds by holding it; and it still misses runtimes on another machine
+   or VM reached by `DOCKER_HOST`, a podman machine, or one finch VM used
+   from two machines' users. (c) **a lock keyed to the runtime** (a name
+   derived from the socket or finch's VM) in the per-user directory: still
+   per user, so the same defect. (d) **a lock held inside the runtime** (a
+   named container or volume as a mutex): its create has the same
+   non-atomic check, and a crashed holder leaves it held. (e) **a random
+   block instead of the first free**: makes a collision rarer, not
+   impossible; the failure stays, only less reproducible (GLOBAL-11).
+
+2. **The per-HOME lock stays.** `HostLock("network")` still serializes the
+   builds of one HOME, so they never yield to each other, and only builds
+   across HOMEs or users rely on the check. Its directory is unchanged
+   (DRV-55's lock directory; Defaults and overrides). Alternative: drop it,
+   since Decision 1 is correct alone: concurrent builds of one HOME would
+   then race and yield in the common case, printing Decision 3's line for a
+   situation that works today with none (question a2).
+
+3. **A build that finds an overlap yields: it removes its network, says so,
+   pauses, and tries the next block.** The line, on the driver's standard
+   error with the other `[warden]` lines: `[warden] network 100.64.87.0/29
+   was also created by warden-<other> at the same time; trying the next
+   /29`. The pause is a random 0 to 100 ms, so two builds that both yielded
+   do not meet again on the next block in step. The scan's bound is
+   unchanged: each block is tried once, 32 in all, and the error when none
+   is left is `main`'s, `no available /29 subnet in 100.64.87.0/24`, with a
+   fix added (UX-04): run `warden clean` to remove leftover networks of
+   builds that are no longer running. A removal that fails stops the build
+   with the runtime's error and the same fix; it is not retried or skipped
+   (GLOBAL-11). Alternatives: (b) restart the scan at block 0 after a yield,
+   so a block both yielded is reused: more attempts for a case that costs
+   one block; (c) the network with the smaller name keeps the block and the
+   other yields: unsafe, since A may keep the block having seen nothing
+   while B, with the smaller name, sees A and keeps it too; (d) no pause:
+   two builds that both yielded meet again on the next block.
+
+4. **The allocation moves into `driver/container`.** `AllocateNetwork` and
+   `Subnet` have one caller, the container driver, and the check needs the
+   resolved runtime to pick its listing (Decision 5), which the driver
+   knows and `driver/` does not. They move to `driver/container/network.go`
+   (unexported); `WardenBaseNet`, `ContainerBaseCIDR` and `RandAlphaNum`
+   stay in `driver/subnet.go`, which `cmd/warden`, `driver/buildlink` and
+   other drivers use. Alternative: keep it in `driver/` and pass the
+   listing in as a function: a shared package keeps container-only code and
+   takes an argument only one caller can fill (question a4).
+
+5. **The subnets are read with `network ls` and one `network inspect`,
+   with a template chosen by the resolved runtime.** docker and finch
+   (nerdctl's docker-compatible inspect): `{{.Name}} {{range
+   .IPAM.Config}}{{.Subnet}} {{end}}`; podman: `{{.Name}} {{range
+   .Subnets}}{{.Subnet}} {{end}}`. The choice is by the runtime's name, as
+   finch-version-starts-vm chose finch's check: not one template tried and
+   then the other (GLOBAL-10, GLOBAL-11). Every network is read, not only
+   `warden-*` ones (question a3): an overlap with any network breaks the
+   host's route to the relay, and the cost is one call. A network with no
+   IPv4 subnet (`host`, `none`) has nothing to overlap. A listing that fails
+   or an output that does not parse stops the build, after removing the
+   network just created, with the runtime's output quoted: the block is not
+   kept unchecked. Alternative: decode the JSON of `network inspect` with
+   both shapes' fields optional: one decoder for two schemas, whose
+   mismatch with a third (a new runtime, a changed format) reads as "no
+   subnets", which is the silent case this check exists to catch.
+
+6. **Scope: the container driver.** The finding is the container driver's,
+   and the case-6 script shows the fix. Hyper-V's and Firecracker's locks
+   of the same shape are recorded here and in the archive summary, not
+   changed (question a6).
+
+## Questions
+
+### Blocking
+
+None. The finding, the evidence and `main`'s own comment settle what is
+wrong; what follows are the choices of the fix.
+
+### Assumed
+
+- **a1. Check after create, and yield (Decisions 1 and 3).** Proceeding with
+  (A): the runtime's network listing after each create is the availability
+  test across HOMEs and users; the build that sees an overlap removes its
+  network, prints the yield line, pauses up to 100 ms and tries the next
+  block. Options: (A) as stated; (B) one lock file every user shares in a
+  fixed machine-wide directory; (C) a lock keyed to the runtime in the
+  per-user directory; (D) a random block, no check. Recommended: (A): the
+  only option that holds for users who share no file system, and the one
+  that needs nothing of the runtime but read-after-create. Flagged: it
+  touches the env-relay boundary (the per-build network that carries the
+  build's only path to its relay; Security note).
+- **a2. The per-HOME lock stays (Decision 2).** Proceeding with (A): one
+  HOME's builds stay serialized and never yield to each other. Options: (A)
+  as stated; (B) drop the lock; the check alone. Recommended: (A); confirm.
+- **a3. The check reads every network (Decision 5).** Proceeding with (A):
+  an overlap with any network, warden's or not, makes the build yield.
+  Options: (A) as stated; (B) only `warden-*` networks, leaving a
+  concurrent create by another tool to the runtime's refusal as on `main`.
+  Recommended: (A): the host's route to the relay breaks either way, and
+  one inspect covers both; confirm.
+- **a4. The allocation moves into `driver/container` (Decision 4).**
+  Proceeding with (A). Options: (A) move `AllocateNetwork` and `Subnet`;
+  (B) keep them in `driver/` with the listing passed in. Recommended: (A);
+  confirm.
+- **a5. `security_boundary: env-relay`, conservatively.** Proceeding with
+  (A): declared, with a Security note that says the posture is restored,
+  not changed, and what TEST-08 should exercise. Options: (A) `env-relay`;
+  (B) `none`: the build's own traffic to its relay stays on its own bridge
+  (layer 2, no route), only the host's claim and tunnel were misrouted, and
+  the claim token refused them; (C) `host-env`: SEC-01 lists "reaching other
+  builds" under build-env and host. Recommended: (A): the per-build network
+  is the container build's only path to its relay, two builds shared one,
+  and a security review of the restored invariant costs little. Flagged: a
+  security boundary's classification.
+- **a6. Hyper-V and Firecracker are out of scope (Decision 6).** Proceeding
+  with (A): their per-user locks of the same shape are noted, not changed,
+  and the archive summary names them for a future design. Options: (A) as
+  stated; (B) file a fix item now for each to establish whether their
+  resources are shared across users; (C) widen this item to them.
+  Recommended: (A), with (B) as Jeff's call in the review: whether two
+  users share one Hyper-V or Firecracker host's networks is a question of
+  deployment, not shown by any run so far; confirm.
+- **a7. Podman's validation blocks, on `container-any` (Validation plan).**
+  Proceeding with (A): `f6-validate-container-any`, blocking, on a machine
+  with podman (windows-desktop's `podman-machine-default`; the macbook has
+  finch only and releases the step). Options: (A) as stated; (B) tracked:
+  a native-gap entry, the full release matrix as backstop (TEST-03); (C) on
+  `windows-any`, which only windows-desktop serves. Recommended: (A): a wrong
+  template fails every podman build, and nothing else exercises podman's
+  inspect; (C) would name a host for a platform the change does not depend
+  on. Confirm.
+- **a8. The yield's pause is a random 0 to 100 ms, with no override
+  (Decision 3, Defaults and overrides).** Proceeding with (A). Options: (A)
+  as stated; (B) no pause; (C) a configurable pause. Recommended: (A): long
+  enough to break two yielders' step, too short to notice, and nothing a
+  user would set; confirm.
+
+## Design
+
+One repository, this one (`repos: []`).
+
+### The allocation (`driver/container/network.go`)
+
+```
+allocateNetwork(rt, name) -> subnet:
+    unlock := driver.HostLock("network")          # one HOME's builds, as on main
+    defer unlock
+    for block in 0..31:
+        sub := 100.64.87.<8*block>/29, relay .2, build .3
+        if network create --driver bridge --subnet sub.CIDR name fails:
+            continue                              # the runtime refused it: taken
+        nets, err := subnets(rt)                  # network ls + one network inspect
+        if err:
+            network rm name
+            fail "checking the networks after creating <name>: <err>"
+        others := every network in nets but name whose subnet overlaps sub.CIDR
+        if others is empty:
+            return sub
+        network rm name                           # yield (Decision 3)
+            or fail with the runtime's error and the warden clean fix
+        print "[warden] network <cidr> was also created by <first other> at the
+               same time; trying the next /29"
+        sleep random 0..100 ms
+    fail "no available /29 subnet in 100.64.87.0/24" + the warden clean fix
+```
+
+`subnets(rt)` runs `network ls --format {{.Name}}` (the listing `clean.go`
+already has) and one `network inspect` of every name with the template of
+Decision 5, on `ctrctl.Cli` as every other runtime call. Overlap is IPv4
+prefix containment either way (`net.ParseCIDR`); IPv6 subnets are ignored,
+since the driver allocates IPv4 only. The functions that create, list and
+remove are package variables, so tier 0 replaces them with a fake runtime
+whose create does no overlap check during a race (Validation plan).
+
+`container.go`'s `setup` calls `allocateNetwork` with the resolved runtime and `"warden-"+id`
+in place of `driver.AllocateNetwork`, and `build.subnet` takes the moved
+type. The teardown is unchanged: it removes `b.isolatedNetwork`, set only
+after the allocation returns, and a failed allocation has removed what it
+made.
+
+### What does not change
+
+The `/24`, the `/29` layout and the relay and build addresses; the claim
+and the tunnel (a misrouted claim is still refused by the token); DRV-55's
+lock directory and the build lock; `clean`, which already lists and removes
+`warden-*` networks.
+
+### The book
+
+- `overview.md`, the container driver's pseudocode (FLOW-15): the line
+  "start the relay container on a per-build network" gains the allocation:
+  a free `/29` created, then checked against the runtime's networks, and
+  yielded on an overlap.
+- `architecture.md`'s container outline: "Create isolated Docker network
+  (100.64.x.0/29)" names the check.
+- `contributing/structure.md`'s allocation line: the allocation is in
+  `driver/container`.
+
+The user guide gains nothing: no key, flag or command changes, and the
+yield line explains itself (UX-01 is met by the output reference where the
+driver's `[warden]` lines are listed, if they are; Plan checks).
+
+### Area map
+
+The design needs no area or link the map lacks.
+
+## Defaults and overrides
+
+New:
+
+- **The post-create check reads every network the runtime has** (Decision
+  5, a3). Obvious: an overlap with any network breaks the host's route to
+  the relay. No override: it is the allocation's correctness, not a
+  preference.
+- **The subnet listing's template, by the resolved runtime** (Decision 5).
+  docker and finch: `.IPAM.Config`; podman: `.Subnets`. Overridden only by
+  which runtime is used (`--runtime`, `[driver.container] cli` and
+  `WARDEN_CTR_CLI` as today); not a fallback: one template per runtime,
+  never one tried after the other.
+- **The yield's pause: random 0 to 100 ms** (Decision 3, a8). No override.
+
+Unchanged, named because the finding is about them:
+
+- **The network lock's directory**, `driver.LockDir()`: the user cache
+  directory, `buildwarden/locks`, DRV-55's directory. Overridden as the
+  platform's cache directory is: `XDG_CACHE_HOME` on Linux, HOME on macOS,
+  `LocalAppData` on Windows. After this change its location decides only
+  which builds yield-free serialization covers, not correctness.
+  `LockDir()`'s use of the temporary directory when `os.UserCacheDir()`
+  fails is `main`'s and is not touched here; it is a fallback GLOBAL-11
+  would ask to be named, recorded for a future item.
+- **The address range**, `100.64.87.0/24` in `/29` blocks, scanned from the
+  first: no override, as on `main` (`ContainerBaseCIDR`; `warden`'s config
+  refuses a VM link inside it).
+
+Named fallbacks: **the yield** (Decision 3). Triggered when the check after
+a successful create finds another network on an overlapping subnet; the
+build removes its network and goes on to the next block, as it does when
+the runtime refuses one. Seen as the `[warden] network ... was also created
+by ... at the same time; trying the next /29` line. Dropped: retrying the
+same block, and keeping a block whose check could not run (Decision 5).
+
+## Cross-driver impact
+
+- **container**: the change (Design).
+- **qemu, vz, hyperv, firecracker**: declared because `driver/subnet.go` is
+  a shared `driver/*.go` file (tier 1's shared list). None calls
+  `AllocateNetwork` or uses `Subnet`; the symbols they use from that file
+  (`RandAlphaNum`; `ContainerBaseCIDR` through `cmd/warden` and
+  `driver/buildlink`) stay. Hyper-V's `HostLock("hyperv-network")` and
+  Firecracker's slot locks have the same per-user shape and are not
+  changed (Decision 6, a6).
+
+## Security note
+
+**Boundary.** Build environment and relay (GLOBAL-06), declared
+conservatively (a5). For the container driver the per-build bridge network
+is the build's only path to its relay; the netns rules send 53, 80 and 443
+to the relay's IP and drop the rest.
+
+**Posture.** Restored, not changed. With the defect two builds' bridges had
+one subnet in one runtime. Each build's own traffic stayed on its own
+bridge (the relay's IP is on the same layer-2 segment, with no route
+involved), so no build was seen reaching the other's relay; the host's
+claim and tunnel, which go through the published port and the runtime's
+routing, reached the wrong relay and were refused by its claim token. With
+the fix no two live builds' networks overlap, whatever HOME or user
+started them. The check adds no network path and no privilege: it reads the
+runtime's network list with the runtime the build already uses. Nothing
+else in isolation, the relay or the ledger changes.
+
+**TEST-08.** The suite should exercise: (1) two container builds started
+together under two HOMEs on one runtime get disjoint `/29`s and relay IPs;
+(2) a build environment cannot reach another concurrent build's relay IP
+or published claim port (Class 1, "reaching other builds"); (3) a claim sent
+to the wrong relay is refused (the token, unchanged). Container coverage is
+best-effort under SEC-01.
+
+## Validation plan
+
+**Tier 0** (`go test ./driver/container/...`, every platform, TEST-01): a
+fake runtime (package variables for create, list and remove) with a
+network store whose create can be made to skip its overlap check, as
+finch's does in a race:
+
+- no overlap after create: the block is kept, no yield line;
+- the interleaving of Decision 1: A creates, B creates, A lists and sees
+  B, so A yields and takes the next block; B lists after A's removal and
+  keeps the first; the two subnets differ;
+- both yield (each saw the other): both move on, take different blocks, two
+  yield lines;
+- an overlap with a non-warden network makes the build yield (a3);
+- the refusal path (`create` fails) tries the next block with no listing;
+- a listing failure or an unparseable output: the build's network is
+  removed and the error quotes the runtime;
+- a removal failure on a yield stops with the runtime's error and the
+  `warden clean` fix; all 32 blocks taken: `main`'s error with the fix;
+- the per-runtime template: docker and finch use `.IPAM.Config`, podman
+  `.Subnets`; each parses a captured sample of that runtime's output (the
+  native runs below capture finch's and podman's; docker's from tier 1);
+- a race test with real goroutines on the fake store (`-race`), 50
+  allocations in two groups with two lock directories: no two kept subnets
+  overlap.
+
+**Tier 1** (the `integration` workflow, docker on a hosted Ubuntu runner):
+runs because `driver/container/` and the `driver/` root change; every build
+there runs the check with docker's template. No new integration case: a
+race on docker's daemon would test the daemon, and the check is shown by
+tier 0 and finch.
+
+**Tier 2, blocking** (FLOW-09), seeded as Publish steps:
+
+- `f6-validate-macos-finch`: on the macbook, finch v1.19.0 or later, the
+  branch after consolidation. (1) `concurrency/xhome.sh` from the case-6
+  logs: two builds, one with another HOME, 4 trials: all 8 succeed, the
+  logs show different subnets, and a yield line appears in at least one
+  trial or the trial's networks show no overlap. (2) The same with three
+  builds over two HOMEs, 4 trials: all succeed. (3) One HOME, 3 concurrent
+  builds, 4 trials: all succeed and no yield line (the lock still
+  serializes, a2). (4) Driver-contract's case 6 (clean keeps another HOME's
+  running build) passes. (5) Capture `finch network inspect` with the
+  template for the tier-0 sample. (6) `go test ./driver/container/...` on
+  macOS. Leave no `warden-*` network behind (`finch network ls`).
+- `f6-validate-container-any`: on a machine with podman (windows-desktop's
+  `podman-machine-default`, started for the run and stopped after, as its
+  earlier runs did). (1) `warden build --driver container --runtime podman`
+  of a small project succeeds and its ledger verifies. (2) Two concurrent
+  builds succeed with different subnets. (3) Capture `podman network
+  inspect` with the template for the tier-0 sample. A machine without
+  podman releases the step.
+
+No tracked gaps: docker is tier 1's; Linux finch (no VM) shares nerdctl's
+template with macOS finch, and the full release matrix covers it.
+
+## Implementation plan
+
+Planned in phase 2 from the approved design. In outline:
+
+1. `driver/container/network.go`: `allocateNetwork`, the moved `subnet`
+   type, `subnets(rt)` with the per-runtime template, the overlap test, the
+   yield and its line; errors with fixes (Decisions 1 to 5; GLOBAL-10,
+   GLOBAL-11, UX-04, GLOBAL-07).
+2. `driver/container/container.go`: the call and the field type.
+3. `driver/subnet.go`: remove `AllocateNetwork` and `Subnet`; keep the
+   constants and `RandAlphaNum`; move or drop their tests (FLOW-15's
+   dead-code sweep).
+4. Tier-0 tests of the Validation plan (TEST-01, TEST-02).
+5. The book: `overview.md`, `architecture.md`, `structure.md` (FLOW-15,
+   UX-01).
+
+## Design review
+
+## Consolidation
+
+## Rollback notes
+
+## Archive summary
