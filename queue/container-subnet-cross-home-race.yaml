@@ -69,15 +69,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T145338Z-2
+      expires: 2026-11-29T17:08:22.262031618Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
     runs: 2
-    steps: 5
+    steps: 6
 questions:
   - id: a1
     kind: assumed
@@ -242,3 +242,6 @@ history:
   - at: 2026-11-29T15:08:04Z
     by: cloud/20261129T145338Z-2
     event: 'back to design: f3-implement (FLOW-06): Decision 5 reads subnets with network ls then one network inspect of every listed name; a network removed in between (a yielding build''s rm, another build''s teardown, warden clean) makes docker''s inspect fail as a whole (reproduced on docker 29.9.3: rc=1, ''network warden-b not found''), so the build fails spuriously, reached by the very race the fix handles. Design must choose how a vanished network is handled: (a) a bounded, reported retry of the whole listing (GLOBAL-11), (b) per-name inspect treating not-found as gone, named in Defaults and overrides (GLOBAL-10/11), or (c) another listing; and whether nerdctl/podman behave the same (capture in the native steps). Tasks 1-4 are done at e64bcfb; 5 (tests) and 6 (book) wait.'
+  - at: 2026-11-29T15:08:22Z
+    by: cloud/20261129T145338Z-2
+    event: claimed f1-design-r2 until 2026-11-29T17:08:22Z
