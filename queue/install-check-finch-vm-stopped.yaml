@@ -35,15 +35,15 @@ steps:
     needs:
       - x2-process-test
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T105626Z-2
+      expires: 2026-11-29T13:07:07.112714538Z
 budget:
   estimate:
     runs: 1
     steps: 5
   spent:
     runs: 1
-    steps: 2
+    steps: 3
 questions: []
 history:
   - at: 2026-11-29T04:20:03Z
@@ -70,3 +70,6 @@ history:
   - at: 2026-11-29T11:07:00Z
     by: cloud/20261129T105626Z-2
     event: done x2-process-test
+  - at: 2026-11-29T11:07:07Z
+    by: cloud/20261129T105626Z-2
+    event: claimed x2-implement until 2026-11-29T13:07:07Z
