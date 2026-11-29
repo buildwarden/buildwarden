@@ -123,6 +123,14 @@ func TestCommitPositions(t *testing.T) {
 	t.Run("a done item an old wf left is moved", commitMovesLeftDone)
 	t.Run("a replay settles priority conflicts", commitReplaysPriorities)
 	t.Run("a replayed wf new keeps its place", commitReplaysNew)
+	t.Run("a replay over CRLF checkouts keeps its place", func(t *testing.T) {
+		// wf's git checks the queue files out with CRLF ends, as a Windows
+		// checkout under core.autocrlf=true does; the fixture's git does not.
+		t.Setenv("GIT_CONFIG_COUNT", "1")
+		t.Setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
+		t.Setenv("GIT_CONFIG_VALUE_0", "true")
+		commitReplaysNew(t)
+	})
 }
 
 func commitRenumbered(t *testing.T) {

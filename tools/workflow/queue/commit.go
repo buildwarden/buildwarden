@@ -542,19 +542,24 @@ func (g stateGit) settle(s *State, f *Feature, paths []string) ([]string, error)
 
 // change says how a queue file differs from HEAD: none, priority when only
 // its priority line differs, other otherwise, a file HEAD lacks included.
+// CRLF line ends in the working file read as LF.
 func (g stateGit) change(p string) (string, error) {
-	now, err := os.ReadFile(filepath.Join(g.dir, filepath.FromSlash(p)))
+	raw, err := os.ReadFile(filepath.Join(g.dir, filepath.FromSlash(p)))
 	if err != nil {
 		return "", err
 	}
+	// wf writes every queue file with LF ends, so a CR before a newline comes
+	// only from git's checkout under core.autocrlf, which git's own
+	// comparison undoes as well.
+	now := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	was, err := g.run("show", "HEAD:"+p)
 	if err != nil {
 		return "other", nil
 	}
 	switch {
-	case string(now) == was:
+	case now == was:
 		return "none", nil
-	case withoutPriority(string(now)) == withoutPriority(was):
+	case withoutPriority(now) == withoutPriority(was):
 		return "priority", nil
 	}
 	return "other", nil

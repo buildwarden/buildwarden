@@ -117,7 +117,11 @@ golangci-lint config limited to the lines you changed.
   required. Every applied suppression is printed in its own section, so the
   review and the sign-off see it (LINT-05). `*` matches within one path
   element, `**` across elements, and a glob ending in `/` matches a whole
-  directory.
+  directory. The trailer must reach the trunk, because tier 1 reads it from
+  the commits in the range it judges: a merge commit keeps it, a squash merge
+  keeps it only if the line is in the squash message, and a lost one fails
+  `main`'s `ci` on every push until a commit carrying it again lands
+  (LINT-04).
 - **Exit codes.** 0 means clean, or only SHOULD findings and hints. 1 means an
   unsuppressed MUST or MUST-review finding. 2 means a usage or environment
   error, such as an unresolvable base or a missing golangci-lint. Hints never
@@ -218,7 +222,9 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
 1. Make sure `make test` passes on `main`. The release workflow runs tier 1
    against the previous `v*` tag without a suffix and checks every design's
    front-matter
-   (`tier1 designs -all`) before it publishes; run
+   (`tier1 designs -all`) before it publishes; every push to `main` or a
+   program trunk runs the same tier 1 and design check (CI's `tier1` job,
+   LINT-04), so a green head has already passed it. Run
    `make tier1 TIER1_BASE=<previous tag>` first to see what it will report.
    The full release gate (tier-1 checks, the test matrix, the security suite
    and the behavioral report) is described in

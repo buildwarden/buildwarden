@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -24,13 +27,15 @@ import (
 //     trunk.
 //   - -prepare runs, for each host name the machine serves, the native.prepare
 //     commands of each listed repository whose profile file names it, in that
-//     repository's checkout. A command that fails prints
-//     "stale\t<host>\t<why>": the wrapper skips that host's steps this run.
-//     It fails only when it cannot run at all.
+//     repository's checkout, its output on stderr. A command that fails
+//     prints "stale\t<host>\t<cmd> in <repo> failed (native.prepare): <cause>":
+//     the wrapper skips that host's steps this run. It fails only when it
+//     cannot run at all.
 //   - -check is the install check (LOOP-05): each clone is there, its origin
 //     is the listed repository and it is clean; each profile's
 //     toolchain_check passes; each served host's native.check commands run,
-//     a failure a warning (the run's native.prepare rebuilds the asset). A
+//     a failure a warning (the run's native.prepare rebuilds the asset); a
+//     failed line ends in ": <cause>". A
 //     missing clone is reported with the git clone command for the owner to
 //     run; nothing is cloned or installed.
 func native(s *queue.State, o opts) error {
@@ -101,19 +106,93 @@ func listedCheckouts(s *queue.State, m *queue.Machine, o opts) ([]listedCheckout
 	return out, nil
 }
 
-// runIn runs one command in dir and returns its output's last line on a
-// failure.
+// runIn runs one command in dir, through its script's interpreter on Windows,
+// with the command's output on wf's stderr: wf's stdout carries only its
+// report lines, which the native wrapper reads. A failure's error is its
+// cause on one line: the exit status, or why the command could not start.
 func runIn(dir string, argv []string) error {
 	if len(argv) == 0 {
 		return errors.New("an empty command")
 	}
+	argv, err := interpreter(runtime.GOOS, dir, argv, exec.LookPath)
+	if err != nil {
+		return oneLine(err)
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s: %v", strings.Join(argv, " "), err)
+		return oneLine(err)
 	}
 	return nil
+}
+
+// interpreter returns the command to run for argv on goos. Windows has no
+// #! exec, so there, when argv[0] names a file (relative to dir) whose first
+// line starts with #!, the command is that line's interpreter, found on PATH
+// by its base name with env skipped and at most one argument kept, followed
+// by argv: #!/usr/bin/env bash and #!/bin/bash run bash, #!/bin/sh -e runs
+// sh -e. This is what the kernel does on Linux and macOS, so a profile
+// command means the same on every machine. Everything else is returned as
+// it is. The interpreter is the first on PATH: under Git Bash that is Git's,
+// and a PATH that puts C:\Windows\System32 first finds WSL's bash.exe.
+func interpreter(goos, dir string, argv []string,
+	lookPath func(string) (string, error),
+) ([]string, error) {
+	if goos != "windows" {
+		return argv, nil
+	}
+	file := argv[0]
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(dir, file)
+	}
+	line, ok := shebang(file)
+	if !ok {
+		return argv, nil
+	}
+	fields := strings.Fields(line)
+	if len(fields) > 0 && path.Base(fields[0]) == "env" {
+		fields = fields[1:]
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("%s: its #! line names no interpreter", argv[0])
+	}
+	name := path.Base(fields[0])
+	found, err := lookPath(name)
+	if err != nil {
+		return nil, fmt.Errorf("%s: its interpreter %s is not on PATH", argv[0], name)
+	}
+	return slices.Concat([]string{found}, fields[1:min(len(fields), 2)], argv), nil
+}
+
+// shebang returns what follows #! on the file's first line, a CR before its
+// newline dropped, and whether the file starts with #!.
+func shebang(file string) (string, bool) {
+	f, err := os.Open(file)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = f.Close() }()
+	first, err := bufio.NewReader(f).ReadString('\n')
+	if err != nil && first == "" {
+		return "", false
+	}
+	line, ok := strings.CutPrefix(first, "#!")
+	return strings.TrimRight(line, "\r\n"), ok
+}
+
+// oneLine is the error with its tabs and newlines as spaces, to end a
+// report line.
+func oneLine(err error) error {
+	return errors.New(strings.Join(strings.Fields(err.Error()), " "))
+}
+
+// because is ": <cause>" for a failed command, empty for one that passed.
+func because(err error) string {
+	if err == nil {
+		return ""
+	}
+	return ": " + err.Error()
 }
 
 // nativePrepare is wf native -prepare. A host's prepare that fails stales
@@ -129,13 +208,13 @@ func nativePrepare(s *queue.State, m *queue.Machine, o opts) error {
 				continue
 			}
 			for _, argv := range c.profile.Native.Prepare[h] {
+				what := strings.Join(argv, " ") + " in " + c.name
 				if err := runIn(c.dir, argv); err != nil {
-					fmt.Printf("stale\t%s\t%s in %s failed (native.prepare)\n",
-						h, strings.Join(argv, " "), c.name)
+					fmt.Printf("stale\t%s\t%s failed (native.prepare)%s\n",
+						h, what, because(err))
 					break
 				}
-				fmt.Printf("prepared\t%s\t%s in %s\n", h, strings.Join(argv, " "),
-					c.name)
+				fmt.Printf("prepared\t%s\t%s\n", h, what)
 			}
 		}
 	}
@@ -257,16 +336,19 @@ func (c *installCheck) entireHooks(dir string) {
 // asset.
 func (c *installCheck) profile(l listedCheckout, m *queue.Machine) {
 	if tc := l.profile.ToolchainCheck; len(tc) > 0 {
-		c.report(runIn(l.dir, tc) == nil, "%s toolchain: %s", l.name,
-			strings.Join(tc, " "))
+		err := runIn(l.dir, tc)
+		c.report(err == nil, "%s toolchain: %s%s", l.name, strings.Join(tc, " "),
+			because(err))
 	}
 	for _, h := range m.Hosts {
 		for _, argv := range l.profile.Native.Check[h] {
 			word := "ok  "
-			if runIn(l.dir, argv) != nil {
+			err := runIn(l.dir, argv)
+			if err != nil {
 				word = "warn"
 			}
-			c.line(word, "%s %s: %s", l.name, h, strings.Join(argv, " "))
+			c.line(word, "%s %s: %s%s", l.name, h, strings.Join(argv, " "),
+				because(err))
 		}
 	}
 }

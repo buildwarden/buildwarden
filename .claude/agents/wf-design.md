@@ -84,7 +84,7 @@ LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
      feature, repository, head, ref and note, and the tick writes it with
      `dist/wf record -state .dev/workflow -worker $W` (its step 5,
      FLOW-20).
-   - Judge the umbrella test's points U1 to U6 yourself (`wf-review`'s
+   - Judge the umbrella test's points U1 to U7 yourself (`wf-review`'s
      **The umbrella test**). When they hold, write `design_review: umbrella`,
      with the points' evidence under **Design**; otherwise `required`.
    - A design that changes the ledger format opens or changes its working

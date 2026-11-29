@@ -196,7 +196,10 @@ Read the latest file in `.dev/workflow/digest/`.
    `program/componentization` to its trunk, specifications first, with the
    body `dist/wf program-body -state .dev/workflow -repository <owner>/<name>`
    renders, its
-   deferred findings and security notes first. He squash-merges each.
+   deferred findings and security notes first. He squash-merges each, keeping
+   in the message every `Tier1-Allow` line of the range (`git log --format=%B
+   <trunk>..<program trunk> | grep '^Tier1-Allow:'`), which the session
+   shows him first.
 7. **Retrospective**, only when Jeff asks for one, by name or by asking how
    done items went (FLOW-13): run `dist/wf status -all` and read the done
    items' queue history, digests and archived designs. Otherwise leave done
