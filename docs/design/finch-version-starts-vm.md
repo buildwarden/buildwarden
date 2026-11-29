@@ -1,6 +1,6 @@
 ---
 feature: finch-version-starts-vm
-status: draft
+status: archived
 drivers: [container]     # driver/container only; no other driver tree is reached
 seams: []                # the driver contract's wire and requirements are unchanged: the new
                          # setting is a key of the container driver's own under
@@ -749,4 +749,60 @@ None.
 
 ## Archive summary
 
-Filled in at Publish.
+Filed 2026-11-23 from the macbook's native run of driver-contract's
+`runtime-check-finch` on `main` `c52926d`. Designed 2026-11-28: review r1
+(changes) dropped the first draft's attended/unattended test for a
+configuration setting; r2 approved at `c09989b` (Jeff). Planned (21 steps)
+and implemented 2026-11-29; tier 2 at `f7f0dc8d3e10`: 0 MUST, 0
+MUST-review, 1 SHOULD (UX-04), fixed in consolidation at `3856832`.
+`main` moved once since the fork (#149 to #152, merged clean at
+`415a539`). Native validation on macos-finch passed on `8df453a`
+(cases 1 to 5 and 7; case 6 left to tier 0, with no podman or docker on
+the macbook). Published 2026-11-29 (FLOW-12).
+
+- **The defect.** driver-contract's Decision 26 checked finch with `finch
+  version`, on the premise that it fails with the VM stopped. On finch
+  v1.19.0 it starts the VM and exits 0 after about 12 s, so a build or
+  doctor killed it at 10 s, called finch "not running" and left the VM
+  starting.
+- **Built** (`driver/container`; a precedence case in `cmd/warden`; the
+  book). On macOS and Windows finch's check is `finch vm status` (3 s in
+  detection, 10 s at a named finch's first engine call and in doctor):
+  `Running` is up; `Stopped` can be started; `Nonexistent`, a failure, a
+  timeout or another output is down, with the error quoting finch. It never
+  starts the VM. Linux finch, docker and podman keep their version query
+  (by `runtime.GOOS`, not a fallback). The new key `[driver.container]
+  start_finch_vm` (`settings.go`, `drivercmd.Bool`, no flag, no
+  environment variable, default `true` applied by `startFinchVM`) decides
+  whether a build starts a stopped VM: at the build's first engine call
+  (`checkEngine`, `command.go`), never in the probe, with a `[warden]` line
+  naming the setting and its source, `finch vm start`'s output on the
+  driver's standard error, no time limit of warden's own, and a re-ask of
+  `vm status` after. With the setting false the build fails there with the
+  fix naming the setting and the file. Detection with nothing named
+  prefers a runtime that is up, and takes a stopped finch only when none is
+  up and the setting is true. Doctor never starts the VM: a stopped finch is
+  reported, not blocking, with the setting true; blocking with it false. A
+  finch whose 3 s query timed out and whose 10 s re-ask then says `Stopped`
+  is one builds skip, so doctor blocks it with the "name it" fix
+  (`stoppedSlowly`, sharing `nameItFix` with `answeredSlowly`). `clean`,
+  `reap` and `attach` start nothing. `container.go` gains only the private
+  `startFinchVM` field on `runner` (tier 1's BOOT-07 hint, dismissed: not a
+  bootstrap model change).
+- **Decisions rejected.** Asking `vm status` then `finch version` for a
+  Running VM; lengthening finch's windows; trying `vm status` everywhere
+  with a `finch version` fallback (it starts the VM); an attended test
+  (a controlling terminal), withdrawn at r1 as surprising; a general
+  `start_vm` for podman's machine and Docker Desktop (not chosen; nothing
+  found them wrong); starting or refusing in the probe (the start can
+  outlast its 30 s, and Decision 26 keeps engine calls out of it); a fixed
+  or configurable limit on `finch vm start`.
+- **For a future design touching these concepts.** `finch version` and
+  `finch info` start a stopped VM on macOS; no check may run them there.
+  The only state warden starts is `Stopped`; `finch vm init` is setup and
+  never run. A runtime only doctor's 10 s re-ask hears is one builds skip,
+  whatever it answers. `start_finch_vm` is read only for finch on macOS and
+  Windows; a general VM-start setting for other runtimes would be a
+  decision of its own (Decision 3's alternative c). The tooling's own
+  `install-macos.sh check` still runs `finch info`; that is
+  `install-check-finch-vm-stopped`, filed separately, not this item's.
