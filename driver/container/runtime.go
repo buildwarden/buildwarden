@@ -153,48 +153,101 @@ func checkEngine(rt string, set driver.Settings) error {
 }
 
 // doctorRuntime is doctor's runtime: the one the build would run on, and
-// its health check. A named runtime is refused unless it is on PATH and
-// answers its version query within doctorTimeout; an error names where it
-// was named. With none named, it is detected as a build detects it, with
-// answerTimeout per candidate, so doctor and the build choose the same
-// runtime; the one detection chooses has answered within answerTimeout,
-// less than doctorTimeout, and is not asked again. When detection finds
-// none up, each installed candidate is asked once more, in detection's
-// order, with doctorTimeout: the first that answers is one builds skip,
-// and doctor is blocked with the slow hint (answeredSlowly); when none
-// does, with detection's error. Its worst case is detection's three
-// queries and the three re-asks (Decision 26, r4).
-func doctorRuntime(set driver.Settings) (string, error) {
+// its health check, and a note to print under it. A named runtime is
+// refused unless it is on PATH and answers its check within doctorTimeout;
+// an error names where it was named. With none named, it is detected as a
+// build detects it, with answerTimeout per candidate, so doctor and the
+// build choose the same runtime; the one detection chooses has answered
+// within answerTimeout, less than doctorTimeout, and is not asked again.
+// When detection finds none up, each installed candidate is asked once
+// more, in detection's order, with doctorTimeout: the first that answers is
+// one builds skip, and doctor is blocked with the slow hint
+// (answeredSlowly); when none does, with detection's error. Its worst case
+// is detection's three queries and the three re-asks (Decision 26, r4).
+//
+// Doctor never starts finch's VM (Decision 6). A stopped one is the runtime
+// a build would start when start_finch_vm is true: doctor reports it, with
+// the note, and is not blocked; with the setting false it is blocked, as
+// the build would fail. A detected finch is re-asked only when its query
+// timed out: a VM whose state finch gave is not slow.
+func doctorRuntime(set driver.Settings) (rt, note string, err error) {
 	v, _ := set.String("runtime")
 	if err := set.Err(); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if v == "" {
-		rt, installed, finch := detect()
-		if rt != "" {
-			return rt, nil
-		}
-		for _, name := range installed {
-			if runtimeAnswers(name, doctorTimeout) {
-				return "", answeredSlowly(name)
-			}
-		}
-		return "", detectionError(installed, finch, "")
+		return doctorDetect(set)
 	}
-	rt, err := resolveRuntime(set)
+	rt, err = resolveRuntime(set)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := checkNamedRuntime(rt, set); err != nil {
-		return "", err
+		return "", "", err
+	}
+	if checksVMStatus(rt) {
+		vm := finchVMState(doctorTimeout)
+		if vm.state == vmRunning {
+			return rt, "", nil
+		}
+		note, offWhere := stoppedFinchNote(vm, set)
+		if note != "" {
+			return rt, note, nil
+		}
+		return "", "", namedFinchVMError(set.Source("runtime"), vm, offWhere)
 	}
 	if !runtimeAnswers(rt, doctorTimeout) {
 		setting, other := namedRuntimeFix(set.Source("runtime"))
-		return "", driver.Fixable(runtimeStartHint(rt)+", "+other,
+		return "", "", driver.Fixable(runtimeStartHint(rt)+", "+other,
 			"%s names the container runtime %s, which is installed but not running "+
 				"(`%s` failed)", setting, rt, versionCommand(rt))
 	}
-	return rt, nil
+	return rt, "", nil
+}
+
+// doctorDetect is doctorRuntime with none named.
+func doctorDetect(set driver.Settings) (rt, note string, err error) {
+	rt, installed, finch := detect()
+	if rt != "" {
+		return rt, "", nil
+	}
+	if note, _ := stoppedFinchNote(finch, set); note != "" {
+		return "finch", note, nil
+	}
+	for _, name := range installed {
+		if !checksVMStatus(name) {
+			if runtimeAnswers(name, doctorTimeout) {
+				return "", "", answeredSlowly(name)
+			}
+			continue
+		}
+		if !finch.timedOut {
+			continue
+		}
+		if finch = finchVMState(doctorTimeout); finch.state == vmRunning {
+			return "", "", answeredSlowly(name)
+		}
+	}
+	note, offWhere := stoppedFinchNote(finch, set)
+	if note != "" {
+		return "finch", note, nil
+	}
+	return "", "", detectionError(installed, finch, offWhere)
+}
+
+// stoppedFinchNote is, for a finch whose VM vm says is stopped, doctor's
+// note when start_finch_vm is true; when it is false, the note is "" and
+// offWhere is where it is set. For any other state both are "".
+func stoppedFinchNote(vm finchVM, set driver.Settings) (note, offWhere string) {
+	if vm.state != vmStopped {
+		return "", ""
+	}
+	start, where := startFinchVM(set)
+	if !start {
+		return "", where
+	}
+	return "finch's VM is stopped; a build starts it ([driver.container] " +
+		"start_finch_vm is true, " + where + "); to start it now: finch vm start", ""
 }
 
 // answeredSlowly is doctor's error for the runtime name that detection

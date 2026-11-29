@@ -159,12 +159,15 @@ func doctor(_ context.Context, req *drivercmd.DoctorRequest) (bool, error) {
 	if err := checkRelayImage(img, req.Settings.Source("relay-image")); err != nil {
 		return false, err
 	}
-	rt, err := doctorRuntime(req.Settings)
+	rt, note, err := doctorRuntime(req.Settings)
 	if err != nil {
 		return false, err
 	}
 	out := stdoutOf(req.Streams)
 	fmt.Fprintf(out, "container runtime: %s\n", rt)
+	if note != "" {
+		fmt.Fprintln(out, note)
+	}
 	return false, nil
 }
 
