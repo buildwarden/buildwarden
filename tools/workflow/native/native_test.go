@@ -541,10 +541,16 @@ func TestInstallMacosFinch(t *testing.T) {
 		t.Fatal(err)
 	}
 	const (
-		stopped = "finch's VM is Stopped (finch vm status; this check does not start it): finch vm start"
+		stopped = "finch's VM is Stopped (finch vm status; " +
+			"this check does not start it): finch vm start"
 		none    = "finch has no VM (finch vm status: Nonexistent): finch vm init"
 		failed  = "finch vm status failed: run it to see why"
+		unknown = "finch's VM is 'Starting' (finch vm status)"
 	)
+	both := []string{"container-any", "macos-finch"}
+	warns := func(s string) []string {
+		return []string{"warn  " + s + " (container-any)", "warn  " + s + " (macos-finch)"}
+	}
 	// state is what the fake finch vm status prints, "!" to exit 1 and ""
 	// for no finch on PATH; docker says whether docker info answers.
 	for _, c := range []struct {
@@ -553,77 +559,31 @@ func TestInstallMacosFinch(t *testing.T) {
 		hosts       []string
 		want        []string
 	}{
-		{"running", "Running", false, []string{"container-any", "macos-finch"}, []string{
+		{"running", "Running", false, both, []string{
 			"ok    container runtime: finch (container-any)",
 			"ok    finch, VM Running (macos-finch)"}},
-		{"stopped", "Stopped\n", false, []string{"container-any", "macos-finch"}, []string{
-			"warn  " + stopped + " (container-any)",
-			"warn  " + stopped + " (macos-finch)"}},
-		{"nonexistent", "Nonexistent", false, []string{"container-any", "macos-finch"},
-			[]string{"warn  " + none + " (container-any)", "warn  " + none + " (macos-finch)"}},
-		{"status fails", "!", false, []string{"container-any", "macos-finch"}, []string{
-			"warn  " + failed + " (container-any)", "warn  " + failed + " (macos-finch)"}},
-		{"unknown word", "  Starting \n", false, []string{"container-any", "macos-finch"},
-			[]string{"warn  finch's VM is 'Starting' (finch vm status) (container-any)",
-				"warn  finch's VM is 'Starting' (finch vm status) (macos-finch)"}},
+		{"stopped", "Stopped\n", false, both, warns(stopped)},
+		{"nonexistent", "Nonexistent", false, both, warns(none)},
+		{"status fails", "!", false, both, warns(failed)},
+		{"unknown word", "  Starting \n", false, both, warns(unknown)},
 		{"docker answers", "Stopped", true, []string{"container-any"}, []string{
 			"ok    container runtime: docker (container-any)"}},
-		{"no finch", "", false, []string{"container-any", "macos-finch"}, []string{
+		{"no finch", "", false, both, []string{
 			"warn  no working docker/podman/finch: container-any work will fail",
 			"warn  no finch: macos-finch work will fail"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fakes := t.TempDir()
-			calls := filepath.Join(fakes, "calls")
-			fake := func(name, body string) {
-				sh := "#!/bin/sh\necho \"" + name + " $*\" >>\"$CALLS\"\n" + body
-				if err := os.WriteFile(filepath.Join(fakes, name), []byte(sh), 0o755); err != nil {
-					t.Fatal(err)
-				}
+			writeFakeRuntimes(t, fakes, c.state, c.docker)
+			out := runCheckHosts(t, bash, script, fakes, c.state, c.hosts)
+			if strings.Join(out, "\n") != strings.Join(c.want, "\n") {
+				t.Errorf("printed\n%s\nwant\n%s", strings.Join(out, "\n"),
+					strings.Join(c.want, "\n"))
 			}
-			dockerExit := "1"
-			if c.docker {
-				dockerExit = "0"
+			if strings.Contains(strings.Join(out, "\n"), "FAIL") {
+				t.Errorf("printed a FAIL: %q", out)
 			}
-			fake("docker", "exit "+dockerExit+"\n")
-			fake("podman", "exit 1\n")
-			switch c.state {
-			case "":
-			case "!":
-				fake("finch", "exit 1\n")
-			default:
-				fake("finch", "[ \"$*\" = \"vm status\" ] && printf '%s' \"$FINCH_STATE\"\n")
-			}
-			// The script prepends Homebrew's directories to PATH when it is
-			// sourced, so the fakes' PATH is set after it.
-			run := `source "$1"; shift; PATH=$FAKES; for h; do check_host "$h"; done`
-			cmd := exec.Command(bash, append([]string{"-c", run, "test", script}, c.hosts...)...)
-			cmd.Env = append(os.Environ(), "FAKES="+fakes, "CALLS="+calls,
-				"FINCH_STATE="+c.state)
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("%v: %s", err, out)
-			}
-			var lines []string
-			for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
-				lines = append(lines, strings.TrimSpace(l))
-			}
-			if strings.Join(lines, "\n") != strings.Join(c.want, "\n") {
-				t.Errorf("printed\n%s\nwant\n%s", out, strings.Join(c.want, "\n"))
-			}
-			if strings.Contains(string(out), "FAIL") {
-				t.Errorf("printed a FAIL: %s", out)
-			}
-			log, err := os.ReadFile(calls)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				t.Fatal(err)
-			}
-			var finch []string
-			for _, l := range strings.Split(string(log), "\n") {
-				if strings.HasPrefix(l, "finch") {
-					finch = append(finch, l)
-				}
-			}
+			finch := finchCalls(t, filepath.Join(fakes, "calls"))
 			switch {
 			case len(finch) > 1:
 				t.Errorf("finch asked %d times: %q", len(finch), finch)
@@ -634,4 +594,70 @@ func TestInstallMacosFinch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// writeFakeRuntimes writes fake docker, podman and, unless state is "",
+// finch scripts to dir. Each appends its arguments to $CALLS; docker info
+// answers when docker is true, podman info never; finch exits 1 when state
+// is "!" and otherwise prints $FINCH_STATE for vm status.
+func writeFakeRuntimes(t *testing.T, dir, state string, docker bool) {
+	t.Helper()
+	fake := func(name, body string) {
+		sh := "#!/bin/sh\necho \"" + name + " $*\" >>\"$CALLS\"\n" + body
+		err := os.WriteFile(filepath.Join(dir, name), []byte(sh), 0o755)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dockerExit := "1"
+	if docker {
+		dockerExit = "0"
+	}
+	fake("docker", "exit "+dockerExit+"\n")
+	fake("podman", "exit 1\n")
+	switch state {
+	case "":
+	case "!":
+		fake("finch", "exit 1\n")
+	default:
+		fake("finch", `[ "$*" = "vm status" ] && printf '%s' "$FINCH_STATE"`+"\n")
+	}
+}
+
+// runCheckHosts sources script under bash, sets PATH to fakes only, runs
+// check_host on each host and returns the printed lines, trimmed.
+func runCheckHosts(t *testing.T, bash, script, fakes, state string, hosts []string) []string {
+	t.Helper()
+	// The script prepends Homebrew's directories to PATH when it is
+	// sourced, so the fakes' PATH is set after it.
+	run := `source "$1"; shift; PATH=$FAKES; for h; do check_host "$h"; done`
+	args := append([]string{"-c", run, "test", script}, hosts...)
+	cmd := exec.Command(bash, args...)
+	cmd.Env = append(os.Environ(), "FAKES="+fakes, "CALLS="+filepath.Join(fakes, "calls"),
+		"FINCH_STATE="+state)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		lines = append(lines, strings.TrimSpace(l))
+	}
+	return lines
+}
+
+// finchCalls returns the finch lines of the fakes' call log at path.
+func finchCalls(t *testing.T, path string) []string {
+	t.Helper()
+	log, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	var finch []string
+	for _, l := range strings.Split(string(log), "\n") {
+		if strings.HasPrefix(l, "finch") {
+			finch = append(finch, l)
+		}
+	}
+	return finch
 }
