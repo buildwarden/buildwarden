@@ -253,10 +253,13 @@ func TestDetectRuntimeProbesTheSupportedList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantRan := "finch version\npodman version --format {{.Server.Version}}\n" +
+	// finch's check is its VM's state where it has a VM, its version
+	// query on Linux (finch-version-starts-vm, Decisions 1, 2).
+	wantRan := "finch " + strings.Join(checkQuery("finch"), " ") + "\n" +
+		"podman version --format {{.Server.Version}}\n" +
 		"docker version --format {{.Server.Version}}\n"
 	if string(got) != wantRan {
-		t.Errorf("detection ran %q, want the version query of finch, podman, "+
+		t.Errorf("detection ran %q, want the check of finch, podman, "+
 			"docker in order", got)
 	}
 }

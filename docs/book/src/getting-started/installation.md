@@ -8,7 +8,9 @@ Prerequisites vary by driver:
 
 A container runtime is required. Any of the following will work:
 
-- [Finch](https://github.com/runfinch/finch) (preferred on macOS)
+- [Finch](https://github.com/runfinch/finch) (preferred on macOS; a build
+  starts its VM when it is stopped, see
+  [finch's VM](../guide/configuration.md#finchs-vm))
 - [Podman](https://podman.io/)
 - [Docker](https://docs.docker.com/get-docker/)
 
@@ -312,4 +314,4 @@ warden --help
 warden driver list   # the drivers warden finds, and the file each one runs
 ```
 
-BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).
+BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running; on macOS and Windows a finch whose VM is stopped is passed over for one that is up, and its VM is started only when none is, see [finch's VM](../guide/configuration.md#finchs-vm)). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).

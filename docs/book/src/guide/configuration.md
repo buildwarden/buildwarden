@@ -180,6 +180,9 @@ relay_image = ""           # Relay image override
                            #        or build from source (dev builds)
                            #   "dev" = always build from source
                            #   "ghcr.io/buildwarden/relay:v0.2.0" = specific version
+start_finch_vm = true      # finch on macOS and Windows: a build starts its stopped VM
+                           #   (finch vm start) and says so; false = never, the build
+                           #   fails at its first call to finch (see finch's VM)
 
 [driver.hyperv]
 network = ""               # durable network name (switches <name>-0.., NAT <name>-nat)
@@ -464,13 +467,22 @@ runtime installed outside `PATH` needs its directory added to `PATH`.
 ### Detection
 
 When no level names a runtime, BuildWarden probes `finch`, then `podman`,
-then `docker`. The first one that answers its engine-version query within
-3 seconds is used, by every command, `warden doctor` included: `finch
-version` (which asks nerdctl in finch's VM, and fails when the VM is
-stopped), and `docker version --format '{{.Server.Version}}'` and the
-same for `podman` (on Linux, where podman has no server, it answers with
-its own version). A query that fails or
-prints no version means the runtime is not running.
+then `docker`. The first one that is up, its check answering within 3
+seconds, is used, by every command, `warden doctor` included. For `docker`
+the check is `docker version --format '{{.Server.Version}}'`, and the same
+for `podman` (on Linux, where podman has no server, it answers with its own
+version): a query that fails or prints no version means the runtime is not
+running. For `finch` on macOS and Windows it is `finch vm status`, which
+prints the state of finch's VM: `Running` is up, and anything else is not.
+`finch version` is not used there: it starts a stopped VM before it
+answers. On Linux, finch runs without a VM, and its check is `finch
+version`.
+
+A runtime that is up is chosen over starting finch's VM: with finch's VM
+stopped and podman or docker running, detection uses that one. Only when
+none is up, finch is installed and its VM is stopped is finch the runtime,
+and the build starts its VM, unless `start_finch_vm = false` (see [finch's
+VM](#finchs-vm)).
 
 When both `docker` and `podman` are installed and running, and finch is not,
 `podman` is chosen: detection prefers it, as the open-source, free runtime.
@@ -531,14 +543,14 @@ engine-version query above with up to 10 seconds, fails, and `warden` exits
 failed build:
 
 ```
-[warden] ERROR: container runtime finch is installed but not running (`finch version` failed)
-  To fix: start its VM: finch vm start (or finch vm init the first time); warden doctor checks it
+[warden] ERROR: container runtime podman is installed but not running (`podman version --format '{{.Server.Version}}'` failed)
+  To fix: start its machine: podman machine start (or podman machine init the first time); warden doctor checks it
 ```
 
 `warden doctor` asks a named runtime the same query and waits up to 10
 seconds. A runtime that is not installed or not running blocks it with the
 errors above: it exits 1 and prints no `ok`. Detection is not tried in its
-place.
+place. finch's VM is the exception: see the next section.
 
 When no level names a runtime, `warden doctor` detects it as a build does,
 3 seconds per candidate, so it reports the runtime a build would use. When
@@ -555,6 +567,76 @@ When none answers, detection's own error says that none is running, with
 the fix to start it. At most, doctor waits 45 seconds: 3 seconds for each
 of the three runtimes and then 10 seconds for each again, 39 seconds, plus
 up to 1 second per query for the runtime's CLI to release its output.
+finch is asked again only when its `finch vm status` did not answer in
+time: a VM whose state finch gave is not slow.
+
+### finch's VM
+
+On macOS and Windows, finch runs its containers in a VM. A build whose
+runtime is finch starts its stopped VM, says so, and shows finch's output:
+
+```
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+INFO[0000] Starting existing Finch virtual machine...
+```
+
+The start is the build's first call to finch, after the output directory is
+made, whether finch was named or detected (detected only when no other
+runtime is up). It has no time limit of warden's own: `finch vm start` ends
+when the VM is up or finch gives up, and Ctrl-C stops it. The VM is left
+running after the build, as `finch vm start` by hand leaves it.
+
+`start_finch_vm = false` under `[driver.container]` turns that off. The VM
+is never started: a named finch fails at the build's first call to it, as
+for any runtime that is down, leaving the output directory; a detected one
+is refused before the build starts. The message names the setting and the
+file:
+
+```
+[warden] ERROR: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /src/repo/warden.toml
+```
+
+The key has no flag and no environment variable. To avoid finch altogether,
+name another runtime. A VM that is not stopped is never started, whatever
+the setting says:
+
+```
+[warden] ERROR: container runtime finch is installed but has no VM (`finch vm status`: Nonexistent)
+  To fix: create it: finch vm init
+```
+
+```
+[warden] ERROR: container runtime finch's VM did not start (`finch vm start` exit status 1)
+  To fix: start it by hand and see finch's error: finch vm start
+```
+
+A `finch vm status` that fails, or prints a state other than `Running`,
+`Stopped` or `Nonexistent`, is an error that quotes what it printed, with
+the fix `check finch: finch vm status`.
+
+`warden doctor` never starts the VM. With the VM stopped and the setting
+true (or unset), finch is the runtime a build would start, so doctor reports
+it and is not blocked:
+
+```
+container runtime: finch
+finch's VM is stopped; a build starts it ([driver.container] start_finch_vm is true, the default); to start it now: finch vm start
+ok
+```
+
+With the setting false it is blocked with the error above, as the build
+would fail. A stopped VM whose `finch vm status` answered only doctor's
+second, 10-second ask is one a build that names no runtime skips, as for
+any runtime too slow for detection, so doctor is blocked with the fix to
+name it:
+
+```
+[warden] ERROR: container runtime finch answered `finch vm status` (Stopped) after more than 3 s, so builds skip it
+  To fix: name it: --runtime finch, WARDEN_CTR_CLI=finch or [driver.container] cli = "finch"; a build that names it starts its VM
+```
+
+Docker, podman and finch on Linux, which has no VM, ignore the key.
 
 <!-- TRANSITIONAL(runtime-former-values): this subsection is removed with
      driver/container/runtime_former.go, in the change that prepares 1.0. -->

@@ -142,6 +142,26 @@ installed runtime again with up to 10 seconds; one that answers then is
 running but too slow for detection, and `doctor` is blocked with the fix to
 name it.
 
+finch on macOS and Windows runs in a VM, and is checked with `finch vm
+status`, which never starts it (`finch version` would). A build whose
+runtime is finch starts its stopped VM itself, at its first call to finch,
+printing a line that says so and finch's own output, unless
+`[driver.container] start_finch_vm = false`; then the build fails there
+with the fix to start it, naming the setting:
+
+```toml
+[driver.container]
+start_finch_vm = false   # never start finch's VM; the default is true
+```
+
+With no runtime named, a runtime that is already up is chosen over starting
+finch: a stopped finch is the runtime only when podman and docker are not
+up. `doctor` reports a stopped VM without starting it: with the setting
+true it names finch, prints the line that says a build starts it, and is
+not blocked; with the setting false it is blocked. finch on Linux has no
+VM, keeps its version query, and ignores the key. [finch's
+VM](configuration.md#finchs-vm) has the messages.
+
 The setting belongs to the container driver. A build with a VM driver does
 not read it, so one `warden.toml` can hold `cli` beside the VM drivers'
 settings. `warden clean` is the exception: under `qemu` and `vz` it also
