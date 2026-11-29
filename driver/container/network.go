@@ -48,7 +48,8 @@ var (
 	}
 	// networkInspect runs network inspect of names with the format tmpl.
 	networkInspect = func(tmpl string, names []string) (string, error) {
-		return runCLI(append([]string{"network", "inspect", "--format", tmpl}, names...)...)
+		args := append([]string{"network", "inspect", "--format", tmpl}, names...)
+		return runCLI(args...)
 	}
 	// yieldPause waits before a build that yielded a block tries the next.
 	yieldPause = time.Sleep
@@ -104,7 +105,7 @@ func scanBlocks(rt, name string, w io.Writer) (subnet, error) {
 		if err != nil {
 			err = fmt.Errorf("checking the networks after creating %s: %w", name, err)
 			if rmErr := networkRm(name); rmErr != nil {
-				err = fmt.Errorf("%w; removing %s: %v", err, name, rmErr)
+				err = fmt.Errorf("%w; removing %s: %w", err, name, rmErr)
 			}
 			return subnet{}, err
 		}
@@ -208,8 +209,8 @@ func parseSubnets(out string) ([]network, error) {
 		for _, f := range fields[1:] {
 			_, s, err := net.ParseCIDR(f)
 			if err != nil {
-				return nil, fmt.Errorf("network inspect printed %q, not a name and "+
-					"its subnets: %w", line, err)
+				return nil, fmt.Errorf("network inspect printed %q, "+
+					"not a name and its subnets: %w", line, err)
 			}
 			if len(s.IP) == net.IPv4len {
 				n.subnets = append(n.subnets, s)
