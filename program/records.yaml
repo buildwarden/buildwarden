@@ -167,3 +167,9 @@
   head: 75306b559d2e5cc28aeee069baa1c54ac6e45a42
   ref: v0.7.0-dev.2
   note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-11-29T11:27:13Z
+  by: cloud/20261129T105626Z-2
+  kind: assumed
+  feature: relay-release-forms-spec
+  head: 1939dba
+  note: 'f1-design-r3 settled strategy questions b9-b13 as assumed (recommended (a) each): b9 kit scope incl. Want and Check; b10 names, relay version as free text; b11 the Go relay a known divergence; b12 adoption later by a reconciliation item; b13 the suites check a release against its own manifest. Jeff may call any back at the design review.'
