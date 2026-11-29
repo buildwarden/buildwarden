@@ -160,3 +160,10 @@
   head: 75306b559d2e5cc28aeee069baa1c54ac6e45a42
   ref: '#154'
   note: 'Program sync merged: main 8fafdf2 into program/componentization (d88e25f -> 75306b5), clean merge, wf check -sync passed, REST merge pinned to 26cae80. Brings #149''s Tier1-Allow trailer and #150, so the release gate''s RELAY-05 MUST that failed v0.7.0-dev.1 is suppressed (checked locally: tier1 -base v0.6.0 on 26cae80, 0 MUST).'
+- at: 2026-11-29T11:19:01Z
+  by: cloud/20261129T105626Z
+  kind: tag-due
+  repo: buildwarden/buildwarden
+  head: 75306b559d2e5cc28aeee069baa1c54ac6e45a42
+  ref: v0.7.0-dev.2
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
