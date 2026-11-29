@@ -63,13 +63,20 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**
   section lists each queue item that `follows` this one, as "<slug> (follows <feature>)", or says
-  none (FLOW-09). Record `pr.number` in the queue file. When the queue
+  none (FLOW-09). When `git log --format=%B <trunk>..<head>` has lines
+  matching `^Tier1-Allow:`, a **Tier1-Allow trailers** section lists each
+  such line verbatim, and says: "Merge with a merge commit, or keep these
+  lines in the squash message: tier 1 reads them from the trunk's history,
+  and a squash that drops them fails the next push's `ci` (LINT-04)."
+  Otherwise the body has no such section. Record `pr.number` in the queue file. When the queue
   already records a PR (the item was sent back and is published again),
   push to it and mark it ready (`gh api -X POST
   repos/<owner>/<name>/pulls/<n>/ccr/ready_for_review`); open no second one. Then repair CI:
   at most three attempts per distinct failure, then add a `human` step and
   stop (FLOW-11), for a program item too: its escalation, as FLOW-11 has it. A failure that does not reproduce is a flaky test:
-  quarantine and file it per TEST-04, never retry until green. Set `pr.ci:
+  quarantine and file it per TEST-04, never retry until green. A job
+  cancelled before it ran is FLOW-11's: one re-run per run per head, read
+  from `run_attempt`, never counted as an attempt. Set `pr.ci:
   green` only from a green check run on the PR's head, and wherever you set
   `pr.ci`, set `pr.head` to the commit the result is for (FLOW-08), for each
   pull request the item has.
@@ -95,7 +102,9 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   `origin/<branch>` is still the commit you merged onto. If it merged or
   the branch is gone, discard the local merge, push nothing, and return
   `merged meanwhile`. Otherwise push, and with a PR recorded wait for CI on
-  the new head and set `pr.ci` and `pr.head`. A feature in Publish whose PR
+  the new head and set `pr.ci` and `pr.head`. A job cancelled before it ran
+  is FLOW-11's: one re-run per run per head, read from `run_attempt`, never
+  counted as an attempt. A feature in Publish whose PR
   is not open yet only pushes: `f6-open-pr` follows.
 - `x2-implement` on a process item: after the implementation (by
   `wf-implement`), archive the design on the branch and open the PR as in
@@ -137,8 +146,10 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   record the head with `dist/wf sync-program -state <workflow checkout>
   -repo <code checkout> -checkouts .dev/checkouts -repository R -worker <W>
   -head <the merge commit>` (it refuses a head that is not that merge and
-  nothing more, and prints `review` with the report path when the merge
-  resolved a conflict), then push the branch and open its PR to the
+  nothing more, and one whose resolution edits a rule, machinery or
+  rule-running workflow path (FLOW-01); that refusal is a conflict you
+  cannot resolve, and escalates as below. It prints `review` with the
+  report path when the merge resolved a conflict), then push the branch and open its PR to the
   program trunk. A clean merge: once `dist/wf check -state <workflow
   checkout> -repo <code checkout> -checkouts .dev/checkouts -sync
   -repository R -pr N` passes, point 10 included (never on a failed or
@@ -164,7 +175,9 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
 
 Approve or enable auto-merge on no PR (FLOW-08, LINT-03). Merge one only at
 `f7-merge`, an `f6-merged-<n>` on a program trunk, or the program sync,
-into a program trunk, with `--merge --match-head-commit`, after `wf check`
+into a program trunk, with the REST merge (`gh api -X PUT
+repos/<owner>/<name>/pulls/<n>/merge -f merge_method=merge -f
+sha=<head>`), pinned to the head `wf check` passed, after `wf check`
 passes; never into a trunk, never a squash or rebase, never with
 `--admin`, and never dismiss a finding; never two loop merges into one
 program trunk at once. Never push `main` or a program trunk, force-push,

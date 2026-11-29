@@ -257,9 +257,21 @@ or `docker` fails doctor with the error a build would get
 relay image that is not shaped like an image reference
 ([Configuration](configuration.md#relay-image)). Doctor is also the
 runtime's health check: it asks the runtime it would use, named or
-detected, for its engine's version (`docker version --format '{{.Server.Version}}'`, `podman version --format '{{.Server.Version}}'` or `finch version`) and waits up to 10
+detected, for its engine's version (`docker version --format '{{.Server.Version}}'`, `podman version --format '{{.Server.Version}}'`, or `finch version` on Linux) and waits up to 10
 seconds. A runtime that is not on `PATH`, or whose engine is down or does
 not answer in that time, fails doctor with the fix to install or start it.
+
+finch on macOS and Windows is checked with `finch vm status` instead, the
+state of its VM, and doctor never starts the VM. A stopped VM with
+`[driver.container] start_finch_vm` true (the default) is the one a build
+would start, so doctor reports it on a line under `container runtime:
+finch`, naming the setting and `finch vm start`, and is not blocked: it
+prints `ok` and exits 0. With `start_finch_vm = false` a stopped VM fails
+doctor, as it would fail the build; a VM that does not exist
+(`Nonexistent`), or a state finch does not give, fails it either way.
+A stopped VM whose state finch gave only after detection's 3 seconds fails
+doctor with the fix to name finch, as builds that name no runtime skip it
+([Configuration](configuration.md#finchs-vm)).
 
 With upstream CA paths configured (`WARDEN_UPSTREAM_CA_CERTS`, else `[relay]
 upstream_ca_certs`), every driver's doctor reads them as a build would and

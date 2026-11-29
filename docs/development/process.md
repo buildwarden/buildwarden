@@ -63,6 +63,12 @@ for overlap, and cites what it reuses.
 
 The automated part checks that a non-exempt PR links a design document with valid
 front-matter; the agent part judges whether the design actually covers the change.
+Two kinds of change carry only changes already judged on their own PRs, and are
+not judged again: a push to a trunk or a program trunk, and a program sync's PR
+(FLOW-20), which CI recognizes by its shape: a merge of the program trunk and a
+commit of the trunk on its `sync/program-<sha>` branch, whose conflict
+resolution edits no path FLOW-14 guards. The sync's resolution is judged by its
+tier-2 review (FLOW-08, FLOW-20).
 
 ---
 
@@ -676,6 +682,16 @@ failure before escalating to a `human` step. A failure that does not reproduce i
 treated as a flaky test under TEST-04: quarantined and filed as a defect, never
 retried until green.
 
+A job that was cancelled before any of its steps ran (no runner took it:
+runner capacity, a queue timeout) is not a failure and not an attempt. Any
+loop session, in any phase, re-runs it at most once per workflow run per
+head, in all sessions together: a run whose `run_attempt` is above 1 has had
+its re-run. When the re-run is cancelled the same way, or was already used,
+the session re-runs nothing, records the head's CI as pending with the run's
+URL, and reports it in its return and the run's digest; a later push or the
+human's re-run settles it. A job that ran a step and then failed is a failure
+under the paragraph above.
+
 ---
 
 ### FLOW-12 — Merged designs are archived for reuse
@@ -783,7 +799,9 @@ and CI also run tier 1 built from the merge base's code with the branch's
 configuration (`tools/tier1/rules.yaml` and `golangci.yml`) against the branch,
 and every finding it reports that the branch's tier 1 no longer reports must be
 on a rule an approved `rule_changes` entry names; Review also runs the merge
-base's `wf check`. A configuration edit is an approved path that Review judges.
+base's `wf check`. A program sync's PR (FLOW-01) is not compared so: each
+enforcement change it carries was compared on its own PR, and its resolution
+edits none of these paths. A configuration edit is an approved path that Review judges.
 The agent part judges whether each edit matches the approved wording.
 
 ---

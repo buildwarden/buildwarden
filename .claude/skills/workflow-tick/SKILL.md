@@ -18,10 +18,11 @@ feature's cloud steps.
 ## Never
 
 - Approve or enable auto-merge on any PR. Merge one only at `f7-merge` or
-  the program sync, into a program trunk, with `--merge
-  --match-head-commit`, after `wf check` passes (FLOW-08, LINT-03); never
-  into a trunk, never a squash or rebase, never with `--admin`, and never
-  dismiss a finding. An `f6-merged-<n>` whose work entry is on a program
+  the program sync, into a program trunk, with the REST merge (`gh api -X
+  PUT repos/<owner>/<name>/pulls/<n>/merge -f merge_method=merge -f
+  sha=<head>`), pinned to the head `wf check` passed, after `wf check`
+  passes (FLOW-08, LINT-03); never into a trunk, never a squash or
+  rebase, never with `--admin`, and never dismiss a finding. An `f6-merged-<n>` whose work entry is on a program
   trunk is a loop merge too, under the same gate. Never two loop merges
   into one program trunk at once: `wf next` offers none while another in
   the same repository holds a claim, and under the claim the merge follows
@@ -148,7 +149,9 @@ repos/<owner>/<name>/commits/<sha>/check-runs`) and whether its ruleset
 requires an up-to-date branch (`gh api
 repos/<owner>/<name>/rules/branches/<trunk>`), record both, and pipe the
 command its profile file's `areas.edges` names, run in its checkout, into the
-area check. For this repository:
+area check. A job cancelled before it ran is FLOW-11's: one re-run per run
+per head, read from `run_attempt`, never counted as an attempt. For this
+repository:
 
 ```bash
 dist/wf main -state .dev/workflow -sha <sha> -ci green|red|pending \
