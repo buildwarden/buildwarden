@@ -402,11 +402,20 @@ func versionCommand(name string) string {
 // (finchVMState), not by its version query: finch where it has a VM.
 func checksVMStatus(name string) bool { return name == "finch" && finchHasVM }
 
+// checkQuery is the runtime name's check: `vm status` for finch with a VM,
+// else its version query.
+func checkQuery(name string) []string {
+	if checksVMStatus(name) {
+		return []string{"vm", "status"}
+	}
+	return versionQuery(name)
+}
+
 // checkCommand is the runtime name's check as a user would type it, for
 // messages: `finch vm status` or its version query.
 func checkCommand(name string) string {
 	if checksVMStatus(name) {
-		return "finch vm status"
+		return name + " " + strings.Join(checkQuery(name), " ")
 	}
 	return versionCommand(name)
 }

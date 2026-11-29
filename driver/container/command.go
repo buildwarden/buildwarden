@@ -279,8 +279,7 @@ func clean(_ context.Context, req *drivercmd.CleanRequest) (int, error) {
 }
 
 // attach enters the held build of req.BuildID on the runtime its state file
-// names (DRV-28); a held build's runtime is up, and finch's VM is not
-// started.
+// names (DRV-28); finch's VM is not started.
 func attach(_ context.Context, req *drivercmd.AttachRequest) (int, error) {
 	rt, err := stateRuntime(req.StateFile, req.Settings)
 	if err != nil {
