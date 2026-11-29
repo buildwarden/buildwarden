@@ -4,21 +4,39 @@ priority: 1
 kind: process
 status: in_progress
 round: process
-phase: 1
+phase: 2
 design: docs/design/install-check-finch-vm-stopped.md
 branch: feat/install-check-finch-vm-stopped
 areas:
   - loop
+declared: 56d72a6
 alters_relationships: null
+design_review: process-test
 source: 'Jeff, 2026-11-28, attended macbook session (host:macos-any/macbook.attended-20261129T034957Z): file it. native-loop-fixes-macbook case (4) wants tools/workflow/native/install-macos.sh check to warn when finch''s VM is stopped; it does not, seen 2026-11-23 and again 2026-11-28 on main 09d5fa08 (finch v1.19.0): with the VM Stopped the check passes with no warning in 14 s and the VM is Running after, because check_host''s container-any branch runs `finch info` (install-macos.sh:58), which starts a stopped VM, before wf native -check runs the macos-finch profile check (`finch vm status | grep -qx Running`). Fix: no check starts the VM; the container-any probe uses `finch vm status` for finch (as finch-version-starts-vm does for warden), and a stopped VM is a warn naming `finch vm start`, not a FAIL. Small loop fix, Jeff''s lighter process for loop fixes (2026-11-23); the macbook re-check is native-loop-fixes-macbook''s case (4). Log: native/macos-any/2026-11-28/install-check-finch-stopped.log.'
 steps:
   - id: x1-design
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x2-process-test
+    phase: 2
+    affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261129T105626Z-2
-      expires: 2026-11-29T12:59:22.819487744Z
+      claimed_by: ""
+      expires: null
+  - id: x2-implement
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - x2-process-test
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -37,3 +55,12 @@ history:
   - at: 2026-11-29T10:59:22Z
     by: cloud/20261129T105626Z-2
     event: claimed x1-design until 2026-11-29T12:59:22Z
+  - at: 2026-11-29T11:03:33Z
+    by: cloud/20261129T105626Z-2
+    event: 'declared at 56d72a6: design_review unset -> process-test'
+  - at: 2026-11-29T11:04:01Z
+    by: cloud/20261129T105626Z-2
+    event: done x1-design
+  - at: 2026-11-29T11:04:01Z
+    by: cloud/20261129T105626Z-2
+    event: entered phase 2 (implement)
