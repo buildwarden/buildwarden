@@ -1,6 +1,7 @@
 package container
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -101,8 +102,19 @@ func onlyOnPath(t *testing.T, dir string) {
 
 // The probe asks each runtime for its engine's version, not for `info`,
 // and counts it up only when the query succeeds within the timeout and
-// prints a version (Decision 26, r4).
+// prints a version (Decision 26, r4); finch with a VM, its VM's state,
+// up only when it is Running (finch-version-starts-vm, Decision 1).
 func TestRuntimeAnswersItsVersionQuery(t *testing.T) {
+	for _, hasVM := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finch with a VM %v", hasVM), func(t *testing.T) {
+			withFinchVM(t, hasVM)
+			runtimeAnswersEach(t)
+		})
+	}
+}
+
+// runtimeAnswersEach checks runtimeAnswers on each runtime and reply.
+func runtimeAnswersEach(t *testing.T) {
 	for _, name := range runtimes {
 		for _, tc := range []struct {
 			what string
@@ -157,13 +169,18 @@ func TestVersionQueryPerRuntime(t *testing.T) {
 	}
 }
 
-// A runtime whose query fails is named with the command that was run.
+// A runtime whose query fails is named with the command that was run:
+// finch's version query on Linux, its VM's state where it has one.
 func TestNotAnsweringNamesTheQuery(t *testing.T) {
-	err := notAnswering("finch", "finch, docker")
-	want := "container runtime finch, docker is installed but not running " +
-		"(`finch version` failed)"
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("notAnswering = %v, want %q", err, want)
+	for hasVM, query := range map[bool]string{false: "finch version",
+		true: "finch vm status"} {
+		withFinchVM(t, hasVM)
+		err := notAnswering("finch", "finch, docker")
+		want := "container runtime finch, docker is installed but not running " +
+			"(`" + query + "` failed)"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("notAnswering = %v, want %q", err, want)
+		}
 	}
 }
 
@@ -332,21 +349,31 @@ func wantStartHint(t *testing.T, err error, msg string) {
 // installed runtime twice, once in detection and once in the re-ask, and
 // no more: its worst case is three queries of answerTimeout and three of
 // doctorTimeout.
+//
+// Where finch has a VM, its query that fails gave no Running state and did
+// not time out: it is not slow, and is not asked again (Decision 6).
 func TestDoctorAsksEachRuntimeAtMostTwice(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell-script fakes need a POSIX shell")
 	}
 	for _, tc := range []struct {
-		name string
-		exit map[string]int
-		want string
+		name  string
+		hasVM bool
+		exit  map[string]int
+		want  string
 	}{
-		{"podman up", map[string]int{"finch": 1, "podman": 0, "docker": 0},
+		{"podman up", false, map[string]int{"finch": 1, "podman": 0, "docker": 0},
 			"finch\npodman\n"},
-		{"none up", map[string]int{"finch": 1, "podman": 1, "docker": 1},
+		{"none up", false, map[string]int{"finch": 1, "podman": 1, "docker": 1},
 			"finch\npodman\ndocker\nfinch\npodman\ndocker\n"},
+		{"podman up, finch with a VM", true,
+			map[string]int{"finch": 1, "podman": 0, "docker": 0}, "finch\npodman\n"},
+		{"none up, finch with a VM", true,
+			map[string]int{"finch": 1, "podman": 1, "docker": 1},
+			"finch\npodman\ndocker\npodman\ndocker\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			withFinchVM(t, tc.hasVM)
 			bin, probed := t.TempDir(), filepath.Join(t.TempDir(), "probed")
 			for name, exit := range tc.exit {
 				script := fmt.Sprintf(
@@ -434,7 +461,7 @@ func TestBuildEngineCheckWaitsDoctorTimeout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = checkEngine("podman", set)
+			err = checkEngine(context.Background(), "podman", set, false)
 			if tc.pass && err != nil {
 				t.Fatalf("checkEngine = %v; want the slow podman to pass", err)
 			}
