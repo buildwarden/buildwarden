@@ -110,15 +110,15 @@ steps:
       - f6-consolidate
       - f6-validate-macos-finch
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T042951Z
+      expires: 2026-11-29T06:29:51.616041644Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
-    runs: 5
-    steps: 13
+    runs: 6
+    steps: 14
 questions:
   - id: a2
     kind: assumed
@@ -338,3 +338,6 @@ history:
   - at: 2026-11-29T03:46:11Z
     by: host:macos-finch/macbook.attended-20261129T033923Z
     event: done f6-validate-macos-finch
+  - at: 2026-11-29T04:29:51Z
+    by: cloud/20261129T042951Z
+    event: claimed f6-open-pr until 2026-11-29T06:29:51Z
