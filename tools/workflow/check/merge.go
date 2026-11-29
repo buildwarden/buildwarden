@@ -1,6 +1,7 @@
 package check
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,13 +12,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
-// GitHub is what the merge gate reads from GitHub: a pull request's base and
-// head, the check runs on a commit, and the checks a branch's ruleset
-// requires. Env.GitHub nil reads them with the gh command.
+// GitHub is what the merge gate reads from GitHub: a pull request's base,
+// head and mergeability, the check runs on a commit, and the checks a
+// branch's ruleset requires. Env.GitHub nil reads them with the gh command,
+// each over REST, because GraphQL is refused in Claude Code sessions.
 type GitHub interface {
 	PR(repo string, number int) (PRView, error)
 	CheckRuns(repo, sha string) ([]CheckRun, error)
@@ -25,9 +28,10 @@ type GitHub interface {
 }
 
 // PRView is a pull request as GitHub has it: its base branch, its head
-// commit and its head branch.
+// commit, its head branch, and its mergeable_state, "unknown" while GitHub
+// has not computed it.
 type PRView struct {
-	Base, Head, Branch string
+	Base, Head, Branch, Mergeable string
 }
 
 // CheckRun is one check run on a commit.
@@ -35,11 +39,18 @@ type CheckRun struct {
 	Name, Status, Conclusion string
 }
 
-// ghCLI reads GitHub with the gh command.
-type ghCLI struct{}
+// ghCLI reads GitHub with the gh command. command, nil for the real gh, is
+// how the tests inject its output.
+type ghCLI struct {
+	command func(name string, args ...string) *exec.Cmd
+}
 
-func (ghCLI) run(args ...string) (string, error) {
-	out, err := exec.Command("gh", args...).Output()
+func (g ghCLI) run(args ...string) (string, error) {
+	command := g.command
+	if command == nil {
+		command = exec.Command
+	}
+	out, err := command("gh", args...).Output()
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -52,17 +63,17 @@ func (ghCLI) run(args ...string) (string, error) {
 }
 
 func (g ghCLI) PR(repo string, number int) (PRView, error) {
-	out, err := g.run("pr", "view", strconv.Itoa(number), "-R", repo, "--json",
-		"baseRefName,headRefOid,headRefName", "--jq",
-		`.baseRefName + " " + .headRefOid + " " + .headRefName`)
+	path := "repos/" + repo + "/pulls/" + strconv.Itoa(number)
+	out, err := g.run("api", path, "--jq", `.base.ref + " " + .head.sha + " " + `+
+		`.head.ref + " " + (.mergeable_state // "unknown")`)
 	if err != nil {
 		return PRView{}, err
 	}
 	f := strings.Fields(out)
-	if len(f) != 3 {
-		return PRView{}, fmt.Errorf("gh pr view %d -R %s: %q", number, repo, out)
+	if len(f) != 4 {
+		return PRView{}, fmt.Errorf("gh api %s: %q", path, out)
 	}
-	return PRView{Base: f[0], Head: f[1], Branch: f[2]}, nil
+	return PRView{Base: f[0], Head: f[1], Branch: f[2], Mergeable: f[3]}, nil
 }
 
 func (g ghCLI) CheckRuns(repo, sha string) ([]CheckRun, error) {
@@ -103,6 +114,18 @@ func (e Env) github() GitHub {
 	return ghCLI{}
 }
 
+// mergeableReads and mergeableWait bound point 10's wait while GitHub
+// computes a pull request's mergeability: at most this many reads in all,
+// this far apart (Q3 of the wf-gate-rest design). A variable so the tests
+// need not wait.
+const mergeableReads = 5
+
+var mergeableWait = 2 * time.Second
+
+// mergeableStates are the mergeable_state values in which gh pr merge
+// without --admin merges; any other, unknown included, refuses the merge.
+var mergeableStates = []string{"clean", "unstable", "has_hooks"}
+
 // protectedRe matches the rules a tier-2 MUST finding is never deferred on
 // and never merged over (Decision 10 of the program-north-star design):
 // GLOBAL-06, the SEC rules, RELAY-01 to RELAY-03 and RELAY-05, and FLOW-20,
@@ -114,7 +137,10 @@ var protectedRe = regexp.MustCompile(`^(GLOBAL-06|SEC-[0-9]+|RELAY-0[1235]|FLOW-
 // MergeReady is the merge gate of a pull request into a program trunk
 // (FLOW-08, FLOW-20): it checks the item's pull request in repo against
 // TrunkFor, and each failure names its point. The loop merges only while
-// every point holds, on the head point 2 read, with --match-head-commit.
+// every point holds, on the head point 2 read, with the merge's sha, at
+// once after the gate passes under its claim: point 4 fetches the program
+// trunk and reads its head as origin has it then, and point 10 reads
+// GitHub's mergeable_state.
 func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -141,6 +167,8 @@ func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 	c.gateSecurity(view.Head)
 	c.gateMergedFirst()
 	c.ruleClearance()
+	c.gateMergeable("merge gate 10: GitHub reports the PR mergeable (FLOW-08)",
+		c.pr().Number, view)
 	c.at = c.home
 	return c.out
 }
@@ -251,6 +279,39 @@ func (c *checker) gateHead() (PRView, bool) {
 	return view, base && head
 }
 
+// gateMergeable checks point 10: GitHub reports the pull request mergeable
+// by its base branch's protection for any caller (FLOW-08). The REST merge
+// does not refuse a pull request its caller could merge only by bypassing
+// that protection, as gh pr merge without --admin did on the client, so
+// this point is that refusal. While the state is unknown it reads the pull
+// request again, up to mergeableReads reads counting view's, and never
+// passes on unknown or on a head other than view's.
+func (c *checker) gateMergeable(name string, number int, view PRView) {
+	state := view.Mergeable
+	reads := 1
+	for ; state == "unknown" && reads < mergeableReads; reads++ {
+		time.Sleep(mergeableWait)
+		again, err := c.env.github().PR(c.at.name, number)
+		if err != nil {
+			c.add(name, false, "%v", err)
+			return
+		}
+		if again.Head != view.Head {
+			c.add(name, false, "head moved: read %s, then %s", short(view.Head),
+				short(again.Head))
+			return
+		}
+		state = again.Mergeable
+	}
+	if state == "unknown" {
+		c.add(name, false, "mergeable_state unknown after %d reads: GitHub has not "+
+			"computed mergeability", reads)
+		return
+	}
+	c.add(name, slices.Contains(mergeableStates, state), "mergeable_state %s",
+		orNone(state))
+}
+
 // passed are the conclusions a check run may end with for the gate.
 var passed = []string{"success", "skipped", "neutral"}
 
@@ -297,9 +358,19 @@ func (c *checker) gateChecks(head string) {
 			strings.Join(required, ", "))))
 }
 
-// gateContains checks point 4: the head contains the program trunk's head.
+// gateContains checks point 4: the head contains the program trunk's head,
+// fetched first, so that under the loop merge's claim the gate reads the
+// program trunk as it is when the loop merges (FLOW-08). Another loop merge
+// in the repository is not taken meanwhile (wf next's serialization), and a
+// head that moved anyway fails the merge pinned to the head.
 func (c *checker) gateContains(head string) {
 	const name = "merge gate 4: the branch contains the program trunk (FLOW-08)"
+	ref := c.at.against
+	if _, err := c.git("fetch", "-q", "origin",
+		"+refs/heads/"+ref+":refs/remotes/origin/"+ref); err != nil {
+		c.add(name, false, "the program trunk not fetched: %v", err)
+		return
+	}
 	_, err := c.git("merge-base", "--is-ancestor", c.trunk(), head)
 	c.add(name, err == nil, "%s is an ancestor of %s", c.trunk(), short(head))
 }
@@ -555,48 +626,303 @@ func SyncHead(env Env, repo, head string) (branch string, clean bool, err error)
 }
 
 // syncHead returns the trunk commit the sync head merges, its second
-// parent, and whether the merge is clean, or why it is not a sync head.
+// parent, and whether the merge is clean, or why it is not a sync head. It
+// reads the shape as SyncShape does (syncParents), with origin/<program
+// trunk> as the base, and is stricter: the first parent is that head itself.
 func (c *checker) syncHead(head string) (string, bool, error) {
 	pt := c.state().Config.ProgramTrunkOf(c.at.name)
 	if pt == "" {
 		return "", false, fmt.Errorf("config.yaml records no program trunk for %s",
 			c.at.name)
 	}
-	parents, err := c.git("rev-list", "--parents", "-n", "1", head)
-	if err != nil {
-		return "", false, err
-	}
-	ps := strings.Fields(parents)
-	if len(ps) != 3 {
-		return "", false, fmt.Errorf("%s is not a merge of two commits", short(head))
-	}
 	ptHead, err := c.git("rev-parse", "origin/"+pt)
 	if err != nil {
 		return "", false, err
 	}
-	if ps[1] != ptHead {
+	ps, why, err := syncParents(c.dir(), "origin/"+pt, head, "origin/"+c.at.trunk)
+	if err != nil {
+		return "", false, err
+	}
+	if ps == nil {
+		return "", false, errors.New(why[0])
+	}
+	if ps[0] != ptHead {
 		return "", false, fmt.Errorf("%s's first parent %s is not origin/%s %s: the "+
 			"head carries more than the sync's merge, or the program trunk moved",
-			short(head), short(ps[1]), pt, short(ptHead))
+			short(head), short(ps[0]), pt, short(ptHead))
 	}
-	_, err = c.git("merge-base", "--is-ancestor", ps[2], "origin/"+c.at.trunk)
-	if err != nil {
-		return "", false, fmt.Errorf("%s's second parent %s is not in origin/%s",
-			short(head), short(ps[2]), c.at.trunk)
+	if len(why) > 0 {
+		return "", false, errors.New(why[0])
 	}
-	return ps[2], c.cleanMerge(head, ps[1], ps[2]), nil
+	return ps[1], c.cleanMerge(head, ps[0], ps[1]), nil
 }
 
 // cleanMerge reports whether head's tree is the one git's own merge of the
 // two parents writes, with no conflict: a merge with no resolution in it. A
 // git that cannot say is read as a resolution, which needs its review.
 func (c *checker) cleanMerge(head, a, b string) bool {
-	tree, err := c.git("merge-tree", "--write-tree", a, b)
-	if err != nil {
-		return false
+	res, err := resolution(c.dir(), head, a, b)
+	return err == nil && len(res) == 0
+}
+
+// NotSyncError says why a head is not a program sync's: each condition of
+// SyncShape it fails.
+type NotSyncError struct {
+	Why []string
+}
+
+func (e *NotSyncError) Error() string { return strings.Join(e.Why, "; ") }
+
+// SyncShape is a program sync's pull request as CI recognizes it (FLOW-01,
+// FLOW-20): head, on branch sync/program-<hex>, is a merge of exactly two
+// parents, the first an ancestor of base (the pull request's base commit on
+// the program trunk), the second an ancestor of trunk whose hash starts with
+// <hex>. repo is the checkout. It returns the resolution: each path where
+// head's tree differs from git's own merge of the two parents, and each
+// path that merge leaves conflicted, sorted. A head of another shape is a
+// *NotSyncError naming every condition it fails; any other error is git's,
+// and says nothing about the shape.
+func SyncShape(repo, base, branch, head, trunk string) ([]string, error) {
+	m := syncBranchRe.FindStringSubmatch(branch)
+	var why []string
+	if m == nil {
+		why = append(why, fmt.Sprintf("the branch %s is not sync/program-<sha>", branch))
 	}
-	own, err := c.git("rev-parse", head+"^{tree}")
-	return err == nil && strings.Fields(tree)[0] == own
+	ps, more, err := syncParents(repo, base, head, trunk)
+	if err != nil {
+		return nil, err
+	}
+	why = append(why, more...)
+	if ps != nil && m != nil && !strings.HasPrefix(ps[1], m[1]) {
+		why = append(why, fmt.Sprintf("the second parent %s does not start with the "+
+			"branch's %s", short(ps[1]), m[1]))
+	}
+	if len(why) > 0 {
+		return nil, &NotSyncError{Why: why}
+	}
+	return resolution(repo, head, ps[0], ps[1])
+}
+
+// syncParents reads the shape SyncShape and syncHead share: head's two
+// parents, the first an ancestor of base and the second of trunk. It returns
+// the parents, nil when head is not a merge of two, and each condition that
+// fails; an error is git's.
+func syncParents(dir, base, head, trunk string) ([]string, []string, error) {
+	out, err := gitAt(dir, "rev-list", "--parents", "-n", "1", head)
+	if err != nil {
+		return nil, nil, err
+	}
+	ps := strings.Fields(out)[1:]
+	if len(ps) != 2 {
+		return nil, []string{fmt.Sprintf("%s is not a merge of two commits", short(head))},
+			nil
+	}
+	var why []string
+	for _, p := range []struct{ commit, ref, which string }{
+		{ps[0], base, "first"}, {ps[1], trunk, "second"},
+	} {
+		in, err := ancestorAt(dir, p.commit, p.ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !in {
+			why = append(why, fmt.Sprintf("%s's %s parent %s is not in %s",
+				short(head), p.which, short(p.commit), p.ref))
+		}
+	}
+	return ps, why, nil
+}
+
+// resolution returns the paths where head's tree differs from git's own
+// merge of a and b, with each path that merge leaves conflicted, sorted.
+func resolution(dir, head, a, b string) ([]string, error) {
+	tree, conflicted, err := mergeTree(dir, a, b)
+	if err != nil {
+		return nil, err
+	}
+	diff, err := gitAt(dir, "diff", "--name-only", "--no-renames", "-z", tree, head)
+	if err != nil {
+		return nil, err
+	}
+	paths := conflicted
+	for _, p := range strings.Split(diff, "\x00") {
+		if p != "" && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	slices.Sort(paths)
+	return paths, nil
+}
+
+// mergeTree is git's own merge of a and b: the tree it writes, conflict
+// markers and all, and the paths it leaves conflicted.
+func mergeTree(dir, a, b string) (string, []string, error) {
+	cmd := exec.Command("git", "merge-tree", "--write-tree", "--name-only",
+		"--no-messages", a, b)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	// Exit status 1 is a merge with conflicts: the tree, then the files.
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) || lines[0] == "" {
+		return "", nil, fmt.Errorf("git merge-tree --write-tree %s %s: %v: %s", short(a),
+			short(b), err, strings.TrimSpace(stderr.String()))
+	}
+	var conflicted []string
+	for _, p := range lines[1:] {
+		if p != "" && !slices.Contains(conflicted, p) {
+			conflicted = append(conflicted, p)
+		}
+	}
+	return lines[0], conflicted, nil
+}
+
+// GuardedResolution returns the paths of a sync's resolution that FLOW-14
+// guards, which a sync resolution may not edit (FLOW-01, FLOW-20): a rule or
+// machinery path of the classification built from the profile file at
+// either of head's parents, or a workflow file whose change from git's own
+// merge of the parents to head touches a rule-running job
+// (workflowGuardChanged). repo is the checkout and profile the profile
+// file's path in it; empty, the repository has not adopted and guards
+// nothing. A profile at neither parent, or a workflow that does not parse
+// on either side, is an error: the caller cannot say, and fails closed.
+func GuardedResolution(repo, profile, head string, paths []string) ([]string, error) {
+	if profile == "" || len(paths) == 0 {
+		return nil, nil
+	}
+	out, err := gitAt(repo, "rev-list", "--parents", "-n", "1", head)
+	if err != nil {
+		return nil, err
+	}
+	ps := strings.Fields(out)[1:]
+	if len(ps) != 2 {
+		return nil, fmt.Errorf("%s is not a merge of two commits", short(head))
+	}
+	var ks []classifier
+	for _, p := range ps {
+		text, err := blobAt(repo, p, profile)
+		if err != nil {
+			return nil, err
+		}
+		if text == nil {
+			continue
+		}
+		name := profile + " at " + short(p)
+		prof, err := ParseProfile(name, text)
+		if err != nil {
+			return nil, err
+		}
+		k, err := newClassifier(name, profile, prof.Rules)
+		if err != nil {
+			return nil, err
+		}
+		ks = append(ks, k)
+	}
+	if len(ks) == 0 {
+		return nil, fmt.Errorf("the profile file %s is at neither parent of %s", profile,
+			short(head))
+	}
+	tree, conflicted, err := mergeTree(repo, ps[0], ps[1])
+	if err != nil {
+		return nil, err
+	}
+	var guarded []string
+	for _, p := range paths {
+		hit, err := guardedPath(repo, ks, tree, head, p, slices.Contains(conflicted, p))
+		if err != nil {
+			return nil, err
+		}
+		if hit {
+			guarded = append(guarded, p)
+		}
+	}
+	return guarded, nil
+}
+
+// guardedPath reports whether one resolution path is guarded by any of the
+// classifications ks; a workflow file is compared from tree to head. A
+// conflicted workflow file is guarded: git's own merge left it with conflict
+// markers, so there is no clean version to compare with, and FLOW-20 keeps
+// the program trunk off .github/, so it should not conflict there at all.
+func guardedPath(repo string, ks []classifier, tree, head, p string, conflicted bool,
+) (bool, error) {
+	for _, k := range ks {
+		if k.kindOf(p) != ordinary {
+			return true, nil
+		}
+	}
+	if !strings.HasPrefix(p, workflowsDir) ||
+		!strings.HasSuffix(p, ".yml") && !strings.HasSuffix(p, ".yaml") {
+		return false, nil
+	}
+	if conflicted {
+		return true, nil
+	}
+	before, err := blobAt(repo, tree, p)
+	if err != nil {
+		return false, err
+	}
+	after, err := blobAt(repo, head, p)
+	if err != nil {
+		return false, err
+	}
+	for _, k := range ks {
+		if k.runs == nil {
+			continue
+		}
+		changed, err := workflowGuardChanged(k.runs, before, after)
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", p, err)
+		}
+		if changed {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// blobAt is the file at path in rev, nil when rev has none there.
+func blobAt(dir, rev, path string) ([]byte, error) {
+	ls, err := gitAt(dir, "ls-tree", rev, "--", path)
+	if err != nil || ls == "" {
+		return nil, err
+	}
+	cmd := exec.Command("git", "cat-file", "blob", rev+":"+path)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git cat-file blob %s:%s: %v: %s", short(rev), path, err,
+			strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+// gitAt runs git in dir and returns its trimmed output.
+func gitAt(dir string, args ...string) (string, error) {
+	return (&checker{env: Env{Repo: dir}, f: &queue.Feature{}}).git(args...)
+}
+
+// ancestorAt reports whether a is an ancestor of b in dir. Exit status 1 is
+// "not an ancestor"; any other failure is an error, never read as one.
+func ancestorAt(dir, a, b string) (bool, error) {
+	cmd := exec.Command("git", "merge-base", "--is-ancestor", a, b)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return false, nil
+	}
+	return false, fmt.Errorf("git merge-base --is-ancestor %s %s: %v: %s", a, b, err,
+		strings.TrimSpace(stderr.String()))
 }
 
 // SyncReady is the program sync's gate (FLOW-08, FLOW-20, Decision 14): the
@@ -608,7 +934,8 @@ func (c *checker) cleanMerge(head, a, b string) bool {
 // required ones passed; the head contains both the trunk's and the program
 // trunk's heads; and, when the merge's tree is not git's clean merge (a
 // conflict resolution), the tier-2 report of the head, under SyncReportDir,
-// has no open MUST finding (point 5, read as the merge gate reads it).
+// has no open MUST finding (point 5, read as the merge gate reads it); and
+// GitHub reports the pull request mergeable (point 10).
 func SyncReady(env Env, repo string, number int) []Result {
 	f := &queue.Feature{Repos: []string{repo}}
 	c := newChecker(env, f)
@@ -635,6 +962,8 @@ func SyncReady(env Env, repo string, number int) []Result {
 	if !clean {
 		c.syncReport(view.Head)
 	}
+	c.gateMergeable("sync gate 10: GitHub reports the PR mergeable (FLOW-08, FLOW-20)",
+		number, view)
 	return c.out
 }
 

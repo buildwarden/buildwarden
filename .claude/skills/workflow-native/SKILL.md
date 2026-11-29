@@ -27,7 +27,14 @@ Arguments:
   the prompt says **sessions not recorded** (FLOW-18), take no led step this
   run, validate as usual, and put that line first in the digest file. When it
   names **leftovers** (a `.scratch/` worktree or branch the wrapper's cleanup
-  kept, FLOW-16), list them under **Notes** in the digest. With nothing else
+  kept, FLOW-16), list them under **Notes** in the digest. When it says
+  **Unfinished** (an earlier run ended unfinished, and the wrapper saved its
+  workflow changes under `.scratch/leftover/<run>/`: `uncommitted.patch`,
+  `untracked.tar` and `commits/`), read them, record the evidence they hold
+  on their steps and backlog entries as `dist/wf done`, `dist/wf release` or
+  a backlog note, and name the run under **Notes**; the wrapper released
+  that run's leases, and removes the directory once this run ends finished.
+  When it names **tags due**, do them first (**Tags**). With nothing else
   to do, end the run without claiming anything.
 
 ## Never (unattended)
@@ -35,7 +42,8 @@ Arguments:
 The `workflow-tick` skill's Never list applies, without its loop merges: no
 merge of any PR, into a trunk or a program trunk, no approval or
 auto-merge (`settings.native.json` denies `gh pr merge`); no push to `main`
-or a program trunk, no tag, force-push or remote branch delete; no edits to
+or a program trunk, no tag but a due one, by `native-tag.sh` (**Tags**), no
+force-push or remote branch delete; no edits to
 `docs/development/`, `.claude/` or `tools/workflow/`, except a rule change the
 feature's design review approved, in its `paths` (FLOW-14), and never a loop
 rule or its enforcement (LOOP-09); no secrets in prompts; no change to a
@@ -48,13 +56,22 @@ it in the queue and the digest instead), and never change anything on the
 machine outside the checkout, the documented caches, and the VMs, images and
 containers this session creates. And:
 
+- never end the run while a command this session started in the
+  background is still running: a command that fits the Bash tool's
+  timeout runs in the foreground; a longer one is waited for, in bounded
+  waits, until it exits, or stopped and its case recorded as not run
+  (release the step, or keep the backlog entry open, with the reason),
+  before the digest is written. The wrapper counts a run whose digest it
+  cannot find, or that left a background process, as unfinished;
+
 - no step of an item with an open blocking question or a spent runaway
   budget, which `wf next` now enforces for every worker but a human (FLOW-07,
   FLOW-13);
 - no push but by `dist/wf commit` (the workflow branch) and
   `tools/workflow/native/native-push.sh <name>` (a feature branch, FLOW-17),
   or `native-push.sh <name> <owner>/<repo>` for a branch in a second
-  repository's clone;
+  repository's clone, and `tools/workflow/native/native-tag.sh
+  <owner>/<repo> <tag>` (a due tag);
 - no `git -C ... commit -m`: a commit message goes in `.scratch/<name>.msg`
   and is committed with `git -C .scratch/<name> commit -F ../<name>.msg`,
   never `-m`, and never `git -C ... log --grep push`, because the deny
@@ -106,6 +123,31 @@ on its trunk (`dist/wf native -state .dev/workflow -repo . -machine <machine>
 command that takes `-repo`. `wf next` offers this machine only the steps
 of repositories it lists (FLOW-04).
 
+## Tags
+
+Attended or unattended, before the batch and outside the native budget
+(nothing from Merge on counts, FLOW-13): `dist/wf tags-due -state
+.dev/workflow -machine <machine>` lists the tags the cloud recorded as due
+in the repositories this machine lists, one a line as
+`<repo>\t<tag>\t<commit>\t<program trunk>\t<due since>`. For each, in order:
+
+1. `tools/workflow/native/native-tag.sh <repo> <tag>`, from the checkout
+   root. It creates the tag only as `wf tags-due` lists it: an annotated
+   tag at the due commit, pushed create-only with this machine's
+   credentials, which starts the repository's release workflow.
+2. On success: `dist/wf record -state .dev/workflow -worker $W -kind tag
+   -repository <repo> -head <commit> -ref <tag> -note "created by
+   native-tag.sh"`, then `dist/wf commit -state .dev/workflow -worker $W -m
+   "tag <repo> <tag>" program/records.yaml`.
+3. Refused with "the remote already has <tag> at <commit>" and that commit
+   is the due one: another machine created it. Record it as in 2; `wf
+   record` refusing it as already recorded means it is recorded. Go on.
+4. Any other refusal, or the remote's tag at another commit: the tag stays
+   due. List it under **Blocked on Jeff** with the refusal line, and notify
+   Jeff (the PushNotification tool when available). No retry by another
+   route, and never a `git tag` or `git push` of a tag by hand
+   (GLOBAL-10, FLOW-17).
+
 ## Collect the batch
 
 For each host this session serves:
@@ -138,9 +180,23 @@ plan names and `make deadcode` where the backlog asks for it.
 
 Led steps (Branch setup through Guide of an item this host leads) and any
 other design or implementation step with host affinity: check out the
-feature branch in a worktree `.scratch/<item>` (`git worktree add
-.scratch/<item> feat/<item>`, or `-b feat/<item> origin/main` at Branch
-setup), never in the wrapper's checkout, which stays on `main`. Dispatch to
+feature branch in a worktree `.scratch/<item>`, never in the wrapper's
+checkout, which stays on `main`:
+
+- Branch setup: run `dist/wf trunk -state .dev/workflow -feature <item>`
+  first and use its first field, `<trunk>`, literally (no command
+  substitution, which the allowlist matcher cannot see through): `git
+  worktree add .scratch/<item> -b feat/<item> origin/<trunk>`. A program
+  item's trunk is its program trunk (FLOW-20).
+- A later step, no worktree yet: `git worktree add .scratch/<item>
+  feat/<item>`.
+- A worktree kept from an earlier night (the wrapper keeps it while the
+  item is open): no `worktree add`; `git -C .scratch/<item> merge
+  --ff-only origin/feat/<item>`. A refused fast-forward (local commits not
+  pushed) is pushed first with `native-push.sh`, or the step released with
+  the reason; never a reset or a force-push (FLOW-17).
+
+Dispatch to
 the phase agent as in `workflow-tick` step 2.4, telling it the worktree, and
 finish as in its step 2.5. On this machine every commit of the branch is
 `git -C .scratch/<item> commit -F ../<item>.msg`, the message written to
@@ -148,14 +204,26 @@ finish as in its step 2.5. On this machine every commit of the branch is
 (FLOW-17), is `tools/workflow/native/native-push.sh <item>`, which pushes
 only the checked-out `feat/<item>` of an item in progress, fast-forward only.
 A branch of the item in a second repository it works in is worked in that
-repository's clone: `git -C .dev/checkouts/<owner>/<repo> fetch origin`, then
-`git -C .dev/checkouts/<owner>/<repo> worktree add
-../../../../.scratch/<owner>/<repo>/<item> feat/<item>`, committed with `git
--C .scratch/<owner>/<repo>/<item> commit -F ../<item>.msg` (the message at
-`.scratch/<owner>/<repo>/<item>.msg`) and pushed with
-`tools/workflow/native/native-push.sh <item> <owner>/<repo>`; no other git
-command runs in the clone, which the wrapper resets to its trunk at its next
-run.
+repository's clone, after `git -C .dev/checkouts/<owner>/<repo> fetch
+origin`:
+
+- Branch setup: `dist/wf trunk -state .dev/workflow -feature <item>
+  -repository <owner>/<repo>`, its first field used literally as above, then
+  `git -C .dev/checkouts/<owner>/<repo> worktree add -b feat/<item>
+  ../../../../.scratch/<owner>/<repo>/<item> origin/<trunk>`.
+- A later step, no worktree yet: `git -C .dev/checkouts/<owner>/<repo>
+  worktree add ../../../../.scratch/<owner>/<repo>/<item> feat/<item>`.
+- A worktree kept from an earlier night: no `worktree add`; `git -C
+  .scratch/<owner>/<repo>/<item> merge --ff-only origin/feat/<item>`, a
+  refused fast-forward handled as above.
+
+It is committed with `git -C .scratch/<owner>/<repo>/<item> commit -F
+../<item>.msg` (the message at `.scratch/<owner>/<repo>/<item>.msg`) and
+pushed with `tools/workflow/native/native-push.sh <item> <owner>/<repo>`;
+its scripts run as `tools/workflow/native/native-run.sh --
+.scratch/<owner>/<repo>/<item>/tools/<path> ...`, as for this repository's.
+No other git command runs in the clone, which the wrapper resets to its
+trunk at its next run.
 
 Keep the lease while working: before each phase-agent dispatch, and at each
 checkpoint push, when less than half the lease is left, renew it with
@@ -218,13 +286,16 @@ release of stale leases never frees an attended session's, so a lease left
 here runs to its expiry. Finish with a summary per branch.
 
 Unattended: write the run's own file,
-`.dev/workflow/digest/<YYYY-MM-DD>/<UTC start>-host-<machine>.md`
-(America/Los_Angeles date), starting with a
+`.dev/workflow/digest/<YYYY-MM-DD>/<run>-host-<machine>.md`
+(America/Los_Angeles date; `<run>` is the part of the session id after
+`<machine>.`, e.g. `20261122T124005Z-host-macbook.md`, which is how the
+wrapper finds it), starting with a
 `## Run host:<machine>/<timestamp>` heading (after the "sessions not recorded
 (FLOW-18)" line when the prompt has it), and run
 `dist/wf digest -state .dev/workflow`, which builds the day's page; checked
 against LOOP-06's list before the commit, with
-**Moved** (per host and branch: what ran, pass or fail, evidence; for each
+**Moved** (each tag created, with its repository and commit; per host and
+branch: what ran, pass or fail, evidence; for each
 queue step, the item with its kind and FLOW-05 class, and the branch head it
 left; a **Specification changes** line under a step that
 changed a specification, LOOP-02; on a review step's line, tier 1's result and
@@ -232,7 +303,7 @@ the tier-2 findings counted by severity, with the report's path, LINT-05;
 each lead this run set or cleared, with `wf new -lead` or `wf lead`, from its
 history line),
 **Blocked on Jeff** (anything this machine cannot do: a missing tool, a
-failure that needs a decision), **Follow-ups filed** (each as
+failure that needs a decision, each tag `native-tag.sh` refused), **Follow-ups filed** (each as
 "<slug> (follows <item>)", so Jeff can say otherwise; "none" when none),
 **Spent** (steps and
 backlog entries against the native budget, a led step counting one like a

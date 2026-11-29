@@ -34,7 +34,8 @@
 //	wf program-body -state DIR [-repository OWNER/NAME]
 //	wf reestimate -state DIR -worker W -feature F
 //	wf tag-next -state DIR -repo DIR [-checkouts DIR] [-repository OWNER/NAME]
-//	            [-rc -feature F]
+//	            [-rc -feature F] [-due -worker W]
+//	wf tags-due -state DIR [-machine M]
 //	wf review-human -state DIR -worker W -feature F -why TEXT
 //	wf move     -state DIR -worker human/NAME -feature F -to N [-why TEXT]
 //	wf urgent   -state DIR -worker human/NAME -feature F [-clear]
@@ -56,6 +57,7 @@
 //	wf budget   -state DIR [-native]
 //	wf migrate  -state DIR -worker W [-done]
 //	wf drops    -repo DIR [-base REV | -state DIR] -main FILE -branch FILE [-head REV]
+//	wf sync-shape -repo DIR -base SHA -branch REF -head SHA -trunk REF -profile FILE
 //
 // An open item's priority is its position in FLOW-05's order, 1 for the
 // first; a done item has none once queue/done/ exists (FLOW-05). Every
@@ -128,8 +130,12 @@
 // sync/program-<trunk sha>; it waits while a program-sync-<sha> item that
 // works in the repository is open. With -head, once the sync branch's merge
 // is made and before it is pushed, it checks that the head is that merge and
-// nothing more and records it (a sync record), the head the sync gate's
-// point 2 reads. check -sync is the sync's gate (check.SyncReady). new -escalate files an
+// nothing more, and that its resolution edits no path FLOW-14 guards
+// (check.GuardedResolution: a rule or machinery path, or a workflow change
+// that touches a rule-running job), and records it (a sync record), the head
+// the sync gate's point 2 reads. A guarded resolution is refused and nothing
+// is recorded: the sync escalates as a conflict the loop cannot resolve
+// (FLOW-01, FLOW-20). check -sync is the sync's gate (check.SyncReady). new -escalate files an
 // item, such as program-sync-<sha>, whose first step is a human escalation
 // carrying TEXT.
 //
@@ -157,7 +163,7 @@
 // answered by reestimate, which raises its estimate to its spend so far and
 // is the cloud's only then; status names an item that needs it.
 //
-// tag-next prints the pre-release tags the loop may push on a program
+// tag-next prints the pre-release tags the loop may create on a program
 // trunk's head, vX.Y.Z-dev.N after the latest release without a suffix
 // (<directory>/vX.Y.Z-dev.N per changed specification, the harness first),
 // or "none" with why: the last merge changed no consumable, the head is
@@ -169,7 +175,16 @@
 // repository is open, the head's checks are green, and every module of
 // another configured repository a go.mod at the head requires is pinned at
 // that repository's latest tag, pre-releases included, read in its clone
-// under -checkouts (a17 (a)).
+// under -checkouts (a17 (a)). A tag recorded as due counts as taken, and a
+// head with a pre-release due gets none. tag-next -due -worker W appends a
+// tag-due record for each tag, at the head it checked, and prints "due" with
+// the repository, tag and head: a cloud session creates no tag (FLOW-17).
+// record refuses a second tag-due or tag record for one repository and tag.
+// tags-due prints each tag due (a tag-due record and no tag record for it)
+// in a repository machine M lists in hosts.yaml, or in every repository
+// without -machine: repository, tag, commit, program trunk and when it was
+// recorded due. gate wakes a machine for each, and native-tag.sh, run by
+// the native session, creates only a tag tags-due lists.
 //
 // new -lead, and lead for an item already queued or in progress, name the
 // host name whose machines take a feature's cloud steps of Branch setup
@@ -317,8 +332,10 @@
 // candidate fails validation or puts an item outside its areas.
 //
 // gate is the scheduled native session's go/no-go (FLOW-09): it exits 0 when
-// machine M (hosts.yaml) has a ready host step, or open backlog gaps and main
-// or a waiting branch moved since the stamp; 3 when idle. -record writes the
+// machine M (hosts.yaml) has a ready host step, a tag due in a repository it
+// lists (a "tag" line with the repository and the tag, FLOW-17), or open
+// backlog gaps and main or a waiting branch moved since the stamp; 3 when
+// idle. -record writes the
 // stamp after a finished session.
 //
 // budget prints the steps one run may take: run_budget, or with -native the
@@ -331,6 +348,16 @@
 // branch's own, both over the diff from REV to -head (default HEAD). It
 // fails when the branch's report drops a finding on a rule no approved
 // rule_changes entry names.
+//
+// sync-shape reads no queue either: it is CI's recognition of a program
+// sync's pull request (FLOW-01, FLOW-14, FLOW-20), run by main.yml's program
+// sync step. -head on -branch must be a merge of two parents, the first an
+// ancestor of -base (the PR's base commit) and the second of -trunk, whose
+// hash the branch, sync/program-<sha>, names, and its resolution (where its
+// tree differs from git's own merge of the two) may edit no path FLOW-14
+// guards under -profile at either parent. Exit 0 prints "sync <head>
+// merges <second> into <first>"; 1 prints each failed condition, and the PR
+// is judged as any PR; 2 is a usage or git error, judged the same.
 package main
 
 import (
@@ -352,7 +379,8 @@ const usage = "usage: wf " +
 	"validate|status|next|claim|renew|release|check|done|answer|back|new|hold|move|urgent|" +
 	"lead|trunk|" +
 	"state-step|declare|" +
-	"relate|relations|stale|commit|main|digest|areas|gate|budget|migrate|drops [flags]"
+	"relate|relations|stale|commit|main|digest|areas|gate|tags-due|budget|migrate|" +
+	"drops|sync-shape [flags]"
 
 // errIdle is gate's "nothing to do", exit status 3.
 var errIdle = errors.New("idle")
@@ -366,7 +394,7 @@ type opts struct {
 	repos, areas, seams, adopts, with, message, claimed       string
 	rev, edges, repository                                    string
 	urgent, clear, check, list, clones, prepare, program      bool
-	sync, rc                                                  bool
+	sync, rc, due                                             bool
 	pr                                                        int
 	escalate, ref, since                                      string
 	// given holds the names of the flags the command line set, for a flag
@@ -392,6 +420,10 @@ func main() {
 			os.Exit(3)
 		}
 		fmt.Fprintln(os.Stderr, "wf:", err)
+		var xe *exitError
+		if errors.As(err, &xe) {
+			os.Exit(xe.code)
+		}
 		var ce *queue.CommitError
 		if errors.As(err, &ce) {
 			os.Exit(ce.Code)
@@ -401,11 +433,11 @@ func main() {
 }
 
 func run(cmd string, args []string, now time.Time) error {
-	if cmd == "main" {
-		return mainCmd(args)
-	}
-	if cmd == "rules" {
-		return rulesCmd(args)
+	// These read no queue and parse their own flags.
+	if own, ok := map[string]func([]string) error{
+		"main": mainCmd, "rules": rulesCmd, "sync-shape": syncShapeCmd,
+	}[cmd]; ok {
+		return own(args)
 	}
 	o := opts{now: now}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
@@ -434,6 +466,8 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.IntVar(&o.pr, "pr", 0, "check -sync: the sync's pull request number")
 	fs.BoolVar(&o.rc, "rc", false, "tag-next: the release candidates, once -feature, "+
 		"the component's last phase, has merged (FLOW-20, a17)")
+	fs.BoolVar(&o.due, "due", false, "tag-next: record each tag as due (a tag-due "+
+		"record at the head checked) for a native session to create (FLOW-17)")
 	fs.StringVar(&o.ref, "ref", "",
 		"record: what the decision is about: a PR (#N), a finding's id, a tag, an item; "+
 			"for a security-note, design or diff")
@@ -460,7 +494,9 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.BoolVar(&o.clones, "clones", false,
 		"native: print each second repository the machine lists, with its trunk")
 	fs.BoolVar(&o.prepare, "prepare", false,
-		"native: run the profiles' native.prepare for the machine's hosts")
+		"native: run the profiles' native.prepare for the machine's hosts, a #! script "+
+			"through its interpreter on Windows; a failure prints a stale line with "+
+			"its cause")
 	fs.StringVar(&o.repository, "repository", "",
 		"areas: owner/name, the repository whose map under repos/ to read; its tree is "+
 			"its clone under -checkouts")
@@ -494,7 +530,7 @@ func run(cmd string, args []string, now time.Time) error {
 		"new: the position asked for, 1 first, kept as nearly as the item's class allows")
 	fs.IntVar(&o.estSteps, "estimate-steps", 0, "new: estimated steps")
 	fs.IntVar(&o.estRuns, "estimate-runs", 0, "new: estimated runs")
-	fs.StringVar(&o.machine, "machine", "", "gate: the machine's name in hosts.yaml")
+	fs.StringVar(&o.machine, "machine", "", "gate, tags-due: the machine's name in hosts.yaml")
 	fs.StringVar(&o.stamp, "stamp", "", "gate: file recording the last finished session")
 	fs.IntVar(&o.sweepDays, "sweep-days", 7, "gate: re-sweep open gaps after this many days")
 	fs.BoolVar(&o.record, "record", false, "gate: write the stamp instead of deciding")
@@ -543,8 +579,8 @@ func run(cmd string, args []string, now time.Time) error {
 		"lead": lead, "state-step": stateStep, "hold": hold, "trunk": trunkCmd,
 		"sync-program": syncProgram, "record": record, "program-body": programBody,
 		"reestimate": reestimate, "review-human": reviewHuman, "tag-next": tagNext,
-		"gate": gate, "budget": budget, "migrate": migrate, "stale": stale,
-		"declare": declareItem, "relate": relate, "relations": relations,
+		"tags-due": tagsDue, "gate": gate, "budget": budget, "migrate": migrate,
+		"stale": stale, "declare": declareItem, "relate": relate, "relations": relations,
 		"digest": digest, "areas": areasCmd, "native": native,
 	}
 	for _, c := range []string{"claim", "release", "renew", "done"} {
@@ -905,9 +941,12 @@ func notAncestor(dir, a, b string) (bool, error) {
 
 // recordSync is wf sync-program -head: it checks that the head is the sync's
 // merge, its first parent origin/<program trunk> and its second a commit of
-// the trunk, carrying nothing else, and appends a sync record naming the
-// branch, sync/program-<second parent>, and the head (FLOW-20). The sync gate
-// passes only a PR whose head is the one recorded for its branch.
+// the trunk, carrying nothing else, and that its resolution edits no path
+// FLOW-14 guards (check.GuardedResolution), and appends a sync record naming
+// the branch, sync/program-<second parent>, and the head (FLOW-20). The sync
+// gate passes only a PR whose head is the one recorded for its branch. A
+// guarded resolution is refused, recording nothing: a sync resolution may
+// not edit the checks that stop the loop, so the sync escalates (FLOW-01).
 func recordSync(s *queue.State, o opts, repo string) error {
 	if o.worker == "" {
 		return errors.New("sync-program -head needs -worker")
@@ -924,6 +963,9 @@ func recordSync(s *queue.State, o opts, repo string) error {
 	if err != nil {
 		return err
 	}
+	if err := guardedSync(s, repo, dir, branch, full); err != nil {
+		return err
+	}
 	how := "a clean merge"
 	if !clean {
 		how = fmt.Sprintf("a conflict resolution, whose tier-2 report the gate reads "+
@@ -937,6 +979,35 @@ func recordSync(s *queue.State, o opts, repo string) error {
 	fmt.Printf("recorded\tsync\t%s\t%s\t%s\n", repo, branch, full[:12])
 	if !clean {
 		fmt.Printf("review\t%s\t%s/%s.json\n", repo, check.SyncReportDir, full[:12])
+	}
+	return nil
+}
+
+// guardedSync refuses a sync head whose resolution edits a path FLOW-14
+// guards, or whose resolution wf cannot classify (FLOW-01, FLOW-20).
+func guardedSync(s *queue.State, repo, dir, branch, head string) error {
+	trunk, err := s.Config.Trunk(repo)
+	if err != nil {
+		return err
+	}
+	res, err := check.SyncShape(dir, "origin/"+s.Config.ProgramTrunkOf(repo), branch,
+		head, "origin/"+trunk)
+	if err != nil {
+		return fmt.Errorf("%s is not a sync head: %w (FLOW-20)", short12(head), err)
+	}
+	profile := ""
+	if e := s.Config.Entry(repo); e != nil {
+		profile = e.Profile
+	}
+	guarded, err := check.GuardedResolution(dir, profile, head, res)
+	if err != nil {
+		return fmt.Errorf("%s's resolution cannot be classified: %w; escalate (FLOW-20)",
+			short12(head), err)
+	}
+	if len(guarded) > 0 {
+		return fmt.Errorf("%s resolves %s, which FLOW-14 guards: a sync resolution "+
+			"may not edit them; escalate (FLOW-20)", short12(head),
+			strings.Join(guarded, ", "))
 	}
 	return nil
 }
@@ -1298,26 +1369,31 @@ func reviewHuman(s *queue.State, o opts) error {
 	return s.Save(f)
 }
 
-// tagNext is wf tag-next: the pre-release tags the loop may push on a
+// tagNext is wf tag-next: the pre-release tags the loop may create on a
 // repository's program trunk head, one a line, or why there are none
 // (FLOW-20, Decision 15): the -dev tags, or with -rc the release candidates
-// once -feature, the component's last phase, has merged (a17 (a)). The tick
-// pushes each with git push origin <tag> and records it.
+// once -feature, the component's last phase, has merged (a17 (a)). With
+// -due it appends a tag-due record for each, at the head it checked, and
+// prints "due" lines: the cloud creates no tag, and the next native session
+// on a machine that lists the repository creates each (FLOW-17).
 func tagNext(s *queue.State, o opts) error {
 	repo := o.repository
 	if repo == "" {
 		repo = s.Config.Repository
 	}
-	if o.feature != "" && !o.rc {
+	switch {
+	case o.feature != "" && !o.rc:
 		return fmt.Errorf("tag-next -feature names the last phase of an -rc")
+	case o.due && o.worker == "":
+		return errors.New("tag-next -due needs -worker, who records the tags due")
 	}
-	tagsFor := check.TagNext
+	tagsFor := nextTags
 	if o.rc {
-		tagsFor = func(e check.Env, repo string) ([]string, string, error) {
-			return check.TagNextRC(e, repo, o.feature)
+		tagsFor = func(e check.Env, repo string) ([]string, string, string, error) {
+			return nextRCs(e, repo, o.feature)
 		}
 	}
-	tags, why, err := tagsFor(env(s, o), repo)
+	tags, head, why, err := tagsFor(env(s, o), repo)
 	if err != nil {
 		return err
 	}
@@ -1326,7 +1402,51 @@ func tagNext(s *queue.State, o opts) error {
 		return nil
 	}
 	for _, t := range tags {
-		fmt.Println(t)
+		if !o.due {
+			fmt.Println(t)
+			continue
+		}
+		kind := "-dev"
+		if o.rc {
+			kind = "-rc"
+		}
+		if err := queue.AppendRecord(o.state, queue.Record{At: o.now, By: o.worker,
+			Kind: "tag-due", Feature: o.feature, Repo: repo, Head: head, Ref: t,
+			Note: fmt.Sprintf("wf tag-next %s named it at the head it checked; a "+
+				"native session creates it (FLOW-17)", kind)}); err != nil {
+			return err
+		}
+		fmt.Printf("due\t%s\t%s\t%s\n", repo, t, head)
+	}
+	return nil
+}
+
+// nextTags and nextRCs name the tags tag-next proposes; tests replace them,
+// as they read the GitHub check runs of the head.
+var (
+	nextTags = check.TagNext
+	nextRCs  = check.TagNextRC
+)
+
+// tagsDue is wf tags-due: the tags due in each repository the machine lists
+// in hosts.yaml, or in every repository with no -machine, one a line as
+// repository, tag, commit, program trunk and the time it was recorded due
+// (FLOW-17). native-tag.sh creates only a tag this lists.
+func tagsDue(s *queue.State, o opts) error {
+	repos := []string(nil)
+	if o.machine != "" {
+		m, err := s.Machine(o.machine)
+		if err != nil {
+			return err
+		}
+		repos = s.Lists(m)
+	}
+	for _, r := range queue.Due(s.Records, "") {
+		if repos != nil && !slices.Contains(repos, r.Repo) {
+			continue
+		}
+		fmt.Printf("%s\t%s\t%s\t%s\t%s\n", r.Repo, r.Ref, r.Head,
+			orDash(s.Config.ProgramTrunkOf(r.Repo)), r.At.UTC().Format(time.RFC3339))
 	}
 	return nil
 }

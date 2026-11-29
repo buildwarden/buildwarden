@@ -116,20 +116,28 @@ each point with its evidence:
   -note "<why only the relay clause>"`, which point 7 of the merge gate
   reads).
 - U5: each interface break is one FLOW-20's Interfaces bullet allows.
-- U6: `repos` and `areas` declared; where they are fewer than intake
+- U6: the design keeps GLOBAL-12. It fails when it makes a BuildWarden
+  release, manifest, digest, key or verification a requirement or a
+  built-in trust anchor of any component or specification (pinned in a
+  launcher, a driver, the kit or a seam), or records the system itself
+  (the relay, a driver or another component: its version, form, source
+  or digest) in signed ledger content or as a field a reader needs.
+  Such facts are unsigned, optional metadata at most. Verification the
+  operator configures passes.
+- U7: `repos` and `areas` declared; where they are fewer than intake
   recorded, or intake recorded none, check them against the area map and
   `tools/tier1/area-edges.sh | dist/wf areas -state <workflow checkout>
   -check -edges -`, and record the check.
-- U7: you agree, point by point.
+- U8: you agree, point by point.
 
 A pass: add the Design review entry `r<N>, <date>: umbrella test passed at
 <sha> (FLOW-20)` with each point's evidence, commit and push the branch,
 record `-kind umbrella`, and return; the tick runs `dist/wf done`, which
-checks the line. A failed U1 to U5: set the design's `design_review:
+checks the line. A failed U1 to U6: set the design's `design_review:
 required`, commit and push, run `dist/wf review-human -state <workflow
 checkout> -worker <W> -feature F -why "<the failed point>"`, which seeds
-Jeff's review, and record it. A failed U6, or a disagreement on anything
-but U1 to U5: return `back-to-design` with the finding, recorded.
+Jeff's review, and record it. A failed U7, or a disagreement on anything
+but U1 to U6: return `back-to-design` with the finding, recorded.
 
 ## The process test (`x2-process-test`, FLOW-20)
 
@@ -148,10 +156,16 @@ You did not write the design; if you did, stop and say so. Judge:
   limits, budgets and `runaway_factor`, the allow lists of
   `.claude/settings*.json`); and any change to a rule about security
   (GLOBAL-06, the SEC rules, RELAY-01 to RELAY-03, RELAY-05, RELAY-08, the
-  BOOT rules), merging (FLOW-08, LINT-03, the merge gate), pushing (FLOW-16,
-  FLOW-17) or tags and releases (FLOW-17's tag clause, LOOP-07.5, FLOW-20's
-  Pre-releases bullet, the release workflows). P2 fails closed: a doubt is
-  a failure.
+  BOOT rules), merging to a trunk (FLOW-08, LINT-03), pushing (FLOW-16,
+  FLOW-17) or release tags without a suffix (FLOW-17's tag clause,
+  LOOP-07.5, the release workflows). A merge into a program trunk under
+  FLOW-08's merge gate, and a pre-release or final tag FLOW-20 lets the
+  loop create, are the loop's: a change to how it takes them is reserved
+  only when it removes or narrows a point of the merge gate, lets the loop
+  take two merges into one program trunk at once, lets a tag move or be
+  deleted, or meets another clause above; a merge or tag the loop may
+  already take is not one it could not take before, whatever worker or
+  machinery takes it. P2 fails closed: a doubt is a failure.
 - P3: you agree on P1 and P2, point by point.
 
 A pass: add `r<N>, <date>: process test passed at <sha> (FLOW-20)` with each

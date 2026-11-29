@@ -81,8 +81,14 @@ implementation time.
 
 The linter runs on a diff, never the whole repo: the PR diff per-PR, and
 `last-release-tag..HEAD` at release, where the last release tag is the
-last tag without a suffix (a pre-release, FLOW-20, is not one). This keeps it from re-flagging pre-existing debt
-and keeps it cheap and focused, the same spirit as gofmt-on-touched-lines (GLOBAL-02).
+last tag without a suffix (a pre-release, FLOW-20, is not one). Tier 1
+also runs over `last-release-tag..HEAD`, as the release runs it, on every
+push to a trunk or a program trunk, so a finding a merge brings into the
+release range that its PR did not have, such as a `Tier1-Allow` trailer
+a squash merge dropped (LINT-05), fails the trunk's head at once and not
+first at a tag. This keeps it from re-flagging pre-existing debt and keeps
+it cheap and focused, the same spirit as gofmt-on-touched-lines
+(GLOBAL-02).
 
 ---
 

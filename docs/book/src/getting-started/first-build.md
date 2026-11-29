@@ -24,8 +24,10 @@ warden build ./my-project/Dockerfile.prod
 ```
 
 The container driver uses the first of `finch`, `podman` and `docker` that
-answers, so with both `docker` and `podman` running it uses `podman`. To
-choose one, name it (`--runtime docker` for docker):
+answers, so with both `docker` and `podman` running it uses `podman`. On
+macOS and Windows a finch whose VM is stopped is passed over for a runtime
+that is up, and used, its VM started, only when none is. To choose one,
+name it (`--runtime docker` for docker):
 
 ```sh
 warden build --runtime podman .
@@ -45,6 +47,19 @@ runtime, which leaves the output directory as any failed build does.
 `warden doctor` checks that the runtime answers.
 [The container runtime](../guide/configuration.md#the-container-runtime)
 has the rules and the errors.
+
+finch on macOS and Windows is the exception: a build starts its stopped VM
+itself, at that first call, and says so before finch's own output:
+
+```
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+INFO[0000] Starting existing Finch virtual machine...
+```
+
+The VM stays running after the build. To have finch's VM started only by
+hand, set `start_finch_vm = false` under `[driver.container]`; a build then
+fails with the fix to run `finch vm start`. [finch's
+VM](../guide/configuration.md#finchs-vm) has the details.
 
 Built from its own directory, a repository's `warden.toml` is the config
 file, and it chooses more than the runtime: the driver, the relay image and

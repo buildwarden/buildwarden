@@ -335,8 +335,10 @@ type GateStamp struct {
 }
 
 // Gate decides whether machine m has native work: a ready step for one of its
-// hosts, or open backlog gaps on its hosts when main or a waiting branch has
-// moved since the last session (stamp), or when sweepDays have passed since it.
+// hosts, a tag due in a repository it lists (a "tag" reason with the
+// repository and the tag, whatever the stamp, FLOW-17), or open backlog gaps
+// on its hosts when main or a waiting branch has moved since the last session
+// (stamp), or when sweepDays have passed since it.
 // While the human has not confirmed the priority order it is idle, with that
 // reason, as the cloud is (FLOW-13).
 func (s *State) Gate(m *Machine, repo string, last *GateStamp, sweepDays int,
@@ -346,13 +348,7 @@ func (s *State) Gate(m *Machine, repo string, last *GateStamp, sweepDays int,
 			"idle\tthe priority order is not confirmed (FLOW-13)"}}, nil
 	}
 	g := &Gate{}
-	for _, h := range m.Hosts {
-		if p, _ := s.Next("host:"+h+"/"+m.Name+".gate", now); p != nil {
-			g.Run = true
-			g.Reasons = append(g.Reasons, fmt.Sprintf("step\thost:%s\t%s\t%s", h,
-				p.Feature.Feature, p.Step.ID))
-		}
-	}
+	s.readyWork(m, g, now)
 	serves := s.unheld(m, g)
 	var open []string
 	for _, gap := range s.Gaps {
@@ -372,8 +368,8 @@ func (s *State) Gate(m *Machine, repo string, last *GateStamp, sweepDays int,
 		g.Reasons = append(g.Reasons, "gaps\tfirst sweep\t"+strings.Join(open, ","))
 	case last.Print != print:
 		g.Run = true
-		g.Reasons = append(g.Reasons, "gaps\tmain or a waiting branch moved\t"+
-			strings.Join(open, ","))
+		g.Reasons = append(g.Reasons, "gaps\ta trunk, a program trunk or a waiting "+
+			"branch moved\t"+strings.Join(open, ","))
 	case sweepDays > 0 && now.Sub(last.At) >= time.Duration(sweepDays)*24*time.Hour:
 		g.Run = true
 		g.Reasons = append(g.Reasons, fmt.Sprintf("gaps\tno sweep in %d days\t%s",
@@ -387,6 +383,25 @@ func (s *State) Gate(m *Machine, repo string, last *GateStamp, sweepDays int,
 		g.Reasons = append(g.Reasons, "idle\tno host step ready and no open gaps")
 	}
 	return g, nil
+}
+
+// readyWork adds to the gate what wakes the machine whatever the stamp: a
+// ready step for one of its hosts, and a tag due in a repository it lists
+// (FLOW-17).
+func (s *State) readyWork(m *Machine, g *Gate, now time.Time) {
+	for _, h := range m.Hosts {
+		if p, _ := s.Next("host:"+h+"/"+m.Name+".gate", now); p != nil {
+			g.Run = true
+			g.Reasons = append(g.Reasons, fmt.Sprintf("step\thost:%s\t%s\t%s", h,
+				p.Feature.Feature, p.Step.ID))
+		}
+	}
+	for _, r := range Due(s.Records, "") {
+		if slices.Contains(s.Lists(m), r.Repo) {
+			g.Run = true
+			g.Reasons = append(g.Reasons, fmt.Sprintf("tag\t%s\t%s", r.Repo, r.Ref))
+		}
+	}
 }
 
 // unheld returns the machine's hosts that no in-progress process item holds;
@@ -404,11 +419,12 @@ func (s *State) unheld(m *Machine, g *Gate) map[string]bool {
 	return serves
 }
 
-// fingerprint hashes, for each repository the machine lists, its trunk and
-// the branch there of every in-progress feature that works in it, as last
-// fetched: the queue's own in repo, the machine's dedicated checkout, and
-// each other in its clone at repo/.dev/checkouts/<owner>/<name> (a14 of
-// docs/design/loop-repository.md). A repository with no entry is an error.
+// fingerprint hashes, for each repository the machine lists, its trunk, its
+// program trunk when config.yaml records one (FLOW-20), and the branch there
+// of every in-progress feature that works in it, as last fetched: the
+// queue's own in repo, the machine's dedicated checkout, and each other in
+// its clone at repo/.dev/checkouts/<owner>/<name>. An absent ref hashes as
+// absent. A repository with no entry is an error.
 func (s *State) fingerprint(m *Machine, repo string) (string, error) {
 	h := sha256.New()
 	for _, name := range s.Lists(m) {
@@ -428,13 +444,17 @@ func (s *State) fingerprint(m *Machine, repo string) (string, error) {
 			label = name + " "
 		}
 		refs := []string{"refs/remotes/origin/" + trunk}
+		if pt := s.Config.ProgramTrunkOf(name); pt != "" {
+			refs = append(refs, "refs/remotes/origin/"+pt)
+		}
+		fixed := len(refs)
 		for _, f := range s.Features {
 			if f.Status == "in_progress" && f.Branch != "" &&
 				slices.Contains(s.ReposOf(f), name) {
 				refs = append(refs, "refs/remotes/origin/"+f.Branch)
 			}
 		}
-		sort.Strings(refs[1:])
+		sort.Strings(refs[fixed:])
 		for _, r := range refs {
 			out, err := exec.Command("git", "-C", dir, "rev-parse", "-q", "--verify",
 				r+"^{commit}").Output()
