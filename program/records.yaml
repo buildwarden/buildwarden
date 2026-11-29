@@ -187,3 +187,17 @@
   head: 6d143241f679059c30a2f7fd247cccc0159e0f62
   ref: sync/program-7af045ec4227
   note: 'sync/program-7af045ec4227 pushed at 6d143241f679: a clean merge'
+- at: 2026-11-29T14:58:34Z
+  by: cloud/20261129T145338Z
+  kind: sync
+  repo: buildwarden/buildwarden
+  head: 6d143241f679059c30a2f7fd247cccc0159e0f62
+  ref: sync/program-7af045ec4227
+  note: 'sync/program-7af045ec4227 pushed at 6d143241f679: a clean merge'
+- at: 2026-11-29T14:59:15Z
+  by: cloud/20261129T145338Z
+  kind: merge
+  repo: buildwarden/buildwarden
+  head: 77cd2c276c9cd80424b3c1af66d78c798ab8479e
+  ref: '#157'
+  note: 'Program sync merged: main 7af045e into program/componentization (75306b5 -> 77cd2c2), clean merge, wf check -sync passed, REST merge pinned to 6d14324. Brings #156''s goreleaser before-hook fix (red release run of v0.7.0-dev.2). The sync branch and PR #157 were opened by cloud/20261129T141250Z; this run verified the tree and merged.'
