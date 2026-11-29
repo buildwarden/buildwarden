@@ -39,8 +39,8 @@ steps:
     needs:
       - f6-consolidate
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: host:macos-finch/macbook.attended-20261129T033923Z
+      expires: 2026-11-29T23:39:37.147771Z
     note: 'Blocking native validation (design Validation plan; FLOW-09), on the branch after consolidation, on macOS with finch v1.19.0 or later, with [driver.container] start_finch_vm unset (true, the default) and false (in a file given with --config). (1) VM Running: finch vm status prints Running (record exit code and time); warden doctor --runtime finch and warden doctor print container runtime: finch and ok; a default build succeeds and its ledger verifies. (2) finch vm stop; finch vm status prints Stopped (exit code, time); run it three times, the VM is still Stopped. Record finch vm start --help. (3) Setting true (unset), VM stopped: time warden build --runtime finch prints the start line naming [driver.container] start_finch_vm and the default, then finch''s output; the VM is Running; the build succeeds and verifies. Record the start''s duration. Stop the VM and repeat with nothing named, recording which other runtimes are installed and up; then once more from a shell with no controlling terminal (the session''s own): same result, there is no attended distinction. (4) Setting false, VM stopped: time warden build --config <file> --runtime finch fails within about 12 s with "its VM is not running (`finch vm status`: Stopped)" and the fix naming the setting and the file, leaves its output directory, VM still Stopped; with nothing named, refused before any output directory with the state and setting named, VM still Stopped. (5) Doctor, VM stopped: setting true, warden doctor --runtime finch and warden doctor each print container runtime: finch, the line naming the setting and finch vm start, and ok, exit 0, within 12 s, VM still Stopped; setting false, each blocked with the error naming the setting, exit 1, no ok, VM still Stopped. (6) Where podman or docker can be up: with it up and finch stopped, warden build with nothing named uses it and finch stays Stopped; where neither is installed, record that. (7) go test ./driver/container/... passes on macOS. Do not run finch vm remove or finch vm init. Leave the VM Running, as found. Evidence under native/macos-finch/<date>/.'
   - id: f1-design-r2
     phase: 1
@@ -117,8 +117,8 @@ budget:
     runs: 1
     steps: 8
   spent:
-    runs: 4
-    steps: 12
+    runs: 5
+    steps: 13
 questions:
   - id: a2
     kind: assumed
@@ -332,3 +332,6 @@ history:
   - at: 2026-11-29T01:16:56Z
     by: cloud/20261129T003511Z
     event: done f6-consolidate
+  - at: 2026-11-29T03:39:37Z
+    by: host:macos-finch/macbook.attended-20261129T033923Z
+    event: claimed f6-validate-macos-finch until 2026-11-29T23:39:37Z
