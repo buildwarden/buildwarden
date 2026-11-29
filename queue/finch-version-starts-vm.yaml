@@ -68,15 +68,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T003511Z
+      expires: 2026-11-29T02:39:37.320533941Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
     runs: 4
-    steps: 6
+    steps: 7
 questions:
   - id: a2
     kind: assumed
@@ -248,3 +248,6 @@ history:
   - at: 2026-11-29T00:37:04Z
     by: cloud/20261129T003511Z
     event: entered phase 3 (implement)
+  - at: 2026-11-29T00:39:37Z
+    by: cloud/20261129T003511Z
+    event: claimed f3-implement until 2026-11-29T02:39:37Z
