@@ -1,0 +1,137 @@
+{
+ "feature": "finch-version-starts-vm",
+ "branch": "feat/finch-version-starts-vm",
+ "head": "f7f0dc8d3e10",
+ "heads": {
+  "buildwarden/buildwarden": "f7f0dc8d3e10"
+ },
+ "base": "2fcb53b08a5e",
+ "base_note": "merge base with origin/main; origin/main is now 09d5fa08ea1a (28 files, docs/process/workflow tooling and GLOBAL-12 among them, none in this diff's paths), which Publish merges (FLOW-10). The trial merge (git merge-tree --write-tree origin/main HEAD) is clean.",
+ "round": "feature",
+ "step": "f4-review",
+ "worker": "cloud/20261129T003511Z",
+ "previous_report": null,
+ "scope": "git diff origin/main...feat/finch-version-starts-vm: 13 files, +2001/-126 (LINT-04). One repository. Judged against design r2 (docs/design/finch-version-starts-vm.md, approved by Jeff at c09989b) and its Implementation plan (21 steps).",
+ "design": "docs/design/finch-version-starts-vm.md, approved at c09989b (r2); rule_changes: []; security_boundary: none",
+ "model_note": "claude-opus-5-5, tier 2 report-only (LINT-07); findings are advisory and never block on their own (LINT-03)",
+ "rule_index": {
+  "source": "docs/development/*.md at f7f0dc8d3e10 (LINT-01); the branch changes no rule",
+  "rules": 100,
+  "agent_judgment": 43,
+  "hybrid": 43,
+  "automated": 14,
+  "judged": [
+   "GLOBAL-04",
+   "GLOBAL-05",
+   "GLOBAL-06",
+   "GLOBAL-07",
+   "GLOBAL-09",
+   "GLOBAL-10",
+   "GLOBAL-11",
+   "GLOBAL-12 (main's, which the design cites)",
+   "UX-01",
+   "UX-03",
+   "UX-04",
+   "UX-08",
+   "UX-09",
+   "ORCH-01",
+   "TEST-01",
+   "TEST-02",
+   "TEST-04",
+   "BOOT-07",
+   "FLOW-06",
+   "FLOW-15"
+  ]
+ },
+ "tier1": {
+  "result": "green",
+  "make_lint": "pass (linux, ~/go/bin golangci-lint): 0 issues in the root module, tools/workflow and tools/tier1; dist/tier1 -base origin/main (2fcb53b08a5e...f7f0dc8d3e10): 0 MUST, 0 MUST-review, 0 SHOULD, 1 hint, 0 suppressed, exit 0",
+  "make_lint_per_platform": "No build-tagged file is touched; the finch branches are by runtime.GOOS (plan step 21), so golangci-lint on driver/container and cmd/warden with GOOS=darwin and GOOS=windows (GOARCH=amd64): 0 issues each, and go test -c of driver/container compiles for both.",
+  "make_test": "pass: 39 ok lines across the root module, tools/workflow and tools/tier1, no FAIL (exit 0). driver/container and cmd/warden re-run with -count=1: ok. The tests set finchHasVM, so the macOS/Windows path runs on Linux.",
+  "custom_static_checks": "dist/tier1 hint: BOOT-07 bootstrap-surface on driver/container/container.go (bootstrap.md not in the diff). Judged in implement item 1: not a model change.",
+  "enforcement": "not run: the branch changes neither tools/tier1/ nor tools/workflow/check/ (FLOW-14)",
+  "wf_check": "dist/wf check -state .dev/workflow -feature finch-version-starts-vm: ok clean branch head (f7f0dc8); ok rule changes cleared (FLOW-14): the branch changes no rule or its enforcement; ok queue records what the design declares (FLOW-03): as declared at c09989b; ok diff inside the declared areas (FLOW-03): every changed path is in [driver/container cli book designs]. make lint / make test reported skipped (no -run; run above instead); the tier-2 report .md/.json were missing before this report.",
+  "trial_merge": "dist/wf check printed no trial-merge lines at phase 4; git merge-tree --write-tree origin/main HEAD: clean (exit 0), no path overlap with main's 28 changed files.",
+  "area_edges": "tools/tier1/area-edges.sh | dist/wf areas -state .dev/workflow -check -rev HEAD -edges -: no difference from HEAD at f7f0dc8",
+  "fixes_made": "none; the code checkout is still clean at f7f0dc8"
+ },
+ "implement_reported": [
+  {
+   "item": 1,
+   "topic": "tier-1 BOOT-07 hint on driver/container/container.go",
+   "verdict": "dismissed with reason: not a model change",
+   "finding": null,
+   "note": "The only change to container.go is the unexported field startFinchVM bool on runner (a detected finch whose start is pending for run's first engine call). It changes neither the bootstrap diagram, an invariant (BOOT-01 to BOOT-06), the per-driver mapping nor the deviation register: which host command starts finch's VM is outside the guest bootstrap. No Bootstrap comparison is needed. Record the dismissal in the PR body."
+  },
+  {
+   "item": 2,
+   "topic": "precedence test's unset row expects \"\" (the default true is applied inside the driver)",
+   "verdict": "accepted; Consolidation updates plan step 15's wording",
+   "finding": null,
+   "note": "The kit gives no value for an unset Bool, so warden's resolution cannot show the driver's default; the default true is startFinchVM's (settings.go) and is tested in driver/container (TestNamedFinchFirstEngineCall starts the VM with the line naming 'the default'; TestDoctorReportsAStoppedFinch). The file's false reaching run through driverSetting, and a non-boolean refused (TestStartFinchVMMustBeABoolean), are covered. Same testability, reported, so not silent (FLOW-06)."
+  },
+  {
+   "item": 3,
+   "topic": "the start line carries the usual \"[warden] \" prefix",
+   "verdict": "accepted",
+   "finding": null,
+   "note": "Every progress line a driver writes to its standard error carries it (driver/layercache.go, driver/hostutil.go, driver/qemu/prepare.go, winacq.go); the rest of the line is Decision 4's wording, and configuration.md shows it with the prefix (UX-01)."
+  },
+  {
+   "item": 4,
+   "topic": "detection's error adds \"; also installed, not running: <others>\"",
+   "verdict": "accepted",
+   "finding": null,
+   "note": "Decision 7 asks detection's error to name finch's state and the setting; it does. main's detection error already named every installed runtime ('container runtime finch, podman is installed but not running'), so listing the others keeps that information rather than dropping it. No default, merge or fallback is added."
+  },
+  {
+   "item": 5,
+   "topic": "reap/clean name `finch vm status` in their not-running error on macOS/Windows",
+   "verdict": "accepted",
+   "finding": null,
+   "note": "Decision 7: clean, reap and attach detect as today and start nothing; their detection now asks finch its VM state (Decision 1), so the error quotes that check. resolveRuntimeFor(set, false) never reads start_finch_vm and never chooses a stopped finch (TestCleanDoesNotStartFinch)."
+  },
+  {
+   "item": 6,
+   "topic": "a doctor re-ask after a timed-out finch status that then says Stopped follows the same rule as Stopped",
+   "verdict": "SHOULD",
+   "finding": 1,
+   "note": "Decision 6 says only that the re-ask is made once when the 3 s query timed out. With the setting true this path makes doctor print ok for a finch a build's 3 s detection would not take (it times out there, so the build fails with detection's error): doctor vouches for a build that fails, where the same re-ask that finds Running blocks with the slow hint. Untested."
+  }
+ ],
+ "findings": [
+  {
+   "id": 1,
+   "rule": "UX-04",
+   "severity": "SHOULD",
+   "status": "open",
+   "head": "f7f0dc8d3e10",
+   "file": "driver/container/runtime.go",
+   "line": 216,
+   "what": "doctorDetect: when detection's 3 s `finch vm status` timed out and doctor's 10 s re-ask (runtime.go:212) then says Stopped, the code falls through to stoppedFinchNote (runtime.go:216) and, with start_finch_vm true, returns finch with the note: doctor prints 'container runtime: finch', the start line and ok, exit 0. A build with nothing named detects with 3 s only; finch's query times out there, its state is not Stopped, so resolveBuildRuntime does not take finch and the build fails with detection's error ('`finch vm status` failed: no answer within 3 s'). Doctor, the health check (UX-04 item 2), vouches for a build that fails. The same re-ask that finds Running is blocked with the slow hint (answeredSlowly) for exactly this reason: builds skip a runtime that only answers in the second window. The case is the implementer's reported departure (not silent, FLOW-06) and no test covers it (TestDoctorReasksFinchOnlyWhenItTimedOut runs the hang only with the setting false, and its hang never turns into Stopped).",
+   "fix": "Treat a finch whose re-ask answers with any state after a timed-out first query as slow, as for Running: block with answeredSlowly(\"finch\") (or a finch-specific variant naming `finch vm status`), so doctor's verdict matches the build's; add a tier-0 case with a fake whose first `vm status` sleeps past answerTimeout and second prints Stopped, setting true. If Design prefers doctor's current verdict, it is a Consolidation note on Decision 6 instead; either way no return to Design is needed."
+  }
+ ],
+ "counts": {
+  "MUST": 0,
+  "MUST-review": 0,
+  "SHOULD": 1
+ },
+ "resolved_since_previous": [],
+ "carried_forward": [],
+ "new_since_previous": [
+  1
+ ],
+ "suppressions": [],
+ "suppressions_note": "none: no previous report, no Tier1-Allow trailers",
+ "back_to_design": false,
+ "back_to_design_note": "No. Decisions 1 to 8 and a2, a3, a5 to a9 are implemented as approved: vm status by runtime.GOOS with no fallback; the setting a Bool key with no flag or variable, default true applied once in startFinchVM; a named finch asked nothing in the probe; the start and the refusal at checkEngine after the state file; Nonexistent and unknown never started; no deadline on finch vm start but the build's context; detection prefers a runtime that is up; doctor never runs vm start and is blocked only with the setting false. The departures are reported and need at most a Consolidation note.",
+ "routing": "Verdict pass. No MUST goes back to wf-implement. Finding 1 (SHOULD, open, found on f7f0dc8d3e10) and the dismissal of implement item 1 (BOOT-07 hint) go in the PR body for the human to acknowledge at merge (FLOW-08).",
+ "follow_ups_filed": [],
+ "informational": [
+  "GLOBAL-09: finch vm start runs with cmd.WaitDelay = 1 s (command.go:170), a pipe-drain bound after finch exits or the build's context ends, the same mechanism the design names for the status query; it is no time limit on the start (Decision 8 holds: exec.ErrWaitDelay after an exit of 0 is treated as finished and the state re-asked). Not listed in Defaults and overrides; noted, not a finding.",
+  "Decision 5's 'a named finch says where it was named, as today': doctor's named-finch errors use namedRuntimeFix (namedFinchVMError); the build path's checkFinchVM does not, which matches main's build-path checkEngine (it never named the source either).",
+  "GLOBAL-12 (on main, not yet on this branch's base): nothing about finch or its VM reaches ledger content, a release or verification. No finding.",
+  "The book (configuration.md, drivers.md, cli.md) and overview.md's container pseudocode are updated in the diff (UX-01, UX-03, FLOW-15); messages in the docs match the code's strings."
+ ]
+}
