@@ -427,3 +427,79 @@ func TestLinuxFinchKeepsItsVersionQuery(t *testing.T) {
 		})
 	}
 }
+
+// Detection with nothing named prefers a runtime that is up: with podman
+// up, a stopped finch is passed over and not started (a5).
+func TestDetectionPrefersARuntimeThatIsUp(t *testing.T) {
+	f := installFinch(t, vmStopped, startUp, map[string]reply{"podman": answers})
+	r := newRuntimeTest(t)
+	set, err := r.settings(drivercmd.CmdRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rt, startVM, err := resolveBuildRuntime(set); rt != "podman" || startVM ||
+		err != nil {
+		t.Errorf("resolveBuildRuntime = %q, %v, %v; want podman, no start",
+			rt, startVM, err)
+	}
+	f.wantCalls("vm status\n")
+}
+
+// With none up and finch's VM stopped, a build's detection chooses finch
+// when start_finch_vm is true: the probe passes, and run starts the VM at
+// its first engine call. With the setting false, the probe fails with
+// detection's error, which names finch's state and the setting (Decision
+// 7).
+func TestDetectionChoosesAStoppedFinchOnlyToStartIt(t *testing.T) {
+	t.Run("start_finch_vm unset", func(t *testing.T) {
+		f := installFinch(t, vmStopped, startUp, map[string]reply{"podman": fails})
+		out := captureBuildStderr(t)
+		r := newRuntimeTest(t)
+		if err := runtimeCommands[0].call(r); err != nil {
+			t.Fatalf("the probe = %v; want it to pass", err)
+		}
+		set, err := r.settings(drivercmd.CmdRun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt, startVM, err := resolveBuildRuntime(set)
+		if rt != "finch" || !startVM || err != nil {
+			t.Fatalf("resolveBuildRuntime = %q, %v, %v; want finch, its start "+
+				"pending", rt, startVM, err)
+		}
+		f.wantCalls("vm status\nvm status\n")
+		if err := checkEngine(context.Background(), rt, set, startVM); err != nil {
+			t.Fatalf("checkEngine = %v; want the VM started", err)
+		}
+		f.wantCalls("vm status\nvm status\nvm status\nvm start\nvm status\n")
+		wantStartLine(t, out.String(), true, "", "")
+	})
+	t.Run("start_finch_vm false", func(t *testing.T) {
+		f := installFinch(t, vmStopped, startUp, map[string]reply{"podman": fails})
+		r := newRuntimeTest(t)
+		r.configure(finchSettingFile("false"))
+		wantFinchError(t, runtimeCommands[0].call(r),
+			"container runtime finch is installed but its VM is not running "+
+				"(`finch vm status`: Stopped); also installed, not running: podman",
+			"start its VM: finch vm start; a build starts it itself when "+
+				"[driver.container] start_finch_vm is true, and it is false in "+
+				r.file)
+		f.wantCalls("vm status\n")
+	})
+}
+
+// clean, reap and attach detect without starting anything: a stopped finch
+// with nothing else up is detection's error, whatever start_finch_vm says.
+func TestCleanDoesNotStartFinch(t *testing.T) {
+	for _, command := range runtimeCommands[2:] {
+		t.Run(command.name, func(t *testing.T) {
+			f := installFinch(t, vmStopped, startUp, nil)
+			r := newRuntimeTest(t)
+			r.configure(finchSettingFile("true"))
+			wantFinchError(t, command.call(r),
+				"container runtime finch is installed but its VM is not running "+
+					"(`finch vm status`: Stopped)", "start its VM: finch vm start")
+			f.wantCalls("vm status\n")
+		})
+	}
+}
