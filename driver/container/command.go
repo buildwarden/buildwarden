@@ -2,9 +2,12 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"time"
 
 	"github.com/lesiw/ctrctl"
 
@@ -82,7 +85,8 @@ func buildRunner(set driver.Settings) (*runner, error) {
 
 // run is the build: the runtime resolved once more, as after a probe, and
 // written to the state file before anything is created; then a named
-// runtime's engine is asked, the build's first engine call (checkEngine).
+// runtime's engine is asked, or a detected finch's stopped VM started, the
+// build's first engine call (checkEngine).
 func run(ctx context.Context, start *driver.Start, host driver.Host) ([]string, error) {
 	d, err := buildRunner(start.Settings)
 	if err != nil {
@@ -94,7 +98,7 @@ func run(ctx context.Context, start *driver.Start, host driver.Host) ([]string, 
 			return nil, err
 		}
 	}
-	if err := checkEngine(d.runtime, start.Settings); err != nil {
+	if err := checkEngine(ctx, d.runtime, start.Settings, d.startFinchVM); err != nil {
 		return nil, err
 	}
 	img, _ := start.Settings.String("relay-image")
@@ -102,6 +106,75 @@ func run(ctx context.Context, start *driver.Start, host driver.Host) ([]string, 
 		GuestOS: start.GuestOS, BuildScript: start.BuildScript,
 		BaseImage: start.BaseImage, TempDir: start.TempDir, RelayImage: img}
 	return d.Run(ctx, req, start, host)
+}
+
+// checkEngine is the build's first engine call on the runtime rt that set
+// names, or on a detected finch whose start is pending (startVM): its
+// check, given doctor's time. For docker, podman and Linux finch that is
+// the version query, and one that fails is the error a28 gives, with the
+// start hint and a pointer to warden doctor; for finch with a VM it is
+// checkFinchVM. The output directory warden made is left after an error,
+// as after any failed build. Another detected runtime has just answered
+// detection's query, and is not asked again.
+func checkEngine(ctx context.Context, rt string, set driver.Settings, startVM bool) error {
+	if v, _ := set.String("runtime"); v == "" && !startVM {
+		return nil
+	}
+	if checksVMStatus(rt) {
+		return checkFinchVM(ctx, set)
+	}
+	if runtimeAnswers(rt, doctorTimeout) {
+		return nil
+	}
+	return driver.Fixable(runtimeStartHint(rt)+"; warden doctor checks it",
+		"container runtime %s is installed but not running (`%s` failed)",
+		rt, versionCommand(rt))
+}
+
+// checkFinchVM asks finch its VM's state, with doctorTimeout, and starts a
+// stopped VM when start_finch_vm is true (Decision 4). A stopped VM with
+// the setting false, and a VM that does not exist or whose state is not
+// known, are never started: the build fails with Decision 5's error.
+func checkFinchVM(ctx context.Context, set driver.Settings) error {
+	vm := finchVMState(doctorTimeout)
+	switch {
+	case vm.state == vmRunning:
+		return nil
+	case vm.state != vmStopped:
+		return finchVMError(vm, "")
+	}
+	start, where := startFinchVM(set)
+	if !start {
+		return finchVMError(vm, where)
+	}
+	return startFinchVMNow(ctx, buildStderr, where)
+}
+
+// buildStderr is the driver's standard error in run, which warden shows;
+// tests capture it.
+var buildStderr io.Writer = os.Stderr
+
+// startFinchVMNow starts finch's stopped VM: it says so on w, naming the
+// setting and where its value came from, runs `finch vm start` with its
+// output on w, and asks the state again. The start has no time limit of its
+// own but the build's context (Decision 8, a6): finch returns when lima
+// reports the VM up or gives up waiting, and a limit of ours that killed
+// it would leave the VM starting behind an error that says it is not. The
+// VM is left running after the build, as a start by hand leaves it.
+func startFinchVMNow(ctx context.Context, w io.Writer, where string) error {
+	fmt.Fprintf(w, "[warden] finch's VM is stopped; starting it (finch vm start), "+
+		"as [driver.container] start_finch_vm is true (%s)\n", where)
+	cmd := exec.CommandContext(ctx, "finch", "vm", "start")
+	cmd.Stdout, cmd.Stderr = w, w
+	// As in runtimeAnswers: limactl can outlive finch and hold the output.
+	cmd.WaitDelay = time.Second
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		return finchVMDidNotStart(" " + err.Error())
+	}
+	if vm := finchVMState(doctorTimeout); vm.state != vmRunning {
+		return finchVMDidNotStart(", then `finch vm status`: " + vmStateWord(vm))
+	}
+	return nil
 }
 
 // stateRuntime is the runtime of a build: the one its state file names,

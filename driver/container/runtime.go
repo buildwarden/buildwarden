@@ -137,21 +137,6 @@ func checkNamedRuntime(rt string, set driver.Settings) error {
 	return nil
 }
 
-// checkEngine is the build's first engine call on the runtime rt that set
-// names: its version query, given doctor's time. One that fails is the
-// error a28 gives, with the start hint and a pointer to warden doctor; the
-// output directory warden made is left, as after any failed build. A
-// detected runtime has just answered detection's query, and is not asked
-// again.
-func checkEngine(rt string, set driver.Settings) error {
-	if v, _ := set.String("runtime"); v == "" || runtimeAnswers(rt, doctorTimeout) {
-		return nil
-	}
-	return driver.Fixable(runtimeStartHint(rt)+"; warden doctor checks it",
-		"container runtime %s is installed but not running (`%s` failed)",
-		rt, versionCommand(rt))
-}
-
 // doctorRuntime is doctor's runtime: the one the build would run on, and
 // its health check, and a note to print under it. A named runtime is
 // refused unless it is on PATH and answers its check within doctorTimeout;
@@ -527,6 +512,15 @@ func finchVMProblem(vm finchVM, offWhere string) (what, fix string) {
 		return "has no VM (`finch vm status`: Nonexistent)", "create it: finch vm init"
 	}
 	return "`finch vm status` failed: " + vmSaid(vm), "check finch: finch vm status"
+}
+
+// vmStateWord words what finch's status query gave: its state, else as
+// vmSaid does.
+func vmStateWord(vm finchVM) string {
+	if vm.state != "" {
+		return vm.state
+	}
+	return vmSaid(vm)
 }
 
 // vmSaid words what finch's status query gave that is not a state: no
