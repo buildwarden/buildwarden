@@ -34,7 +34,8 @@ alters_relationships: false
                          # inside the container driver's existing role: it already owns its
                          # build network; no component's role or interaction changes
 design_review: required  # security_boundary env-relay, blocking native validation and assumed
-                         # questions, flagged ones among them, rule out skip (FLOW-19)
+                         # questions, flagged ones among them, rule out skip (FLOW-19);
+                         # return r2's delta (Decision 5's retry, flagged a9) is re-reviewed
 native_validation:
   - {host: macos-finch, blocking: true, reason: "the race is finch's own: its network create refuses an overlapping /29 in sequence but not when two creates race (4 of 5 trials), and two HOMEs on one finch VM reproduce the failure (3 of 4 trials). No fake runtime in tier 0 shows nerdctl's real interleaving, that a completed create is visible to the next network inspect, or finch's inspect output; the fix is shown only by the case-6 concurrency script passing on a real VM"}
   - {host: container-any, blocking: true, reason: "podman's subnet listing is its own (network inspect's .Subnets, not docker's and nerdctl's .IPAM.Config), so a wrong template fails every podman build; tier 1 CI runs docker only and tier 0 fakes the runtime. Needs a machine with podman (windows-desktop's podman-machine-default); question a7"}
@@ -45,7 +46,7 @@ rules: [GLOBAL-06, GLOBAL-07, GLOBAL-09, GLOBAL-10, GLOBAL-11, GLOBAL-12, ORCH-0
 rule_changes: []
 concepts: [container-network, subnet-allocation, network-create-race, host-lock, lock-dir,
            shared-runtime, multi-user, finch, finch-vm, nerdctl, podman, docker, network-inspect,
-           optimistic-allocation, relay-ip, claim-token]
+           optimistic-allocation, relay-ip, claim-token, vanished-network, bounded-retry]
 related: [driver-contract.md, finch-version-starts-vm.md, build-link-subnet.md,
           hyperv-relay-per-build-channel.md, firecracker-driver.md]
 ---
@@ -211,6 +212,52 @@ runtime: `sudo`, a shared docker daemon, rootful podman.
    mismatch with a third (a new runtime, a changed format) reads as "no
    subnets", which is the silent case this check exists to catch.
 
+   **A reading that fails is read again, whole, up to five readings in all
+   (return r2, question a9).** A network listed by `network ls` and removed
+   before the `network inspect` (a yielding build's removal, another build's
+   teardown, `warden clean`) makes docker's inspect fail as a whole: on
+   docker 29.9.3, `network inspect` of `bridge`, `wtest-a` and a removed
+   name prints the two that exist and exits 1 with `Error response from
+   daemon: network wtest-gone not found`. Without a retry the very race this
+   design handles fails a build. So when `network ls` or `network inspect`
+   fails, the driver prints `[warden] reading the runtime's networks failed
+   (<the runtime's error>); reading them again (<n> of 5)`, pauses a random
+   0 to 100 ms (Decision 3's pause) and runs both calls again with the same
+   arguments. The output of a failed reading is never used, not even the
+   part it printed. A parse failure, an empty listing and an unknown runtime
+   are not retried: no removal causes them, and a second reading would fail
+   the same way. After five failed readings the build stops as before
+   (removing its network, the runtime's last error quoted, with the count).
+
+   Why it keeps Decision 1 safe: the reading that is used is a whole
+   listing that started after the create returned, which is all Decision 1
+   asks of it, and a reading that missed a network is never used. A network
+   that vanished cannot be kept by anyone, so whether a reading sees it does
+   not matter; what matters is that no network that exists is ever skipped,
+   and a retry skips none. It is a bounded retry of the same operation with
+   the same inputs, reported as it happens, so not another path (GLOBAL-11);
+   its bound is in Defaults and overrides. It fails a build only when
+   networks are removed during five readings in a row, about half a second
+   of steady churn, or when the runtime is down, where the error is the
+   runtime's own.
+
+   Alternatives: (b) **inspect each name on its own and treat a not-found
+   as gone**: safe only while "not found" is told apart from every other
+   failure by matching three runtimes' error text (docker's `network <n> not
+   found`, nerdctl's and podman's own); a misread error drops a network that
+   exists from the check, the one way a check could let two builds keep one
+   block. It is a named fallback (GLOBAL-10, GLOBAL-11) resting on text no
+   runtime promises, and costs one runtime call per network per attempt,
+   each a round trip into finch's VM. (c) **one call that cannot fail on a
+   missing name**: podman's `network ls --format` takes `.Subnets`, but
+   docker's `network ls` has no subnet field (`can't evaluate field Subnet
+   in type *network.networkContext`, docker 29.9.3) and nerdctl's has none
+   either, so docker and finch would still need (a) or (b), and two methods
+   per runtime replace one. (d) **use what a failed inspect printed when
+   every error is a not-found**: (b)'s text matching, plus reliance on each
+   runtime printing the networks it found before failing, which nerdctl and
+   podman are not known to do.
+
 6. **Scope: the container driver.** The finding is the container driver's,
    and the case-6 script shows the fix. Hyper-V's and Firecracker's locks
    of the same shape are recorded here and in the archive summary, not
@@ -281,6 +328,20 @@ wrong; what follows are the choices of the fix.
   as stated; (B) no pause; (C) a configurable pause. Recommended: (A): long
   enough to break two yielders' step, too short to notice, and nothing a
   user would set; confirm.
+- **a9. A network that vanishes during the check's reading (Decision 5,
+  return r2).** Proceeding with (A): a failed `network ls` or `network
+  inspect` is read again, whole, after the 0 to 100 ms pause, up to five
+  readings in all, each retry reported with a `[warden]` line; the output of
+  a failed reading is never used; after five the build stops as Decision 5
+  says. Options: (A) as stated; (B) inspect each name on its own and treat
+  a not-found as gone, a named fallback; (C) a per-runtime listing that
+  cannot fail on a missing name (podman's `network ls` has subnets; docker
+  and nerdctl have none, so they keep (A) or (B)); (D) the partial output of
+  a failed inspect when every error is a not-found. Recommended: (A): it
+  never drops a network that exists from the check, so Decision 1's
+  argument stands as approved, it needs no runtime's error text, and it is a
+  bounded retry, not a fallback (GLOBAL-11). Flagged: it changes how the
+  check a1 approved reads the runtime, on the env-relay boundary.
 
 ## Design
 
@@ -296,7 +357,9 @@ allocateNetwork(rt, name) -> subnet:
         sub := 100.64.87.<8*block>/29, relay .2, build .3
         if network create --driver bridge --subnet sub.CIDR name fails:
             continue                              # the runtime refused it: taken
-        nets, err := subnets(rt)                  # network ls + one network inspect
+        nets, err := subnets(rt, w)               # network ls + one network inspect,
+                                                  # read again on a failed call, up
+                                                  # to 5 readings (Decision 5, a9)
         if err:
             network rm name
             fail "checking the networks after creating <name>: <err>"
@@ -313,7 +376,9 @@ allocateNetwork(rt, name) -> subnet:
 
 `subnets(rt)` runs `network ls --format {{.Name}}` (the listing `clean.go`
 already has) and one `network inspect` of every name with the template of
-Decision 5, on `ctrctl.Cli` as every other runtime call. Overlap is IPv4
+Decision 5, on `ctrctl.Cli` as every other runtime call. When either call
+fails it prints the retry line on `w`, pauses and runs both again, up to five
+readings; a reading's output is used only when both calls succeeded. Overlap is IPv4
 prefix containment either way (`net.ParseCIDR`); IPv6 subnets are ignored,
 since the driver allocates IPv4 only. The functions that create, list and
 remove are package variables, so tier 0 replaces them with a fake runtime
@@ -365,6 +430,15 @@ New:
   `WARDEN_CTR_CLI` as today); not a fallback: one template per runtime,
   never one tried after the other.
 - **The yield's pause: random 0 to 100 ms** (Decision 3, a8). No override.
+- **The check's reading is retried up to five readings in all** (Decision
+  5, a9, return r2), on a failed `network ls` or `network inspect`, each
+  retry after the same random 0 to 100 ms pause and reported as `[warden]
+  reading the runtime's networks failed (<error>); reading them again (<n>
+  of 5)`. Obvious: a network removed mid-reading is the race this design
+  handles, and five readings outlast any removal but steady churn. No
+  override, like the pause. Not a fallback: the same calls with the same
+  arguments, reported as they happen (GLOBAL-11). Not retried: a parse
+  failure, an empty listing, an unknown runtime.
 
 Unchanged, named because the finding is about them:
 
@@ -385,7 +459,11 @@ a successful create finds another network on an overlapping subnet; the
 build removes its network and goes on to the next block, as it does when
 the runtime refuses one. Seen as the `[warden] network ... was also created
 by ... at the same time; trying the next /29` line. Dropped: retrying the
-same block, and keeping a block whose check could not run (Decision 5).
+same block, and keeping a block whose check could not run (Decision 5);
+and, at return r2, treating a network that `network inspect` reports not
+found as gone, and using what a failed inspect printed (Decision 5's
+alternatives (b) and (d), a9): each would rest on matching the runtimes'
+error text, and a misread error would drop a live network from the check.
 
 ## Cross-driver impact
 
@@ -440,6 +518,13 @@ finch's does in a race:
 - the refusal path (`create` fails) tries the next block with no listing;
 - a listing failure or an unparseable output: the build's network is
   removed and the error quotes the runtime;
+- a network removed between `network ls` and `network inspect` (the fake's
+  inspect fails as a whole on a name it no longer has, as docker's does):
+  one retry line, the second reading is used, the build goes on; a reading
+  that fails five times stops the build with the count and the last error,
+  its network removed; a parse failure is not retried (a9);
+- the race test's fake removes yielded networks between other builds'
+  `ls` and `inspect`, so the retry runs under the race;
 - a removal failure on a yield stops with the runtime's error and the
   `warden clean` fix; all 32 blocks taken: `main`'s error with the fix;
 - the per-runtime template: docker and finch use `.IPAM.Config`, podman
@@ -467,19 +552,61 @@ tier 0 and finch.
   serializes, a2). (4) Driver-contract's case 6 (clean keeps another HOME's
   running build) passes. (5) Capture `finch network inspect` with the
   template for the tier-0 sample. (6) `go test ./driver/container/...` on
-  macOS. Leave no `warden-*` network behind (`finch network ls`).
+  macOS. (7) Capture how nerdctl fails on a missing name (return r2, a9):
+  `finch network inspect --format <template> bridge <a warden-* network>
+  warden-gone`, its exit code, standard output and standard error; a run
+  that exits 0 while omitting the missing name is recorded too (safe: the
+  name is gone), one that exits 0 and omits a network that exists is a
+  finding. Leave no `warden-*` network behind (`finch network ls`).
 - `f6-validate-container-any`: on a machine with podman (windows-desktop's
   `podman-machine-default`, started for the run and stopped after, as its
   earlier runs did). (1) `warden build --driver container --runtime podman`
   of a small project succeeds and its ledger verifies. (2) Two concurrent
   builds succeed with different subnets. (3) Capture `podman network
-  inspect` with the template for the tier-0 sample. A machine without
-  podman releases the step.
+  inspect` with the template for the tier-0 sample. (4) The same capture of
+  a missing name as macos-finch's case 7, with `podman network inspect`
+  (a9). A machine without podman releases the step.
+
+Docker's behaviour on a missing name is known (Decision 5: rc 1, the found
+networks printed, `network <n> not found`); the design does not depend on
+any runtime's, only on a failed call exiting non-zero, and the captures
+make the tier-0 fake's failure match each runtime's.
 
 No tracked gaps: docker is tier 1's; Linux finch (no VM) shares nerdctl's
 template with macOS finch, and the full release matrix covers it.
 
 ## Implementation plan
+
+**Return r2 (from f3-implement, 2026-11-29).** Tasks 1 to 4 are done at
+e64bcfb. The finding (a network removed between `network ls` and `network
+inspect` fails docker's inspect as a whole, so the check itself failed a
+build) changes Decision 5 only: the reading is retried (a9). Reconciled:
+
+- task 1 is reworked by the new task 1a; its template, parsing and overlap
+  helper stand;
+- task 2 is reworked by 1a's signature only: `overlapping` and `subnets`
+  take `w`, and the check's error carries the reading count;
+- tasks 3 and 4 stand unchanged;
+- task 5 (not started) gains the a9 cases of the Validation plan's tier 0
+  and a fake inspect that fails as a whole on a missing name;
+- task 6 (not started) stands: the book's lines do not name the reading;
+- task 8: the kept `f6-validate-macos-finch` and `f6-validate-container-any`
+  steps gain the missing-name captures (cases 7 and 4); no step is added or
+  removed.
+
+Plan, on re-entry after the re-review, confirms or adjusts this.
+
+1a. **Rework `subnets` in `driver/container/network.go` (Decision 5, a9;
+   GLOBAL-11, UX-04; FLOW-06 rework of task 1).** `subnets(rt, w)` runs
+   `networkNames` then `networkInspect` as now; when either returns an
+   error it prints `[warden] reading the runtime's networks failed (<err>);
+   reading them again (<n> of 5)` on `w`, calls `yieldPause(rand.N(
+   maxYieldPause))` and runs both again, up to five readings (a constant
+   `maxReadings = 5` beside `maxYieldPause`). The output of a failed
+   reading is discarded. `inspectTemplate`'s error, an empty listing and a
+   `parseSubnets` error return at once. After five failed readings it
+   returns `reading the networks failed 5 times: <last err>`. `overlapping`
+   takes `w` and passes it; `scanBlocks` passes its `w`.
 
 Planned from the design as approved at 8c9c573 (Design review r1). Nothing of
 this design is implemented yet, so there is no rework of this feature's own
@@ -612,6 +739,13 @@ named in the Archive summary at Publish (FLOW-12), not here.
   - a2, a3, a4, a7, a8 as recommended (batch).
   - Nothing was folded in.
   - sitting: 14:12-14:25 UTC, asks: 5 (1 a batch covering a2, a3, a4, a7 and a8)
+- Return r2, 2026-11-29, from f3-implement (FLOW-06), awaiting re-review of
+  the delta from 8c9c573: Decision 5 gains the bounded, reported retry of
+  the check's reading and its alternatives; question a9 (flagged); Defaults
+  and overrides names the bound and the dropped not-found fallback; the
+  Validation plan gains the a9 tier-0 cases and the native missing-name
+  captures; the Implementation plan gains task 1a and the reconciliation.
+  Nothing else changed.
 
 ## Consolidation
 
