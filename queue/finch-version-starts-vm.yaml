@@ -5,7 +5,7 @@ follows: driver-contract
 trunk: main
 status: in_progress
 round: feature
-phase: 3
+phase: 4
 design: docs/design/finch-version-starts-vm.md
 branch: feat/finch-version-starts-vm
 areas:
@@ -66,10 +66,17 @@ steps:
   - id: f3-implement
     phase: 3
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f4-review
+    phase: 4
+    affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261129T003511Z
-      expires: 2026-11-29T02:59:36.310466131Z
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -254,3 +261,9 @@ history:
   - at: 2026-11-29T00:59:36Z
     by: cloud/20261129T003511Z
     event: claimed f3-implement until 2026-11-29T02:59:36Z
+  - at: 2026-11-29T00:59:45Z
+    by: cloud/20261129T003511Z
+    event: done f3-implement
+  - at: 2026-11-29T00:59:45Z
+    by: cloud/20261129T003511Z
+    event: entered phase 4 (review)
