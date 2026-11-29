@@ -1104,6 +1104,8 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.20261129T051003Z, unattended, main 8fafdf24): not run.
       main moved (#153, finch-version-starts-vm, not the artifact lookup), but feat/prebuilt-artifacts is
       still 49b513a9 (design only), under the FLOW-20 hold (q1).
+      2026-11-29 (host:windows-any/windows-desktop.20261129T111002Z, unattended, main 8fafdf24): not run,
+      nothing changed. feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1241,6 +1243,8 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.20261129T051003Z, unattended, main 8fafdf24): not run.
       main moved (#153, none in cmd/warden's context checks), but feat/workdir-in-context is still 24376c04
       (design only), under the FLOW-20 hold (q1).
+      2026-11-29 (host:windows-any/windows-desktop.20261129T111002Z, unattended, main 8fafdf24): not run,
+      nothing changed. feat/workdir-in-context is still 24376c04 (design only), under the FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1337,6 +1341,11 @@ gaps:
       the 05:10Z scheduled run started under Git Bash with no stale host named, woken by main's move (#153);
       native/status/windows-desktop.yaml still reads 21:40Z "worked" (an unchanged outcome is not pushed).
       Still no led item and no queue step for this machine's hosts, so native-push.sh is unexercised.
+      2026-11-29 (host:windows-hyperv/windows-desktop.20261129T111002Z, unattended, main 8fafdf24, Git Bash):
+      the 11:10Z scheduled run started under Git Bash with no stale host named, woken by a due tag; the
+      session created buildwarden/buildwarden-relay v0.1.0-dev.1 at 07a96499 with native-tag.sh (pushed
+      create-only, "[new tag]") and recorded it through wf record and wf commit. Still no led item and no
+      queue step for this machine's hosts, so native-push.sh is unexercised.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1359,6 +1368,9 @@ gaps:
       nothing changed. No led item; .scratch/ holds only an empty leftover/, git worktree list the checkout
       and .dev/workflow only.
       2026-11-28 (host:windows-hyperv/windows-desktop.20261129T051003Z, unattended, main 8fafdf24): not run,
+      nothing changed. No led item; .scratch/ holds only an empty leftover/, the local branches are main
+      and workflow only, git worktree list the checkout and .dev/workflow only.
+      2026-11-29 (host:windows-hyperv/windows-desktop.20261129T111002Z, unattended, main 8fafdf24): not run,
       nothing changed. No led item; .scratch/ holds only an empty leftover/, the local branches are main
       and workflow only, git worktree list the checkout and .dev/workflow only.
   - id: config-lookup-test-symlinked-tmp-darwin
@@ -1572,6 +1584,9 @@ gaps:
       2026-11-28 (host:windows-any/windows-desktop.20261129T051003Z, unattended, main 8fafdf24, Git Bash): not
       run, nothing changed for this entry. No program item is done; program/componentization is still
       d88e25fe, and this run was woken by main (#153), not a program trunk. Kept open.
+      2026-11-29 (host:windows-any/windows-desktop.20261129T111002Z, unattended, main 8fafdf24, Git Bash): not
+      run, nothing changed for this entry. No program item is done; program/componentization is still
+      d88e25fe, and this run was woken by a due tag (buildwarden-relay v0.1.0-dev.1), not a branch move. Kept open.
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
     status: done
