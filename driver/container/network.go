@@ -3,12 +3,16 @@ package container
 import (
 	"errors"
 	"fmt"
+	"io"
+	"math/rand/v2"
 	"net"
 	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/lesiw/ctrctl"
+
+	"github.com/buildwarden/buildwarden/driver"
 )
 
 // subnet holds the addresses of a build's network: its /29, the relay's
@@ -49,6 +53,76 @@ var (
 	// yieldPause waits before a build that yielded a block tries the next.
 	yieldPause = time.Sleep
 )
+
+// maxYieldPause bounds the random pause after a yield, so that two builds
+// that both yielded a block do not meet again on the next one in step.
+const maxYieldPause = 100 * time.Millisecond
+
+// cleanFix is the remedy when the address range is used up or a network
+// cannot be removed: networks left by builds that are gone hold blocks.
+const cleanFix = "run `warden clean` to remove leftover networks of builds that are " +
+	"no longer running"
+
+// allocateNetwork creates a bridge network called name on a free /29 of
+// driver.ContainerBaseCIDR on the runtime rt and returns its addresses. A
+// block yielded to another build is reported on w.
+//
+// The runtime refuses a subnet that overlaps an existing network, but not
+// atomically: nerdctl lets concurrent creates of one subnet all succeed. The
+// host lock serializes the builds of one HOME, but not those of another HOME
+// or user on the same runtime, so after each create that succeeds the
+// runtime's networks are read back, and a build that finds another network on
+// an overlapping subnet removes its own and goes on to the next block.
+//
+// That needs no lock across HOMEs: if builds A and B both kept one block, A's
+// listing missed B's network, so B's create returned after A's listing began,
+// which was after A's create returned; B's listing, after B's create, then saw
+// A's network, and B yielded. So at most one build keeps a block. Both may
+// yield, which costs a block, not correctness.
+func allocateNetwork(rt, name string, w io.Writer) (subnet, error) {
+	unlock, err := driver.HostLock("network")
+	if err != nil {
+		return subnet{}, err
+	}
+	defer unlock()
+	return scanBlocks(rt, name, w)
+}
+
+// scanBlocks is allocateNetwork under its lock: each block is tried once.
+func scanBlocks(rt, name string, w io.Writer) (subnet, error) {
+	for block := 0; block < 32; block++ {
+		base := block * 8
+		sub := subnet{
+			CIDR:    fmt.Sprintf("%s.%d/29", driver.WardenBaseNet, base),
+			RelayIP: fmt.Sprintf("%s.%d", driver.WardenBaseNet, base+2),
+			BuildIP: fmt.Sprintf("%s.%d", driver.WardenBaseNet, base+3),
+		}
+		if err := networkCreate(sub.CIDR, name); err != nil {
+			continue
+		}
+		other, err := overlapping(rt, name, sub.CIDR)
+		if err != nil {
+			err = fmt.Errorf("checking the networks after creating %s: %w", name, err)
+			if rmErr := networkRm(name); rmErr != nil {
+				err = fmt.Errorf("%w; removing %s: %v", err, name, rmErr)
+			}
+			return subnet{}, err
+		}
+		if other == "" {
+			return sub, nil
+		}
+		if err := networkRm(name); err != nil {
+			return subnet{}, driver.Fixable(cleanFix,
+				"removing network %s, whose subnet %s %s also has: %v",
+				name, sub.CIDR, other, err)
+		}
+		fmt.Fprintf(w, "[warden] network %s was also created by %s at the same time; "+
+			"trying the next /29\n", sub.CIDR, other)
+		yieldPause(rand.N(maxYieldPause))
+	}
+	return subnet{}, driver.Fixable(cleanFix,
+		"no available /29 subnet in %s", driver.ContainerBaseCIDR)
+}
 
 // overlapping returns the first network other than name that the runtime rt
 // has on a subnet overlapping cidr, or "" when there is none.
