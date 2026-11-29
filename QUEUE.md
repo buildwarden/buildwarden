@@ -67,6 +67,7 @@ None.
 - sync buildwarden/buildwarden sync/program-7af045ec4227 at `6d14324`: sync/program-7af045ec4227 pushed at 6d143241f679: a clean merge (cloud/20261129T141250Z, 2026-11-29)
 - sync buildwarden/buildwarden sync/program-7af045ec4227 at `6d14324`: sync/program-7af045ec4227 pushed at 6d143241f679: a clean merge (cloud/20261129T145338Z, 2026-11-29)
 - merge buildwarden/buildwarden #157 at `77cd2c2`: Program sync merged: main 7af045e into program/componentization (75306b5 -> 77cd2c2), clean merge, wf check -sync passed, REST merge pinned to 6d14324. Brings #156's goreleaser before-hook fix (red release run of v0.7.0-dev.2). The sync branch and PR #157 were opened by cloud/20261129T141250Z; this run verified the tree and merged. (cloud/20261129T145338Z, 2026-11-29)
+- tag-due buildwarden/buildwarden v0.7.0-dev.3 at `77cd2c2`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261129T145338Z, 2026-11-29)
 
 ## Active
 

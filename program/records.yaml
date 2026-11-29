@@ -201,3 +201,10 @@
   head: 77cd2c276c9cd80424b3c1af66d78c798ab8479e
   ref: '#157'
   note: 'Program sync merged: main 7af045e into program/componentization (75306b5 -> 77cd2c2), clean merge, wf check -sync passed, REST merge pinned to 6d14324. Brings #156''s goreleaser before-hook fix (red release run of v0.7.0-dev.2). The sync branch and PR #157 were opened by cloud/20261129T141250Z; this run verified the tree and merged.'
+- at: 2026-11-29T15:08:25Z
+  by: cloud/20261129T145338Z
+  kind: tag-due
+  repo: buildwarden/buildwarden
+  head: 77cd2c276c9cd80424b3c1af66d78c798ab8479e
+  ref: v0.7.0-dev.3
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
