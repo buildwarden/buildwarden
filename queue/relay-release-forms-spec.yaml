@@ -68,15 +68,15 @@ steps:
     needs:
       - f1-answer-q1
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T105626Z-2
+      expires: 2026-11-29T13:19:11.90431764Z
 budget:
   estimate:
     runs: 3
     steps: 18
   spent:
-    runs: 2
-    steps: 3
+    runs: 3
+    steps: 4
 questions:
   - id: b1
     kind: assumed
@@ -290,3 +290,6 @@ history:
   - at: 2026-11-28T19:52:52Z
     by: human/jeff
     event: done f1-answer-q1
+  - at: 2026-11-29T11:19:11Z
+    by: cloud/20261129T105626Z-2
+    event: claimed f1-design-r3 until 2026-11-29T13:19:11Z
