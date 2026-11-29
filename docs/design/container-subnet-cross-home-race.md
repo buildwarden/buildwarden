@@ -497,6 +497,19 @@ Planned in phase 2 from the approved design. In outline:
 
 ## Design review
 
+- r1, 2026-11-29: approved at 8c9c573. Jeff reviewed the design in the
+  attended session (workflow-human).
+  - a1 (A), check and yield, on Jeff's rule: a random block with limited
+    retries if a collision only needs a retry and fails gracefully without
+    affecting the other build, otherwise check and yield. The evidence:
+    a collision shows only at the claim, after the network and relay are
+    up, with a misleading error, and the other build's relay receives the
+    stranger's claim; so check and yield.
+  - a5 (A) `env-relay`; a6 (A) out of scope, noted.
+  - a2, a3, a4, a7, a8 as recommended (batch).
+  - Nothing was folded in.
+  - sitting: 14:12-14:25 UTC, asks: 5 (1 a batch covering a2, a3, a4, a7 and a8)
+
 ## Consolidation
 
 ## Rollback notes
