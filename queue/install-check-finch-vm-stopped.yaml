@@ -1,6 +1,6 @@
 feature: install-check-finch-vm-stopped
 title: The macOS install check warns when finch's VM is stopped instead of starting it
-priority: 2
+priority: 1
 kind: process
 status: queued
 round: process
