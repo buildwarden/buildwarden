@@ -1,0 +1,39 @@
+[finch vm status] Running (exit 0)
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden doctor --driver container --runtime finch
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+ok
+[exit 0, .23 s]
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden doctor --driver container
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+ok
+[exit 0, .07 s]
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden build --driver container --runtime finch --output /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/out1 case
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] Build ID: e5qcfviu
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-28T19:40:26-08:00" level=warning msg="failed to remove hosts file for container \"0fc33d85073a358f2b2c339a6af52a0f0595e66cc43602c7cbb0999dd97ac4a5\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/0fc33d85073a358f2b2c339a6af52a0f0595e66cc43602c7cbb0999dd97ac4a5: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/out1)
+[exit 0, 7.94 s]
+✅ GET https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/jq-1.8.2-r0.apk (151812 bytes)
+
+════════════════════════════════════════════════════════════════════════════════
+  SUMMARY: 22 records, 7 requests, 2.7 MB audited
+  SIGNATURES: ✅ All 23 signatures valid
+  COMPLETENESS: ✅ All channels closed
+════════════════════════════════════════════════════════════════════════════════
+[exit 0, .02 s]

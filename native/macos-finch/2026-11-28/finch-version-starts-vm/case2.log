@@ -1,0 +1,19 @@
+$ finch vm stop
+time="2026-11-28T19:40:32-08:00" level=info msg="Stopping credential daemon" pid=72680
+time="2026-11-28T19:40:32-08:00" level=info msg="Sent SIGTERM to credential daemon" pid=72680
+time="2026-11-28T19:40:32-08:00" level=info msg="Stopping existing Finch virtual machine..."
+time="2026-11-28T19:40:34-08:00" level=info msg="Finch virtual machine stopped successfully"
+[exit 0, 2.31 s]
+[finch vm status] Stopped (exit 0)
+[finch vm status] Stopped (exit 0)
+[finch vm status] Stopped (exit 0)
+Start the virtual machine
+
+Usage:
+  finch vm start [flags]
+
+Flags:
+  -h, --help   help for start
+
+Global Flags:
+      --debug   running under debug mode

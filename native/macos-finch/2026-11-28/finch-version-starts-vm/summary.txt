@@ -1,0 +1,23 @@
+finch-version-starts-vm f6-validate-macos-finch: PASS (cases 1-5 and 7; case 6 left to tier 0)
+host:macos-finch/macbook.attended-20261129T033923Z, Jeff present; macbook arm64, macOS 27.2
+finch v1.19.0 (/usr/local/bin/finch); podman, docker not installed
+feat/finch-version-starts-vm at 8df453ab; `make build` in .scratch/finch-version-starts-vm
+Cases driven by run.sh (here), case dir case/ (FROM alpine:3.21, apk add jq); off.toml sets start_finch_vm = false.
+
+1 VM Running: `finch vm status` Running exit 0; `doctor --runtime finch` and `doctor` print
+  "container runtime: finch", ok (0.23 s, 0.07 s); build SUCCEEDED 7.9 s; inspect 23 signatures valid, channels closed.
+2 `finch vm stop` 2.3 s; status Stopped exit 0 three times; `finch vm start --help` recorded.
+3 setting unset (true), VM stopped, each prints "finch's VM is stopped; starting it (finch vm start), as
+  [driver.container] start_finch_vm is true (the default)", finch's start output (~12 s), build SUCCEEDED, ledger
+  verifies, VM Running after:
+  3a --runtime finch, from a terminal (/dev/ttys005): 19.7 s
+  3b nothing named: 18.9 s (no other runtime installed)
+  3c nothing named, no controlling terminal: 19.2 s. Same result as with a terminal.
+4 setting false, VM stopped: --runtime finch exit 1 in 0.08 s, "its VM is not running (`finch vm status`: Stopped)",
+  fix names start_finch_vm and off.toml, output dir left; nothing named: exit 1 in 0.06 s, same, no output dir;
+  VM Stopped after each.
+5 doctor, VM stopped: setting true, both forms exit 0 with the line naming the setting and `finch vm start`, ok,
+  0.06 s, VM Stopped; setting false, both exit 1 with the error naming the setting and file, no ok, VM Stopped.
+6 neither podman nor docker installed: recorded, left to tier 0 as the plan says.
+7 `go test ./driver/container/...` ok (54.4 s).
+VM left Running, as found. No `finch vm remove` or `vm init`.

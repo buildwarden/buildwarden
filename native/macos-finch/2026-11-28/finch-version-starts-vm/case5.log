@@ -1,0 +1,29 @@
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden doctor --driver container --runtime finch
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+finch's VM is stopped; a build starts it ([driver.container] start_finch_vm is true, the default); to start it now: finch vm start
+ok
+[exit 0, .06 s]
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden doctor --driver container
+config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+container runtime: finch
+finch's VM is stopped; a build starts it ([driver.container] start_finch_vm is true, the default); to start it now: finch vm start
+ok
+[exit 0, .06 s]
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden doctor --config /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/off.toml --driver container --runtime finch
+config: /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/off.toml (--config)
+[warden] driver container: --runtime names the container runtime finch, which is installed but its VM is not running (`finch vm status`: Stopped)
+[warden] ERROR: --runtime names the container runtime finch, which is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/off.toml, or pass --runtime another runtime, or leave it out
+[exit 1, .06 s]
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden doctor --config /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/off.toml --driver container
+config: /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/off.toml (--config)
+[warden] driver container: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+[warden] ERROR: container runtime finch is installed but its VM is not running (`finch vm status`: Stopped)
+  To fix: start its VM: finch vm start; a build starts it itself when [driver.container] start_finch_vm is true, and it is false in /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/off.toml
+[exit 1, .07 s]
+[finch vm status] Stopped (exit 0)

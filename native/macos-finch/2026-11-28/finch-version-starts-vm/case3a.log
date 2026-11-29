@@ -1,0 +1,35 @@
+[finch vm status] Stopped (exit 0)
+$ /Users/jeff/src/buildwarden-native/.scratch/finch-version-starts-vm/dist/warden build --driver container --runtime finch --output /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/out3a case
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+time="2026-11-28T19:43:33-08:00" level=info msg="Starting existing Finch virtual machine..."
+time="2026-11-28T19:43:45-08:00" level=info msg="Finch virtual machine started successfully"
+time="2026-11-28T19:43:45-08:00" level=info msg="Credential daemon started" pid=82141
+[warden] Build ID: 85p6wtol
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+time="2026-11-28T19:43:49-08:00" level=warning msg="failed to remove hosts file for container \"38a95d752bb9f0d7f694990dcf47c58230faf21be8ceeb608ae919c3db7c3b6f\"" error="hosts-store error\nnot found\nstat /var/lib/nerdctl/1935db59/etchosts/finch/38a95d752bb9f0d7f694990dcf47c58230faf21be8ceeb608ae919c3db7c3b6f: no such file or directory"
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/aarch64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/fvs-finch/out3a)
+[exit 0, 19.73 s]
+✅ GET https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/jq-1.8.2-r0.apk (151812 bytes)
+
+════════════════════════════════════════════════════════════════════════════════
+  SUMMARY: 22 records, 7 requests, 2.7 MB audited
+  SIGNATURES: ✅ All 23 signatures valid
+  COMPLETENESS: ✅ All channels closed
+════════════════════════════════════════════════════════════════════════════════
+[exit 0, .02 s]
+[finch vm status] Running (exit 0)
+/dev/ttys005
