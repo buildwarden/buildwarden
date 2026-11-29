@@ -353,6 +353,59 @@ Written after the process test (FLOW-20). Outline, in order:
 
 ## Design review
 
+- r1, 2026-11-29: process test passed at 56d72a6 (FLOW-20). Judged by a
+  wf-review session that did not write the design (worker
+  cloud/20261129T105626Z-2's x2-process-test).
+  - **P1, payoff shown.** Checked, not taken on the design's word:
+    `backlog/native-gaps.yaml`'s `native-loop-fixes-macbook` is `status:
+    open`, and its note records (4)'s finch case failing on 2026-11-23
+    (unattended, c52926df) and on 2026-11-28 (attended, "Jeff present",
+    09d5fa08), the latter ending "needs a change to install-macos.sh (a
+    process item, Jeff's call)"; the log
+    `native/macos-any/2026-11-28/install-check-finch-stopped.log` shows
+    `Stopped` before, `ok container runtime: finch (container-any)` and the
+    profile's macos-finch `ok`, and `Running` after. The cause is as stated:
+    `install-macos.sh:57-59` runs `finch info` in the container-any loop.
+    While the check starts the VM, case (4) cannot pass, so each attempt is
+    a re-run whose outcome is known, and the attended one is a step only
+    Jeff completes (stop the VM, run, read) with nothing to judge; the
+    figure, about one such re-run a week (two in six days, one attended),
+    is reached from the note's dates and shown. Cost: one process item of
+    four steps, ~30 lines of shell and a test. Met. One figure is
+    overstated, not load-bearing: of the four macbook notes (11-23, 11-24,
+    11-25, 11-28) only 11-23 and 11-28 restate (4)'s finch failure (11-24
+    does not name (4), 11-25 says "not rerun"), and the gap stays open for
+    (1)-(3) after this fix, so the "four notes a week" do not all go away;
+    the re-run figure meets the bar on its own.
+  - **P2, no reserved rule touched.** Read by effect. The paths reached,
+    `tools/workflow/native/install-macos.sh` (`check_host`'s macos-finch and
+    container-any branches, `finch_vm`, `finch_hint`, a sourced-or-run
+    guard) and `tools/workflow/native/native_test.go`, are machinery, none
+    in the profile's rule paths (`docs/development/`, `tools/tier1/`,
+    `tools/workflow/check/`); `rule_changes` is empty; `.claude/`,
+    `settings.native.json`, `config.yaml`, `hosts.yaml` and
+    `loop-profile.yaml` are untouched, so no limit, budget or permission
+    rises. `install-macos.sh` is run only by a person (nothing in the tree
+    calls it; `native-tick.sh` only names it as launchd's installer), and
+    `install` refuses only on a `bad` (FAIL); both branches changed call
+    only `ok`/`warn` before and after, so no check that stops the loop is
+    relaxed, removed or added, and `wf native -check` (the profile check) is
+    read unchanged. The change removes an action (`finch info` starting the
+    VM) and adds none: no `finch vm start` or `init`. The guard changes
+    nothing when the script is executed. No step, merge, push, tag, filing
+    or decision becomes the loop's, no gate of Jeff's narrows, and no rule
+    about security, merging, pushing or tags changes; `security_boundary:
+    none` holds (no isolation, relay or ledger code).
+  - **P3.** Agreed on P1 and P2.
+  - Notes for Implement, not findings: the queue's `areas` is `[loop]`
+    while the front matter says `[loop, designs]`; the diff's only
+    `docs/design/` path is this design, which `insideAreas` exempts
+    (`check/areas.go`), and it is archived in place, so `[loop]` covers the
+    diff. Sourcing the script in the test also applies its `set -uo
+    pipefail` and `export PATH=...` to the test's shell: set the fake `PATH`
+    after sourcing, or the real Homebrew finch on a Mac runner is found
+    ahead of the fakes.
+
 ## Consolidation
 
 ## Rollback notes
