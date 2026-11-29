@@ -70,7 +70,7 @@ type build struct {
 	// outputDir is where relay.log and console.log go: the build's
 	// diagnostics directory.
 	outputDir       string
-	subnet          driver.Subnet
+	subnet          subnet
 	isolatedNetwork string
 	// workDir is this build's private scratch directory (driver.NewWorkDir).
 	// It holds the staged build script, the executor and the support
@@ -370,7 +370,7 @@ func (b *build) setup() (*relaycfg.Environment, error) {
 	}
 
 	logInfo(b.req, "Allocating network...")
-	sub, err := driver.AllocateNetwork("warden-" + b.buildID)
+	sub, err := allocateNetwork(b.d.runtime, "warden-"+b.buildID, stderrOfReq(b.req))
 	if err != nil {
 		return nil, err
 	}
@@ -849,18 +849,19 @@ func (b *build) collectLogs() {
 // logInfo writes an informational message to stderr via the
 // request's Stderr writer, or os.Stderr if not set.
 func logInfo(req *driver.BuildRequest, msg string) {
-	w := req.Stderr
-	if w == nil {
-		w = os.Stderr
-	}
-	fmt.Fprintf(w, "[warden] %s\n", msg)
+	fmt.Fprintf(stderrOfReq(req), "[warden] %s\n", msg)
 }
 
 // logWarn writes a warning message to stderr.
 func logWarn(req *driver.BuildRequest, msg string) {
-	w := req.Stderr
-	if w == nil {
-		w = os.Stderr
+	fmt.Fprintf(stderrOfReq(req), "[warden] WARNING: %s\n", msg)
+}
+
+// stderrOfReq is the driver's standard error for req, where the [warden]
+// lines go.
+func stderrOfReq(req *driver.BuildRequest) io.Writer {
+	if req.Stderr == nil {
+		return os.Stderr
 	}
-	fmt.Fprintf(w, "[warden] WARNING: %s\n", msg)
+	return req.Stderr
 }
