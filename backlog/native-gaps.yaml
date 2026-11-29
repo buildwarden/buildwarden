@@ -1106,6 +1106,9 @@ gaps:
       still 49b513a9 (design only), under the FLOW-20 hold (q1).
       2026-11-29 (host:windows-any/windows-desktop.20261129T111002Z, unattended, main 8fafdf24): not run,
       nothing changed. feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
+      2026-11-29 (host:windows-any/windows-desktop.attended-20261129T132002Z, attended, main 89b6de32, Git
+      Bash): not run. main moved (#155, install-macos.sh only), but feat/prebuilt-artifacts is still 49b513a9
+      (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1245,6 +1248,9 @@ gaps:
       (design only), under the FLOW-20 hold (q1).
       2026-11-29 (host:windows-any/windows-desktop.20261129T111002Z, unattended, main 8fafdf24): not run,
       nothing changed. feat/workdir-in-context is still 24376c04 (design only), under the FLOW-20 hold (q1).
+      2026-11-29 (host:windows-any/windows-desktop.attended-20261129T132002Z, attended, main 89b6de32, Git
+      Bash): not run. main moved (#155, install-macos.sh only), but feat/workdir-in-context is still 24376c04
+      (design only), under the FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1346,6 +1352,10 @@ gaps:
       session created buildwarden/buildwarden-relay v0.1.0-dev.1 at 07a96499 with native-tag.sh (pushed
       create-only, "[new tag]") and recorded it through wf record and wf commit. Still no led item and no
       queue step for this machine's hosts, so native-push.sh is unexercised.
+      2026-11-29 (host:windows-hyperv/windows-desktop.attended-20261129T132002Z, attended, main 89b6de32, Git
+      Bash): not run. No led item and no queue step for this machine's hosts (wf next: none on all four), so
+      native-push.sh is still unexercised. v0.7.0-dev.2 was due; native-tag.sh refused it as already on the
+      remote at the due commit 75306b55, which macbook created and recorded at 13:19Z.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1373,6 +1383,8 @@ gaps:
       2026-11-29 (host:windows-hyperv/windows-desktop.20261129T111002Z, unattended, main 8fafdf24): not run,
       nothing changed. No led item; .scratch/ holds only an empty leftover/, the local branches are main
       and workflow only, git worktree list the checkout and .dev/workflow only.
+      2026-11-29 (host:windows-hyperv/windows-desktop.attended-20261129T132002Z, attended, main 89b6de32, Git
+      Bash): not run, nothing changed. No led item, so nothing to clean.
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1587,6 +1599,11 @@ gaps:
       2026-11-29 (host:windows-any/windows-desktop.20261129T111002Z, unattended, main 8fafdf24, Git Bash): not
       run, nothing changed for this entry. No program item is done; program/componentization is still
       d88e25fe, and this run was woken by a due tag (buildwarden-relay v0.1.0-dev.1), not a branch move. Kept open.
+      2026-11-29 (host:windows-any/windows-desktop.attended-20261129T132002Z, attended, main 89b6de32, Git
+      Bash): not run for the gone-program-branch case. program/componentization moved to 75306b55 by the
+      program sync (#154), but no program item is done (relay-release-forms-spec in phase 2, program-land and
+      wf-state-migration-step in phase 1). Side check: tools/workflow/native passes on Windows at 89b6de32 (go
+      test ./native/ -count=1, 34.1 s); #155's TestInstallMacosFinch skips here. Kept open.
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
     status: done
