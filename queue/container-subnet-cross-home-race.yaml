@@ -1,6 +1,6 @@
 feature: container-subnet-cross-home-race
 title: Container builds under two HOMEs sharing one runtime can get the same subnet
-priority: 5
+priority: 4
 follows: driver-contract
 status: queued
 round: feature

@@ -1,11 +1,10 @@
 feature: finch-version-starts-vm
 title: The container runtime check reports a stopped finch VM that its own query is starting
-priority: 4
 follows: driver-contract
 trunk: main
-status: in_progress
+status: done
 round: feature
-phase: 7
+phase: 8
 design: docs/design/finch-version-starts-vm.md
 branch: feat/finch-version-starts-vm
 areas:
@@ -119,7 +118,14 @@ steps:
   - id: f7-merge
     phase: 7
     affinity: cloud
-    status: pending
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f8-close
+    phase: 8
+    affinity: cloud
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -358,3 +364,18 @@ history:
   - at: 2026-11-29T04:42:42Z
     by: cloud/20261129T042951Z
     event: entered phase 7 (merge)
+  - at: 2026-11-29T04:45:11Z
+    by: cloud/20261129T042951Z
+    event: done f7-merge
+  - at: 2026-11-29T04:45:11Z
+    by: cloud/20261129T042951Z
+    event: entered phase 8 (close)
+  - at: 2026-11-29T04:45:14Z
+    by: cloud/20261129T042951Z
+    event: claimed f8-close until 2026-11-29T06:45:14Z
+  - at: 2026-11-29T04:45:15Z
+    by: cloud/20261129T042951Z
+    event: done f8-close
+  - at: 2026-11-29T04:45:15Z
+    by: cloud/20261129T042951Z
+    event: closed; feature done
