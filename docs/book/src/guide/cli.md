@@ -268,7 +268,9 @@ would start, so doctor reports it on a line under `container runtime:
 finch`, naming the setting and `finch vm start`, and is not blocked: it
 prints `ok` and exits 0. With `start_finch_vm = false` a stopped VM fails
 doctor, as it would fail the build; a VM that does not exist
-(`Nonexistent`), or a state finch does not give, fails it either way
+(`Nonexistent`), or a state finch does not give, fails it either way.
+A stopped VM whose state finch gave only after detection's 3 seconds fails
+doctor with the fix to name finch, as builds that name no runtime skip it
 ([Configuration](configuration.md#finchs-vm)).
 
 With upstream CA paths configured (`WARDEN_UPSTREAM_CA_CERTS`, else `[relay]

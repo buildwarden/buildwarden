@@ -22,6 +22,8 @@ const (
 	vmUnknown = "Wobbly"
 	vmFails   = "fail"
 	vmHangs   = "hang"
+	// vmHangsOnce hangs on the first `vm status` and says Stopped after.
+	vmHangsOnce = "hang-once"
 )
 
 // How the fake finch's `vm start` goes.
@@ -68,6 +70,7 @@ case "$*" in
 	case "$s" in
 	`+vmFails+`) echo 'FATA[0000] lima: instance "finch" is broken' >&2; exit 1 ;;
 	`+vmHangs+`) /bin/sleep 30 ;;
+	`+vmHangsOnce+`) echo `+vmStopped+` > '`+f.state+`'; /bin/sleep 30 ;;
 	*) echo "$s" ;;
 	esac ;;
 "vm start")
@@ -604,6 +607,41 @@ func TestDoctorReasksFinchOnlyWhenItTimedOut(t *testing.T) {
 			var fe *driver.FixableError
 			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, tc.msg) {
 				t.Errorf("doctor = %v; want %q", err, tc.msg)
+			}
+		})
+	}
+}
+
+// A finch whose 3 s query timed out and whose re-ask then says Stopped is
+// one a build that names nothing skips, so doctor is blocked with the slow
+// hint even with start_finch_vm true, as for one the re-ask finds Running
+// (Decision 26's rule; f4-review finding 1). With the setting false it is
+// blocked with the stopped error naming the setting.
+func TestDoctorBlocksAFinchStoppedOnlyOnTheReask(t *testing.T) {
+	for _, tc := range []struct {
+		setting, msg, fix string
+	}{
+		{"", "container runtime finch answered `finch vm status` (Stopped) " +
+			"after more than 0.2 s, so builds skip it", "name it: --runtime finch"},
+		{"true", "after more than 0.2 s, so builds skip it", "name it: --runtime finch"},
+		{"false", "its VM is not running (`finch vm status`: Stopped)",
+			"start_finch_vm is true, and it is false in"},
+	} {
+		t.Run("start_finch_vm "+tc.setting, func(t *testing.T) {
+			f := installFinch(t, vmHangsOnce, startUp,
+				map[string]reply{"podman": fails})
+			shortTimeouts(t, 200*time.Millisecond, 300*time.Millisecond)
+			r := newRuntimeTest(t)
+			r.configure(finchSettingFile(tc.setting))
+			_, got, err := callContainer(t, drivercmd.CmdDoctor, &drivercmd.Request{
+				Contract: 1, ConfigFile: r.file, Args: r.args()})
+			f.wantCalls("vm status\nvm status\n")
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, tc.msg) ||
+				!strings.Contains(fe.Fix, tc.fix) ||
+				strings.Contains(got, "container runtime:") {
+				t.Errorf("doctor = %v, printed %q; want blocked with %q, fix %q",
+					err, got, tc.msg, tc.fix)
 			}
 		})
 	}

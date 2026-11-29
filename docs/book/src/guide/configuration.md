@@ -626,8 +626,17 @@ ok
 ```
 
 With the setting false it is blocked with the error above, as the build
-would fail. Docker, podman and finch on Linux, which has no VM, ignore the
-key.
+would fail. A stopped VM whose `finch vm status` answered only doctor's
+second, 10-second ask is one a build that names no runtime skips, as for
+any runtime too slow for detection, so doctor is blocked with the fix to
+name it:
+
+```
+[warden] ERROR: container runtime finch answered `finch vm status` (Stopped) after more than 3 s, so builds skip it
+  To fix: name it: --runtime finch, WARDEN_CTR_CLI=finch or [driver.container] cli = "finch"; a build that names it starts its VM
+```
+
+Docker, podman and finch on Linux, which has no VM, ignore the key.
 
 <!-- TRANSITIONAL(runtime-former-values): this subsection is removed with
      driver/container/runtime_former.go, in the change that prepares 1.0. -->

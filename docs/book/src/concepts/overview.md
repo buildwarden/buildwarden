@@ -231,7 +231,9 @@ resolve the runtime (--runtime, WARDEN_CTR_CLI, [driver.container] cli, else
     not blocked (detected: before any re-ask, as the build would take it);
     Stopped and false -> blocked with the build's error; Nonexistent or
     unknown -> blocked. Detected finch is re-asked only when its 3 s query
-    timed out
+    timed out; the re-ask says Running -> the slow hint above; Stopped and
+    start_finch_vm true -> blocked, "answered `finch vm status` (Stopped)
+    after more than 3 s", fix: name it (builds naming nothing skip it)
 resolve the relay image (driver/relaysource) and verify it
 start the relay container on a per-build network; report relay-started
 

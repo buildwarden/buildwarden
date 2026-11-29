@@ -154,7 +154,9 @@ func checkNamedRuntime(rt string, set driver.Settings) error {
 // a build would start when start_finch_vm is true: doctor reports it, with
 // the note, and is not blocked; with the setting false it is blocked, as
 // the build would fail. A detected finch is re-asked only when its query
-// timed out: a VM whose state finch gave is not slow.
+// timed out: a VM whose state finch gave is not slow. One whose state
+// only the re-ask gave is slow: Running is answeredSlowly's, Stopped with
+// the setting true stoppedSlowly's, as builds that name nothing skip it.
 func doctorRuntime(set driver.Settings) (rt, note string, err error) {
 	v, _ := set.String("runtime")
 	if err := set.Err(); err != nil {
@@ -212,12 +214,28 @@ func doctorDetect(set driver.Settings) (rt, note string, err error) {
 		if finch = finchVMState(doctorTimeout); finch.state == vmRunning {
 			return "", "", answeredSlowly(name)
 		}
+		// A stopped VM a build would start, but whose state only the
+		// re-ask gave: a build's 3 s query times out and passes finch
+		// over, so doctor does not vouch for it (Decision 26's rule, as
+		// for Running above).
+		if note, _ := stoppedFinchNote(finch, set); note != "" {
+			return "", "", stoppedSlowly(finch)
+		}
 	}
-	note, offWhere := stoppedFinchNote(finch, set)
-	if note != "" {
-		return "finch", note, nil
-	}
+	_, offWhere := stoppedFinchNote(finch, set)
 	return "", "", detectionError(installed, finch, offWhere)
+}
+
+// stoppedSlowly is doctor's error for a finch that detection passed over
+// because its `finch vm status` timed out, and whose re-ask then said its
+// VM is stopped, with start_finch_vm true: a build that names it starts
+// the VM at its first engine call, which waits doctorTimeout; one that
+// names nothing skips it.
+func stoppedSlowly(vm finchVM) error {
+	return driver.Fixable(`name it: --runtime finch, WARDEN_CTR_CLI=finch `+
+		`or [driver.container] cli = "finch"; a build that names it starts its VM`,
+		"container runtime finch answered `finch vm status` (%s) after more "+
+			"than %s, so builds skip it", vm.state, seconds(answerTimeout))
 }
 
 // stoppedFinchNote is, for a finch whose VM vm says is stopped, doctor's
