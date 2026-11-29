@@ -61,15 +61,15 @@ steps:
     needs:
       - f2-design-review
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T003511Z
+      expires: 2026-11-29T02:35:11.418929076Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
-    runs: 3
-    steps: 5
+    runs: 4
+    steps: 6
 questions:
   - id: a2
     kind: assumed
@@ -232,3 +232,6 @@ history:
   - at: 2026-11-28T23:10:22Z
     by: human/jeff
     event: done f2-design-review
+  - at: 2026-11-29T00:35:11Z
+    by: cloud/20261129T003511Z
+    event: claimed f2-plan until 2026-11-29T02:35:11Z
