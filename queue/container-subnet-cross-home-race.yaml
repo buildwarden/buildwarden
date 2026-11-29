@@ -51,7 +51,7 @@ steps:
   - id: f2-design-review
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -70,11 +70,11 @@ budget:
     steps: 8
   spent:
     runs: 1
-    steps: 2
+    steps: 3
 questions:
   - id: a1
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: it touches the env-relay boundary (the per-build network). Check after create, and yield (design Decisions 1 and 3): after each successful network create the driver reads every network the runtime has; one on an overlapping subnet makes the build remove its network, print the yield line, pause up to 100 ms and try the next /29.'
     options:
       - (A) as stated
@@ -82,66 +82,74 @@ questions:
       - (C) a lock keyed to the runtime in the per-user lock directory
       - (D) a random block, no check
     recommended: (A) as stated
+    answer: '(A) check and yield, Jeff, 2026-11-29: random block with limited retries only if a collision fails gracefully without affecting the other build; it does not (seen only at the claim, the other build''s relay receives the stranger''s claim)'
   - id: a2
     kind: assumed
-    status: open
+    status: confirmed
     question: The per-HOME HostLock("network") stays (design Decision 2), so one HOMEs builds stay serialized and never yield to each other.
     options:
       - (A) as stated
       - (B) drop the lock; the check alone
     recommended: (A) as stated
+    answer: as recommended (batch), Jeff, 2026-11-29
   - id: a3
     kind: assumed
-    status: open
+    status: confirmed
     question: The post-create check reads every network the runtime has, not only warden-* ones (design Decision 5).
     options:
       - (A) as stated
       - (B) only warden-* networks
     recommended: (A) as stated
+    answer: as recommended (batch), Jeff, 2026-11-29
   - id: a4
     kind: assumed
-    status: open
+    status: confirmed
     question: 'The allocation moves into driver/container (design Decision 4): AllocateNetwork and Subnet leave driver/subnet.go; the constants and RandAlphaNum stay.'
     options:
       - (A) move them
       - (B) keep them in driver/ with the subnet listing passed in
     recommended: (A) move them
+    answer: as recommended (batch), Jeff, 2026-11-29
   - id: a5
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: a security boundarys classification. security_boundary: env-relay, declared conservatively, with a Security note saying the posture is restored, not changed, and what TEST-08 should exercise.'
     options:
       - (A) env-relay
       - (B) none
       - (C) host-env
     recommended: (A) env-relay
+    answer: (A) env-relay, Jeff, 2026-11-29
   - id: a6
     kind: assumed
-    status: open
+    status: confirmed
     question: Hyper-Vs HostLock("hyperv-network") and Firecrackers slot locks have the same per-user shape and are out of scope (design Decision 6); the archive summary names them.
     options:
       - (A) as stated
       - (B) file a fix item for each now
       - (C) widen this item to them
     recommended: (A) as stated
+    answer: (A) out of scope, noted, Jeff, 2026-11-29
   - id: a7
     kind: assumed
-    status: open
+    status: confirmed
     question: Podmans validation blocks, as f6-validate-container-any on a machine with podman (windows-desktop); the macbook releases it.
     options:
       - (A) blocking on container-any
       - (B) tracked native gap
       - (C) blocking on windows-any
     recommended: (A) blocking on container-any
+    answer: as recommended (batch), Jeff, 2026-11-29
   - id: a8
     kind: assumed
-    status: open
+    status: confirmed
     question: The yields pause is a random 0 to 100 ms, a new default with no override (design Decision 3, Defaults and overrides).
     options:
       - (A) as stated
       - (B) no pause
       - (C) a configurable pause
     recommended: (A) as stated
+    answer: as recommended (batch), Jeff, 2026-11-29
 history:
   - at: 2026-11-29T04:12:01Z
     by: host:macos-finch/macbook.attended-20261129T034957Z
@@ -176,3 +184,33 @@ history:
   - at: 2026-11-29T11:23:14Z
     by: cloud/20261129T105626Z
     event: entered phase 2 (plan)
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a1 confirmed: (A) check and yield, Jeff, 2026-11-29: random block with limited retries only if a collision fails gracefully without affecting the other build; it does not (seen only at the claim, the other build''s relay receives the stranger''s claim)'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a5 confirmed: (A) env-relay, Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a6 confirmed: (A) out of scope, noted, Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a2 confirmed: as recommended (batch), Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a3 confirmed: as recommended (batch), Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a4 confirmed: as recommended (batch), Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a7 confirmed: as recommended (batch), Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: 'assumed question a8 confirmed: as recommended (batch), Jeff, 2026-11-29'
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: claimed f2-design-review until 2026-11-29T16:27:56Z
+  - at: 2026-11-29T14:27:56Z
+    by: human/jeff
+    event: done f2-design-review
