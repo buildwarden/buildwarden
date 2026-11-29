@@ -100,8 +100,8 @@ steps:
     needs:
       - f6-merge-main
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261129T003511Z
+      expires: 2026-11-29T03:09:51.262511553Z
   - id: f6-open-pr
     phase: 6
     affinity: cloud
@@ -118,7 +118,7 @@ budget:
     steps: 8
   spent:
     runs: 4
-    steps: 11
+    steps: 12
 questions:
   - id: a2
     kind: assumed
@@ -326,3 +326,6 @@ history:
   - at: 2026-11-29T01:09:48Z
     by: cloud/20261129T003511Z
     event: done f6-merge-main
+  - at: 2026-11-29T01:09:51Z
+    by: cloud/20261129T003511Z
+    event: claimed f6-consolidate until 2026-11-29T03:09:51Z

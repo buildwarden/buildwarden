@@ -59,7 +59,7 @@ None.
 
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, cli, book, designs | 6 publish | f6-consolidate (cloud) | - | - | 11 / 8 |
+| 1 | finch-version-starts-vm | fix (follows driver-contract) | - | buildwarden/buildwarden | driver/container, cli, book, designs | 6 publish | f6-consolidate (cloud, leased to cloud/20261129T003511Z) | - | - | 12 / 8 |
 | 4 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 5 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 6 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
