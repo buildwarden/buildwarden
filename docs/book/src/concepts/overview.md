@@ -241,8 +241,10 @@ allocate the per-build network (host lock "network", one HOME's builds):
     ls, then one network inspect with the runtime's template); another
     network on an overlapping subnet -> remove ours, "[warden] network
     <cidr> was also created by <other> at the same time; trying the next
-    /29", pause 0-100 ms, next block; none -> keep it. Check failed ->
-    remove ours, fail; none left -> fail, fix: warden clean
+    /29", pause 0-100 ms, next block; none -> keep it. A failed reading
+    is read again, whole, after the pause, up to 5 readings, each retry
+    reported; the fifth failed -> remove ours, fail; none left -> fail,
+    fix: warden clean
 start the relay container on that network; report relay-started
 
 isolate:

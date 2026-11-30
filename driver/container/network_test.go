@@ -572,12 +572,16 @@ func TestNetworkTemplates(t *testing.T) {
 // serialized by its own lock as one HOME's lock file serializes its builds,
 // on one store whose create never refuses and whose removals land between
 // other readings' listing and inspect, so readings are retried under the
-// race. No two kept subnets overlap. The churn is steady, so a build may
-// stop after five failed readings, as Decision 5 allows: it keeps nothing
-// and leaves no network.
+// race. No two kept subnets overlap. raceStore makes the two groups' first
+// creates meet on one block and removes a network after each of the first
+// three listings, so every run yields and retries, whatever the scheduler
+// does. The churn is steady, so a build may stop after five failed
+// readings, as Decision 5 allows: it keeps nothing and leaves no network.
+// At most maxGaveUp of the 50 may stop (measured: 0 or 1 per run), so a
+// retry that no longer recovers under the race fails.
 func TestScanBlocksRace(t *testing.T) {
-	f := &fakeNetworks{skip: func(string, string) bool { return true }, deferRm: true,
-		afterList: func(int) { runtime.Gosched() }}
+	const maxGaveUp = 5
+	f := raceStore()
 	f.install(t)
 	var (
 		groups [2]sync.Mutex
@@ -633,7 +637,44 @@ func TestScanBlocksRace(t *testing.T) {
 		retries += lines(&out[i], "reading them again")
 	}
 	t.Logf("%d yields, %d readings retried, %d builds stopped", yields, retries, gaveUp.Load())
-	if retries == 0 {
-		t.Error("no reading was retried; want the race to retry some")
+	if yields == 0 || retries < 3 {
+		t.Errorf("%d yields, %d readings retried; want a yield and 3 or more retries",
+			yields, retries)
 	}
+	if n := gaveUp.Load(); n > maxGaveUp {
+		t.Errorf("%d of 50 builds stopped after %d failed readings; want at most %d",
+			n, maxReadings, maxGaveUp)
+	}
+}
+
+// raceStore is TestScanBlocksRace's store. Its first create waits, up to
+// ten seconds, for a second, so the two groups' first allocations both
+// create the first block before either reads: one of them yields. Three
+// networks outside the range are each removed just after one of the first
+// three listings, so those readings fail and are read again.
+func raceStore() *fakeNetworks {
+	f := &fakeNetworks{skip: func(string, string) bool { return true }, deferRm: true}
+	for i := 1; i <= 3; i++ {
+		f.add(fmt.Sprintf("other-%d", i), fmt.Sprintf("10.99.%d.0/24", i))
+	}
+	met := make(chan struct{})
+	var creates atomic.Int32
+	f.onCreate = func(string, string) {
+		switch creates.Add(1) {
+		case 1:
+			select {
+			case <-met:
+			case <-time.After(10 * time.Second):
+			}
+		case 2:
+			close(met)
+		}
+	}
+	f.afterList = func(n int) {
+		if n <= 3 {
+			_ = f.rm(fmt.Sprintf("other-%d", n))
+		}
+		runtime.Gosched()
+	}
+	return f
 }

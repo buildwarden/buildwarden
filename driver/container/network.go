@@ -6,7 +6,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -40,11 +39,7 @@ var (
 	// networkNames lists the names of every network the runtime has.
 	networkNames = func() ([]string, error) {
 		names, err := listNames(listNetworks...)
-		var ee *exec.ExitError
-		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
-		}
-		return names, err
+		return names, withStderr(err)
 	}
 	// networkInspect runs network inspect of names with the format tmpl.
 	networkInspect = func(tmpl string, names []string) (string, error) {

@@ -574,13 +574,19 @@ func runCLI(args ...string) (string, error) {
 	full := append(append([]string{}, ctrctl.Cli...), args...)
 	out, err := exec.Command(full[0], full[1:]...).Output()
 	if err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
-		}
-		return "", err
+		return "", withStderr(err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// withStderr adds what a runtime command printed on standard error to its
+// error, when it printed anything.
+func withStderr(err error) error {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+	}
+	return err
 }
 
 // relayPublishAttempts bounds how many host ports startRelayContainer tries
