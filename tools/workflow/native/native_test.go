@@ -72,10 +72,27 @@ func TestNativeSettingsRules(t *testing.T) {
 		"Bash(git -C * push * --force*)",
 		"Bash(git -C * push origin --delete*)",
 		"Bash(git -C * push --mirror*)",
+		// The wrapper's API key is in the session's environment and the
+		// login keychain (docs/design/native-wrapper-api-key-auth.md, a6).
+		"Bash(security find-generic-password:*)",
+		"Bash(security find-internet-password:*)",
+		"Bash(security dump-keychain:*)",
+		"Bash(printenv:*)",
+		"Bash(env)",
 	} {
 		if !has(s.Permissions.Deny, rule) {
 			t.Errorf("deny lacks %s", rule)
 		}
+	}
+}
+
+// TestNativeEnvDeny records that Bash(env) refuses bare env, which prints
+// the environment and the wrapper's API key in it, and not env with an
+// assignment, which runs a command
+// (docs/design/native-wrapper-api-key-auth.md, a6).
+func TestNativeEnvDeny(t *testing.T) {
+	if !matches("Bash(env)", "env") || matches("Bash(env)", "env GOOS=windows go vet ./...") {
+		t.Error("Bash(env) should refuse bare env and only it")
 	}
 }
 
@@ -660,4 +677,301 @@ func finchCalls(t *testing.T, path string) []string {
 		}
 	}
 	return finch
+}
+
+// testKey stands in for an API key: the fake security prints it, and no
+// line the scripts print may hold it (FLOW-18).
+const testKey = "sk-ant-test-not-a-key"
+
+// fakeSecurity is the fake security: it appends its arguments to $CALLS
+// and, as $SECURITY says, prints testKey ("key"), prints nothing ("empty")
+// or fails with exit 44 ("missing").
+const fakeSecurity = `echo "security $*" >>"$CALLS"
+case "$SECURITY" in
+key) printf '%s\n' "` + testKey + `" ;;
+empty) ;;
+*) echo "security: The specified item could not be found in the keychain." >&2; exit 44 ;;
+esac
+`
+
+// writeFakeSecurity writes fakeSecurity and a fake uname, which prints
+// $UNAME so Linux can run the Darwin branch, to dir.
+func writeFakeSecurity(t *testing.T, dir string) {
+	t.Helper()
+	for name, body := range map[string]string{
+		"security": fakeSecurity,
+		"uname":    `printf '%s\n' "$UNAME"` + "\n",
+	} {
+		err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// keyEnv returns the test's environment without the variables that steer
+// the key's source, plus extra.
+func keyEnv(extra ...string) []string {
+	var env []string
+	for _, e := range os.Environ() {
+		name, _, _ := strings.Cut(e, "=")
+		switch name {
+		case "ANTHROPIC_API_KEY", "BW_KEYCHAIN_SERVICE", "BW_KEYCHAIN_ACCOUNT":
+			continue
+		}
+		env = append(env, e)
+	}
+	return append(env, extra...)
+}
+
+// posixBash returns bash, skipping the test where there is none or where
+// the fakes cannot be put on a POSIX PATH.
+func posixBash(t *testing.T) string {
+	t.Helper()
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not found")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the fakes need a POSIX PATH")
+	}
+	return bash
+}
+
+// The keychain item's default names, and what the scripts say about them.
+const (
+	defSvc  = "com.buildwarden.native-tick"
+	defAcct = "anthropic-api-key"
+	defItem = "(service " + defSvc + ", account " + defAcct
+	defFix  = "add it with security add-generic-password -s " + defSvc +
+		" -a " + defAcct + " -w"
+	defRead    = "security find-generic-password -s " + defSvc + " -a " + defAcct + " -w"
+	fromChain  = "auth: API key from the login keychain " + defItem + ")"
+	cannotRead = "stop: cannot read the Anthropic API key from the login keychain " + defItem
+)
+
+// TestNativeTickAPIKey runs native-tick.sh's api_key against a fake
+// security: on Darwin it reads the named keychain item, logs where the key
+// came from and never the key, and a key it cannot read stops the run with
+// one line naming the item and the fix; off Darwin, and with
+// ANTHROPIC_API_KEY set, it reads nothing
+// (docs/design/native-wrapper-api-key-auth.md).
+func TestNativeTickAPIKey(t *testing.T) {
+	bash := posixBash(t)
+	raw, err := os.ReadFile("native-tick.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := regexp.MustCompile(`(?ms)^api_key\(\) \{\n.*?^\}\n`).Find(raw)
+	if fn == nil {
+		t.Fatal("native-tick.sh has no api_key")
+	}
+	// The wrapper's stop prints its reason and exits 1; the last line
+	// reports key for the test alone.
+	run := "set -euo pipefail\n" +
+		`stop() { echo "stop: $1"; exit 1; }` + "\n" + string(fn) +
+		`PATH=$FAKES; api_key; printf 'key=[%s]\n' "$key"`
+	overrides := []string{"BW_KEYCHAIN_SERVICE=bw-test-svc",
+		"BW_KEYCHAIN_ACCOUNT=bw-test-acct"}
+	fromEnv := []string{"ANTHROPIC_API_KEY=sk-ant-test-from-env"}
+	for _, c := range []struct {
+		name, uname, security string
+		env                   []string
+		code                  int
+		line                  string // what api_key prints
+		key                   string // "" when it stops
+		calls                 string
+	}{
+		{"keychain", "Darwin", "key", nil, 0, fromChain, testKey, defRead},
+		{"overrides", "Darwin", "key", overrides, 0,
+			"auth: API key from the login keychain " +
+				"(service bw-test-svc, account bw-test-acct)",
+			testKey,
+			"security find-generic-password -s bw-test-svc -a bw-test-acct -w"},
+		{"missing", "Darwin", "missing", nil, 1,
+			cannotRead + "; security exit 44): " + defFix, "", defRead},
+		{"empty", "Darwin", "empty", nil, 1,
+			cannotRead + "; security exit 0): " + defFix, "", defRead},
+		{"not macOS", "Linux", "key", nil, 0,
+			"auth: claude's own login (not macOS)", "", ""},
+		{"environment", "Darwin", "key", fromEnv, 0,
+			"auth: ANTHROPIC_API_KEY from the environment",
+			"sk-ant-test-from-env", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fakes := t.TempDir()
+			writeFakeSecurity(t, fakes)
+			calls := filepath.Join(fakes, "calls")
+			cmd := exec.Command(bash, "-c", run)
+			cmd.Env = keyEnv(append([]string{"FAKES=" + fakes, "CALLS=" + calls,
+				"UNAME=" + c.uname, "SECURITY=" + c.security}, c.env...)...)
+			out, code := runCode(t, cmd)
+			if code != c.code {
+				t.Errorf("exit %d, want %d: %s", code, c.code, out)
+			}
+			want := c.line
+			if c.code == 0 {
+				want += "\nkey=[" + c.key + "]"
+			}
+			if got := strings.TrimRight(out, "\n"); got != want {
+				t.Errorf("printed\n%s\nwant\n%s", got, want)
+			}
+			if strings.Contains(c.line, "sk-ant-") {
+				t.Errorf("api_key printed the key: %q", c.line)
+			}
+			got, err := os.ReadFile(calls)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
+			if strings.TrimSpace(string(got)) != c.calls {
+				t.Errorf("security calls %q, want %q", got, c.calls)
+			}
+		})
+	}
+}
+
+// runCode runs cmd and returns its combined output and exit code.
+func runCode(t *testing.T, cmd *exec.Cmd) (string, int) {
+	t.Helper()
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return string(out), exit.ExitCode()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), 0
+}
+
+// TestInstallMacosAPIKey sources install-macos.sh and runs api_key_check
+// against the fake security: a readable key is ok, a missing one a warn
+// naming the fix, never a FAIL, and the key is never printed.
+func TestInstallMacosAPIKey(t *testing.T) {
+	bash := posixBash(t)
+	script, err := filepath.Abs("install-macos.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		noKey    = "warn  no readable API key in the login keychain "
+		stopping = "): scheduled runs stop before claude starts; "
+	)
+	for _, c := range []struct {
+		name, security string
+		env            []string
+		want           string
+	}{
+		{"present", "key", nil, "ok    API key in the login keychain " + defItem + ")"},
+		{"missing", "missing", nil, noKey + defItem + stopping + defFix},
+		{"override", "missing", []string{"BW_KEYCHAIN_SERVICE=bw-test-missing"},
+			noKey + "(service bw-test-missing, account " + defAcct + stopping +
+				"add it with security add-generic-password " +
+				"-s bw-test-missing -a " +
+				defAcct + " -w"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fakes := t.TempDir()
+			writeFakeSecurity(t, fakes)
+			// The script prepends Homebrew's directories to PATH when it
+			// is sourced, so the fakes' PATH is set after it.
+			run := `source "$1"; PATH=$FAKES; api_key_check`
+			cmd := exec.Command(bash, "-c", run, "test", script)
+			calls := "CALLS=" + filepath.Join(fakes, "calls")
+			cmd.Env = keyEnv(append([]string{"FAKES=" + fakes, calls,
+				"SECURITY=" + c.security}, c.env...)...)
+			out, code := runCode(t, cmd)
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			if got := strings.TrimSpace(out); got != c.want {
+				t.Errorf("printed\n%s\nwant\n%s", got, c.want)
+			}
+			if strings.Contains(out, "FAIL") || strings.Contains(out, testKey) {
+				t.Errorf("printed a FAIL or the key: %s", out)
+			}
+		})
+	}
+}
+
+// TestInstallMacosPlistEnv sources install-macos.sh and runs plist_env:
+// the plist holds the keychain item's names when they are set at install
+// time, escaped, and never the key, whatever the environment holds.
+func TestInstallMacosPlistEnv(t *testing.T) {
+	bash := posixBash(t)
+	script, err := filepath.Abs("install-macos.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromEnv := "ANTHROPIC_API_KEY=sk-ant-test-from-env"
+	for _, c := range []struct {
+		name string
+		env  []string
+		want string
+	}{
+		{"no names", []string{fromEnv}, ""},
+		{"names", []string{fromEnv, "BW_KEYCHAIN_SERVICE=bw-test-svc",
+			"BW_KEYCHAIN_ACCOUNT=bw&acct"},
+			"<key>EnvironmentVariables</key>\n  <dict>" +
+				"<key>BW_KEYCHAIN_SERVICE</key><string>bw-test-svc</string>" +
+				"<key>BW_KEYCHAIN_ACCOUNT</key>" +
+				"<string>bw&amp;acct</string></dict>"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cmd := exec.Command(bash, "-c", `source "$1"; plist_env`, "test", script)
+			cmd.Env = keyEnv(c.env...)
+			out, code := runCode(t, cmd)
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			if got := strings.TrimSpace(out); got != c.want {
+				t.Errorf("plist_env printed\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+}
+
+// TestNoXtraceNoKeyInPlist reads the wrapper and the install script: xtrace
+// would print the key to the run log, and the plist holds the keychain
+// item's names, never the key (docs/design/native-wrapper-api-key-auth.md).
+func TestNoXtraceNoKeyInPlist(t *testing.T) {
+	xtrace := regexp.MustCompile(`(?m)^[^#]*\bset\s+(-[a-zA-Z]*x|-o\s+xtrace)`)
+	for _, f := range []string{"native-tick.sh", "install-macos.sh"} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := xtrace.Find(raw); m != nil {
+			t.Errorf("%s turns on xtrace: %s", f, m)
+		}
+	}
+	raw, err := os.ReadFile("install-macos.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plist := regexp.MustCompile(`(?ms)<<PLIST\n.*?^PLIST$`).Find(raw)
+	env := regexp.MustCompile(`(?ms)^plist_env\(\) \{\n.*?^\}\n`).Find(raw)
+	if plist == nil || env == nil {
+		t.Fatal("install-macos.sh has no plist heredoc or no plist_env")
+	}
+	for _, part := range [][]byte{plist, env} {
+		if bytes.Contains(part, []byte("ANTHROPIC_API_KEY")) {
+			t.Errorf("the plist names ANTHROPIC_API_KEY:\n%s", part)
+		}
+	}
+	// The shape is what the test looks for.
+	for _, c := range []struct {
+		line string
+		want bool
+	}{
+		{"set -x", true},
+		{"set -euxo pipefail", true},
+		{"set -o xtrace", true},
+		{"set -euo pipefail", false},
+		{"# never set -x", false},
+	} {
+		if got := xtrace.MatchString(c.line); got != c.want {
+			t.Errorf("%q: matched %v, want %v", c.line, got, c.want)
+		}
+	}
 }
