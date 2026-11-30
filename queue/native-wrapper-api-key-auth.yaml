@@ -30,8 +30,8 @@ steps:
     affinity: host:macos-any
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: host:macos-any/macbook.20261130T232637Z
+      expires: 2026-12-01T19:27:09.699523Z
     note: 'Blocking native validation (design Validation plan, a8; FLOW-09), attended: Jeff present, since he adds the keychain item. Run before his merge, from a worktree of feat/native-wrapper-api-key-auth at .scratch/native-wrapper-api-key-auth. Never print, echo, log or commit the key; compare it only through a pipe. (1) the worktree''s install-macos.sh check with no item: a warn naming security add-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w, no FAIL; Jeff adds the item with that command (it prompts; the value is never typed on a command line); the check then prints ok "API key in the login keychain (service com.buildwarden.native-tick, account anthropic-api-key)". (2) BW_KEYCHAIN_SERVICE=bw-test-missing: the check warns naming bw-test-missing. (3) under launchd: a one-shot job (launchctl submit -l com.buildwarden.native-keytest -o <log> -e <log> -- /bin/bash -c ...; launchctl remove after) that defines api_key from the worktree''s native-tick.sh and runs ANTHROPIC_API_KEY="$key" CLAUDE_CONFIG_DIR=<empty temporary directory> claude -p "Reply with the single word ok" --max-turns 1: it prints ok (the key authenticated with no OAuth login reachable), no keychain dialog was raised, and the log holds the auth: line. (4) the same job with BW_KEYCHAIN_ACCOUNT=bw-test-missing stops with the one-line reason naming the item, security exit and the add command; claude does not start. (5) security find-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w | grep -rFc -f - <the job logs, $BW_STATE_DIR/logs/, the worktree, the evidence> counts 0 everywhere. Evidence under native/macos-any/<date>/, with no value in it. A failure the branch causes returns the item to Design or Implement (FLOW-06).'
   - id: x2-design-review
     phase: 2
@@ -61,7 +61,7 @@ budget:
     runs: 1
     steps: 5
   spent:
-    runs: 2
+    runs: 3
     steps: 3
 questions:
   - id: a1
@@ -203,3 +203,6 @@ history:
   - at: 2026-11-30T23:23:03Z
     by: cloud/20261130T223009Z-1
     event: done x3-merge
+  - at: 2026-11-30T23:27:09Z
+    by: host:macos-any/macbook.20261130T232637Z
+    event: claimed x3-validate-macos-any until 2026-12-01T19:27:09Z

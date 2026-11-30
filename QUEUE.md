@@ -76,7 +76,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | container-subnet-cross-home-race | fix (follows driver-contract) | - | buildwarden/buildwarden | driver-core, driver/container, book, designs | 6 publish | f6-validate-macos-finch (host:macos-finch, leased to host:macos-finch/macbook.20261130T232637Z) | - | - | 16 / 8 |
 | 2 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 4 review | f4-review (cloud, leased to cloud/20261130T223009Z-3) | - | - | 9 / 18 |
-| 3 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 3 merge | x3-validate-macos-any (host:macos-any) | your merge | [#158](https://github.com/buildwarden/buildwarden/pull/158) | 3 / 5 |
+| 3 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 3 merge | x3-validate-macos-any (host:macos-any, leased to host:macos-any/macbook.20261130T232637Z) | your merge | [#158](https://github.com/buildwarden/buildwarden/pull/158) | 3 / 5 |
 | 6 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 7 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 8 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
@@ -85,7 +85,7 @@ None.
 
 | Machine | Host names | Last run | Leads | Holds |
 |---|---|---|---|---|
-| macbook | macos-vz, macos-qemu, macos-finch, qemu-any, container-any, macos-any | skipped, 2026-11-30 23:25: skip: on battery | - | container-subnet-cross-home-race/f6-validate-macos-finch until 2026-12-01 19:27 |
+| macbook | macos-vz, macos-qemu, macos-finch, qemu-any, container-any, macos-any | skipped, 2026-11-30 23:25: skip: on battery | - | container-subnet-cross-home-race/f6-validate-macos-finch until 2026-12-01 19:27, native-wrapper-api-key-auth/x3-validate-macos-any until 2026-12-01 19:27 |
 | windows-desktop | windows-hyperv, container-any, linux-kvm, windows-any | worked, 2026-11-30 23:10: claude exited 0 | - | - |
 
 ## Relations
