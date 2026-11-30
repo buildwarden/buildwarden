@@ -74,7 +74,7 @@ None.
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 2 implement | x2-implement (cloud, leased to cloud/20261130T223009Z-1) | - | - | 3 / 5 |
-| 4 | container-subnet-cross-home-race | fix (follows driver-contract) | - | buildwarden/buildwarden | driver-core, driver/container, book, designs | 2 plan | f2-plan-r2 (cloud) | - | - | 7 / 8 |
+| 4 | container-subnet-cross-home-race | fix (follows driver-contract) | - | buildwarden/buildwarden | driver-core, driver/container, book, designs | 2 plan | f2-plan-r2 (cloud, leased to cloud/20261130T223009Z-2) | - | - | 8 / 8 |
 | 5 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 6 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 7 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
