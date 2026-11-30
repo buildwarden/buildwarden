@@ -113,10 +113,18 @@ func (r *Relay) Verify() error {
 			return fmt.Errorf("verifying the relay's %s %s: %w", role, f.Path, err)
 		}
 		if !strings.EqualFold(got, f.Want) {
-			return driver.Fixable("check the source the file came from, or change "+
-				"the check that asked for it",
-				"the relay's %s %s (from %s) has SHA-256 %s, not the %s that %s expects",
-				role, f.Path, r.Origin, got, f.Want, r.checkedBy())
+			return driver.Fixable(
+				"check the source the file came from, or change "+
+					"the check that asked for it",
+				"the relay's %s %s (from %s) has SHA-256 %s, "+
+					"not the %s that %s expects",
+				role,
+				f.Path,
+				r.Origin,
+				got,
+				f.Want,
+				r.checkedBy(),
+			)
 		}
 	}
 	return nil

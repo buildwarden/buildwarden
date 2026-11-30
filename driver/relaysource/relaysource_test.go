@@ -43,6 +43,10 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
+// linuxNative is the binary entry of a Linux relay on this host's
+// architecture.
+const linuxNative = "binary:linux/native"
+
 // testVM is a provisional shape of the test's own, of the VM drivers' kind:
 // a kernel and an initramfs.
 const testVM Shape = "test-vm/v1"
@@ -120,7 +124,11 @@ func TestPathIsUsedExclusively(t *testing.T) {
 
 // An image the user named is the relay's image, as given, of the shape given.
 func TestImage(t *testing.T) {
-	r, err := Image("oci-test/v1", "registry.example/relay:v1", "WARDEN_IMAGE").Relay(context.Background())
+	r, err := Image(
+		"oci-test/v1",
+		"registry.example/relay:v1",
+		"WARDEN_IMAGE",
+	).Relay(context.Background())
 	if err != nil || r.Shape != "oci-test/v1" || r.Image != "registry.example/relay:v1" ||
 		r.Origin != "WARDEN_IMAGE" || len(r.Files) != 0 {
 		t.Errorf("Relay = %+v, %v", r, err)
@@ -137,19 +145,32 @@ func TestVerify(t *testing.T) {
 	sum := sha256.Sum256([]byte("the relay"))
 	good := hex.EncodeToString(sum[:])
 	asked := "relay_verify = manifest in /etc/warden.toml"
-	r := &Relay{Entry: "binary:linux/native", Origin: "https://mirror.example/relay/", CheckedBy: asked,
+	r := &Relay{
+		Entry:     "binary:linux/native",
+		Origin:    "https://mirror.example/relay/",
+		CheckedBy: asked,
 		Files: map[RelayRole]RelayFile{RelayBinary: {Path: path, Want: good},
-			RelayKernel: {Path: filepath.Join(t.TempDir(), "absent")}}}
+			RelayKernel: {Path: filepath.Join(t.TempDir(), "absent")}},
+	}
 	if err := r.Verify(); err != nil {
 		t.Errorf("a matching digest: %v", err)
 	}
 	r.Files[RelayBinary] = RelayFile{Path: path, Want: "00" + good[2:]}
 	err := r.Verify()
 	var fe *driver.FixableError
-	if !errors.As(err, &fe) || !containsAll(fe.Msg, path, "https://mirror.example/relay/", good, "00"+good[2:], asked) ||
+	if !errors.As(err, &fe) ||
+		!containsAll(
+			fe.Msg,
+			path,
+			"https://mirror.example/relay/",
+			good,
+			"00"+good[2:],
+			asked,
+		) ||
 		strings.Contains(fe.Msg, "published") {
 		t.Errorf("a mismatching digest: %v, want a FixableError naming the file, "+
-			"its origin, its digest, the one expected and the configuration that asked", err)
+			"its origin, its digest, the one expected and the configuration "+
+			"that asked", err)
 	}
 }
 
@@ -158,10 +179,14 @@ func TestVerify(t *testing.T) {
 // that would fail if read pass (GLOBAL-12, relay_verify unset is none).
 func TestVerifyNothingUnconfigured(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
-	r := &Relay{Entry: "binary:linux/amd64", Origin: "a release", Files: map[RelayRole]RelayFile{
-		RelayBinary: {Path: gone + "/relay", Stated: strings.Repeat("a", 64)},
-		RelayKernel: {Path: gone + "/vmlinuz", Stated: strings.Repeat("b", 64)},
-	}}
+	r := &Relay{
+		Entry:  "binary:linux/amd64",
+		Origin: "a release",
+		Files: map[RelayRole]RelayFile{
+			RelayBinary: {Path: gone + "/relay", Stated: strings.Repeat("a", 64)},
+			RelayKernel: {Path: gone + "/vmlinuz", Stated: strings.Repeat("b", 64)},
+		},
+	}
 	if err := r.Verify(); err != nil {
 		t.Errorf("no check configured, yet Verify read a file: %v", err)
 	}
@@ -170,7 +195,7 @@ func TestVerifyNothingUnconfigured(t *testing.T) {
 // Binary entries parse and print as binary:<os>/<arch>, and native resolves
 // to the architecture given while a concrete one is kept.
 func TestBinaryEntry(t *testing.T) {
-	for _, s := range []string{"binary:linux/native", "binary:darwin/native", "binary:linux/amd64",
+	for _, s := range []string{linuxNative, "binary:darwin/native", "binary:linux/amd64",
 		"binary:windows/arm64"} {
 		e, err := ParseBinaryEntry(s)
 		if err != nil {
@@ -180,7 +205,8 @@ func TestBinaryEntry(t *testing.T) {
 			t.Errorf("%s printed as %s", s, e)
 		}
 		en, err := ParseEntry(s)
-		if err != nil || en.Binary == nil || *en.Binary != e || en.Shape != "" || en.Text != s {
+		if err != nil || en.Binary == nil || *en.Binary != e || en.Shape != "" ||
+			en.Text != s {
 			t.Errorf("ParseEntry(%s) = %+v, %v", s, en, err)
 		}
 	}
@@ -192,7 +218,8 @@ func TestBinaryEntry(t *testing.T) {
 	if got := amd.Resolve("arm64"); got != amd {
 		t.Errorf("a concrete architecture resolved to %v", got)
 	}
-	if en, err := ParseEntry("oci-image/v1"); err != nil || en.Shape != "oci-image/v1" || en.Binary != nil {
+	if en, err := ParseEntry("oci-image/v1"); err != nil || en.Shape != "oci-image/v1" ||
+		en.Binary != nil {
 		t.Errorf("a shape: %+v, %v", en, err)
 	}
 }
@@ -225,16 +252,16 @@ func TestEntryRefusals(t *testing.T) {
 // none repeats (DRV-C13); compatible entries are each a shape or a binary
 // entry, none repeated (DRV-71).
 func TestPreferenceAndCompatible(t *testing.T) {
-	compatible := []string{"conformance-shape/v1", "binary:linux/native"}
+	compatible := []string{"conformance-shape/v1", linuxNative}
 	if err := CheckCompatible(compatible); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range [][]string{{"binary:linux/native", "binary:linux/native"}, {"self-built"}} {
+	for _, bad := range [][]string{{linuxNative, linuxNative}, {"self-built"}} {
 		if err := CheckCompatible(bad); err == nil {
 			t.Errorf("CheckCompatible(%q) passed", bad)
 		}
 	}
-	for _, ok := range [][]string{nil, {"binary:linux/native"}, {"conformance-shape/v1", "binary:linux/native"}} {
+	for _, ok := range [][]string{nil, {linuxNative}, {"conformance-shape/v1", linuxNative}} {
 		if err := CheckPreference(ok, compatible); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
@@ -243,15 +270,18 @@ func TestPreferenceAndCompatible(t *testing.T) {
 		list []string
 		want string
 	}{
-		{[]string{"binary:linux/amd64"}, `"binary:linux/amd64" is not one of the driver's compatible entries (conformance-shape/v1, binary:linux/native)`},
+		{[]string{"binary:linux/amd64"}, `"binary:linux/amd64" is not one of the ` +
+			`driver's compatible entries (conformance-shape/v1, binary:linux/native)`},
 		{[]string{"other/v1"}, "is not one of the driver's compatible entries"},
-		{[]string{"binary:linux/native", "binary:linux/native"}, `"binary:linux/native" is given twice`},
+		{[]string{linuxNative, linuxNative}, `"binary:linux/native" is given twice`},
 	} {
-		if err := CheckPreference(tc.list, compatible); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := CheckPreference(tc.list, compatible); err == nil ||
+			!strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: %v, want %q", tc.list, err, tc.want)
 		}
 	}
-	if err := CheckPreference([]string{"binary:linux/native"}, nil); err == nil || !strings.Contains(err.Error(), "(none)") {
+	if err := CheckPreference([]string{"binary:linux/native"}, nil); err == nil ||
+		!strings.Contains(err.Error(), "(none)") {
 		t.Errorf("no compatible entries: %v", err)
 	}
 }

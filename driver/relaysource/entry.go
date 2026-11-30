@@ -37,8 +37,9 @@ const binaryPrefix = "binary:"
 var BinaryArchs = []string{"amd64", "arm64", Native}
 
 // BinaryOSes are Go's names for the operating systems a binary entry names.
-var BinaryOSes = []string{"aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios",
-	"js", "linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos"}
+var BinaryOSes = []string{"aix", "android", "darwin", "dragonfly", "freebsd", "hurd",
+	"illumos", "ios", "js", "linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1",
+	"windows", "zos"}
 
 // BinaryEntry names the relay's native binary that a driver builds its
 // relay's environment around, with a recipe of its own: binary:<os>/<arch>.
@@ -62,10 +63,18 @@ func ParseBinaryEntry(s string) (BinaryEntry, error) {
 	case !ok:
 		return BinaryEntry{}, fmt.Errorf("%q is not a binary entry, binary:<os>/<arch>", s)
 	case !slices.Contains(BinaryOSes, goos):
-		return BinaryEntry{}, fmt.Errorf("%q names the operating system %q, which is not one of Go's names", s, goos)
+		return BinaryEntry{}, fmt.Errorf(
+			"%q names the operating system %q, which is not one of Go's names",
+			s,
+			goos,
+		)
 	case !slices.Contains(BinaryArchs, arch):
-		return BinaryEntry{}, fmt.Errorf("%q names the architecture %q; a binary entry's is %s",
-			s, arch, strings.Join(BinaryArchs, ", "))
+		return BinaryEntry{}, fmt.Errorf(
+			"%q names the architecture %q; a binary entry's is %s",
+			s,
+			arch,
+			strings.Join(BinaryArchs, ", "),
+		)
 	}
 	return BinaryEntry{OS: goos, Arch: arch}, nil
 }
@@ -104,7 +113,11 @@ func ParseEntry(s string) (Entry, error) {
 	}
 	sh, err := ParseShape(s)
 	if err != nil {
-		return Entry{}, fmt.Errorf("%q is neither a shape's name, <name>/v<N>, nor a binary entry, binary:<os>/<arch>", s)
+		return Entry{}, fmt.Errorf(
+			"%q is neither a shape's name, <name>/v<N>, "+
+				"nor a binary entry, binary:<os>/<arch>",
+			s,
+		)
 	}
 	return Entry{Text: s, Shape: sh}, nil
 }
@@ -132,7 +145,11 @@ func CheckCompatible(entries []string) error {
 func CheckPreference(list, compatible []string) error {
 	for i, e := range list {
 		if !slices.Contains(compatible, e) {
-			return fmt.Errorf("%q is not one of the driver's compatible entries (%s)", e, describeList(compatible))
+			return fmt.Errorf(
+				"%q is not one of the driver's compatible entries (%s)",
+				e,
+				describeList(compatible),
+			)
 		}
 		if slices.Contains(list[:i], e) {
 			return fmt.Errorf("%q is given twice", e)

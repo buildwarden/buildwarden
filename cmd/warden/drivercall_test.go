@@ -395,10 +395,12 @@ func TestCheckKeyPlace(t *testing.T) {
 		{key: "driver.relay_source"},
 		{key: "driver.relay_verify"},
 		{key: "driver.tst.own_key"},
-		{key: "driver.tst.relay_shapes", want: "driver.tst.relay_shapes is the override of a common key, which is listed as driver.relay_shapes"},
+		{key: "driver.tst.relay_shapes", want: "driver.tst.relay_shapes is the " +
+			"override of a common key, which is listed as driver.relay_shapes"},
 		{key: "driver.tst.relay_source", want: "is the override of a common key"},
 		{key: "driver.tst.relay_verify", want: "is the override of a common key"},
-		{key: "driver.relay_image", want: "driver.relay_image is not a common key of contract version 1"},
+		{key: "driver.relay_image",
+			want: "driver.relay_image is not a common key of contract version 1"},
 		{key: "runtime.relay_shapes", want: "is outside [driver] and [driver.tst]"},
 	} {
 		err := checkKeyPlace("tst", describedKey{Key: tt.key})
