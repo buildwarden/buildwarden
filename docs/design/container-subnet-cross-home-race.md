@@ -1,6 +1,6 @@
 ---
 feature: container-subnet-cross-home-race
-status: draft
+status: archived
 drivers: [container, qemu, vz, hyperv, firecracker]
                          # container: the only caller of the network allocation, which moves
                          # into driver/container (Decision 4). The other four are declared
@@ -902,6 +902,83 @@ macOS and Windows (`GOOS=darwin`, `GOOS=windows`; tier 1 against
 Native validation (`f6-validate-macos-finch`, `f6-validate-container-any`)
 runs next, on this branch.
 
+**2026-11-30, at `f6-open-pr`** (FLOW-10, FLOW-15). `origin/main` had moved
+to `6942cc7` (#158 `native-wrapper-api-key-auth`: `tools/workflow/native/`,
+`docs/design/native-wrapper-api-key-auth.md`); merged at `e60154c`, clean,
+no path, term or seam of this branch's. Native validation compared with the
+tier-0 samples (plan task 8):
+
+- *Inspect output (macos-finch case 5, container-any case 3).* The shape is
+  the samples' (a name, then each subnet followed by a space, one network a
+  line), so nothing returns to Implement. Their content was not real: the
+  finch and podman samples carried lines neither runtime printed (`host`,
+  `none`, a dual-stack network). Fixed at `af580b7`: each sample is now the
+  capture itself (finch v1.19.0's `bridge 10.4.0.0/24` and podman 5.8.9's
+  `podman 10.88.0.0/16`, each with `warden-csxhr-sample
+  100.64.250.0/29`), `TestNetworkTemplates` expects them, and the
+  dual-stack parse keeps its own case, `TestParseSubnetsDualStack`.
+- *A missing name (macos-finch case 7, container-any case 4, a9).*
+  podman 5.8.9 prints the networks it found and exits 125 with `Error:
+  network warden-gone: network not found`: it fails as a whole, as the
+  fake (docker's) does. finch v1.19.0 prints the networks it found, logs
+  `no network found matching: warden-gone` and exits 0: it omits only the
+  missing name, which is safe and recorded (the name is gone); no network
+  that exists was omitted. No finding.
+
+Gates at `af580b7`: `make test`, `go test -race ./driver/container/...`,
+`make lint` for Linux, macOS and Windows: pass. Follow-ups filed: none.
+
 ## Rollback notes
 
+None: nothing validated was found wanting or reverted.
+
 ## Archive summary
+
+Designed 2026-11-29 (r1, approved at `8c9c573`), returned once from
+Implement (r2: a vanished network during the check's reading), re-approved
+at `da4f95c`, reviewed by tier 2 at `c319489815fa` (0 MUST, 1 SHOULD,
+TEST-06, fixed in consolidation at `ef06eac`), validated on macos-finch
+(finch v1.19.0, macbook) and container-any (podman 5.8.9,
+windows-desktop), published 2026-11-30.
+
+- **Built.** The container driver's per-build `/29` allocation moved from
+  `driver/subnet.go` (`AllocateNetwork`, `Subnet`) into
+  `driver/container/network.go` (`allocateNetwork`, unexported). After each
+  `network create` the runtime accepts, the driver reads every network the
+  runtime has (`network ls`, then one `network inspect` with a template by
+  runtime: `.IPAM.Config` for docker and finch, `.Subnets` for podman) and,
+  on any other network overlapping its block, yields: removes its network,
+  prints `[warden] network <cidr> was also created by <other> at the same
+  time; trying the next /29`, pauses a random 0 to 100 ms and tries the
+  next block. A failed reading is read again, whole, up to five readings,
+  each retry reported; a failed reading's output is never used. The per-HOME
+  `HostLock("network")` stays. The scan's bound (32 blocks) and `main`'s
+  exhaustion error stay, with a `warden clean` fix added.
+- **Decisions taken:** check after create and yield, no shared lock (a1);
+  keep the per-HOME lock so one HOME's builds never yield (a2); read every
+  network, not only `warden-*` (a3); the allocation in `driver/container`
+  (a4); `security_boundary: env-relay`, declared conservatively, posture
+  restored and not changed (a5); one template per runtime, chosen by name;
+  a random 0 to 100 ms pause, no override (a8); the whole reading retried,
+  bounded at five (a9).
+- **Rejected:** a lock every user shares in a fixed machine-wide directory
+  (per-user temporary directories on macOS, a local denial of service, and
+  it misses runtimes reached remotely); a lock keyed to the runtime in the
+  per-user directory (same defect); a mutex inside the runtime; a random
+  block with no check (rarer, not impossible); the smaller name keeping the
+  block (unsafe); per-name inspect treating not-found as gone, and using a
+  failed inspect's partial output (both rest on runtimes' error text, and
+  a misread error drops a live network from the check); a JSON decoder
+  with both runtimes' fields optional.
+- **For a future design on these concepts.** Correctness rests on one
+  property of the runtime: a create that has returned is seen by a listing
+  started after it (Decision 1's argument); a runtime without it breaks
+  the check. The runtimes differ on inspecting a missing name: docker
+  (29.9.3) exits 1 and podman (5.8.9) exits 125, both printing what they
+  found; finch (nerdctl, v1.19.0) exits 0 and omits the missing name. The
+  design relies only on a failed call exiting non-zero and never on that
+  partial output. finch's `network create` refuses an overlapping subnet in
+  sequence but not when two creates race. Hyper-V's
+  `HostLock("hyperv-network")` and Firecracker's slot locks have the same
+  per-user shape and are out of scope (a6), as is `driver.LockDir()`'s
+  unnamed fallback to the temporary directory (GLOBAL-11).
