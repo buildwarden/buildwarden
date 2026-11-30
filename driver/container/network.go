@@ -59,6 +59,11 @@ var (
 // that both yielded a block do not meet again on the next one in step.
 const maxYieldPause = 100 * time.Millisecond
 
+// maxReadings bounds the readings of the runtime's networks after a create,
+// the first included (the design's Defaults and overrides): enough to outlast
+// a removal during one, short of steady churn.
+const maxReadings = 5
+
 // cleanFix is the remedy when the address range is used up or a network
 // cannot be removed: networks left by builds that are gone hold blocks.
 const cleanFix = "run `warden clean` to remove leftover networks of builds that are " +
@@ -101,7 +106,7 @@ func scanBlocks(rt, name string, w io.Writer) (subnet, error) {
 		if err := networkCreate(sub.CIDR, name); err != nil {
 			continue
 		}
-		other, err := overlapping(rt, name, sub.CIDR)
+		other, err := overlapping(rt, name, sub.CIDR, w)
 		if err != nil {
 			err = fmt.Errorf("checking the networks after creating %s: %w", name, err)
 			if rmErr := networkRm(name); rmErr != nil {
@@ -126,13 +131,14 @@ func scanBlocks(rt, name string, w io.Writer) (subnet, error) {
 }
 
 // overlapping returns the first network other than name that the runtime rt
-// has on a subnet overlapping cidr, or "" when there is none.
-func overlapping(rt, name, cidr string) (string, error) {
+// has on a subnet overlapping cidr, or "" when there is none. Retried
+// readings are reported on w.
+func overlapping(rt, name, cidr string, w io.Writer) (string, error) {
 	_, own, err := net.ParseCIDR(cidr)
 	if err != nil {
 		return "", err
 	}
-	nets, err := subnets(rt)
+	nets, err := subnets(rt, w)
 	if err != nil {
 		return "", err
 	}
@@ -176,23 +182,54 @@ func inspectTemplate(rt string) (string, error) {
 }
 
 // subnets returns every network the runtime rt has, with its IPv4 subnets.
-func subnets(rt string) ([]network, error) {
+//
+// A network listed and then removed before the inspect (a build yielding or
+// tearing down, warden clean) fails the inspect as a whole, so a reading
+// whose list or inspect fails is read again, whole, after a pause, up to
+// maxReadings, each retry reported on w. A failed reading's output is never
+// used, not even what a failed inspect printed: telling "not found" apart
+// from other failures would rest on each runtime's error text, and a misread
+// one would drop a live network from the check.
+func subnets(rt string, w io.Writer) ([]network, error) {
 	tmpl, err := inspectTemplate(rt)
 	if err != nil {
 		return nil, err
 	}
+	for reading := 1; ; reading++ {
+		out, err := readNetworks(tmpl)
+		if err == nil {
+			return parseSubnets(out)
+		}
+		if errors.Is(err, errNoNetworks) {
+			return nil, err
+		}
+		if reading == maxReadings {
+			return nil, fmt.Errorf("reading the networks failed %d times: %w",
+				maxReadings, err)
+		}
+		fmt.Fprintf(w, "[warden] reading the runtime's networks failed (%v); "+
+			"reading them again (%d of %d)\n", err, reading+1, maxReadings)
+		yieldPause(rand.N(maxYieldPause))
+	}
+}
+
+var errNoNetworks = errors.New("listing networks: the runtime listed none")
+
+// readNetworks is one reading of subnets: the listing, then one inspect of
+// every listed name with the template tmpl.
+func readNetworks(tmpl string) (string, error) {
 	names, err := networkNames()
 	if err != nil {
-		return nil, fmt.Errorf("listing networks: %w", err)
+		return "", fmt.Errorf("listing networks: %w", err)
 	}
 	if len(names) == 0 {
-		return nil, errors.New("listing networks: the runtime listed none")
+		return "", errNoNetworks
 	}
 	out, err := networkInspect(tmpl, names)
 	if err != nil {
-		return nil, fmt.Errorf("inspecting networks: %w", err)
+		return "", fmt.Errorf("inspecting networks: %w", err)
 	}
-	return parseSubnets(out)
+	return out, nil
 }
 
 // parseSubnets reads inspectTemplate's output: a line per network, its name
