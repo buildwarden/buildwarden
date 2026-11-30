@@ -659,7 +659,7 @@ func (b *build) relaySource() relaysource.RelaySource {
 	case img == "dev" || (img == "" && Version == "dev"):
 		return sourceRelay{b}
 	case img != "":
-		return relaysource.Image(img, b.d.relayOrigin)
+		return relaysource.Image(goRelayOCI, img, b.d.relayOrigin)
 	}
 	return releaseRelay{}
 }
@@ -690,11 +690,18 @@ func (b *build) resolveRelayImage() error {
 // releaseOrigin is the origin of the release's relay image.
 const releaseOrigin = "release"
 
+// goRelayOCI names the Go relay's image as this driver runs it in container
+// mode. It is a provisional name of this driver's own, not a shape of seam 8
+// (relay-release-forms), and deliberately not of a shape's form <name>/v<N>:
+// the Go relay is a known divergence of seam 8, which this driver's M6 item
+// replaces with its binary entry or a shape.
+const goRelayOCI relaysource.Shape = "go-relay-oci"
+
 // releaseRelay is the release's relay image, by its moving tag.
 type releaseRelay struct{}
 
 func (releaseRelay) Relay(context.Context) (*relaysource.Relay, error) {
-	return &relaysource.Relay{Form: relaysource.RelayOCIImage, Version: Version,
+	return &relaysource.Relay{Shape: goRelayOCI, Version: Version,
 		Origin: releaseOrigin, Image: relayImageRepo + ":latest"}, nil
 }
 
@@ -707,7 +714,7 @@ func (s sourceRelay) Relay(context.Context) (*relaysource.Relay, error) {
 	if err := s.b.buildRelayFromSource(); err != nil {
 		return nil, err
 	}
-	return &relaysource.Relay{Form: relaysource.RelayOCIImage, Version: "dev",
+	return &relaysource.Relay{Shape: goRelayOCI, Version: "dev",
 		Origin: "source tree", Image: s.b.relayImage}, nil
 }
 

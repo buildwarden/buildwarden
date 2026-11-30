@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/relaysource"
 )
 
 // The relay's source: the image relay-image names, with its origin; a build
@@ -42,9 +41,8 @@ func TestRelaySource(t *testing.T) {
 			}
 			if got == "image" {
 				r, err := src.Relay(context.Background())
-				oci := relaysource.RelayOCIImage
 				if err != nil || r.Image != tc.image ||
-					r.Origin != "WARDEN_IMAGE" || r.Form != oci {
+					r.Origin != "WARDEN_IMAGE" || r.Shape != goRelayOCI {
 					t.Errorf("relay %+v, %v", r, err)
 				}
 			}
