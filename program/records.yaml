@@ -215,3 +215,11 @@
   head: 77cd2c276c9cd80424b3c1af66d78c798ab8479e
   ref: v0.7.0-dev.3
   note: created by native-tag.sh
+- at: 2026-11-30T23:31:01Z
+  by: cloud/20261130T223009Z-3
+  kind: return
+  feature: relay-release-forms-spec
+  repo: buildwarden/buildwarden-specs
+  head: 3f1d76995c7d
+  ref: finding 2
+  note: 'back-to-design (FLOW-06): FORM-28/29 give a host-mode binary no segment and forbid defaults; relay-claim CLAIM-39 requires a segment fixed at start for a host-mode claim without build_link; resolving it changes Decision 5 (b2) or seam 1'

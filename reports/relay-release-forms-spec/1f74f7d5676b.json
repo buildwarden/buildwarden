@@ -1,0 +1,182 @@
+{
+  "feature": "relay-release-forms-spec",
+  "branch": "feat/relay-release-forms-spec",
+  "head": "1f74f7d5676b",
+  "heads": {
+    "buildwarden/buildwarden": "1f74f7d5676b",
+    "buildwarden/buildwarden-specs": "3f1d76995c7d"
+  },
+  "bases": {
+    "buildwarden/buildwarden": {
+      "trunk": "program/componentization",
+      "merge_base": "75306b559d2e",
+      "trunk_head": "77cd2c276c9c",
+      "note": "the trunk moved (goreleaser hook, install-check-finch-vm-stopped); a trial merge of the head into origin/program/componentization is clean (git merge-tree)"
+    },
+    "buildwarden/buildwarden-specs": {
+      "trunk": "program/componentization",
+      "merge_base": "286ca6e742e6",
+      "trunk_head": "286ca6e742e6",
+      "note": "the trunk is the merge base; the trial merge is the branch itself"
+    }
+  },
+  "round": "feature",
+  "step": "f4-review",
+  "worker": "cloud/20261130T223009Z-3",
+  "program_item": true,
+  "previous_report": null,
+  "scope": "git diff origin/program/componentization...feat/relay-release-forms-spec in each repository (LINT-04): buildwarden/buildwarden 33 files, +3984/-143, 23 commits; buildwarden/buildwarden-specs 36 files, +2792/-29, 4 commits.",
+  "design": "docs/design/relay-release-forms-spec.md, approved by Jeff at 33956eb (r3, with fold-ins at af902b1 and 33956eb); rule_changes empty; security_boundary none",
+  "model_note": "claude-opus-5-5, tier 2 report-only (LINT-07); findings are advisory and never block on their own (LINT-03). No approval, merge or review action was taken.",
+  "rule_index": {
+    "source": "docs/development/*.md at 1f74f7d5676b (LINT-01); the branch changes no rule",
+    "rules": 101,
+    "agent_judgment": 44,
+    "hybrid": 43,
+    "automated": 14
+  },
+  "tier1": {
+    "result": "green",
+    "buildwarden/buildwarden": {
+      "make_lint": "pass (TIER1_BASE=origin/program/componentization): golangci-lint 0 issues x3; tier1 75306b559d2e...1f74f7d5676b: 0 MUST, 0 MUST-review, 0 SHOULD, 2 hints, 0 suppressed",
+      "make_test": "pass",
+      "cross_platform_lint": "not run: the diff touches no build-tagged file (FLOW-17)",
+      "make_enforcement": "not required: the branch changes nothing under tools/tier1/ or tools/workflow/check/ (FLOW-14)",
+      "wf_check_from_merge_base": "not required, for the same reason",
+      "dist_wf_check": "ok clean branch head (both repositories); FAIL make lint/make test skipped (run without -run; run separately above, both pass); FAIL tier-2 report .md/.json (missing before this report); ok rule changes cleared (FLOW-14) in both repositories: the branch changes no rule or its enforcement; ok queue records what the design declares (FLOW-03), as declared at 1939dba; ok diff inside the declared areas [designs specs conformance driver-core driver/container cli book]; ok buildwarden-specs undeclared (one exclusive area, FLOW-05), no path outside",
+      "trial_merge_flow10": "dist/wf check printed no trial-merge line. git merge-tree --write-tree HEAD origin/program/componentization: clean",
+      "area_edges": "tools/tier1/area-edges.sh | dist/wf areas -state .dev/workflow -check -rev HEAD -edges -: 'No difference from HEAD at 1f74f7d' (exit 0)"
+    },
+    "buildwarden/buildwarden-specs": {
+      "make_check": "pass (PROGRAM=1 make check): speccheck docs ok over seven directories; go vet and go test pass for conformance and the seven specifications; coverage covered (relay-release-forms v0.1.0: 42 requirements, 5 cases, 29 listed as not machine-checked); modules ok; tidy changes nothing; speccheck release ok (a program trunk's change)",
+      "flake_probe": "TestCaptureTakesAReusedSourcePort (conformance/netstack, untouched by the diff, on specs main since e9f3970) not reproduced: -count=200; -race -count=300 -cpu 1,2,8; go test ./... -count=4 over the harness, all pass"
+    }
+  },
+  "tier1_hints": [
+    {
+      "rule": "GLOBAL-04",
+      "path": "conformance/driver/fake/",
+      "hint": "non-test Go code changed in conformance/driver/fake/ and none of its tests did",
+      "status": "suppressed",
+      "reason": "The fake has no test file of its own by design: it is tested through the suite's self-test, conformance/driver/static_test.go TestSelfTest, which this diff extends with the fake's two new faults (accept-any-relay-value -> 'relay keys refused', unknown-os-relay-shape -> 'relay shapes'), and the suite's static tier runs against the fake under make test. Tests landed with the change."
+    },
+    {
+      "rule": "BOOT-07",
+      "path": "driver/container/container.go",
+      "hint": "on the bootstrap surface and docs/development/bootstrap.md is not in the diff",
+      "status": "suppressed",
+      "reason": "Rename only: relaysource.RelayOCIImage becomes the driver-local provisional Shape goRelayOCI and Image takes it as an argument (container.go:662, 693-705, 717). No bootstrap step, channel or behaviour changes; bootstrap-model is not among the design's seams (Bootstrap comparison: not needed)."
+    }
+  ],
+  "counts": {
+    "MUST": 2,
+    "MUST-review": 0,
+    "SHOULD": 3,
+    "open": 5,
+    "suppressed": 0
+  },
+  "findings": [
+    {
+      "id": 1,
+      "rule": "GLOBAL-10",
+      "related_rules": ["DRV-C14", "UX-04", "GLOBAL-12"],
+      "severity": "MUST",
+      "check": "agent-judgment",
+      "status": "open",
+      "repo": "buildwarden/buildwarden",
+      "head": "1f74f7d5676b",
+      "file": "driver/relaysource/check.go",
+      "line": 50,
+      "also": ["driver/drivercmd/settings.go:469-477"],
+      "finding": "The kit accepts a provided empty relay_verify as the default. ParseCheck treats value == \"\" as CheckNone, and checkRelay calls ParseCheck on whatever value the file or flag gave, so `[driver] relay_verify = \"\"` is accepted as none (probed with the test driver relayDriver(): ResolveRelay returns no error). DRV-C14, which this diff adds, says a driver MUST refuse a value that is none of none, manifest, sha256:<hex> and its named further checks; \"\" is none of them. GLOBAL-10: a provided value is used exclusively, and one that cannot be used is an error naming it, never the default. The reference fake refuses it (isCheck(\"\") is false), so the kit and the fake now disagree on the contract the suite checks.",
+      "fix": "Treat only an unset key as the default: have ParseCheck refuse \"\" (the default is applied by a caller that found no value, Check{Kind: CheckNone}), so checkRelay refuses an empty value with the FixableError naming the file and key. Add `relay_verify = \"\"` to drivercmd_test.go's refusals (TestRelayKeys) and change resolve_test.go's TestParseCheck table entry for \"\" to an error. Optionally add the case to conformance/driver relayRefusals so the suite holds it of every driver."
+    },
+    {
+      "id": 2,
+      "rule": "RELAY-08",
+      "related_rules": ["GLOBAL-11", "FLOW-06", "GLOBAL-08"],
+      "severity": "MUST",
+      "check": "agent-judgment",
+      "status": "open",
+      "repo": "buildwarden/buildwarden-specs",
+      "head": "3f1d76995c7d",
+      "design_head": "1f74f7d5676b",
+      "file": "relay-release-forms/v1.md",
+      "line": 404,
+      "also": ["relay-release-forms/v1.md:398 (FORM-28)", "relay-claim/v1.md:413 (CLAIM-39, unchanged)", "docs/design/relay-release-forms-spec.md:351 (Decision 5) in buildwarden/buildwarden"],
+      "finding": "Seam 8 and seam 1 now contradict each other for a host-mode relay claimed without a build_link. relay-claim CLAIM-39: a host-mode relay MUST build its link on the claim's build_link, 'and, without one, on a segment fixed when it was started' (the Go relay's -subnet). FORM-28 gives a seam 8 binary no value that carries a segment ('Nothing else configures it'), and FORM-29 forbids it to 'default any value' (Decision 5 rejects 'a default ... subnet' by name). So a conforming binary can meet CLAIM-39 in that case only by refusing the claim (which CLAIM-39 does not allow) or by a built-in segment (which FORM-29 and Decision 5 forbid). In host mode there is also no environment that could configure the relay's own address, as FORM-32 has for vm mode, although RELAY-08 lists the relay's own address, prefix and gateway among the pre-claim values a launcher may pass. G2 lists --subnet as the Go relay's divergence but not that CLAIM-39 requires the segment of every host-mode relay. CLAIM-9 is not a contradiction: it is conditional on a relay started without a token, which FORM-29 rules out, and G2 says so. The design missed CLAIM-39 ('relay-claim (seam 1): no change'), so the implementation followed it correctly and cannot fix this without a decision.",
+      "fix": "back-to-design (FLOW-06): Design chooses one and Jeff confirms it, since b2 (the launch interface) and seam 1 are his interface standards: (a) a host-mode pre-claim value for the relay's own segment on the launch interface (RELAY-08 allows its own address, prefix and gateway), amending Decision 5 and FORM-28/29; (b) a seam 8 binary in host mode refuses a claim without a build_link, as CLAIM-38 refuses a vm-mode claim with no address, with CLAIM-39 amended in relay-claim (a seam 1 change this item said it would not make) or the driver contract requiring the claimant to send build_link in host mode; or (c) CLAIM-39's fixed-segment clause listed as the Go relay's divergence and amended in a filed relay-claim follow-up before seam 8's first pre-release. Whichever is chosen, v1.md then states it (Launch interface or Known divergences). The finding is not under a protected rule (GLOBAL-06, SEC, RELAY-01 to RELAY-03, RELAY-05), so under FLOW-20 it could be deferred after one fix round; I recommend the return to Design, because no fix round in Implement can resolve it."
+    },
+    {
+      "id": 3,
+      "rule": "GLOBAL-09",
+      "related_rules": ["GLOBAL-11", "FORM-21"],
+      "severity": "SHOULD",
+      "check": "agent-judgment",
+      "status": "open",
+      "repo": "buildwarden/buildwarden",
+      "head": "1f74f7d5676b",
+      "file": "driver/relaysource/release.go",
+      "line": 101,
+      "also": ["buildwarden-specs relay-release-forms/v1.md:326 (FORM-21)", "buildwarden-specs relay-release-forms/cases/cases.go:153"],
+      "finding": "headerPlatform takes every ELF file to be Linux's (release.go:100, 'An ELF file is taken to be Linux's'), so a single-binary source holding a FreeBSD or other ELF executable is taken as a linux/<arch> binary and made available for binary:linux/native. FORM-21 says the launcher assumes nothing from the file's name or the list, and BinaryOSes accepts freebsd and other ELF systems as entry OSes. The harness's own Header has the same simplification, and the suite's platform case compensates (cases.go:153), but the kit does not. The design's wording ('its format, ELF, Mach-O or PE, and its machine') sanctions the shortcut, so this is advisory.",
+      "fix": "Refuse, with the header FixableError naming the file and the source, an ELF file whose EI_OSABI is neither ELFOSABI_NONE nor ELFOSABI_LINUX, with a test; or say in FORM-21 that an ELF executable is taken as Linux's, so a launcher's reading is the specification's and not its own."
+    },
+    {
+      "id": 4,
+      "rule": "GLOBAL-09",
+      "related_rules": ["GLOBAL-11", "FORM-14", "FORM-41"],
+      "severity": "SHOULD",
+      "check": "agent-judgment",
+      "status": "open",
+      "repo": "buildwarden/buildwarden-specs",
+      "head": "3f1d76995c7d",
+      "file": "relay-release-forms/v1.md",
+      "line": 265,
+      "also": ["relay-release-forms/v1.manifest.schema.json:100-108", "buildwarden driver/relaysource/release.go (Release.Shape)"],
+      "finding": "An implementer's departure: a shape entry's os and arch are optional members, and the document does not say what an entry without them means. Decision 8 makes a shape available 'when the release carries it for the environment's platform'; with no platform on the entry, a launcher must guess whether it is for every platform, none, or the one its document names, and the kit's Release.Shape(s, arch) interface leaves the same question to the manifest reader the M6 adoption writes. Optional members are a reasonable reading of Decision 3 ('whatever else that shape's document defines'), but the meaning of their absence is a default the design's Defaults and overrides section does not list.",
+      "fix": "State the absence in v1.md beside FORM-14: either make os and arch required, as the binaries' are, or say that an entry without them is for the platform its shape's document states, and that a launcher does not take it for any other. No design return is needed for either; both stay within Decisions 3 and 7."
+    },
+    {
+      "id": 5,
+      "rule": "GLOBAL-09",
+      "related_rules": ["UX-01", "GLOBAL-10"],
+      "severity": "SHOULD",
+      "check": "agent-judgment",
+      "status": "open",
+      "repo": "buildwarden/buildwarden",
+      "head": "1f74f7d5676b",
+      "file": "docs/book/src/guide/configuration.md",
+      "line": 177,
+      "also": ["docs/book/src/guide/configuration.md:174", "docs/book/src/guide/configuration.md:180"],
+      "finding": "The reference example sets the three relay keys rather than showing them: `relay_source = \"\"` is a provided empty value, which GLOBAL-10 makes a value used exclusively (and, at M6, 'a value the driver cannot read is an error'), not the 'unset: the driver's default' its comment describes; `relay_verify = \"none\"` and `relay_shapes = [\"binary:linux/native\"]` are set too. A user who copies the example sets a source of \"\" and pins a preference list a cloud driver that declares no native entry will refuse.",
+      "fix": "Comment the three lines out with illustrative values, e.g. `# relay_shapes = [\"binary:linux/native\"]`, `# relay_source = \"https://mirror.example/relay/\"`, `# relay_verify = \"manifest\"`, keeping the comments that say unset is the driver's default and none."
+    }
+  ],
+  "departures_judged": [
+    {"item": "harness v0.3.0", "judgment": "Within the design: 'the harness's next minor version' (Design, What the item builds). v0.2.1 (relay-conformance-timeout) is on the specs program trunk, the branch is merged up to it, and go.work's replace is raised. A new role and a new package are additive API, so minor is right."},
+    {"item": "optional os/arch on shape entries", "judgment": "Acceptable, with finding 4: say what absence means."},
+    {"item": "new APIs: drivercmd ResolveRelay, RelayKeys, Describe.RelayChecks, StringList; relaysource Relay.Entry, Relay.CheckedBy, RelayFile.Stated", "judgment": "Within Decision 13. Stated is 'a digest a source states carried as information' and never read by Verify; CheckedBy carries the configuration Decision 13's message names; RelayChecks is DRV-C14's 'further checks its usage names' (not reported in describe, which the contract does not ask for); StringList is relay_shapes' array type; ResolveRelay keeps Resolve's signature as a wrapper, so no existing caller breaks (UX-03, FLOW-20 Interfaces). No finding."},
+    {"item": "DRV-C15 (wrong type refused for the three relay keys)", "judgment": "Within the design: the types are the design's (The driver contract's change), DRV-C6 already requires the same of a driver's own keys and the suite's 'config file and key refused' case of the ages; the new requirement extends it to the common keys this item adds, with a case. No finding."},
+    {"item": "seam-8 links that 404 until the specs PR merges", "judgment": "No rule covers external links; merge_first makes them resolve before the home PR merges. The book's seams page pins each specification by tag; the reconciliation item of Decision 15 (adopt relay-release-forms at <version>) should repoint specs/driver-contract/v1.md:78 and 775 and specs/metadata-environment/v1.md:59 from blob/program/componentization to the release tag. Informational."},
+    {"item": "CLAIM-39 vs Decision 5", "judgment": "A design gap, not a known divergence: finding 2, back-to-design."},
+    {"item": "FORM-29 requiring WARDEN_CLAIM_TOKEN vs CLAIM-9", "judgment": "Consistent: CLAIM-9 applies to a relay started without a token, which FORM-29 does not allow of a seam 8 binary; b2 (confirmed) made every value required, and G2 lists the Go relay's tokenless start. No finding."},
+    {"item": "flaky TestCaptureTakesAReusedSourcePort", "judgment": "Not caused by the diff (conformance/netstack untouched; the test is on specs main since e9f3970). Not reproduced here in 901 isolated runs and four full harness runs, so no follow-up was filed: FLOW-09's follow-up needs the failing run as evidence. If the implementer kept the failing output, file it as '<slug> (follows relay-release-forms-spec)' in buildwarden/buildwarden-specs with that log (TEST-04)."}
+  ],
+  "global12": "Judged across both diffs: no BuildWarden release, manifest, digest, key or verification is required or built in (FORM-5, FORM-22; the kit's Check sets Want only from relay_verify; the harness and the suite hold no producer's digest); nothing is verified by default (ParseCheck's default none, Verify hashes only a Want, relaysource_test.go TestVerifyNothingUnconfigured); nothing about the relay is signed or required in the ledger (metadata-environment relay member optional, unsigned per build-ledger v1 Metadata, needed by no reader, required by no driver, DRV-78 a MAY); no wording ranks an official build above a rebuilt one (spec Scope, FORM-5, FORM-8, book 'Your own build of the relay, or a mirror, is a source like any other'). b6: binary:<os>/<arch> entries with amd64, arm64, native; native resolved per entry before lookup and never matching a concrete arch (CheckPreference literal match); no implicit fallback (Resolve fails naming list, place and source); a check failure stops resolution. No reuse or fallback across sources: DRV-77 and FORM-23; no cache exists yet. No finding beyond finding 1, which is GLOBAL-10.",
+  "records": [
+    {
+      "kind": "return",
+      "feature": "relay-release-forms-spec",
+      "repo": "buildwarden/buildwarden-specs",
+      "head": "3f1d76995c7d",
+      "ref": "finding 2",
+      "note": "back-to-design (FLOW-06): FORM-28/FORM-29 give a host-mode binary no segment and forbid defaults, while relay-claim CLAIM-39 requires a segment fixed at start for a host-mode claim without build_link; resolving it changes Decision 5 (b2) or seam 1, which the design said does not change"
+    }
+  ],
+  "returns": {
+    "implement": [1],
+    "design": [2],
+    "recorded_for_pr_body": [3, 4, 5]
+  }
+}
