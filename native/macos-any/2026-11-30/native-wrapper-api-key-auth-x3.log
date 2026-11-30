@@ -1,0 +1,28 @@
+native-wrapper-api-key-auth x3-validate-macos-any, partial, unattended
+host:macos-any/macbook.20261130T232637Z, main 6942cc7c (carries PR #158, merged before this step ran), go1.26.5 darwin/arm64
+No key value appears in this file.
+
+Wrapper log of this run (~/Library/Application Support/buildwarden-native/logs/20261130T232637Z.log, line 7):
+  auth: API key from the login keychain (service com.buildwarden.native-tick, account anthropic-api-key)
+  and this claude session started and is running on that key (line 9: claude.ai connectors disabled
+  because ANTHROPIC_API_KEY is set). Started at 23:26:37Z, outside the 04:40 launchd slot.
+
+Case 1, ok half: tools/workflow/native/install-macos.sh check (main), line 10:
+  ok    API key in the login keychain (service com.buildwarden.native-tick, account anthropic-api-key)
+  no FAIL, "Ready.". The no-item half is not run: the item is already there, and removing it would change
+  the machine outside the checkout (and Jeff adds it).
+
+Case 2: BW_KEYCHAIN_SERVICE=bw-test-missing install-macos.sh check (through scratch Makefile
+.scratch/nwaka-check target case2, since native-run.sh accepts only WARDEN_* variables), line 10:
+  warn  no readable API key in the login keychain (service bw-test-missing, account anthropic-api-key):
+        scheduled runs stop before claude starts; add it with security add-generic-password -s bw-test-missing -a anthropic-api-key -w
+  no FAIL, "Ready." (line 51). PASS.
+
+Tier 0 on main: go -C tools/workflow test ./native/ -run 'APIKey|NativeSettingsRules|NoPipeIntoGrepQ|Xtrace|Plist' -count=1
+  PASS TestNativeSettingsRules, TestNoPipeIntoGrepQ, TestNativeTickAPIKey, TestInstallMacosAPIKey,
+  TestInstallMacosPlistEnv, TestNoXtraceNoKeyInPlist; ok 0.837s.
+
+Not run (attended only, as the step's note says):
+  3, 4: the one-shot launchd job (launchctl submit) reads the key with security(1) and starts claude on it;
+        an unattended session may not read keychain secrets (a6 deny) nor create launchd jobs on the machine.
+  5:    security find-generic-password ... -w | grep -rFc -f - ... reads the key value; denied to this session (a6).
