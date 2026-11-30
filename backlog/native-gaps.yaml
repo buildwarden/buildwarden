@@ -1723,3 +1723,27 @@ gaps:
       scheduled runs 20261128T212409Z (log line 7) and 20261128T214015Z (log line 5) logged
       "prepared<TAB>windows-hyperv" after "relay boot VHDX is current (relay source 00026f894c50)", and this
       run's prompt named no stale host.
+  - id: native-wrapper-api-key-auth-macbook
+    host: macos-any
+    status: open
+    what: >-
+      On the macbook under launchd, after native-wrapper-api-key-auth merges: the first scheduled run
+      that reaches claude logs "auth: API key from the login keychain (service com.buildwarden.native-tick,
+      account anthropic-api-key)" and ends worked or idle, not failed at claude's login; its run log and
+      status hold no key (count matches through a pipe, never print it).
+    design: docs/design/native-wrapper-api-key-auth.md
+    note: >-
+      Tracked, not blocking (design native_validation, a8): the wrapper runs from main only; the branch
+      is validated by the blocking step x3-validate-macos-any. Added at x1-design
+      (cloud/20261130T190830Z, 2026-11-30). Run on main after the merge.
+  - id: native-wrapper-api-key-auth-windows
+    host: windows-any
+    status: open
+    what: >-
+      Under Git Bash on the Windows desktop, after native-wrapper-api-key-auth merges: the first scheduled
+      run that reaches claude logs "auth: claude's own login (not macOS)", never calls security, and
+      authenticates as before.
+    design: docs/design/native-wrapper-api-key-auth.md
+    note: >-
+      Tracked, not blocking (design native_validation, a1, a8): Windows is unchanged but runs the same
+      wrapper. Added at x1-design (cloud/20261130T190830Z, 2026-11-30). Run on main after the merge.

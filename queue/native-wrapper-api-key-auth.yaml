@@ -4,21 +4,47 @@ priority: 1
 kind: process
 status: in_progress
 round: process
-phase: 1
+phase: 2
 design: docs/design/native-wrapper-api-key-auth.md
 branch: feat/native-wrapper-api-key-auth
 areas:
   - loop
+declared: 0a93ec8
 alters_relationships: null
+design_review: required
 source: 'Jeff, 2026-11-30 (attended native session, macbook): the scheduled macbook runs of 2026-11-29T12:40Z and 2026-11-30T12:40Z both failed at claude''s login (''OAuth session expired and could not be refreshed'', exit 1; native/macos-any/2026-11-29/ and 2026-11-30/ nightly logs). From an attended shell with ANTHROPIC_API_KEY unset, as under launchd, claude -p authenticates once an interactive session has refreshed the keychain login, so the unattended run fails whenever the stored OAuth token has expired overnight. Jeff chose an API key over a long-lived setup-token. Proposed: native-tick.sh exports ANTHROPIC_API_KEY to the claude it starts, read at run time from the macOS login keychain (a generic password the human adds with security add-generic-password; the key is never written to the plist, the checkout, the workflow branch, a log or a prompt); install-macos.sh check reports whether that keychain item exists (never its value) and warns when it is missing; the wrapper stops with a clear reason when it cannot read it. For the design: whether the Windows wrapper needs the same, and whether a missing key falls back to the OAuth login.'
 steps:
   - id: x1-design
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x3-validate-macos-any
+    phase: 3
+    affinity: host:macos-any
     status: pending
     lease:
-      claimed_by: cloud/20261130T190830Z
-      expires: 2026-11-30T21:08:30.402190064Z
+      claimed_by: ""
+      expires: null
+    note: 'Blocking native validation (design Validation plan, a8; FLOW-09), attended: Jeff present, since he adds the keychain item. Run before his merge, from a worktree of feat/native-wrapper-api-key-auth at .scratch/native-wrapper-api-key-auth. Never print, echo, log or commit the key; compare it only through a pipe. (1) the worktree''s install-macos.sh check with no item: a warn naming security add-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w, no FAIL; Jeff adds the item with that command (it prompts; the value is never typed on a command line); the check then prints ok "API key in the login keychain (service com.buildwarden.native-tick, account anthropic-api-key)". (2) BW_KEYCHAIN_SERVICE=bw-test-missing: the check warns naming bw-test-missing. (3) under launchd: a one-shot job (launchctl submit -l com.buildwarden.native-keytest -o <log> -e <log> -- /bin/bash -c ...; launchctl remove after) that defines api_key from the worktree''s native-tick.sh and runs ANTHROPIC_API_KEY="$key" CLAUDE_CONFIG_DIR=<empty temporary directory> claude -p "Reply with the single word ok" --max-turns 1: it prints ok (the key authenticated with no OAuth login reachable), no keychain dialog was raised, and the log holds the auth: line. (4) the same job with BW_KEYCHAIN_ACCOUNT=bw-test-missing stops with the one-line reason naming the item, security exit and the add command; claude does not start. (5) security find-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w | grep -rFc -f - <the job logs, $BW_STATE_DIR/logs/, the worktree, the evidence> counts 0 everywhere. Evidence under native/macos-any/<date>/, with no value in it. A failure the branch causes returns the item to Design or Implement (FLOW-06).'
+  - id: x2-design-review
+    phase: 2
+    affinity: human
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x2-implement
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - x2-design-review
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -26,7 +52,77 @@ budget:
   spent:
     runs: 1
     steps: 1
-questions: []
+questions:
+  - id: a1
+    kind: assumed
+    status: open
+    question: 'Windows keeps claude''s own login (design: Questions a1; Decision 3). Proceeding with (A): the key read runs only when uname -s is Darwin; elsewhere the wrapper does nothing about authentication, as today, and logs "auth: claude''s own login (not macOS)"; install-windows.ps1 unchanged.'
+    options:
+      - '(A) as stated: no Windows change; no Windows run has failed at login (status history 2026-11-20..29)'
+      - (B) the same for Windows, the key from the Windows Credential Manager through a PowerShell module or P/Invoke
+      - (C) one cross-platform key file under BW_STATE_DIR
+    recommended: (A) no Windows change; a Windows login failure is its own item
+  - id: a2
+    kind: assumed
+    status: open
+    question: 'A missing or unreadable key stops the run, with no fallback to the OAuth login (design: Questions a2; Decision 2; GLOBAL-11). Proceeding with (A): a one-line stop reason naming the keychain service and account, security''s exit code and the security add-generic-password command, outcome failed, before claude starts and after the gate (an idle night needs no key).'
+    options:
+      - '(A) as stated: stop, no fallback'
+      - '(B) a named fallback: start claude with its own OAuth login and say so in the reason'
+      - (C) no key read when the item is absent, as if not configured (an unnamed fallback)
+    recommended: (A) stop, no fallback
+  - id: a3
+    kind: assumed
+    status: open
+    question: 'Flagged: a credential handled by unattended sessions (FLOW-18). The key reaches claude as ANTHROPIC_API_KEY on the claude command only (Jeff''s proposal), so every subprocess of the session inherits it; it is in no prompt, argument, file, plist, status or log (design: Questions a3; Decision 1; The key''s handling).'
+    options:
+      - '(A) as stated: environment on the claude command, with a6''s denies and skill line'
+      - (B) Claude Code's apiKeyHelper setting; the settings file is shared with Windows and the helper is a script the session may run
+      - (C) (A) plus CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, which in claude 2.1.332 is tied to the subprocess sandbox the native session does not run
+    recommended: (A); (C) as a follow-up once the scrub is checked on macOS
+  - id: a4
+    kind: assumed
+    status: open
+    question: 'The keychain item''s names (design: Questions a4; Defaults and overrides). Proceeding with (A): service com.buildwarden.native-tick, account anthropic-api-key; BW_KEYCHAIN_SERVICE and BW_KEYCHAIN_ACCOUNT override each, used exclusively; install-macos.sh install writes a set override into the plist''s EnvironmentVariables.'
+    options:
+      - (A) as stated
+      - (B) account $USER
+      - (C) fixed names, no override
+    recommended: (A) com.buildwarden.native-tick / anthropic-api-key, with the two overrides
+  - id: a5
+    kind: assumed
+    status: open
+    question: 'Flagged: departs from the wording of Jeff''s direction ("reports whether that keychain item exists"). The install check reads the value into /dev/null (security find-generic-password ... -w >/dev/null), so an item security cannot read without a dialog warns at the attended check, not at the 04:40 run; ok or warn, never a FAIL, never the value (design: Questions a5; Decision 4).'
+    options:
+      - '(A) as stated: readable by security, value to /dev/null'
+      - (B) existence only, without -w, as worded
+    recommended: (A) readable, value to /dev/null
+  - id: a6
+    kind: assumed
+    status: open
+    question: 'The native session may not read keychain secrets or print its environment (design: Questions a6; Decision 5). Proceeding with (A): settings.native.json denies Bash(security find-generic-password:*), Bash(security find-internet-password:*), Bash(security dump-keychain:*), Bash(printenv:*) and Bash(env); the workflow-native skill''s Never (unattended) gains "never print the environment or a credential: the wrapper''s API key is in it (FLOW-18)". Narrowings only.'
+    options:
+      - '(A) as stated: denies and the skill line'
+      - (B) the skill line only
+      - (C) nothing
+    recommended: (A) denies and the skill line
+  - id: a7
+    kind: assumed
+    status: open
+    question: 'An ANTHROPIC_API_KEY already in the wrapper''s environment is used as given and the keychain is not read (design: Questions a7; GLOBAL-10); launchd never sets it, a manual BW_FORCE=1 run from a shell that exports it does; the log says which source.'
+    options:
+      - '(A) as stated: a provided key is used exclusively'
+      - (B) the keychain always, overwriting a set variable
+    recommended: (A) a provided key is used exclusively
+  - id: a8
+    kind: assumed
+    status: open
+    question: 'Native validation (design: Questions a8; Validation plan). Proceeding with (A): blocking on macos-any as step x3-validate-macos-any, attended with Jeff, from a branch worktree after the PR opens and before his merge (the keychain read under a one-shot launchd job); tracked gaps for the first scheduled runs on main after the merge, native-wrapper-api-key-auth-macbook (macos-any) and native-wrapper-api-key-auth-windows (windows-any).'
+    options:
+      - '(A) as stated: blocking attended step plus two tracked gaps'
+      - (B) tracked only; the first scheduled run after the merge is the only check
+      - (C) a lead on host:macos-any from Implement
+    recommended: (A) blocking attended step plus two tracked gaps
 history:
   - at: 2026-11-30T18:55:58Z
     by: human/jeff
@@ -37,3 +133,12 @@ history:
   - at: 2026-11-30T19:08:30Z
     by: cloud/20261130T190830Z
     event: claimed x1-design until 2026-11-30T21:08:30Z
+  - at: 2026-11-30T19:15:51Z
+    by: cloud/20261130T190830Z
+    event: 'declared at 0a93ec8: design_review unset -> required'
+  - at: 2026-11-30T19:17:07Z
+    by: cloud/20261130T190830Z
+    event: done x1-design
+  - at: 2026-11-30T19:17:07Z
+    by: cloud/20261130T190830Z
+    event: entered phase 2 (implement)
