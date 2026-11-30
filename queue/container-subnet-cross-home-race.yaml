@@ -49,8 +49,8 @@ steps:
     needs:
       - f6-consolidate
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: host:container-any/windows-desktop.20261130T231002Z
+      expires: 2026-12-01T19:11:01.4657049Z
     note: 'Blocking native validation (design Validation plan, question a7; FLOW-09) of podman''s subnet listing, on a machine with podman: windows-desktop''s podman-machine-default, started for the run and stopped after. A machine without podman (the macbook has finch only) releases the step. On the branch after consolidation: (1) warden build --driver container --runtime podman of a small project SUCCEEDED and its ledger verifies. (2) Two concurrent builds both succeed with different subnets. (3) Capture podman network inspect with the design''s template (Decision 5, .Subnets) for the tier-0 sample. (4) The same missing-name capture as macos-finch''s case 7, with podman network inspect (a9). Leave no warden-* network behind. Evidence under native/container-any/<date>/, naming the machine.'
   - id: f2-design-review
     phase: 2
@@ -144,8 +144,8 @@ budget:
     runs: 1
     steps: 8
   spent:
-    runs: 3
-    steps: 14
+    runs: 4
+    steps: 15
 questions:
   - id: a1
     kind: assumed
@@ -393,3 +393,6 @@ history:
   - at: 2026-11-30T23:02:49Z
     by: cloud/20261130T223009Z-2
     event: done f6-consolidate
+  - at: 2026-11-30T23:11:01Z
+    by: host:container-any/windows-desktop.20261130T231002Z
+    event: claimed f6-validate-container-any until 2026-12-01T19:11:01Z
