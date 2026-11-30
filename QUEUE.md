@@ -73,7 +73,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | container-subnet-cross-home-race | fix (follows driver-contract) | - | buildwarden/buildwarden | driver-core, driver/container, book, designs | 6 publish | f6-open-pr (cloud, leased to cloud/20261130T234626Z-2) | - | - | 17 / 24 |
 | 2 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud) | - | [#158](https://github.com/buildwarden/buildwarden/pull/158) | 3 / 5 |
-| 3 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 3 implement | f3-implement-r2 (cloud) | - | - | 12 / 18 |
+| 3 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 3 implement | f3-implement-r2 (cloud, leased to cloud/20261130T234626Z-3) | - | - | 13 / 18 |
 | 7 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 8 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 9 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
