@@ -74,7 +74,7 @@ steps:
   - id: f2-design-review-r2
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -93,7 +93,7 @@ budget:
     steps: 8
   spent:
     runs: 2
-    steps: 6
+    steps: 7
 questions:
   - id: a1
     kind: assumed
@@ -175,7 +175,7 @@ questions:
     answer: as recommended (batch), Jeff, 2026-11-29
   - id: a9
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: it changes how the check a1 approved reads the runtime, on the env-relay boundary. A network that vanishes during the check''s reading (design Decision 5, return r2): a failed network ls or network inspect is read again, whole, after the 0 to 100 ms pause, up to five readings in all, each retry reported with a [warden] line; a failed reading''s output is never used; after five the build stops as Decision 5 says.'
     options:
       - (A) as stated
@@ -183,6 +183,7 @@ questions:
       - (C) a per-runtime listing that cannot fail on a missing name (podman only; docker and nerdctl have none)
       - (D) the partial output of a failed inspect when every error is a not-found
     recommended: (A) as stated
+    answer: (A) re-read whole, up to five readings, each reported; a failed reading's output never used. Jeff, 2026-11-30
 history:
   - at: 2026-11-29T04:12:01Z
     by: host:macos-finch/macbook.attended-20261129T034957Z
@@ -280,3 +281,12 @@ history:
   - at: 2026-11-29T15:12:44Z
     by: cloud/20261129T145338Z-2
     event: entered phase 2 (plan)
+  - at: 2026-11-30T18:57:35Z
+    by: human/jeff
+    event: 'assumed question a9 confirmed: (A) re-read whole, up to five readings, each reported; a failed reading''s output never used. Jeff, 2026-11-30'
+  - at: 2026-11-30T18:57:35Z
+    by: human/jeff
+    event: claimed f2-design-review-r2 until 2026-11-30T20:57:35Z
+  - at: 2026-11-30T18:57:36Z
+    by: human/jeff
+    event: done f2-design-review-r2
