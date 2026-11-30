@@ -184,7 +184,7 @@ step 5). They need the core before their first release.
   version becomes seam 8's to say" (b10).
 - `specs/build-ledger/v1.md`: **What the record proves** (the record is as
   trustworthy as the orchestrator and the host), and metadata "is never part
-  of the signature input" (Metadata), which is why Decision 10's member is
+  of the signature input" (Metadata), which is why Decision 11's member is
   unsigned by construction.
 - The VZ spike report, `spike/REPORT.md` on `buildwarden-relay` `main`: a
   virtio entropy device on every relay VM, the kernel refusing to produce
@@ -229,10 +229,15 @@ step 5). They need the core before their first release.
 2. **The native binary per operating system and architecture is the
    source distribution: every release carries it.** A release publishes the
    relay executable for each platform it supports, as a plain file (not an
-   archive), with the role `binary`. It MUST carry `linux/amd64` and
-   `linux/arm64`, the platforms of every relay environment a driver builds
-   (a container, a Linux VM) and of host mode on Linux; it MAY carry
-   others (`darwin/arm64` once host mode reaches macOS, umbrella a3). Each
+   archive), with the role `binary`. A release conforms for the platforms
+   it carries: a launcher needs only the platform it runs, and refuses,
+   naming that platform and the source, a release that lacks it. A release
+   meant for general use SHOULD carry `linux/amd64` and `linux/arm64`, the
+   platforms of every relay environment a driver builds (a container, a
+   Linux VM) and of host mode on Linux; it MAY carry others (`darwin/arm64`
+   once host mode reaches macOS, umbrella a3). An operator's build for the
+   one platform they run is a release like any other (GLOBAL-12; review r3,
+   folded in). Each
    Linux binary is statically linked and needs no file but itself, so that
    a recipe can put it in an empty root file system. Platform names are Go's
    (`linux`, `darwin`, `windows`; `amd64`, `arm64`), as the specs
@@ -301,6 +306,11 @@ step 5). They need the core before their first release.
       digest the operator supplies, and then each file used against it, as
       `manifest`). A launcher MAY offer more checks (a signature, an allow
       list) as its own configuration.
+   For a single-binary source, which has no manifest: `sha256:<hex>` is
+      checked against the binary file itself; `manifest` is refused with a
+      `fixable` error naming the source, since there is no manifest to check
+      against; and the binary's modes and memory are whatever the operator
+      runs it with (review r3, folded in).
    4. A check the operator configured that fails is an error that names
       the file, the source and the configuration that asked for the check,
       before anything is run; it is never a reason to try another source,
@@ -351,7 +361,7 @@ step 5). They need the core before their first release.
      reading one document.
    - *Rejected: the Go relay's detected mode and its defaults* (`--fd=3`,
      `--subnet`, a claim address on every interface). Each is a guess
-     GLOBAL-11 rules out; they are the Go relay's divergences (Decision 13).
+     GLOBAL-11 rules out; they are the Go relay's divergences (Decision 14).
 
 6. **What the relay requires of any environment it runs in.** Stated once,
    for every launcher, recipe and shape, and checked by none of the relay's
@@ -375,7 +385,8 @@ step 5). They need the core before their first release.
    5. *Storage.* No persistent writable storage: the relay keeps no build
       state on disk (RELAY-07), and an environment gives it none to keep;
       a memory-backed temporary directory is allowed.
-   6. *Memory.* At least what the manifest states for the binary.
+   6. *Memory.* At least what the manifest states for the binary, when it
+      states one (a single-binary source states none).
    7. *Output.* Its standard error kept by the launcher (a driver's
       `relay.log`).
    These are requirements of the relay's function (its keys, its
@@ -441,7 +452,7 @@ step 5). They need the core before their first release.
      `usage` as every common key's default is stated. At M6 each bundled
      driver's default is `[]`: it self-builds (Decision 12).
    A driver that runs a release of seam 8 honours the key; a driver that
-   runs no relay of the project's (an integrator's, with its own) lists
+   runs no relay that meets seam 8 (an integrator's own) lists
    neither. New requirements follow `DRV-70` and `DRV-C12` (b6).
    - *Rejected: a key of each driver's own.* One name with one meaning for
      every driver is what a common key is, and Jeff's r1 note (8) puts the
@@ -475,6 +486,19 @@ step 5). They need the core before their first release.
      `relay_image`, a path a driver takes) stays the driver's; how each
      driver reconciles it with `relay_source` is its M6 item's, and this
      item changes none.
+   - **A change of source uses nothing an earlier source gave** (Jeff,
+     review r3). An environment a driver built or cached from one source (an
+     initramfs, an image, a fetched binary) is reused only while
+     `relay_source` and what it gives are unchanged; the driver tells them
+     apart by the source's value and the digest of its manifest or single
+     binary, a cache key, not a check (GLOBAL-12). After a change of source
+     the driver builds from, or fetches, the new source; it never uses what
+     an earlier source gave, and never falls back to it when the new source
+     fails: that failure is the build's error. In particular, an
+     environment built from the default release is not used once the
+     operator names another source. A fallback between sources, as a
+     configurable feature, is future work and out of scope (Decision 9's
+     rejected source list).
    Pluggable is the kit's: the resolver takes a source through an
    interface (Decision 13), so a driver or an integrator adds a kind of
    source without a change to the contract (b15).
@@ -711,7 +735,7 @@ to b13 are reworked and b15 is new, as review r2 asked.
 - **b13. What the suites check.** Proceeding with: seam 8's suite checks a
   release against the specification (the manifest against its schema; each
   file present with the size and digest its own manifest states, the
-  release's consistency with itself; the required platforms; and, for the
+  release's consistency with itself; the platforms it carries, each with its file (none required); and, for the
   binary built for the harness's host, a start in host mode on Decision 5's
   interface in the Linux sandbox with the `exec` launcher, serving its
   claim endpoint and refusing a request without its token, and refusing to
@@ -957,7 +981,7 @@ with it.
 | Where | Current | Proposed |
 |---|---|---|
 | Seam 8 (308) | "Relay release forms \| Relay releases and drivers \| No \| New: each form (host-mode binary per platform, unikernel image, appliance image, OCI image) with a published hash, and the devices a relay VM needs. The list is open-ended." | "Relay release forms \| Relay releases and drivers \| No \| New: a descriptive release manifest (files, platforms, roles, and digests as information); the native binary per platform, always released, with its launch interface; and what the relay requires of any environment. Prebuilt shapes (an OCI image, VM images, a unikernel) are each a versioned addition once the relay's release outputs them; a driver that runs none of them builds the relay's environment from the binary. Where a driver's relay comes from and what is checked are the operator's configuration, nothing by default. The list of shapes is open-ended." |
-| M6 (352) | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository. Then the Go relay is retired." | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository, in which the Rust relay's release becomes the driver's default relay source and the driver builds its relay's environment from the native binary. Then the Go relay is retired. Shapes are adopted driver by driver afterwards." |
+| M6 (352) | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository. Then the Go relay is retired." | "Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository, in which the Rust relay's release becomes the driver's default relay source (a default, not a preferred source: GLOBAL-12) and the driver builds its relay's environment from the native binary. Then the Go relay is retired. Shapes are adopted driver by driver afterwards." |
 | Later, not scheduled (380-381) | "more relay release forms such as cloud images (seam 8)" | "more relay shapes such as cloud images, and the drivers' adoption of each shape (seam 8)" |
 | Rule table, RELAY-04 (435) | "Three-mode parity is restated for the Rust relay's release forms and its two network paths." | "Three-mode parity is restated for the Rust relay's native binary in each mode, its shapes, and its two network paths." |
 | Defaults and overrides (470) | "which relay release form each driver uses and how it is overridden (K1, M6)," | "which relay shape each driver prefers, falling back to an environment built from the binary, where its relay comes from, and what is checked (nothing by default), and how each is set (seam 8's item, M6)," |
@@ -1007,8 +1031,12 @@ as the binary and a shape.
 - **A driver's own relay key** (the container driver's `relay_image`)
   stays the driver's, used as given; its relation to `relay_source` is the
   driver's M6 item's.
-- **Fixed values:** the clock tolerance (5 minutes) and the required
-  platforms; nothing overrides them.
+- **Fixed values:** the clock tolerance (5 minutes); nothing overrides it.
+  The two Linux platforms are a SHOULD of a release meant for general use,
+  not a requirement (Decision 2).
+- **No reuse across sources** (Decision 9): a change of `relay_source`
+  never reuses an environment built from an earlier source, and nothing
+  falls back to one. No override; a configurable fallback is future work.
 
 ## Cross-driver impact
 
@@ -1083,7 +1111,7 @@ source before it makes its keys (Decision 6). A self-built environment and
 an operator's rebuilt relay stand as any release does. The ledger carries
 nothing about the relay in its signed bytes (Decision 11). Each is flagged
 or settled (b1, b3 settled by r2, b6, b7, b15). For TEST-08, at M6: with
-`relay_verify` unset nothing is hashed; with `manifest` or `sha256:` set, a
+`relay_verify` unset nothing is verified; with `manifest` or `sha256:` set, a
 launcher refuses a manifest or file that does not match; a binary refuses to
 start without its token or a seeded random source; a shape whose configured
 check fails fails the build rather than falling back.
