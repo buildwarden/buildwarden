@@ -68,6 +68,43 @@ finch_hint() {
 	esac
 }
 
+# api_key_check reports whether security can read the API key native-tick.sh
+# gives claude, from the same keychain item, without a dialog. The value goes
+# to /dev/null: reading it, not only finding the item, raises an access
+# dialog now, attended, rather than at a scheduled run no one answers
+# (docs/design/native-wrapper-api-key-auth.md). A missing key is a warn.
+key_svc="${BW_KEYCHAIN_SERVICE:-com.buildwarden.native-tick}"
+key_acct="${BW_KEYCHAIN_ACCOUNT:-anthropic-api-key}"
+key_fix="security add-generic-password -s $key_svc -a $key_acct -w"
+api_key_missing=""
+api_key_check() {
+	if security find-generic-password -s "$key_svc" -a "$key_acct" -w >/dev/null 2>&1 </dev/null; then
+		ok "API key in the login keychain (service $key_svc, account $key_acct)"
+	else
+		api_key_missing=1
+		warn "no readable API key in the login keychain (service $key_svc, account $key_acct): scheduled runs stop before claude starts; add it with $key_fix"
+	fi
+}
+
+# plist_env prints the plist's EnvironmentVariables entry holding the
+# keychain item's names set at install time, so launchd's run reads the item
+# the check read, or nothing when neither is set. They are names, not
+# secrets; the key itself is never written here.
+plist_env() {
+	local vars="" v
+	for v in BW_KEYCHAIN_SERVICE BW_KEYCHAIN_ACCOUNT; do
+		[ -n "${!v:-}" ] || continue
+		vars="$vars<key>$v</key><string>$(xml_escape "${!v}")</string>"
+	done
+	[ -z "$vars" ] || printf '  <key>EnvironmentVariables</key>\n  <dict>%s</dict>\n' "$vars"
+}
+
+xml_escape() {
+	local s=${1//&/&amp;}
+	s=${s//</&lt;}
+	printf '%s' "${s//>/&gt;}"
+}
+
 check_host() {
 	case "$1" in
 	macos-vz)
@@ -154,6 +191,7 @@ check() {
 			warn "could not read 'claude auth status': make sure claude is logged in"
 		fi
 	fi
+	api_key_check
 	# The version matters: the Claude Code hooks in .claude/settings.json are
 	# what that version's `entire agent add claude-code` writes.
 	command -v entire >/dev/null &&
@@ -220,7 +258,7 @@ install() {
   <key>StandardErrorPath</key><string>$state/launchd.log</string>
   <key>ProcessType</key><string>Background</string>
   <key>LowPriorityIO</key><false/>
-</dict>
+$(plist_env)</dict>
 </plist>
 PLIST
 	launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
@@ -229,6 +267,10 @@ PLIST
 	echo "Logs: $state/logs/"
 	echo "To wake the Mac for it (needs your password):"
 	echo "  sudo pmset repeat wakeorpoweron MTWRFSU $wake:00"
+	[ -z "$api_key_missing" ] || {
+		echo "Scheduled runs need the Anthropic API key in the login keychain (security prompts for it):"
+		echo "  $key_fix"
+	}
 	echo "Try one run now: launchctl kickstart gui/$(id -u)/$label"
 	echo "  or, ignoring the gate: BW_FORCE=1 $repo/tools/workflow/native/native-tick.sh $machine"
 }

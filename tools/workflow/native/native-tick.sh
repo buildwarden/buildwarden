@@ -60,6 +60,23 @@
 #   BW_STATE_DIR    stamp, lock and logs (default ~/Library/Application Support/buildwarden-native
 #                   on macOS, ~/.local/state/buildwarden-native elsewhere)
 #   BW_FORCE=1      skip the gate and the AC-power check (a manual run)
+#   BW_KEYCHAIN_SERVICE, BW_KEYCHAIN_ACCOUNT
+#                   the login keychain item holding the Anthropic API key on
+#                   macOS (default com.buildwarden.native-tick and
+#                   anthropic-api-key; install-macos.sh writes either into the
+#                   plist when it is set at install time)
+#   ANTHROPIC_API_KEY
+#                   when set and not empty, the key given to claude as it is,
+#                   in place of the keychain read
+#
+# How claude authenticates (docs/design/native-wrapper-api-key-auth.md): on
+# macOS the wrapper reads an API key from the login keychain, after the gate
+# so an idle night reads nothing, and passes it to claude alone as
+# ANTHROPIC_API_KEY, because a launchd run cannot refresh claude's own OAuth
+# login once it expires. A key it cannot read stops the run before claude
+# starts; the OAuth login is not tried. Elsewhere claude uses its own login.
+# The key goes into an unexported variable and never into the log, the
+# status file, the prompt or an argument; this script never runs with xtrace.
 set -euo pipefail
 
 machine="${1:?usage: native-tick.sh <machine>}"
@@ -473,6 +490,32 @@ tags_due() {
 	[ -z "$due" ] || printf ' Tags due: %s.' "$due"
 }
 
+# api_key sets key to the API key claude gets, or to nothing off macOS, and
+# logs where it came from, never the value (FLOW-18). security reads no
+# terminal and its stderr is dropped: the stop reason names the item and the
+# exit code instead.
+api_key() {
+	local svc acct rc=0
+	if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+		key=$ANTHROPIC_API_KEY
+		echo "auth: ANTHROPIC_API_KEY from the environment"
+		return 0
+	fi
+	if [ "$(uname -s)" != Darwin ]; then
+		key=""
+		echo "auth: claude's own login (not macOS)"
+		return 0
+	fi
+	svc=${BW_KEYCHAIN_SERVICE:-com.buildwarden.native-tick}
+	acct=${BW_KEYCHAIN_ACCOUNT:-anthropic-api-key}
+	key=$(security find-generic-password -s "$svc" -a "$acct" -w </dev/null 2>/dev/null) || rc=$?
+	if [ "$rc" -ne 0 ] || [ -z "$key" ]; then
+		key=""
+		stop "cannot read the Anthropic API key from the login keychain (service $svc, account $acct; security exit $rc): add it with security add-generic-password -s $svc -a $acct -w"
+	fi
+	echo "auth: API key from the login keychain (service $svc, account $acct)"
+}
+
 # shellcheck disable=SC2329 # called from the EXIT trap
 on_exit() {
 	local rc=$?
@@ -612,18 +655,31 @@ for r in $handed; do
 done
 
 command -v claude >/dev/null || stop "claude is not on PATH"
+stage="auth"
+key=""
+api_key
 stage="claude"
 # Stamp what this session starts from, so a branch that moves while it runs
 # triggers the next one.
 dist/wf gate -state .dev/workflow -repo . -machine "$machine" -stamp "$stamp.pending" -record
 set +e
 session_started=1
-# Only the session carries BW_NATIVE_SESSION, so the sweep finds what it left.
-BW_NATIVE_SESSION="$machine.$run" claude -p "Invoke the workflow-native skill with the arguments \"unattended $machine\" and follow it exactly. Worker session id: $machine.$run.$tags$skip$leftovers$unfinished$recorded" \
-	--settings tools/workflow/native/settings.native.json \
-	--permission-mode acceptEdits \
-	--max-turns "${BW_MAX_TURNS:-400}"
+# Only the session carries BW_NATIVE_SESSION, so the sweep finds what it left;
+# only claude gets the key, as an assignment on its command, never exported.
+prompt="Invoke the workflow-native skill with the arguments \"unattended $machine\" and follow it exactly. Worker session id: $machine.$run.$tags$skip$leftovers$unfinished$recorded"
+if [ -n "$key" ]; then
+	ANTHROPIC_API_KEY="$key" BW_NATIVE_SESSION="$machine.$run" claude -p "$prompt" \
+		--settings tools/workflow/native/settings.native.json \
+		--permission-mode acceptEdits \
+		--max-turns "${BW_MAX_TURNS:-400}"
+else
+	BW_NATIVE_SESSION="$machine.$run" claude -p "$prompt" \
+		--settings tools/workflow/native/settings.native.json \
+		--permission-mode acceptEdits \
+		--max-turns "${BW_MAX_TURNS:-400}"
+fi
 rc=$?
+unset key
 set -e
 echo "claude exited $rc"
 stage="finish check"
