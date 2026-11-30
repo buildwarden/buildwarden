@@ -1,0 +1,33 @@
+feature: native-wrapper-api-key-auth
+title: The macOS native wrapper authenticates claude with an API key, not the expiring OAuth login
+priority: 1
+kind: process
+status: queued
+round: process
+phase: 1
+design: docs/design/native-wrapper-api-key-auth.md
+branch: feat/native-wrapper-api-key-auth
+areas:
+  - loop
+alters_relationships: null
+source: 'Jeff, 2026-11-30 (attended native session, macbook): the scheduled macbook runs of 2026-11-29T12:40Z and 2026-11-30T12:40Z both failed at claude''s login (''OAuth session expired and could not be refreshed'', exit 1; native/macos-any/2026-11-29/ and 2026-11-30/ nightly logs). From an attended shell with ANTHROPIC_API_KEY unset, as under launchd, claude -p authenticates once an interactive session has refreshed the keychain login, so the unattended run fails whenever the stored OAuth token has expired overnight. Jeff chose an API key over a long-lived setup-token. Proposed: native-tick.sh exports ANTHROPIC_API_KEY to the claude it starts, read at run time from the macOS login keychain (a generic password the human adds with security add-generic-password; the key is never written to the plist, the checkout, the workflow branch, a log or a prompt); install-macos.sh check reports whether that keychain item exists (never its value) and warns when it is missing; the wrapper stops with a clear reason when it cannot read it. For the design: whether the Windows wrapper needs the same, and whether a missing key falls back to the OAuth login.'
+steps:
+  - id: x1-design
+    phase: 1
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+budget:
+  estimate:
+    runs: 1
+    steps: 5
+  spent:
+    runs: 0
+    steps: 0
+questions: []
+history:
+  - at: 2026-11-30T18:55:58Z
+    by: human/jeff
+    event: queued at position 1
