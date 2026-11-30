@@ -73,7 +73,7 @@ steps:
   - id: f2-design-review
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -92,11 +92,11 @@ budget:
     steps: 18
   spent:
     runs: 3
-    steps: 4
+    steps: 5
 questions:
   - id: b1
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (the security posture of the component that signs the ledger; a new contract). No trust root: the manifest is descriptive, its digests information, naming no producer; a launcher takes its release from a source the operator configures, requires no producer''s release, manifest, digest, key or signature, checks nothing unless configured; the named checks none (default), manifest, sha256:<hex>; a configured check that fails is an error, never a fallback. Design, Decisions 3 and 4, Questions b1.'
     options:
       - (a) as stated
@@ -104,6 +104,7 @@ questions:
       - (c) as (a), with manifest the default check
       - (d) the second design's pinned manifest hash
     recommended: '(a): r2 notes (2) to (4) and GLOBAL-12 made precise; named checks give relay_verify one meaning for every driver; (c) and (d) are what GLOBAL-12 forbids'
+    answer: (a) as recommended, Jeff, 2026-11-30
   - id: b2
     kind: assumed
     status: confirmed
@@ -139,7 +140,7 @@ questions:
     answer: '(a) settled by review r2 note (5) (Jeff, 2026-11-28: "b2 to b4 ... stand as interface standards unless the redo finds they assume (1) to (4)"); the r3 redo found none assumes them, not asked. Design, Questions, Settled, not asked.'
   - id: b5
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (how the seam grows). Shapes named <name>/v<N>, each in its own specs directory relay-shape-<name> with its own tag (roles, start, claim mode, how it meets the environment requirements), adding no trust root or check of its own; none in v1. Design, Decision 7, Questions b5.'
     options:
       - (a) as stated
@@ -147,9 +148,10 @@ questions:
       - (c) each shape a section added to the core in a minor release
       - (d) as (a), a shape's document free to require its own verification
     recommended: '(a): a shape is released when the relay can output it (r1 note (2)); (d) is a producer''s check GLOBAL-12 leaves to the operator'
+    answer: (a) as recommended, Jeff, 2026-11-30
   - id: b6
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (a change to the driver contract; departs from K1 a3 "K1 adds no relay key" on Jeff''s r1 notes (3), (8)). describe.capabilities.relay_shapes and the common key relay_shapes (preference list, reserved self-built), refused unless a subset with no repeat and nothing after self-built; the first listed shape the configured source''s release carries, else the named, reported self-built fallback; a configured check that fails is an error; default each driver''s, [] at M6. Reworked from r2 only where it assumed a pin. Design, Decision 8, Questions b6.'
     options:
       - (a) as stated
@@ -157,85 +159,95 @@ questions:
       - (c) a key of each driver's own
       - (d) warden resolves the relay
     recommended: '(a): r1 notes (3) and (8), r2 note (5); (b) is the stricter reading of GLOBAL-10 and Jeff''s to choose'
+    answer: 'Jeff''s own, 2026-11-30: explicit binary entries binary:<os>/<arch> (arch amd64, arm64, or native = must match the host CPU; cloud drivers name concrete archs) instead of a reserved self-built; no implicit fallback: entries tried in order, none available fails the build; folded in at 33956eb'
   - id: b7
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (seam 4''s content). An optional relay member of the environment metadata, every field optional (version, path, recipe, source, manifest_sha256 as information), unsigned by construction, driver-attested, never needed by a reader, required of no driver, nothing naming a producer or official build. Design, Decision 11, Questions b7.'
     options:
       - (a) as stated
       - (b) nothing in seam 4, each driver its own metadata keys
       - (c) as (a), without manifest_sha256 and source
     recommended: '(a): r2 note (1) allows at most unsigned, optional metadata; one member read alike for every driver costs a reader nothing; (c) the smaller record'
+    answer: (a) as recommended, Jeff, 2026-11-30
   - id: b8
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (the program''s design). Amend componentization.md: seam 8''s row (descriptive manifest, digests as information, sources and checks the operator''s), the M6 row (the release a driver''s default source, not a pin), the Later sentence, the RELAY-04 rule-table row, Defaults and overrides, the Cross-driver column heading and the sentence below it, with an Amendments entry. Design, Amendments to the umbrella design, Questions b8.'
     options:
       - (a) as proposed
       - (b) also amend Decision 11
       - (c) amend nothing
     recommended: '(a): Decision 11 still holds read as binary and shapes; (c) leaves seam 8''s row saying "with a published hash"'
+    answer: (a) as recommended, Jeff, 2026-11-30
   - id: b9
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Strategy. The kit''s scope here: driver/relaysource''s shape vocabulary (RelayForm becomes Shape, SelfBuilt), RelayFile.SHA256 ("the published hash") becomes Want, set only by a configured check, Relay.Verify''s message names the configuration, a Check type, a source interface and the resolver; drivercmd''s RelayShapes and the three keys'' checks; reading and fetching a release and recipes with the first M6 adoption. Design, Decision 13, Questions b9.'
     options:
       - (a) as stated
       - (b) the manifest reader and fetching here as well
       - (c) no kit change until M6
     recommended: '(a): r1 note (8) names relaysource; (b) implements a seam not yet pinned (LOOP-07); (c) leaves "the published" hash in the kit'
+    answer: as recommended (batch), Jeff, 2026-11-30
   - id: b10
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Strategy. Names kept: directory relay-release-forms, prefix FORM, manifest relay-release.json; the relay''s version in the manifest only, free text. Design, Decision 3, Questions b10.'
     options:
       - (a) as stated
       - (b) rename the directory relay-release
       - (c) each file also states its version
     recommended: (a)
+    answer: as recommended (batch), Jeff, 2026-11-30
   - id: b11
     kind: assumed
-    status: open
+    status: confirmed
     question: Strategy. The Go relay is a known divergence (no manifest, detected mode and flag defaults, warden.net=dhcp; :latest no longer listed); nothing of it changes. Design, Decision 14, Questions b11.
     options:
       - (a) as stated
       - (b) its release publishes a manifest now (release configuration, Jeff's)
     recommended: '(a): M6 retires it'
+    answer: as recommended (batch), Jeff, 2026-11-30
   - id: b12
     kind: assumed
-    status: open
+    status: confirmed
     question: Strategy. Seam 8 is adopted here later by a reconciliation item (pin, GLOBAL-08, tier 1 seams, book row, manifest reader); the conformance pin is a test's choice of interface, not a trust anchor; the driver contract and the environment metadata change in this item. Design, Decision 15, Questions b12.
     options:
       - (a) as stated
       - (b) also pin seam 8 and amend GLOBAL-08 and tier 1's seams here
     recommended: '(a): the order LOOP-07 gives'
+    answer: as recommended (batch), Jeff, 2026-11-30
   - id: b13
     kind: assumed
-    status: open
+    status: confirmed
     question: Strategy. Seam 8's suite checks a release against the specification (schema, each file against its own manifest, required platforms, a host-mode launch case in the Linux sandbox, refusal without a required argument), as any operator may run it on their own build; environment and launcher requirements not machine-checked. The driver suite checks relay_shapes in describe and the three keys' refusals against the fake. Design, Questions b13.
     options:
       - (a) as stated
       - (b) static release checks only
       - (c) a recipe case
     recommended: (a)
+    answer: as recommended (batch), Jeff, 2026-11-30
   - id: b14
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: privileged work (CI and release configuration, Jeff''s). The specs repository''s release and implementations workflows name the six directories; this item''s specs PR does not touch .github/, and relay-release-forms/v0.1.0-dev.1 waits for them. Design, Decision 15, Questions b14.'
     options:
       - (a) Jeff changes both workflows to read the list from the Makefile's SPECS
       - (b) this item's specs PR changes them and goes to specs main by Jeff's merge
       - (c) the directory added by hand
     recommended: (a)
+    answer: (a) as recommended, Jeff, 2026-11-30
   - id: b15
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (a change to the driver contract; the posture of M6''s launchers). Common keys relay_source (https URL or local path of a release directory, a manifest or one binary; unset, the driver''s stated default, used as any other source) and relay_verify (none by default, manifest, sha256:<hex>, a driver''s own further checks); each used exclusively, no other source tried on error; sources pluggable through the kit''s interface; a driver''s own relay key reconciled in its M6 item. Design, Decision 9, Questions b15.'
     options:
       - (a) as stated
       - (b) each driver's own keys, at its M6 item
       - (c) as (a), relay_source a list tried in order
     recommended: '(a): r2 note (4), sources configurable and pluggable; one meaning per key across drivers; (c) is a fallback GLOBAL-10 rules out'
+    answer: (a) as recommended, Jeff, 2026-11-30
   - id: q1
     kind: blocking
     status: answered
@@ -330,3 +342,45 @@ history:
   - at: 2026-11-29T11:27:13Z
     by: cloud/20261129T105626Z-2
     event: entered phase 2 (plan)
+  - at: 2026-11-30T20:48:17Z
+    by: human/jeff
+    event: 'assumed question b1 confirmed: (a) as recommended, Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:17Z
+    by: human/jeff
+    event: 'assumed question b5 confirmed: (a) as recommended, Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:17Z
+    by: human/jeff
+    event: 'assumed question b7 confirmed: (a) as recommended, Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b8 confirmed: (a) as recommended, Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b14 confirmed: (a) as recommended, Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b15 confirmed: (a) as recommended, Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b9 confirmed: as recommended (batch), Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b10 confirmed: as recommended (batch), Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b11 confirmed: as recommended (batch), Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b12 confirmed: as recommended (batch), Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b13 confirmed: as recommended (batch), Jeff, 2026-11-30'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: 'assumed question b6 confirmed: Jeff''s own, 2026-11-30: explicit binary entries binary:<os>/<arch> (arch amd64, arm64, or native = must match the host CPU; cloud drivers name concrete archs) instead of a reserved self-built; no implicit fallback: entries tried in order, none available fails the build; folded in at 33956eb'
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: claimed f2-design-review until 2026-11-30T22:48:18Z
+  - at: 2026-11-30T20:48:18Z
+    by: human/jeff
+    event: done f2-design-review
