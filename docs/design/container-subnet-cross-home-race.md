@@ -746,6 +746,13 @@ named in the Archive summary at Publish (FLOW-12), not here.
   Validation plan gains the a9 tier-0 cases and the native missing-name
   captures; the Implementation plan gains task 1a and the reconciliation.
   Nothing else changed.
+- r2, 2026-11-30: approved at da4f95c. Jeff re-reviewed return r2's delta
+  (Decision 5's re-read, a9) in the attended session (workflow-human); r1,
+  approved at 8c9c573, stands for everything else.
+  - a9 (A): a failed reading is read again, whole, up to five readings, each
+    retry reported; a failed reading's output is never used.
+  - Nothing was folded in.
+  - sitting: 18:54-19:00 UTC, asks: 2
 
 ## Consolidation
 
