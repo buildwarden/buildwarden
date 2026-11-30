@@ -1287,6 +1287,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), held under FLOW-20 (q1).
       2026-11-30 (host:macos-finch/macbook.20261130T190152Z, unattended, main 7af045ec): not run.
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-11-30 (host:macos-finch/macbook.20261130T232637Z, unattended, main 6942cc7c): not run.
+      feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1350,6 +1352,10 @@ gaps:
       offered no step to any of this machine's six hosts (five items blocked on human or cloud steps, none
       led), so native-push.sh is still unexercised, and no run with the session remote unset. The long-lived
       credential is native-wrapper-api-key-auth (intake b070b7f9).
+      2026-11-30 (host:macos-vz/macbook.20261130T232637Z, unattended, main 6942cc7c with #158): a wrapper-started
+      run at 23:26:37Z (outside the 04:40 slot) on the keychain API key; FLOW-18 ok, gate named two steps and four
+      gaps. It worked two steps (a finch validation done, a macos-any step released) through wf commit. No led
+      item, so native-push.sh is still unexercised, and no run with the session remote unset.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1609,6 +1615,11 @@ gaps:
       (2026-11-29T14:58Z) and the workflow branch moved since. (3) .scratch/ is empty and no local branch
       (feat/build-link-subnet, feat/jks-test-skip-without-jdk, feat/vz-image-prepare-refresh,
       fix/qemu-prepare-seed-removable) is a program item's. Kept open.
+      2026-11-30 (host:macos-any/macbook.20261130T232637Z, unattended, main 6942cc7c): (1) this run's prompt named
+      no unfinished run or leftover; the hand-on is still unobserved. (2) not isolated: the gate woke on "a trunk, a
+      program trunk or a waiting branch moved", but main moved (#158) while program/componentization is still
+      77cd2c27. (3) .scratch/ held nothing at start (this run's own worktree and scratch directories are removed at
+      Close); no local branch is a program item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open
@@ -1751,6 +1762,13 @@ gaps:
       Tracked, not blocking (design native_validation, a8): the wrapper runs from main only; the branch
       is validated by the blocking step x3-validate-macos-any. Added at x1-design
       (cloud/20261130T190830Z, 2026-11-30). Run on main after the merge.
+      2026-11-30 (host:macos-any/macbook.20261130T232637Z, unattended, main 6942cc7c, #158 merged): partly
+      observed. This run's wrapper log (logs/20261130T232637Z.log line 7) reads "auth: API key from the login
+      keychain (service com.buildwarden.native-tick, account anthropic-api-key)", and its claude started and
+      worked on the key (no OAuth login used). Not yet shown: that it was a launchd-scheduled run (23:26:37Z is
+      outside the 04:40 slot; the session cannot read launchd.log), its outcome (stamped after the session
+      exits), and the no-key counts, which read the key value and are denied to an unattended session (a6);
+      the next attended macos-any session does the counts. Kept open for the 04:40 run's outcome and the counts.
   - id: native-wrapper-api-key-auth-windows
     host: windows-any
     status: open
