@@ -344,6 +344,15 @@
               "items": {
                 "type": "string"
               }
+            },
+            "relay_shapes": {
+              "description": "The driver's compatible entries (DRV-71): the relay's shapes, <name>/v<N>, and the binary entries, binary:<os>/<arch>, it can run or build around. Absent is none.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^([a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]*|binary:[a-z0-9]+/(amd64|arm64|native))$"
+              }
             }
           },
           "required": [
