@@ -25,6 +25,33 @@
     "mediaType": {
       "type": "string",
       "description": "oci-image/v1: manifest media type."
+    },
+    "relay": {
+      "type": "object",
+      "description": "What the driver knows of the relay it ran, under seam 8 (relay-release-forms). Every field optional; attested by the driver alone and unsigned, as all record metadata is. A reader must not need it to read or verify a ledger, and it says nothing of whether a relay is trustworthy. No field names a producer or an official build.",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "The relay's version as the source's manifest states it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The entry used: a shape's name <name>/v<N>, or a binary entry as given, such as binary:linux/native."
+        },
+        "recipe": {
+          "type": "string",
+          "description": "For a binary entry, the recipe that built the relay's environment, <driver>/<recipe>."
+        },
+        "source": {
+          "type": "string",
+          "description": "The configured source as the operator gave it (relay_source), or the key that named the relay."
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "The SHA-256 digest of the manifest the driver read, as information, whether or not anything was checked."
+        }
+      }
     }
   },
   "required": ["type"]
