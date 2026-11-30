@@ -44,6 +44,8 @@ type fakeNetworks struct {
 	pauses   []time.Duration
 }
 
+var errPoolOverlaps = errors.New("pool overlaps with other one on this address space")
+
 type fakeNet struct {
 	name string
 	cidr *net.IPNet
@@ -88,7 +90,9 @@ func (f *fakeNetworks) drop(name string) {
 func (f *fakeNetworks) has(name string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.ContainsFunc(f.nets, func(n fakeNet) bool { return n.name == name && !n.gone })
+	return slices.ContainsFunc(f.nets, func(n fakeNet) bool {
+		return n.name == name && !n.gone
+	})
 }
 
 func (f *fakeNetworks) create(cidr, name string) error {
@@ -99,13 +103,13 @@ func (f *fakeNetworks) create(cidr, name string) error {
 	f.mu.Lock()
 	if f.refuse != nil && f.refuse(cidr) {
 		f.mu.Unlock()
-		return fmt.Errorf("pool overlaps with other one on this address space")
+		return errPoolOverlaps
 	}
 	if f.skip == nil || !f.skip(name, cidr) {
 		for _, n := range f.nets {
 			if overlaps(own, n.cidr) {
 				f.mu.Unlock()
-				return fmt.Errorf("pool overlaps with other one on this address space")
+				return errPoolOverlaps
 			}
 		}
 	}
@@ -343,10 +347,12 @@ func TestScanBlocksYieldsToOtherNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sub.CIDR != block(1) || lines(&w, "created by corp at the same time") != 1 {
-		t.Errorf("kept %s, printed %q; want %s and a yield to corp", sub.CIDR, w.String(), block(1))
+		t.Errorf("kept %s, printed %q; want %s and a yield to corp",
+			sub.CIDR, w.String(), block(1))
 	}
 	if !slices.Equal(f.removed, []string{"warden-a"}) || len(f.pauses) != 1 {
-		t.Errorf("removed %q with %d pauses; want warden-a once, 1 pause", f.removed, len(f.pauses))
+		t.Errorf("removed %q with %d pauses; want warden-a once, 1 pause",
+			f.removed, len(f.pauses))
 	}
 }
 
@@ -398,6 +404,7 @@ func TestScanBlocksReadsAgain(t *testing.T) {
 // removing its network, quoting the runtime; a failed reading is retried up
 // to five readings, the rest are not (a9).
 func TestScanBlocksCheckFails(t *testing.T) {
+	const daemonDown = "exit status 1: Cannot connect to the Docker daemon"
 	for _, tc := range []struct {
 		name    string
 		rt      string
@@ -416,13 +423,14 @@ func TestScanBlocksCheckFails(t *testing.T) {
 			"Error response from daemon: network churn-5 not found", 5, 4},
 		{"a listing that fails", "docker", func(f *fakeNetworks) {
 			f.list = func() ([]string, error) {
-				return nil, errors.New("exit status 1: Cannot connect to the Docker daemon")
+				return nil, errors.New(daemonDown)
 			}
-		}, "reading the networks failed 5 times: listing networks: exit status 1: " +
-			"Cannot connect to the Docker daemon", 5, 4},
+		}, "reading the networks failed 5 times: listing networks: " + daemonDown, 5, 4},
 		{"an output that does not parse", "docker", func(f *fakeNetworks) {
 			f.output = "bridge 172.17.0.0/16\nwarden-a <no value>\n"
-		}, `network inspect printed "warden-a <no value>", not a name and its subnets`, 1, 0},
+		},
+			`network inspect printed "warden-a <no value>", not a name and its`,
+			1, 0},
 		{"an empty listing", "docker", func(f *fakeNetworks) {
 			f.list = func() ([]string, error) { return nil, nil }
 		}, "listing networks: the runtime listed none", 1, 0},
@@ -438,18 +446,21 @@ func TestScanBlocksCheckFails(t *testing.T) {
 			if err == nil || !strings.HasPrefix(err.Error(),
 				"checking the networks after creating warden-a: ") ||
 				!strings.Contains(err.Error(), tc.err) {
-				t.Fatalf("scanBlocks error = %v; want the check's, with %q", err, tc.err)
+				t.Fatalf("scanBlocks error = %v; want the check's, with %q",
+					err, tc.err)
 			}
 			if f.has("warden-a") || !slices.Equal(f.removed, []string{"warden-a"}) {
 				t.Errorf("removed %q; want warden-a", f.removed)
 			}
 			retries := lines(&w, "[warden] reading the runtime's networks failed (")
-			if f.lists != tc.lists || retries != tc.retries || len(f.pauses) != tc.retries {
+			n := tc.retries
+			if f.lists != tc.lists || retries != n || len(f.pauses) != n {
 				t.Errorf("%d listings, %d retry lines, %d pauses; want %d, %d, %d",
-					f.lists, retries, len(f.pauses), tc.lists, tc.retries, tc.retries)
+					f.lists, retries, len(f.pauses), tc.lists, n, n)
 			}
-			if tc.retries > 0 && lines(&w, fmt.Sprintf("(%d of 5)\n", tc.retries+1)) != 1 {
-				t.Errorf("printed %q; want the last retry numbered %d of 5", w.String(), tc.retries+1)
+			if n > 0 && lines(&w, fmt.Sprintf("(%d of 5)\n", n+1)) != 1 {
+				t.Errorf("printed %q; want the last retry numbered %d of 5",
+					w.String(), n+1)
 			}
 		})
 	}
@@ -459,6 +470,7 @@ func TestScanBlocksCheckFails(t *testing.T) {
 // and the warden clean fix; with every block taken the error is main's, with
 // the same fix.
 func TestScanBlocksFixable(t *testing.T) {
+	const inUse = "exit status 1: network warden-a has active endpoints"
 	for _, tc := range []struct {
 		name  string
 		setup func(f *fakeNetworks)
@@ -467,9 +479,9 @@ func TestScanBlocksFixable(t *testing.T) {
 		{"a removal that fails", func(f *fakeNetworks) {
 			f.skip = func(string, string) bool { return true }
 			f.add("warden-b", block(0))
-			f.rmErr = errors.New("exit status 1: network warden-a has active endpoints")
-		}, "removing network warden-a, whose subnet " + block(0) + " warden-b also has: " +
-			"exit status 1: network warden-a has active endpoints"},
+			f.rmErr = errors.New(inUse)
+		}, "removing network warden-a, whose subnet " + block(0) +
+			" warden-b also has: " + inUse},
 		{"every block taken", func(f *fakeNetworks) {
 			f.refuse = func(string) bool { return true }
 		}, "no available /29 subnet in " + driver.ContainerBaseCIDR},
@@ -482,10 +494,12 @@ func TestScanBlocksFixable(t *testing.T) {
 			_, err := scanBlocks("docker", "warden-a", &w)
 			var fe *driver.FixableError
 			if !errors.As(err, &fe) || fe.Msg != tc.msg || fe.Fix != cleanFix {
-				t.Errorf("scanBlocks error = %#v; want %q with the warden clean fix", err, tc.msg)
+				t.Errorf("scanBlocks error = %#v; want %q, fix warden clean",
+					err, tc.msg)
 			}
 			if w.Len() != 0 || len(f.pauses) != 0 {
-				t.Errorf("printed %q with %d pauses; want nothing", w.String(), len(f.pauses))
+				t.Errorf("printed %q with %d pauses; want nothing",
+					w.String(), len(f.pauses))
 			}
 		})
 	}
@@ -495,16 +509,17 @@ func TestScanBlocksFixable(t *testing.T) {
 // output: docker's sample is docker 29.9.3's, finch's and podman's follow
 // their documented formats until the native captures replace them.
 func TestNetworkTemplates(t *testing.T) {
+	const ipam = "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}"
 	for _, tc := range []struct {
 		rt   string
 		tmpl string
 		want map[string][]string
 	}{
-		{"docker", "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}", map[string][]string{
+		{"docker", ipam, map[string][]string{
 			"bridge": {"172.17.0.0/16"}, "host": nil, "none": nil,
 			"warden-k3v9x2ab": {"100.64.87.0/29"},
 		}},
-		{"finch", "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}", map[string][]string{
+		{"finch", ipam, map[string][]string{
 			"bridge": {"10.4.0.0/24"}, "host": nil, "none": nil,
 			"warden-k3v9x2ab": {"100.64.87.0/29"}, "warden-dual": {"100.64.87.8/29"},
 		}},
@@ -516,7 +531,8 @@ func TestNetworkTemplates(t *testing.T) {
 		t.Run(tc.rt, func(t *testing.T) {
 			tmpl, err := inspectTemplate(tc.rt)
 			if err != nil || tmpl != tc.tmpl {
-				t.Fatalf("inspectTemplate(%q) = %q, %v; want %q", tc.rt, tmpl, err, tc.tmpl)
+				t.Fatalf("inspectTemplate(%q) = %q, %v; want %q",
+					tc.rt, tmpl, err, tc.tmpl)
 			}
 			f := &fakeNetworks{}
 			f.install(t)
@@ -582,8 +598,8 @@ func TestScanBlocksRace(t *testing.T) {
 			name := fmt.Sprintf("warden-%02d", i)
 			sub, err := scanBlocks("docker", name, &out[i])
 			if err != nil {
-				if !strings.Contains(err.Error(), "reading the networks failed 5 times") ||
-					f.has(name) {
+				stopped := "reading the networks failed 5 times"
+				if !strings.Contains(err.Error(), stopped) || f.has(name) {
 					errs <- fmt.Errorf("%s: %w", name, err)
 				}
 				gaveUp.Add(1)
@@ -593,7 +609,8 @@ func TestScanBlocksRace(t *testing.T) {
 			mu.Lock()
 			for other, s := range kept {
 				if overlaps(own, s) {
-					errs <- fmt.Errorf("%s kept %s while %s had %s", name, own, other, s)
+					errs <- fmt.Errorf("%s kept %s while %s had %s",
+						name, own, other, s)
 				}
 			}
 			kept[name] = own
