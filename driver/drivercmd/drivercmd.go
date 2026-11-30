@@ -111,6 +111,11 @@ type Describe struct {
 	// linked into warden whose other commands warden serves. Otherwise the
 	// kit lists the commands whose function is set.
 	Commands []string
+	// RelayChecks are the further relay_verify checks the driver offers
+	// beside seam 8's named ones, each named in the key's usage; the kit
+	// accepts them as relay_verify's value and the driver gives them their
+	// meaning. None by default. They are not reported in describe.
+	RelayChecks []string
 }
 
 // Capabilities are describe's capabilities (v1.md, describe).
@@ -124,6 +129,11 @@ type Capabilities struct {
 	ImageOS        []string `json:"image_os,omitempty"`
 	DefaultImageOS string   `json:"default_image_os,omitempty"`
 	ReservedRanges []string `json:"reserved_ranges,omitempty"`
+	// RelayShapes are the driver's compatible entries: the relay's shapes,
+	// <name>/v<N>, and binary entries, binary:<os>/<arch>, it can run or
+	// build around (DRV-71). Absent is none, and every entry of the
+	// relay_shapes key is then refused.
+	RelayShapes []string `json:"relay_shapes,omitempty"`
 }
 
 // ExtCommand is one of the driver's own subcommands.
@@ -332,8 +342,10 @@ func settingsFor(d *Driver, command string, req *Request) (bool, driver.Settings
 	if environ == nil {
 		environ = os.Environ()
 	}
-	set, err := Resolve(d.Describe.Name, d.Describe.Settings, command, args, configFile,
-		environ)
+	relay := RelayKeys{Compatible: d.Describe.Capabilities.RelayShapes,
+		Checks: d.Describe.RelayChecks}
+	set, err := ResolveRelay(d.Describe.Name, d.Describe.Settings, relay, command, args,
+		configFile, environ)
 	return probe, set, err
 }
 

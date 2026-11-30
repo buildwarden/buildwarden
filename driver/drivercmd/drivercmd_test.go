@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -367,6 +369,16 @@ func TestDescribeRefuses(t *testing.T) {
 			d.Describe.Settings = d.Describe.Settings[:1]
 		},
 		"no reap": func(d *Driver) { d.Reap = nil },
+		"a compatible entry that is neither a shape nor a binary entry": func(d *Driver) {
+			d.Describe.Capabilities.RelayShapes = []string{"self-built"}
+		},
+		"a compatible entry of no architecture a binary entry names": func(d *Driver) {
+			d.Describe.Capabilities.RelayShapes = []string{"binary:linux/x86_64"}
+		},
+		"a compatible entry twice": func(d *Driver) {
+			d.Describe.Capabilities.RelayShapes = []string{"binary:linux/native",
+				"binary:linux/native"}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := kitDriver(t)
@@ -656,4 +668,135 @@ func TestStateFile(t *testing.T) {
 	if len(entries) != 1 {
 		t.Errorf("the directory holds %d files, want the state file only", len(entries))
 	}
+}
+
+// relayDriver is a driver with two compatible entries that lists the relay's
+// three common keys and offers a further check of its own.
+func relayDriver() *Driver {
+	return &Driver{Describe: Describe{Name: "rel", Version: "0",
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
+			GuestOS:     []string{"linux"},
+			RelayShapes: []string{"conformance-shape/v1", "binary:linux/native"}},
+		RelayChecks: []string{"cosign"},
+		Settings: []Setting{
+			{Name: "shapes", Type: StringList, Common: "relay_shapes",
+				Commands: []string{CmdRun},
+				Usage:    "default [\"binary:linux/native\"]"},
+			{Name: "source", Type: String, Common: "relay_source",
+				Commands: []string{CmdRun}, Usage: "default: the release"},
+			{Name: "verify", Type: String, Common: "relay_verify",
+				Commands: []string{CmdRun}, Usage: "none (default), manifest, " +
+					"sha256:<hex>, or cosign"},
+		}},
+		Run: func(context.Context, *driver.Start, driver.Host) ([]string, error) {
+			return nil, nil
+		},
+		Reap: func(context.Context, *ReapRequest) (int, error) { return 0, nil }}
+}
+
+// describe reports the compatible entries and the three keys with the types
+// the contract gives them, and is valid against the schema (DRV-71, DRV-C4).
+func TestDescribeRelayShapes(t *testing.T) {
+	var out bytes.Buffer
+	if code := runMain(relayDriver(), []string{CmdDescribe}, nil, nil, &out,
+		io.Discard); code != 0 {
+		t.Fatalf("describe exit %d", code)
+	}
+	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(out.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := contractSchema(t, "describe").Validate(v); err != nil {
+		t.Errorf("describe is not valid: %v", err)
+	}
+	var desc Description
+	if err := json.Unmarshal(out.Bytes(), &desc); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(desc.Capabilities.RelayShapes,
+		[]string{"conformance-shape/v1", "binary:linux/native"}) {
+		t.Errorf("relay_shapes %v", desc.Capabilities.RelayShapes)
+	}
+	types := map[string]string{}
+	for _, k := range desc.Keys {
+		types[k.Key] = k.Type
+	}
+	want := map[string]string{"driver.relay_shapes": "array",
+		"driver.relay_source": "string", "driver.relay_verify": "string"}
+	if !maps.Equal(types, want) {
+		t.Errorf("keys %v, want %v", types, want)
+	}
+}
+
+// The relay's keys are read with every common key's precedence and checked
+// at DRV-C7's points: an entry that is not literally a compatible entry
+// (binary:linux/amd64 against a declared binary:linux/native), a repeat, a
+// relay_verify that is no check, and a value of the wrong type are each a
+// FixableError naming the file and the key (DRV-C13 to DRV-C15).
+func TestRelayKeys(t *testing.T) {
+	d := relayDriver()
+	relay := RelayKeys{Compatible: d.Describe.Capabilities.RelayShapes,
+		Checks: d.Describe.RelayChecks}
+	resolve := func(body string) (driver.Settings, error) {
+		return ResolveRelay("rel", d.Describe.Settings, relay, CmdRun, nil,
+			writeFile(t, body), nil)
+	}
+	set, err := resolve("[driver]\nrelay_shapes = [\"conformance-shape/v1\"]\n" +
+		"relay_verify = \"manifest\"\n[driver.rel]\n" +
+		"relay_shapes = [\"binary:linux/native\", \"conformance-shape/v1\"]\n" +
+		"relay_source = \"https://mirror.example/relay/\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shapes []string
+	if ok, err := set.Decode("shapes", &shapes); !ok || err != nil ||
+		!slices.Equal(shapes, []string{"binary:linux/native", "conformance-shape/v1"}) {
+		t.Errorf("relay_shapes %v, %v, %v: want the driver's own table's", shapes, ok, err)
+	}
+	if v, _ := set.String("verify"); v != "manifest" {
+		t.Errorf("relay_verify %q, want [driver]'s", v)
+	}
+	if v, _ := set.String("source"); v != "https://mirror.example/relay/" {
+		t.Errorf("relay_source %q", v)
+	}
+	for _, ok := range []string{"none", "cosign", "sha256:" + strings.Repeat("ab", 32)} {
+		if _, err := resolve("[driver]\nrelay_verify = \"" + ok + "\"\n"); err != nil {
+			t.Errorf("relay_verify %s: %v", ok, err)
+		}
+	}
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"an undeclared entry", "[driver]\nrelay_shapes = [\"other/v1\"]\n",
+			[]string{"[driver] relay_shapes", `"other/v1"`, "conformance-shape/v1",
+				"binary:linux/native"}},
+		{"a concrete architecture against native",
+			"[driver.rel]\nrelay_shapes = [\"binary:linux/amd64\"]\n",
+			[]string{"[driver.rel] relay_shapes", `"binary:linux/amd64"`,
+				"binary:linux/native"}},
+		{"a repeat", "[driver]\nrelay_shapes = [\"binary:linux/native\", " +
+			"\"binary:linux/native\"]\n",
+			[]string{"[driver] relay_shapes", "given twice"}},
+		{"a relay_verify that is no check", "[driver]\nrelay_verify = \"signature\"\n",
+			[]string{"[driver] relay_verify", `"signature"`}},
+		{"a sha256 in upper case", "[driver]\nrelay_verify = \"sha256:" +
+			strings.Repeat("AB", 32) + "\"\n", []string{"[driver] relay_verify"}},
+		{"a relay_source that is not a string", "[driver]\nrelay_source = 7\n",
+			[]string{"[driver] relay_source", "want a string"}},
+		{"a relay_shapes that is not an array", "[driver]\nrelay_shapes = " +
+			"\"binary:linux/native\"\n",
+			[]string{"[driver] relay_shapes", "want an array of strings"}},
+		{"a relay_shapes holding a number", "[driver]\nrelay_shapes = [1]\n",
+			[]string{"[driver] relay_shapes", "want an array of strings"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolve(tc.body)
+			fixable(t, err, append(tc.want, "warden.toml")...)
+		})
+	}
+	// With no compatible entries declared, every entry is refused.
+	_, err = Resolve("rel", d.Describe.Settings, CmdRun, nil,
+		writeFile(t, "[driver]\nrelay_shapes = [\"binary:linux/native\"]\n"), nil)
+	fixable(t, err, "(none)")
 }
