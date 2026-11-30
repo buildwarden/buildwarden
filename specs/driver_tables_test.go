@@ -192,16 +192,7 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 	if v, err = get(c.commonKeys); err != nil {
 		return nil, err
 	}
-	t.commonKeys = map[string]string{}
-	if typed, ok := v.(map[string]any); ok {
-		for k, typ := range typed {
-			t.commonKeys[k], _ = typ.(string)
-		}
-	} else {
-		for _, k := range strs(v) {
-			t.commonKeys[k] = ""
-		}
-	}
+	t.commonKeys = goCommonKeys(v)
 	if v, err = get(c.oldNames); err != nil {
 		return nil, err
 	}
@@ -218,6 +209,22 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 		}
 	}
 	return t, nil
+}
+
+// goCommonKeys is a copy of the common keys: a map from each key to its TOML
+// type, or a list of names, each of the type "".
+func goCommonKeys(v any) map[string]string {
+	out := map[string]string{}
+	if typed, ok := v.(map[string]any); ok {
+		for k, typ := range typed {
+			out[k], _ = typ.(string)
+		}
+		return out
+	}
+	for _, k := range strs(v) {
+		out[k] = ""
+	}
+	return out
 }
 
 // strs is v's strings, or nil when v is not a list of strings.
@@ -435,7 +442,12 @@ func TestDriverContractTablesChecks(t *testing.T) {
 		{"a flag command", "driver/drivercmd/drivercmd.go", `CmdImagePrepare, CmdClean}`,
 			`CmdImagePrepare}`},
 		{"a common key", "conformance/driver/contract.go",
-			`{"image_refresh_after", "image_min_grace"}`, `{"image_refresh_after"}`},
+			`"relay_verify":        "string",`, ``},
+		{"a common key's type in a copy", "driver/drivercmd/settings.go",
+			`"relay_shapes":        "array",`, `"relay_shapes":        "string",`},
+		{"a common key in warden's list", "cmd/warden/drivercall.go",
+			`"relay_shapes", "relay_source", "relay_verify"}`,
+			`"relay_shapes", "relay_source"}`},
 		{"an old name", "driver/drivercmd/settings.go", `"runtime.cli":`,
 			`"runtime.cmd":`},
 		{"a common key's type", driverContractDoc,
