@@ -803,6 +803,105 @@ Remaining, in order: 1a, 5, 6, 7 (8 is phase 6's).
 
 ## Consolidation
 
+Filled at Publish, 2026-11-30 (FLOW-10, FLOW-15), on the branch at
+`ef06eac`, after `f6-merge-main` merged `origin/main` at `7af045e`
+(`6980962`). Review's report is `c319489815fa` (tier 2, pass: MUST 0,
+SHOULD 1).
+
+**Landed on `main` since the fork.** The branch forked from `8fafdf2`.
+Since then: #155 `install-check-finch-vm-stopped` (`install-macos.sh`
+asks `finch vm status` and never starts finch's VM; its design; its
+tests in `tools/workflow/native/`) and #156 `fix/goreleaser-before-hook`
+(`.goreleaser.yaml`, CI's release-config job). Neither touches a path of
+this branch; the merge was clean. One term in common: #155's `finch vm
+status` and its `Running` state, which `f6-validate-macos-finch` uses
+("leave the VM Running, as found"); the wording agrees. No abstraction or
+seam to reconcile (`seams: []`, so no **Specification changes** section,
+LOOP-02).
+
+**Items in flight on the same ground.** None. Of the queue's items with a
+remote branch (`native-wrapper-api-key-auth`, `prebuilt-artifacts`,
+`relay-collector-failure-fails-open`, `relay-release-forms-spec` on
+`program/componentization`, `workdir-in-context`), none changes
+`driver/container/`, `driver/subnet.go` or the book pages this branch
+edits, and `git merge-tree` of each with this head is clean, as is
+`program/componentization` with this head.
+
+**Review's finding and notes, taken.**
+
+- *Finding 1 (TEST-06, SHOULD): fixed.* `TestScanBlocksRace` fails when
+  more than 5 of its 50 allocations stop after five failed readings
+  (measured 0 or 1 per run). While measuring, the old test also failed its
+  own `retries == 0` check at `-cpu 8` in 6 of 500 runs: the two groups
+  never met, so nothing yielded and nothing was retried. Its store,
+  `raceStore`, now makes the two groups' first creates meet on one block
+  (the first create waits, up to 10 s, for a second) and removes a network
+  outside the range after each of the first three listings, so every run
+  yields and retries; the test asserts a yield and 3 or more retries.
+  Under `-race`: 300 runs each at `-cpu 1, 2, 4, 8` and 500 each at `-cpu
+  1, 2, 4, 8, 16`, all pass; at most one stop per run (0 at `-cpu 1`; 2,
+  6 and 10 runs of 300 with one stop at 2, 4 and 8), at least one yield in
+  every run. Test-only, within plan task 5.
+- *FLOW-15, informational: taken.* `overview.md`'s allocation now says a
+  failed reading is read again, whole, after the pause, up to 5 readings,
+  each retry reported, and the fifth failure removes ours and fails.
+- *Implement's departures, accepted by Review (items 4 to 6):* the fake's
+  churn model (`deferRm`: a removed network stays listed until the next
+  inspect drops it, as docker's inspect fails whole on a missing name;
+  teardown drops at once); the retry line's error prefixed with the call
+  that failed (`listing networks: ` or `inspecting networks: `), the
+  runtime's error still quoted whole (UX-04, no new path, GLOBAL-11); the
+  fake's name, `fakeNetworks`. Item 3, the race test accepting a stop that
+  kept nothing and left no network, matches Decision 5 and is now bounded
+  (above).
+- *Tier-1 hints, dismissed by Review (items 1 and 2), for the PR body:*
+  GLOBAL-04 on `driver/`: the change there is the removal of `Subnet` and
+  `AllocateNetwork` (Decision 4, a4), which `main` never tested;
+  `subnet_test.go` covers `RandAlphaNum`, unchanged, and the moved code is
+  tested in `driver/container/network_test.go`. BOOT-07 on
+  `container.go`: the allocation call, the field's type and
+  `stderrOfReq` change; the bootstrap diagram, BOOT-01 to BOOT-06, the
+  per-driver mapping and the deviation register do not, so no model
+  change.
+- *Security reading:* within the Security note; no posture change
+  (Review's `security-note -ref diff` record at `c319489815fa`).
+
+**Sweep (FLOW-15).**
+
+- *Dead code.* `make deadcode` lists what it lists on `main` at `7af045e`
+  (17 on Linux, 20 on macOS, 26 on Windows; compared line for line,
+  positions aside).
+- *Duplication.* `networkNames` repeated `runCLI`'s three lines that add a
+  runtime command's standard error to its error; both now call
+  `withStderr` in `container.go`, behaviour unchanged. The listing reuses
+  `clean.go`'s `listNetworks` and `listNames`. `overlaps` is the only
+  prefix-overlap test in the tree.
+- *Overview.* `overview.md`'s container pseudocode carries the allocation,
+  its check, the yield and the re-read; `architecture.md` and
+  `contributing/structure.md` agree with `network.go`. No doc names
+  `driver.AllocateNetwork` or `driver.Subnet` any more.
+- *Terminology.* The code, the guide (`drivers.md`, "Concurrent builds on
+  one runtime"), the book and this design use "reading" for one `network
+  ls` and `network inspect`, "yield" for giving up a block, and "the yield
+  line" and "the retry line" for the two `[warden]` lines, with their text
+  as `network.go` prints it.
+- Noticed, not this branch's: `gofmt -l` lists `driver/vz/network.go`
+  (field alignment in `NetworkSubnet`) on `main`; no gate runs `gofmt -l`
+  on it and nothing fails, so nothing is filed.
+
+**Rules proposed:** none. **Follow-ups filed:** none. **Regressions
+`main` already has:** none found.
+
+**`dist/wf check`**, its trial-merge lines: it printed none at
+`ef06eac`.
+
+**Gates** at `ef06eac`: `make test` passes; `go test -race -count=1
+./driver/container/ ./driver/` passes; `make lint` passes for Linux,
+macOS and Windows (`GOOS=darwin`, `GOOS=windows`; tier 1 against
+`origin/main`: 0 MUST, 0 MUST-review, 0 SHOULD, the 2 hints above).
+Native validation (`f6-validate-macos-finch`, `f6-validate-container-any`)
+runs next, on this branch.
+
 ## Rollback notes
 
 ## Archive summary
