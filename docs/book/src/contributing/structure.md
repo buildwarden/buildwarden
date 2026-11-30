@@ -62,7 +62,7 @@ buildwarden/
 │   ├── driver.go              # BuildRequest, BuildResult
 │   ├── host.go                # Start, Host, RelayStarted: the build dialogue's Go types
 │   ├── drivercmd/             # The driver contract for a Go driver: Main, Call, Setting, Resolve
-│   ├── relaysource/           # Where a relay comes from: Bundled, Path, Image, Relay.Verify
+│   ├── relaysource/           # The relay a driver runs: shapes, binary entries, Check, Release, Resolve
 │   ├── session.go             # Shared Session: collector, claim, wait, output finalize
 │   ├── hostlink.go            # Build-link checks every VM driver runs: host overlap, launcher stamps
 │   ├── buildlink/             # The VM build link: default, parse, checks, claim and boot-arg renders, stamps
@@ -198,7 +198,7 @@ buildwarden/
 - **`cmd/warden-driver-container/`** — The container driver as a binary that speaks the driver contract; warden finds it beside itself.
 - **`driver/`** — The kit for writing a driver, warden's session (`Session`: collector, claim, wait, output finalize), and the drivers. A driver is a binary that speaks the driver contract (`specs/driver-contract/`), or, until each becomes one, linked into warden; either runs through warden's one build sequence.
 - **`driver/drivercmd/`** — The driver contract for a driver written in Go: command dispatch, `describe` from the `Setting` declarations, reading the driver's configuration (`Resolve`), the result file and the run dialogue.
-- **`driver/relaysource/`** — Where a driver's relay comes from: beside the binary or in the source tree, a path or an image the user named, and its verification.
+- **`driver/relaysource/`** — The relay a driver runs, in seam 8's vocabulary: shapes (`<name>/v<N>`) and binary entries (`binary:<os>/<arch>`); the files beside the binary or in the source tree, or a path or an image the user named; the `Check` that `relay_verify` configures, which `Relay.Verify` applies and nothing else; the `Release` interface of what a source carries, a single binary read by its header, and the resolver that tries `relay_shapes` in order with no fallback.
 - **`conformance/driver/`** — The driver contract's conformance suite: its static tier runs under `make test`, its lifecycle tier with `make driver-conformance`; the reference fake and `stubrelay`.
 - **`specs/driver-contract/`** — The driver contract's specification and its machine schema.
 - **`driver/container/`** — Container driver. Namespace holder isolated by the iptables sidecar before the build container exists; build container created with `warden-io initialize` as its entrypoint; relay as container.
