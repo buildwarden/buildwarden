@@ -1400,6 +1400,32 @@ first (LOOP-02):
     specs workflows 16).
   - b14 unchanged, still not asked.
 
+- r3, 2026-11-30: approved at 33956eb, read at 1939dba. Jeff reviewed the
+  redo in the attended session (workflow-human), after a summary of what
+  changed from r2 and an independent compliance read against GLOBAL-12 and
+  his r2 notes (no trust root, pin, or required or signed relay record
+  found).
+  - Folded in, at af902b1: no reuse and no fallback across sources
+    (Decision 9: an environment built or cached from one source is never
+    used after a change of source; a configurable fallback is future work);
+    a release conforms for the platforms it carries, the two Linux
+    platforms a SHOULD of a general release (Decision 2); a single-binary
+    source's checks (`sha256:` on the binary, `manifest` refused); wording
+    (a relay that meets seam 8, "nothing is verified", the M6 row's "not a
+    preferred source", two stale references). Jeff kept r3's three source
+    kinds as "strictly more friendly to work with".
+  - Folded in, at 33956eb: b6, Jeff's own answer: explicit binary entries
+    `binary:<os>/<arch>` in `relay_shapes` instead of a reserved
+    `self-built` (so a driver may build around a cross-OS binary); `native`
+    a special architecture that must match the host's CPU; a cloud driver
+    names concrete architectures; no implicit fallback: entries tried in
+    order, none available fails the build, "this shape, else the binary"
+    lists the binary entry last.
+  - b1, b5, b7, b8, b14, b15 (a); b9 to b13 as recommended (batch).
+  - b14: Jeff changes the specs repository's `release` and
+    `implementations` workflows to read `SPECS` before seam 8's first
+    pre-release.
+  - sitting: 19:05-20:22 UTC, asks: 15 (1 a batch covering b9 to b13)
 
 ## Consolidation
 
