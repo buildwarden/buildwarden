@@ -1,0 +1,25 @@
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] Build ID: foa1nhvr
+[warden] Building relay from source...
+[warden] Pulling image: alpine:3.21
+Trying to pull docker.io/library/alpine:3.21...
+Getting image source signatures
+Copying blob sha256:871d48e9bf6b789a439a4a19c1e152009924d818e60f7c51e498573223cd7cda
+Copying config sha256:e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331
+Writing manifest to image destination
+e50d940e9d2c4d81e5b3506b2ed87bfc7e91267b36ff016eb4b4cb21c39a3331
+[warden] Allocating network...
+[warden] Starting relay...
+[warden] Starting build container...
+[warden] Executing build...
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/APKINDEX.tar.gz
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/community/x86_64/APKINDEX.tar.gz
+(1/2) Installing oniguruma (6.9.9-r0)
+(2/2) Installing jq (1.8.2-r0)
+Executing busybox-1.37.0-r14.trigger
+OK: 8 MiB in 17 packages
+jq-1.8.2
+-rw-r--r--    1 root     root        487524 Nov 30 23:13 /tmp/APKINDEX.tar.gz
+[warden] Tearing down environment...
+warden: build SUCCEEDED (output: ../csxhr-out/case2a-output)
+case2a exit 0
