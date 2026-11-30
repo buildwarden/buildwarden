@@ -1463,6 +1463,9 @@ area or a rule stops and reports it for Design (FLOW-06).
    design's note that whichever of the two merged second takes the next
    harness version. This item takes it: task 4's harness version comes
    after `v0.2.1`.
+
+   Done: the branch fast-forwarded to the trunk's `286ca6e` (no merge
+   commit was needed) and was pushed.
 2. Write `relay-release-forms/v1.md` with every requirement numbered
    `FORM-1` onward. Use the specs repository's sections in its order, as
    **Seam 8's document, section by section** lays them out
@@ -1502,6 +1505,8 @@ area or a rule stops and reports it for Design (FLOW-06).
    and RELAY-08 and BOOT-06 bound what the launch interface takes.
    Decision 5 refers to CLAIM-2, CLAIM-5, CLAIM-10 and CLAIM-28 without
    changing `relay-claim`.
+
+   Done at `e4fbc83`; reworked by task 18.
 3. Add the directory's other documents and its package
    (TEST-05, GLOBAL-08, LOOP-02):
    - `relay-release-forms/v1.manifest.schema.json` (Decision 3), with an
@@ -1522,6 +1527,8 @@ area or a rule stops and reports it for Design (FLOW-06).
    is green over seven directories. `.github/` is not touched: b14 and
    Decision 16 leave it to Jeff (FLOW-07). Tier: the specs repository's
    CI.
+
+   Done at `be6ea1d`; reworked by task 19.
 4. Change the harness in `conformance/` (TEST-05, TEST-01, GLOBAL-12):
    - the `release` role in the target format: a `[release]` table that
      names the release's source, a path or an `https` URL, validated with
@@ -1541,6 +1548,8 @@ area or a rule stops and reports it for Design (FLOW-06).
    with each specification's `go.mod` raised as `speccheck release
    -program` requires. Tests are the harness's `go test`. Tier: the
    specs repository's CI.
+
+   Done at `702243c`; reworked by task 20.
 5. Write seam 8's suite in `relay-release-forms/cases/` and
    `cmd/bw-conformance-relay-release-forms/` (TEST-05, TEST-01, b13).
    The suite has these cases:
@@ -1561,6 +1570,8 @@ area or a rule stops and reports it for Design (FLOW-06).
    one an operator runs on any release, their own build included, and
    not a check a launcher makes. Tier: the specs repository's CI, with
    the launch cases on Linux.
+
+   Done at `3f1d769`; unchanged by return r4 (task 21).
 6. Get the specs repository green and push it (FLOW-17, FLOW-20,
    FLOW-08):
    - `make check` passes with `PROGRAM` set, as CI sets it for a pull
@@ -1572,6 +1583,9 @@ area or a rule stops and reports it for Design (FLOW-06).
    before the home's (`merge_first`). `relay-release-forms/v0.1.0-dev.1`
    is not tagged by this item until the workflows know the directory
    (Decision 16, b14).
+
+   Done at `3f1d769`: `PROGRAM=1 make check` green and pushed; repeated
+   by task 22.
 
 **In `buildwarden/buildwarden`**
 
@@ -1616,6 +1630,8 @@ area or a rule stops and reports it for Design (FLOW-06).
    `conformance/driver/v1.schema.json`, whose tests compare the copies.
    The book's `docs/book/src/specs/driver-contract/v1.md` includes the
    document and needs no edit.
+
+   Done at `669e6fb`.
 8. Add `relay_shapes`, `relay_source` and `relay_verify` to `cmd/warden`'s
    `commonKeys` in `drivercall.go`, so that `checkKeyPlace` accepts a
    driver that lists `driver.relay_shapes` and refuses
@@ -1626,6 +1642,8 @@ area or a rule stops and reports it for Design (FLOW-06).
    still in the `cli` area. Tests, tier 0: `drivercall_test.go` cases
    for the three keys accepted under `[driver]` and refused as an
    override, and the schema-copy test (TEST-01).
+
+   Done at `c6cc65b`.
 9. Add the optional `relay` member to `specs/metadata-environment/v1.md`
    and `v1.schema.json` (Decision 11, RELAY-05, GLOBAL-12, GLOBAL-08):
    - its fields are `version`, `path` (a shape's name or a binary entry
@@ -1640,6 +1658,8 @@ area or a rule stops and reports it for Design (FLOW-06).
 
    No relay code and no claim field changes (CLAIM-28). Tier 0: tier
    1's `schema-doc` check holds the pair together.
+
+   Done at `ba89de0`.
 10. Rework K1's `driver/relaysource` vocabulary (FLOW-06, Decision 13,
     GLOBAL-12):
     - `RelayForm` becomes `Shape`, an open `<name>/v<N>` string, and
@@ -1671,6 +1691,8 @@ area or a rule stops and reports it for Design (FLOW-06).
       used without hashing anything, with paths that would fail if read.
 
     Tier 1: the `integration` workflow on the pull request.
+
+    Done at `ec8abc4`.
 11. Add the kit's check, release and resolver in `driver/relaysource`
     (Decisions 4, 8, 9 and 13, GLOBAL-10, GLOBAL-11, GLOBAL-12, UX-04):
     - `Check`, parsed from `relay_verify`: `none`, `manifest`, or
@@ -1712,6 +1734,8 @@ area or a rule stops and reports it for Design (FLOW-06).
       (a `Release` fake that records calls);
     - `Check` parsing;
     - the single-binary `manifest` refusal and `sha256:` on the binary.
+
+    Done at `ce976ef` and `f311c61`; reworked by tasks 23 and 24.
 12. Change `driver/drivercmd` (Decisions 8, 9 and 13, DRV-C4, DRV-C7,
     UX-04):
     - `Capabilities` gains `RelayShapes`, reported in `describe`;
@@ -1730,6 +1754,8 @@ area or a rule stops and reports it for Design (FLOW-06).
     Tests, tier 0, in `drivercmd_test.go`, kept TEST-01: `describe` with
     the capability, its refusals, each key's refusal and message, and
     `native` against a concrete entry.
+
+    Done at `561a920`; reworked by task 23.
 13. Change the driver suite in `conformance/driver/` (Decisions 8, 9 and
     13, TEST-05, LOOP-03, b13):
     - `commonKeys` in `contract.go` gains the three keys, each with its
@@ -1748,6 +1774,8 @@ area or a rule stops and reports it for Design (FLOW-06).
     `TestRequirementsCovered` holds every new `DRV-n` and `DRV-C<n>`
     either named by a case or listed as not machine-checked. Tier 0:
     `make test` and the `driver-contract` job on three platforms.
+
+    Done at `16dc0f6`; task 23 adds one refusal.
 14. Update the book's configuration page and the kit's entries
     (UX-01, FLOW-15):
     - `docs/book/src/guide/configuration.md`: the three common keys in
@@ -1765,6 +1793,8 @@ area or a rule stops and reports it for Design (FLOW-06).
     verify it" is still `Relay.Verify`, which checks nothing unless a
     check is configured. Implement confirms the line still holds after
     task 10.
+
+    Done at `e81a433`; reworked by task 25.
 15. Amend `docs/design/componentization.md` (b8, FLOW-20, GLOBAL-12). Make
     the seven rewordings of **Amendments to the umbrella design** as
     approved: seam 8's row, the M6 row, the Later sentence, the RELAY-04
@@ -1774,6 +1804,8 @@ area or a rule stops and reports it for Design (FLOW-06).
     **Amendments** entry in the form that section gives. The subsection
     **BuildWarden is a reference implementation** and Decision 11 are not
     touched.
+
+    Done at `1f74f7d`.
 16. Run the gates and push (FLOW-17, TEST-01, TEST-02, TEST-05):
     - `make test`, `make lint`, and `GOOS=<os> make lint` for any
       platform whose build-tagged files a task touched;
@@ -1786,6 +1818,9 @@ area or a rule stops and reports it for Design (FLOW-06).
     Once the specs pull request has merged, Publish points task 7's
     seam 8 link at the document on the specs program trunk if it was
     written against the feature branch.
+
+    Done at `1f74f7d`: gates green (f4-review report) and pushed; repeated
+    by task 26.
 17. At Publish: write the design's **Consolidation** and **Archive
     summary** and archive the design (FLOW-10, FLOW-12, FLOW-15). Once
     `relay-release-forms/v0.1.0-dev.1` is tagged after Jeff's workflow
@@ -1794,6 +1829,8 @@ area or a rule stops and reports it for Design (FLOW-06).
     1's `seams`, the book's seams row and the manifest reader (Decision
     15, LOOP-07, FLOW-20). That filing is not a task of this item's
     Implement.
+
+    Not done: Publish, after tasks 18 to 26.
 
 **Checked against the design.** Every Decision has a task. Decisions 1
 to 7 and 14 are tasks 2 and 3. Decision 8 is tasks 2, 7, 11, 12 and 13,
@@ -1815,69 +1852,162 @@ keys to `cmd/warden`'s list of common keys, which Decisions 8 and 9
 need. Task 14 updates `structure.md`'s two lines, which describe the kit
 that Decision 13 changes.
 
-**Reconciled at return r4** (Design, 2026-11-30, from f4-review's report
-at `1f74f7d`). Tasks 1 to 16 are done: the specs branch is at `3f1d769`
-and this one at `1f74f7d`. Once Jeff approves b16, Implement makes the
-changes below and leaves the other tasks as they are. If he chooses
-another option, Design reconciles again.
+**Re-planned at return r4** (f2-plan-r2, 2026-11-30, from the design as
+approved at `326955c`, review r4; the branch head `c0abf63` differs from
+`326955c` only in the r4 entry of **Design review**). Tasks 1 to 16 are
+done, each with the commits its last line names. Tasks 18 to 26 carry out
+return r4 (b16, Decision 5's r4 paragraph, **Specification changes**,
+**Defaults and overrides**, the **Validation plan**'s r4 sentence) and
+f4-review's finding 1 and SHOULDs 3 to 5 (report
+`reports/relay-release-forms-spec/1f74f7d5676b.md`). They run before task
+17, specs repository first (`merge_first`, LOOP-02), and leave every other
+task as it is. Review r4 approved no rule change and `rule_changes` is
+still empty, so no task is a rule change (FLOW-14). `native_validation`
+is still empty, so no later-phase step is added or refined (FLOW-09).
 
-- **Task 2 changes.** In seam 8's `v1.md`:
-  - FORM-28 gains the sentence that a host-mode binary has no segment and
-    refuses a claim without a `build_link` (`relay-claim` CLAIM-39);
-  - FORM-43 is new: a launcher that starts a binary in host mode claims it
-    with a `build_link`. It is added to the Conformance section's launcher
-    list;
-  - the manifest examples of a host-mode binary name `relay-claim/v0.2.0`;
-  - FORM-29's wording, the Errors section and G2 stand. The Go relay's
-    `-subnet` default is still FORM-29's divergence, and it meets the
-    amended CLAIM-39.
-- **Task 3 changes.** `not-machine-checked.txt` lists FORM-43, since the
-  suite sees no launcher.
-- **Task 4 changes.** In the harness, within the unreleased `v0.3.0` and its
-  changelog line:
-  - a host-mode `[relay]` target states the segment its relay was started
-    with, if any, with its refusals in `target`'s tests;
-  - the relay stand-in's `GuestConfig.Segment` loses its default
-    (`DefaultSegment`). Nil means the relay was started without a segment,
-    and a host-mode claim without a `build_link` is refused as amended
-    CLAIM-39 says;
-  - the in-process target used by the suites' self-tests states the
-    segment it starts the stand-in with.
-- **Task 5 is unchanged.** Seam 8's suite gains no case. The binary's
-  refusal is checked by `relay-claim`'s suite, run against the binary as a
-  host-mode target that states no segment.
-- **Task 5a is new** (`relay-claim`, b16):
-  - amend CLAIM-39 in `relay-claim/v1.md` to the wording under
-    **Specification changes**;
-  - `cases/modes.go`: `hostNoLink` applies when the target states its
-    segment and builds on that segment;
-  - a new case claims a host-mode relay that states no segment without a
-    `build_link`, expects `400` `claim refused: `, then claims it with one
-    (CLAIM-39, CLAIM-48);
-  - `CHANGELOG.md` gains `## v0.2.0`. The README's index row keeps the
-    released `v0.1.0` until the tag exists.
+**In `buildwarden/buildwarden-specs`** (tasks 18 to 22, on
+`feat/relay-release-forms-spec` from `3f1d769`)
 
-  Each case passes against the in-process relay set up both ways, and
-  fails against a stand-in that holds the other behaviour. Tier: the specs
-  repository's CI.
-- **Task 6 is repeated.** Run `make check` with `PROGRAM` set, then push.
-  The specs pull request also carries `relay-claim/v0.2.0`. Like seam 8's
-  pre-release, its tag waits for Publish and the specs workflows (b14).
-- **In this repository**, r4 changes no task's scope. Finding 1 is
-  Implement's and needs no design change, because Decision 9 and
-  **Defaults and overrides** already say it: `relay_verify` unset is
-  `none`, and a value given and not named is refused (GLOBAL-10,
-  DRV-C14). In task 11, `ParseCheck` refuses `""`. In task 12, the default
-  applies only when the key is unset. The tests flip `TestParseCheck`'s
-  `""` row to an error and add `""` to `TestRelayKeys`' refusals, and the
-  suite's `relayRefusals` may add it. The SHOULDs 3 to 5 are Implement's
-  choice or go to the PR body, as the report says. Task 16's gates run
-  again.
-- **Task 17's adoption item** also moves this repository's `relay-claim`
-  pin to `v0.2.0`. When it does, `tools/conformance/targets/relay-host.toml`
-  states the Go relay's segment and passes it as `-subnet` in `argv`.
-  Without that, the new refusal case fails against the Go relay, which
-  defaults its segment.
+18. Rework task 2's `relay-release-forms/v1.md` for b16 (FLOW-06,
+    RELAY-08, GLOBAL-09, GLOBAL-11, LOOP-02):
+    - FORM-28 gains the sentence that a host-mode binary has no segment of
+      its own and refuses a claim without a `build_link` (`relay-claim`
+      CLAIM-39 as amended by task 21);
+    - FORM-43 is new, the next free number: a launcher that starts a
+      binary in host mode MUST claim it with a `build_link`. It is added to
+      the Conformance section's launcher list;
+    - every manifest example whose binary runs in host mode (in `v1.md`,
+      and the schema's example if it has one) names `relay-claim/v0.2.0`;
+    - task 2's sentence that Decision 5 does not change `relay-claim` is
+      replaced: Decision 5 cites CLAIM-39 as amended;
+    - FORM-29's wording, the Errors section and G2 stand: the Go relay's
+      `-subnet` default is still FORM-29's divergence, and it meets the
+      amended CLAIM-39;
+    - SHOULD 4 (GLOBAL-09, Decision 3, Decision 7): FORM-14 says what a
+      shape entry without `os` and `arch` means. Decision 3 leaves a
+      shape entry's members beyond its name and files to the shape's own
+      document, so the sentence says that the shape's document then states
+      the platform, and a launcher takes the entry for no other. The
+      schema's optional members stay, and its `shape` description cites
+      the sentence.
+19. Rework task 3 for b16 (TEST-05, b13): `not-machine-checked.txt` lists
+    FORM-43 with its reason, since the suite sees no launcher, and seam 8's
+    `CHANGELOG.md` line for `v0.1.0` holds. The coverage check stays green.
+20. Rework task 4's harness, within the unreleased `conformance/v0.3.0`
+    and its changelog entry (TEST-05, TEST-01, CLAIM-39):
+    - a host-mode `[relay]` target states the segment its relay was
+      started with, if any, in the form of `target.BuildLink`, with its
+      refusals (malformed, or stated in another mode) in `target`'s
+      tests;
+    - the relay stand-in's `GuestConfig.Segment` (`conformance/relay/guest.go`)
+      loses its default: `DefaultSegment` goes, nil means the relay was
+      started without a segment, and a host-mode claim without a
+      `build_link` is then refused with `400` and `claim refused: ` and
+      leaves the relay claimable (CLAIM-39 as amended, CLAIM-48);
+    - the in-process target (`conformance/inprocess`) that the suites'
+      self-tests use states the segment it starts the stand-in with, and
+      can start one without a segment;
+    - seam 8's fixture relay binary, built from the stand-in, starts in
+      host mode with no segment, as FORM-28 says.
+
+    Tests are the harness's `go test`, table-driven and failing on the
+    defect they guard (TEST-01). Tier: the specs repository's CI.
+21. New task 5a, `relay-claim` (b16, Decision 5's r4 paragraph, LOOP-02,
+    TEST-05, CLAIM-39, CLAIM-48):
+    - amend CLAIM-39 in `relay-claim/v1.md` in place to the wording under
+      **Specification changes**, word for word;
+    - `cases/modes.go`: `hostNoLink` applies only when the target states
+      its segment, and checks the build's lease on that segment, not on
+      the Go relay's default;
+    - a new case claims a host-mode target that states no segment without
+      a `build_link`, expects `400` and a body that starts
+      `claim refused: `, then claims it with one and is accepted
+      (CLAIM-39, CLAIM-48);
+    - `CHANGELOG.md` gains `## v0.2.0` with the amendment and the case;
+      `go.mod` requires the harness at `v0.3.0`, as `speccheck release
+      -program` requires; the README's index row keeps the released
+      `v0.1.0` until the tag exists, and the Go relay's implementation row
+      stands.
+
+    Each case passes against the in-process relay set up both ways and
+    fails against a stand-in that holds the other behaviour (TEST-01).
+    Seam 8's suite (task 5) gains no case: the binary's refusal is checked
+    by `relay-claim`'s suite run against it as a host-mode target that
+    states no segment. Tier: the specs repository's CI.
+22. Repeat task 6 (FLOW-17, FLOW-20, FLOW-08): `make check` passes with
+    `PROGRAM` set, and the branch is pushed with a plain push, never to
+    the trunk or `main`. The specs pull request also carries
+    `relay-claim/v0.2.0`; like seam 8's pre-release, its tag waits for
+    Publish and the specs workflows (Decision 16, b14).
+
+**In `buildwarden/buildwarden`** (tasks 23 to 26, on
+`feat/relay-release-forms-spec` from `c0abf63`; r4 changes no task's
+scope here)
+
+23. Rework tasks 11 and 12 for finding 1 (MUST, GLOBAL-10, DRV-C14,
+    Decision 9, **Defaults and overrides**): `relay_verify` unset is
+    `none`, and a value given and not named, the empty string included, is
+    refused.
+    - `relaysource.ParseCheck` refuses `""` as `fixable`, like any value
+      that is not a check, and its comment no longer calls the empty value
+      the default;
+    - the default `none` comes only from an unset key: wherever the kit
+      turns `relay_verify` into a `Check`, an unset key gives `CheckNone`
+      without parsing, and `driver/drivercmd`'s check of the three keys
+      (`settings.go`, at DRV-C7's points) passes a value set to `""` in a
+      file to `ParseCheck` as given, so it is refused naming the file and
+      the key.
+
+    Tests, tier 0 (TEST-01, TEST-02): `TestParseCheck`'s `""` row becomes
+    a refusal; `TestRelayKeys` gains `relay_verify = ""` as a refusal naming
+    the file and the key; a test holds the unset key to `none`. The
+    driver suite's `relayRefusals` in `conformance/driver/probes.go` gains
+    `relay_verify = ""` (DRV-C14), which the fake already refuses, so the
+    kit and the fake agree on it.
+24. Rework task 11's single-binary platform for SHOULD 3 (GLOBAL-09,
+    Decision 4, FORM-21): the executable header states the operating
+    system as well as the machine, so `headerPlatform` in
+    `driver/relaysource/release.go` takes an ELF file as Linux's only when
+    its `EI_OSABI` is `ELFOSABI_NONE` or `ELFOSABI_LINUX`, and any other
+    is a header it cannot read: the `fixable` error naming the file and
+    the source. FORM-21's wording is not changed. Tests, tier 0 (TEST-01):
+    in `TestSingleBinary`, an ELF header with `ELFOSABI_FREEBSD` is
+    refused, and headers with `ELFOSABI_NONE` and `ELFOSABI_LINUX` read as
+    `linux`.
+25. Rework task 14's book example for SHOULD 5 (UX-01, GLOBAL-10):
+    in `docs/book/src/guide/configuration.md`'s `[driver]` example, the
+    three relay keys are commented out, with illustrative values
+    (`relay_shapes`, `relay_source` an `https` URL, `relay_verify` a
+    named check), so that copying the example sets none of them; the
+    comments keep the defaults (`relay_verify` unset is `none`, the other
+    two the driver's own) and that no driver reads them yet.
+26. Repeat task 16's gates and push (FLOW-17, TEST-01, TEST-02, TEST-05):
+    `make test`, `make lint`, `GOOS=<os> make lint` for any platform
+    whose build-tagged files a task touched; a plain push of
+    `feat/relay-release-forms-spec`, never `main` or the program trunk;
+    tier 1 `integration` and `conformance` green on the pull request. No
+    pin under `tools/conformance/` moves: this repository's `relay-claim`
+    pin stays at `v0.1.0` (LOOP-07).
+
+Task 17's adoption item, filed after Publish, also moves this
+repository's `relay-claim` pin to `v0.2.0`. When it does,
+`tools/conformance/targets/relay-host.toml` states the Go relay's segment
+and passes it as `-subnet` in `argv`; without that, task 21's refusal case
+fails against the Go relay (**Defaults and overrides**, LOOP-07).
+
+**Checked against the design at `326955c`.** Return r4's changes each have
+a task: Decision 5's r4 paragraph and b16 (b) are tasks 18 and 21; FORM-43
+is tasks 18 and 19; the amended CLAIM-39, its suite cases and
+`relay-claim/v0.2.0` are task 21; **What the item builds**'s r4 lines (the
+harness's segment and stand-in, `relay-claim/`) are tasks 20 and 21;
+**Defaults and overrides**' two r4 rows are tasks 18, 20 and task 17's
+adoption note; the **Validation plan**'s r4 sentence is tasks 20 and 21.
+Finding 1 is task 23, which Decision 9 and **Defaults and overrides**
+already require. SHOULDs 3 to 5 are tasks 24, 18 and 25: each makes the
+code or text say what Decisions 3, 4 and 9 say, and none changes a
+decision, an impact field, an area or a rule. No task touches a seam,
+area or repository the front-matter does not declare: `relay-claim` is in
+`seams` and in the specs repository's one area.
 
 ## Design review
 
