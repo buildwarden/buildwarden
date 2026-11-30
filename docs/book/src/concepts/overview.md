@@ -235,7 +235,15 @@ resolve the runtime (--runtime, WARDEN_CTR_CLI, [driver.container] cli, else
     start_finch_vm true -> blocked, "answered `finch vm status` (Stopped)
     after more than 3 s", fix: name it (builds naming nothing skip it)
 resolve the relay image (driver/relaysource) and verify it
-start the relay container on a per-build network; report relay-started
+allocate the per-build network (host lock "network", one HOME's builds):
+    for each /29 of 100.64.87.0/24, once: network create warden-<id> on it
+    (refused -> next block); read every network the runtime has (network
+    ls, then one network inspect with the runtime's template); another
+    network on an overlapping subnet -> remove ours, "[warden] network
+    <cidr> was also created by <other> at the same time; trying the next
+    /29", pause 0-100 ms, next block; none -> keep it. Check failed ->
+    remove ours, fail; none left -> fail, fix: warden clean
+start the relay container on that network; report relay-started
 
 isolate:
     holder := run warden-holder              # does nothing; owns the network

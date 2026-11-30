@@ -68,11 +68,12 @@ buildwarden/
 │   ├── buildlink/             # The VM build link: default, parse, checks, claim and boot-arg renders, stamps
 │   ├── compress.go            # Zstd compression of ledger + CA cert (all drivers)
 │   ├── hostutil.go            # Host-side helpers
-│   ├── subnet.go              # Subnet allocation, utilities
+│   ├── subnet.go              # Address constants, utilities
 │   ├── container/             # Container driver (iptables isolation)
 │   │   ├── command.go            # Driver(): probe, run, reap, doctor, clean, attach
 │   │   ├── runtime.go            # The runtime: finch, podman or docker, and detection
 │   │   ├── container.go          # Run/Attach: holder, sidecar, create, copy, start
+│   │   ├── network.go            # The per-build network: allocation and its check
 │   │   ├── images.go             # Holder + sidecar images: by digest, or built for dev
 │   │   ├── images/               # holder.Containerfile, netns.Containerfile
 │   │   └── environment.go        # OCI manifest extraction, environment record
@@ -242,7 +243,7 @@ every driver. See [Trust and the Build Baseline](../concepts/baseline.md).
 
 ### Dynamic subnet allocation
 
-Container driver allocates /29 subnets from 100.64.87.0/24 (CGNAT range). VM drivers use one build link per build segment, `[vm] build_link` (default 100.127.255.252/30), defined once in `driver/buildlink` and delivered per build: the claim for the relay, the seed, kernel command line or the relay's DHCP lease for the guest.
+The container driver allocates /29 subnets from 100.64.87.0/24 (CGNAT range), in `driver/container`: after each create it checks the runtime's networks and yields a /29 another network also has, since the runtime's own overlap check is not atomic across builds of different HOMEs. VM drivers use one build link per build segment, `[vm] build_link` (default 100.127.255.252/30), defined once in `driver/buildlink` and delivered per build: the claim for the relay, the seed, kernel command line or the relay's DHCP lease for the guest.
 
 ### Transparent MITM
 

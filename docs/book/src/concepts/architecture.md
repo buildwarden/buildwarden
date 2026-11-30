@@ -234,7 +234,8 @@ Each driver implements a common interface covering:
 warden build .
   |-- Translate the Dockerfile to build.sh (COPY expanded against the context)
   |-- Start a collector serving the build script, bootstrap config + context
-  |-- Create isolated Docker network (100.64.x.0/29)
+  |-- Create isolated Docker network (100.64.x.0/29); check it against the runtime's
+  |     networks and take the next /29 if another network overlaps it
   |-- Start relay container, unconfigured, with its claim port published on 127.0.0.1
   |-- Claim the relay (tunnel + build config); write ca.cert.pem
   |-- Start the namespace holder on the network (no capabilities)
