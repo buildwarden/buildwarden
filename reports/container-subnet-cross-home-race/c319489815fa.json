@@ -1,0 +1,132 @@
+{
+  "feature": "container-subnet-cross-home-race",
+  "branch": "feat/container-subnet-cross-home-race",
+  "head": "c319489815fa",
+  "heads": {
+    "buildwarden/buildwarden": "c319489815fa"
+  },
+  "base": "8fafdf244411",
+  "base_note": "merge base with origin/main; origin/main is now 7af045ec4227 (5 files: .github/workflows/main.yml, .goreleaser.yaml, docs/design/install-check-finch-vm-stopped.md, tools/workflow/native/install-macos.sh, tools/workflow/native/native_test.go; none in this diff's paths), which Publish merges (FLOW-10). The trial merge (git merge-tree --write-tree origin/main HEAD) is clean. origin's feat/container-subnet-cross-home-race is c319489815fa.",
+  "round": "feature",
+  "step": "f4-review",
+  "worker": "cloud/20261130T223009Z-2",
+  "previous_report": null,
+  "scope": "git diff origin/main...feat/container-subnet-cross-home-race: 12 files, +1745/-65, 15 commits (LINT-04). One repository. Judged against the design (docs/design/container-subnet-cross-home-race.md) approved at 8c9c573 (r1) and re-approved at da4f95c (r2, Decision 5's re-read, a9); since da4f95c the design file changed only in its Implementation plan (plan r2, cb1401b).",
+  "design": "docs/design/container-subnet-cross-home-race.md, approved at 8c9c573 (r1) and da4f95c (r2); rule_changes: []; security_boundary: env-relay (declared conservatively, a5)",
+  "model_note": "claude-opus-5-5, tier 2 report-only (LINT-07); findings are advisory and never block on their own (LINT-03)",
+  "rule_index": {
+    "source": "docs/development/*.md at c319489815fa (LINT-01); the branch changes no rule",
+    "rules": 101,
+    "judged": ["GLOBAL-04", "GLOBAL-05", "GLOBAL-06", "GLOBAL-07", "GLOBAL-09", "GLOBAL-10", "GLOBAL-11", "GLOBAL-12", "UX-01", "UX-04", "ORCH-01", "ORCH-04", "TEST-01", "TEST-02", "TEST-04", "TEST-06", "BOOT-07", "FLOW-06", "FLOW-15", "RELAY-08", "PROFILE-01"]
+  },
+  "tier1": {
+    "result": "green",
+    "make_lint": "pass (PATH with ~/go/bin): golangci-lint 0 issues in the root module, tools/workflow and tools/tier1; dist/tier1 -base origin/main (8fafdf244411...c319489815fa): 0 MUST, 0 MUST-review, 0 SHOULD, 2 hints, 0 suppressed",
+    "goos_darwin_make_lint": "pass (same results)",
+    "goos_windows_make_lint": "pass (same results)",
+    "make_test": "pass: 39 ok lines, no FAIL. Re-run fresh: go test -race -count=1 ./driver/container/ ./driver/ ok; go test -race -count=50 -cpu 1,2,8 of the network tests ok",
+    "hints": [
+      "driver/ [GLOBAL-04 tests-with-change]: judged in implement item 1, not a finding",
+      "driver/container/container.go [BOOT-07 bootstrap-surface]: judged in implement item 2, not a model change"
+    ],
+    "make_enforcement": "not run: the branch changes neither tools/tier1/ nor tools/workflow/check/ (FLOW-14)",
+    "wf_check_from_merge_base": "not run: same condition (FLOW-14)",
+    "dist_wf_check": "dist/wf check -state .dev/workflow -feature container-subnet-cross-home-race -repo .dev/wt-csr, before this report: ok checkout is the clean branch head (c319489); ok rule changes cleared (FLOW-14): the branch changes no rule or its enforcement; ok queue records what the design declares (FLOW-03): as declared at da4f95c; ok diff inside the declared areas (FLOW-03): every changed path is in [driver-core driver/container book designs]. make lint / make test reported skipped (no -run; run above instead); report .md/.json missing before this report.",
+    "trial_merge_flow10": "dist/wf check printed no trial-merge lines at phase 4; git merge-tree --write-tree origin/main HEAD: clean, no path overlap with main's 5 changed files",
+    "area_edges": "tools/tier1/area-edges.sh | dist/wf areas -state .dev/workflow -check -rev HEAD -edges -: no difference from HEAD at c319489"
+  },
+  "implement_reported": [
+    {
+      "item": 1,
+      "topic": "tier-1 GLOBAL-04 hint: driver/ changed with no test change there",
+      "verdict": "dismissed with reason",
+      "finding": null,
+      "note": "The driver/ change is the removal of Subnet and AllocateNetwork from driver/subnet.go (Decision 4, a4). main had no test of either; driver/subnet_test.go covers RandAlphaNum only, which is unchanged. The moved code is covered in driver/container/network_test.go (11 tests, one per tier-0 bullet of the Validation plan). No caller of the removed symbols remains (git grep at HEAD)."
+    },
+    {
+      "item": 2,
+      "topic": "tier-1 BOOT-07 hint on driver/container/container.go",
+      "verdict": "dismissed with reason: not a model change",
+      "finding": null,
+      "note": "container.go changes the allocation call (driver.AllocateNetwork to allocateNetwork with the runtime and the request's standard error), the build.subnet field's type, and folds logInfo/logWarn's writer choice into stderrOfReq with identical behaviour. The bootstrap diagram, BOOT-01 to BOOT-06, the per-driver mapping and the deviation register are untouched; isolation still precedes execution on a per-build network, now one that no other live build shares. No Bootstrap comparison is owed. Record the dismissal in the PR body."
+    },
+    {
+      "item": 3,
+      "topic": "the race test accepts a build that stops after five failed readings when it kept nothing and left no network",
+      "verdict": "matches Decision 5; one SHOULD to bound it",
+      "finding": 1,
+      "note": "Decision 5 says a build stops after five failed readings, removing its network, and Defaults and overrides names the bound; a stop is therefore a correct outcome, not a masked failure (TEST-04). The test accepts only that exact error (\"reading the networks failed 5 times\") and only when the build's network is gone, and checks the overlap invariant on every block kept, which is what the race test exists to show. Measured here: 3 stops in 300 runs at the default GOMAXPROCS (never more than one per run), 0 in 200 runs at -cpu 1; the implementer reported about 3 in 100. The fake makes stops likelier than the driver would: its pause records instead of sleeping, so five readings run back to back rather than over up to about 0.5 s. What the acceptance leaves open is the count: nothing fails the test if most or all 50 allocations stop, so a regression that kept retries from recovering under the race would pass here (TestScanBlocksReadsAgain still catches the simple case). Finding 1."
+    },
+    {
+      "item": 4,
+      "topic": "the fake's churn model (deferRm: a removed network stays listed until the next inspect drops it; teardown drops at once)",
+      "verdict": "accepted",
+      "finding": null,
+      "note": "It is the Validation plan's \"the race test's fake removes yielded networks between other builds' ls and inspect, so the retry runs under the race\", modelled as docker behaves (inspect fails as a whole on a missing name, printing what it found), and the code under test discards that partial output. The retry ran in every one of 500 runs (22 to 25 retries per run). The two groups are sync.Mutexes, not two lock directories: plan task 5 states this, with the file lock covered by driver/hostlock_test.go, and TestAllocateNetworkNoOverlap runs the real HostLock."
+    },
+    {
+      "item": 5,
+      "topic": "the retry line's error carries a prefix naming the call (\"listing networks: \" or \"inspecting networks: \")",
+      "verdict": "accepted",
+      "finding": null,
+      "note": "The design's line is \"reading the runtime's networks failed (<the runtime's error>)\". The runtime's error is still quoted in full, after a prefix saying which of the two calls failed, which tells the user more (UX-04), and the final error after five readings carries the same prefix. It adds no path or default (GLOBAL-11)."
+    },
+    {
+      "item": 6,
+      "topic": "the fake's name (fakeNetworks)",
+      "verdict": "accepted",
+      "finding": null,
+      "note": "Test-only, unexported, and its doc comment says what it stands for. Nothing in the design names it."
+    }
+  ],
+  "findings": [
+    {
+      "id": 1,
+      "rule": "TEST-06",
+      "related_rules": ["TEST-04"],
+      "severity": "SHOULD",
+      "check": "agent-judgment",
+      "status": "open",
+      "head": "c319489815fa",
+      "file": "driver/container/network_test.go",
+      "line": 605,
+      "also": ["driver/container/network_test.go:636"],
+      "what": "TestScanBlocksRace accepts any number of allocations that stop after five failed readings. Each accepted stop is correct under Decision 5, and the overlap invariant is checked on every kept block, but with no bound on the count the test still passes if most or all 50 allocations stop, which is the shape a regression in the retry under the race would take. The only other assertion is retries > 0, which a run where every build gives up also meets.",
+      "fix": "Bound the stops: fail when more than a few of the 50 allocations stop (for example gaveUp > 5; measured 0 or 1 per run, so the bound does not make the test flaky), or require that at least most allocations kept a block. Keep the t.Logf line."
+    }
+  ],
+  "counts": {
+    "MUST": 0,
+    "MUST-review": 0,
+    "SHOULD": 1
+  },
+  "resolved_since_previous": [],
+  "carried_forward": [],
+  "new_since_previous": [1],
+  "suppressions": [],
+  "suppressions_note": "none: no previous report, no Tier1-Allow trailers in the branch's commits",
+  "back_to_design": false,
+  "back_to_design_note": "Nothing in the diff departs from the approved design beyond the accepted items above. The Defaults and overrides section lists every default, bound and fallback the diff adds (the every-network check, the per-runtime template, the 0 to 100 ms pause, the five readings, the yield as the named fallback, the warden clean fix); none is unlisted (GLOBAL-09 to GLOBAL-11).",
+  "routing": "No MUST: nothing goes back to wf-implement. The SHOULD goes in the PR body for the human to acknowledge at merge (FLOW-08). Not a program item (trunk main), so FLOW-20's deferral does not apply.",
+  "security_reading": {
+    "boundary": "env-relay (GLOBAL-06), declared conservatively (a5); the design's Security note is present",
+    "verdict": "within the note: no posture change",
+    "note": "The diff adds no listener or egress path, no key, CA or trust-store handling, no SSRF filter change, no netns or iptables change and no socketpair topology change. Its runtime calls are the build's own create and remove of warden-<id>, as on main, plus a read-only network ls and network inspect with the runtime the build already uses. The overlap test (IPv4 prefix containment either way, IPv6 ignored, every network read, a3) and the discard of a failed reading's output keep Decision 1's argument: no reading that missed a live network is used. The netns rules, relay and ledger are untouched. The human acknowledges the Security note at merge; TEST-08 at the release (Security note's three cases).",
+    "record": {
+      "kind": "security-note",
+      "ref": "diff",
+      "feature": "container-subnet-cross-home-race",
+      "repository": "buildwarden/buildwarden",
+      "head": "c319489815fa",
+      "note": "env-relay declared conservatively (a5); the diff adds no listener, egress path, key/CA/trust-store handling, SSRF filter, netns/iptables or socketpair change: only read-only network ls/inspect on the build's runtime and the remove of its own network, restoring one network per live build"
+    },
+    "record_note": "No security-note -ref design record exists for this item (not a program item; program/records.yaml has none). Returned for the tick to write if merge gate point 7 applies; otherwise informational."
+  },
+  "follow_ups_filed": [],
+  "informational": [
+    "FLOW-15: overview.md:244 says \"Check failed -> remove ours, fail\" without the re-reading of a failed network ls or inspect (up to 5, each reported). The approved design (return r2, task 6) chose not to name the reading in the book, so this is not a finding; Consolidation may add \"(a failed reading read again, up to 5 readings)\" to that line so the pseudocode shows the retry line a user can see.",
+    "UX-04: the check's error after five readings, or on a listing that fails, carries no FixableError fix. The design names that error (Decision 5: the runtime's last error quoted, with the count), and the cause is not one warden can tell apart (steady churn or a runtime that stopped after checkEngine answered), so not a finding.",
+    "Pre-existing, not caused by the diff: scanBlocks treats any create error as a refused block (main's AllocateNetwork did the same), so a create that fails for another reason ends as \"no available /29 subnet\", now with the warden clean fix. Not filed: the runtime has already answered checkEngine before allocation, and telling a refusal apart from other failures would rest on the runtimes' error text, which Decision 5 rejected for the same reason.",
+    "Native validation is blocking and pending: f6-validate-macos-finch (cases 1 to 7, finch's template sample and missing-name capture) and f6-validate-container-any (podman's .Subnets template). The finch and podman testdata samples follow documented formats until those captures replace them."
+  ]
+}
