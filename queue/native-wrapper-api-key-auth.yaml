@@ -4,7 +4,7 @@ priority: 2
 kind: process
 status: in_progress
 round: process
-phase: 3
+phase: 4
 design: docs/design/native-wrapper-api-key-auth.md
 branch: feat/native-wrapper-api-key-auth
 areas:
@@ -28,10 +28,10 @@ steps:
   - id: x3-validate-macos-any
     phase: 3
     affinity: host:macos-any
-    status: pending
+    status: done
     lease:
-      claimed_by: host:macos-any/macbook.attended-20261130T234429Z
-      expires: 2026-12-01T19:44:33.13024Z
+      claimed_by: ""
+      expires: null
     note: 'Blocking native validation (design Validation plan, a8; FLOW-09), attended: Jeff present, since he adds the keychain item. Run before his merge, from a worktree of feat/native-wrapper-api-key-auth at .scratch/native-wrapper-api-key-auth. Never print, echo, log or commit the key; compare it only through a pipe. (1) the worktree''s install-macos.sh check with no item: a warn naming security add-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w, no FAIL; Jeff adds the item with that command (it prompts; the value is never typed on a command line); the check then prints ok "API key in the login keychain (service com.buildwarden.native-tick, account anthropic-api-key)". (2) BW_KEYCHAIN_SERVICE=bw-test-missing: the check warns naming bw-test-missing. (3) under launchd: a one-shot job (launchctl submit -l com.buildwarden.native-keytest -o <log> -e <log> -- /bin/bash -c ...; launchctl remove after) that defines api_key from the worktree''s native-tick.sh and runs ANTHROPIC_API_KEY="$key" CLAUDE_CONFIG_DIR=<empty temporary directory> claude -p "Reply with the single word ok" --max-turns 1: it prints ok (the key authenticated with no OAuth login reachable), no keychain dialog was raised, and the log holds the auth: line. (4) the same job with BW_KEYCHAIN_ACCOUNT=bw-test-missing stops with the one-line reason naming the item, security exit and the add command; claude does not start. (5) security find-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w | grep -rFc -f - <the job logs, $BW_STATE_DIR/logs/, the worktree, the evidence> counts 0 everywhere. Evidence under native/macos-any/<date>/, with no value in it. A failure the branch causes returns the item to Design or Implement (FLOW-06).'
   - id: x2-design-review
     phase: 2
@@ -53,6 +53,13 @@ steps:
     phase: 3
     affinity: cloud
     status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x4-close
+    phase: 4
+    affinity: cloud
+    status: pending
     lease:
       claimed_by: ""
       expires: null
@@ -212,3 +219,12 @@ history:
   - at: 2026-11-30T23:44:33Z
     by: host:macos-any/macbook.attended-20261130T234429Z
     event: claimed x3-validate-macos-any until 2026-12-01T19:44:33Z
+  - at: 2026-11-30T23:44:57Z
+    by: host:macos-any/macbook.attended-20261130T234429Z
+    event: done x3-validate-macos-any
+  - at: 2026-11-30T23:44:57Z
+    by: host:macos-any/macbook.attended-20261130T234429Z
+    event: entered phase 4 (close)
+  - at: 2026-11-30T23:45:05Z
+    by: host:macos-any/macbook.attended-20261130T234429Z
+    event: 'x3-validate-macos-any evidence (attended, Jeff present, machine macbook, main 6942cc7c with #158): PASS. (1) Jeff added the keychain item; install-macos.sh check prints ok API key in the login keychain, no FAIL (the missing-item warn is case 2). (2) PASS in the unattended partial. (3) a one-shot launchctl submit job, api_key from main''s native-tick.sh with ANTHROPIC_API_KEY unset, then claude -p with an empty CLAUDE_CONFIG_DIR: auth: API key from the login keychain, ok, claude exit 0, no dialog. (4) the same with BW_KEYCHAIN_ACCOUNT=bw-test-missing: stop with the a2 reason (security exit 44), claude not started. (5) the value on a pipe into grep -rFl: 0 files in the job logs, the wrapper state dir, .dev/workflow, tools, docs, .scratch, the plist and the session transcripts; positive control 1. The kickstarted wrapper run 20261130T232637Z also logged the keychain auth line and ended worked. Log: native/macos-any/2026-11-30/native-wrapper-api-key-auth-x3-attended/'

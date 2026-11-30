@@ -1,0 +1,27 @@
+native-wrapper-api-key-auth x3-validate-macos-any: PASS (attended, Jeff present)
+host:macos-any/macbook.attended-20261130T234429Z, main 6942cc7c (PR #158 merged before the step ran, so the cases run on main,
+not a branch worktree), macOS 27.2.1 arm64, claude 2.1.287 (Claude Code). No key value appears in any file here.
+
+1 Jeff added the item (service com.buildwarden.native-tick, account anthropic-api-key) himself before this session;
+  install-macos.sh check on main: "ok API key in the login keychain (service com.buildwarden.native-tick, account
+  anthropic-api-key)", "Ready.", no FAIL. The no-item half: the item is Jeff's and is not removed; the warn with the
+  security add-generic-password line for a missing item is case 2 (the unattended run's log,
+  native/macos-any/2026-11-30/native-wrapper-api-key-auth-x3.log), and the wrapper's skip-free run below.
+2 PASS in the unattended run's partial (BW_KEYCHAIN_SERVICE=bw-test-missing warns naming it, with the add command).
+3 PASS. launchctl submit -l com.buildwarden.native-keytest -o/-e case3.log -- /bin/bash keytest.sh (removed after with
+  launchctl remove). keytest.sh evals api_key extracted from main's native-tick.sh, unsets ANTHROPIC_API_KEY, and runs
+  ANTHROPIC_API_KEY="$key" CLAUDE_CONFIG_DIR=<empty mktemp dir> claude -p "Reply with the single word ok" --max-turns 1.
+  case3.log: parent /sbin/launchd, "auth: API key from the login keychain (...)", "ok", claude exit 0. No keychain
+  dialog was raised (the job finished unattended in seconds), and no OAuth login was reachable (empty config dir).
+4 PASS. The same job with BW_KEYCHAIN_ACCOUNT=bw-test-missing: "stop: cannot read the Anthropic API key from the login
+  keychain (service com.buildwarden.native-tick, account bw-test-missing; security exit 44): add it with security
+  add-generic-password -s com.buildwarden.native-tick -a bw-test-missing -w"; claude did not start (no "claude exit").
+5 PASS. security find-generic-password -s com.buildwarden.native-tick -a anthropic-api-key -w | grep -rFl
+  --exclude-dir=.git -f - <path> | wc -l, the value only on a pipe: 0 files in each of the keytest job directory
+  (keytest.sh, case3.log, case4.log), ~/Library/Application Support/buildwarden-native (logs/, launchd.log, gate),
+  .dev/workflow, tools/, docs/, .scratch/, the native-tick plist, and ~/.claude/projects/-Users-jeff-src-buildwarden-native
+  (session transcripts, the unattended run's included). Pattern from the pipe is 107 bytes; positive control
+  (the same pipe against the key itself) matches 1.
+Also: the launchd job com.buildwarden.native-tick, kickstarted at 23:26:37Z on AC power, logged "auth: API key from the
+  login keychain (service com.buildwarden.native-tick, account anthropic-api-key)" and ended worked (claude exited 0;
+  native/status/macbook.yaml 46f35539).
