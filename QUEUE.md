@@ -85,7 +85,7 @@ None.
 
 | Machine | Host names | Last run | Leads | Holds |
 |---|---|---|---|---|
-| macbook | macos-vz, macos-qemu, macos-finch, qemu-any, container-any, macos-any | failed, 2026-11-29 12:40: session ended unfinished: no digest file on origin/workflow; claude exited 1 | - | - |
+| macbook | macos-vz, macos-qemu, macos-finch, qemu-any, container-any, macos-any | failed, 2026-11-30 12:40 (since 2026-11-29): session ended unfinished: no digest file on origin/workflow; claude exited 1 | - | - |
 | windows-desktop | windows-hyperv, container-any, linux-kvm, windows-any | idle, 2026-11-29 23:10: idle: 5 open gaps, nothing moved since 2026-11-29T17:10:38Z | - | - |
 
 ## Relations

@@ -1331,6 +1331,13 @@ gaps:
       by this attended session with native-tag.sh. wf next still offers this machine no step (every item waits
       on a human step, none led), so native-push.sh is unexercised; no run with the session remote unset. Log:
       native/macos-any/2026-11-29/nightly-20261129T124005Z.log.
+      2026-11-30 (host:macos-vz/macbook.attended-20261130T185432Z, Jeff present, main 7af045ec): the 12:40Z run
+      started under launchd and failed at claude's login again (second night). From an attended shell, with the
+      shell's ANTHROPIC_API_KEY unset as under launchd, `claude -p` authenticates (the keychain's
+      Claude Code-credentials entry was rewritten at 18:54:13Z when an attended session started), so the
+      scheduled run fails only while the stored OAuth token has expired and cannot be refreshed. Needs Jeff:
+      a long-lived credential for the launchd job. wf next offers no step (every item waits on a human step);
+      native-push.sh still unexercised; no run with the session remote unset.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1571,6 +1578,11 @@ gaps:
       observed. (2) not isolated: that run's gate found main, a program trunk or a waiting branch moved. (3)
       .scratch/ is empty and no local branch is a program item's. Kept open for (1)'s leftover hand-on, (2) and
       (3). Logs: native/macos-any/2026-11-29/.
+      2026-11-30 (host:macos-any/macbook.attended-20261130T185432Z, Jeff present, main 7af045ec): the 12:40Z run
+      failed the same way (claude: "OAuth session expired and could not be refreshed", exit 1), recorded failed
+      "session ended unfinished" (90563d42), and the gate stamp again did not move (gate-macbook.json still
+      2026-11-25T12:40:15Z); its gate named three gaps. No leftover saved (the session changed nothing), so the
+      hand-on is still unobserved; (2) and (3) not isolated. Kept open. Log: native/macos-any/2026-11-30/.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open

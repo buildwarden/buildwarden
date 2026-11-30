@@ -1,0 +1,9 @@
+native-tick macbook 20261130T124005Z in /Users/jeff/src/buildwarden-native
+FLOW-18: ok (.entire/settings.json names buildwarden/buildwarden-sessions; no entire/ refs on origin)
+gaps	a trunk, a program trunk or a waiting branch moved	workdir-in-context-macos,loop-native-lead-macos-wrapper,native-loop-fixes-macbook
+
+recorded	3eddee7679ec253a
+Failed to authenticate: OAuth session expired and could not be refreshed
+claude exited 1
+session ended unfinished: no digest file on origin/workflow; claude exited 1
+status: pushed failed (session ended unfinished: no digest file on origin/workflow; claude exited 1)
