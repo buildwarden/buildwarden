@@ -2043,6 +2043,16 @@ another option, Design reconciles again.
     as `none`) is Implement's and needs no design change (Implementation
     plan, Reconciled at return r4).
 
+- r4, 2026-11-30: approved at 326955c. Jeff re-reviewed return r4's delta
+  (b16) in the attended session (workflow-human); r3, approved at 33956eb,
+  stands for everything else.
+  - b16 (b): CLAIM-39 amended in place (relay-claim v0.2.0): a host-mode
+    relay started without a segment refuses a claim without `build_link`
+    (`400 claim refused:`), one started with a segment builds on it as now;
+    FORM-43, a launcher claims a host-mode binary with a `build_link`.
+  - Nothing was folded in.
+  - sitting: 23:38-23:42 UTC, asks: 2
+
 ## Consolidation
 
 ## Rollback notes
