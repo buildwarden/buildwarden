@@ -5,10 +5,13 @@ drivers: [interface]     # the driver contract gains the compatible-shapes decla
                          # common keys (seam 9). No driver's behaviour changes: none declares
                          # or reads them before its M6 item; the container driver's code changes
                          # only by the kit's renamed identifiers (Cross-driver impact)
-seams: [relay-release-forms, driver-contract, ledger-format]
+seams: [relay-release-forms, driver-contract, ledger-format, relay-claim]
                          # seam 8, written for the first time, in the specs repository; seam 9,
                          # specs/driver-contract/v1.md and its suite; seam 4, one optional,
-                         # unsigned member of the environment metadata (Specification changes)
+                         # unsigned member of the environment metadata; seam 1, CLAIM-39
+                         # amended in the specs repository so that a host-mode relay started
+                         # without a segment refuses a claim without build_link (return r4,
+                         # b16; Specification changes)
 surfaces: [config]       # three common keys of the driver contract, relay_shapes,
                          # relay_source and relay_verify, documented in the book's
                          # configuration page; no driver reads them yet (UX-01)
@@ -40,7 +43,9 @@ alters_relationships: true   # seam 8 becomes a contract between relay releases 
 design_review: required  # the umbrella test's U1 and U2 fail: the ownership of a relay's
                          # environment moves to the drivers, and b1, b5 to b8 and b15 are
                          # component design, b14 privileged work, all flagged; U6 holds
-                         # (Design, The umbrella test)
+                         # (Design, The umbrella test). Return r4: b16 is component design
+                         # (seam 1, and b2 reopened), flagged, so Jeff reviews the delta from
+                         # 33956eb
 native_validation: []    # nothing runs natively: the suites run in Linux CI, and no driver's
                          # behaviour changes (Validation plan)
 tier2_gaps: []           # no implementation of seam 8 exists yet; what no case checks is listed
@@ -364,6 +369,42 @@ step 5). They need the core before their first release.
    starts (Decision 6); how they and the token reach that environment, a
    relay seed or a kernel command line, is the recipe's or the shape's,
    under RELAY-08 and BOOT-06 (settled by r2 note (5), b2).
+
+   *A host-mode binary has no segment of its own* (return r4, b16). In host
+   mode the binary takes its claim on `--claim-addr`, an address of the
+   host, and the network stack of its build link is its own, built only
+   when it is claimed (CLAIM-39, CLAIM-44). So nothing about the build link
+   is needed to receive a claim, and RELAY-08 gives it no pre-claim value:
+   the build link is the claim's `build_link`. A host-mode binary claimed
+   without a `build_link` refuses the claim with `400` and a body that
+   starts `claim refused: `, and stays claimable (CLAIM-48). That is
+   `relay-claim` CLAIM-39 as amended by this item: a host-mode relay started
+   without a segment refuses such a claim, as a vm-mode relay whose build
+   interface has no address does (CLAIM-38), and one started with a segment
+   (the Go relay's `-subnet`) builds on it as before. A launcher that starts
+   a binary in host mode claims it with a `build_link` (a new launcher
+   requirement of seam 8). Every host-mode claimant the drivers have does
+   so already: vz, the one driver that starts its relay in host mode
+   (`driver/vz/driver.go:317`), claims with `req.Link().Claim()`
+   (`driver.go:235`), and `BuildRequest.Link()` is never nil
+   (`driver/driver.go:95`, `OrDefault`); its own comment says "It takes the
+   build link from the claim, not --subnet" (`driver.go:314-315`).
+   - *Rejected (r4): a required `--segment` in host mode, with no default.*
+     RELAY-08 lets reach the relay before its claim only what it needs to
+     receive a claim at all, and a host-mode relay needs no segment for that.
+     The segment would be the build link on the boot channel, standing in
+     for an absent claim field, which RELAY-08's second bullet forbids, and
+     every warden build would give the same setting on both channels, since
+     every host-mode claimant sends `build_link`.
+   - *Rejected (r4): CLAIM-39's fixed segment listed as a known divergence,
+     with a `relay-claim` follow-up before `relay-release-forms/v0.1.0-dev.1`.*
+     Seam 8's first pre-release would describe a binary that cannot meet a
+     requirement of the seam it implements. A known divergence records how
+     the reference implementation differs from a rule, not two
+     specifications that contradict each other.
+   - *Rejected (r4): every host-mode relay refuses a claim without a
+     `build_link`.* The Go relay's `-subnet` fallback, which `relaycfg`
+     names, would become a divergence from seam 1, and no claimant gains.
    - *Rejected: the VM boot channel (`warden.*` words, the relay seed) in
      the core.* It is how one kind of environment feeds the binary, and the
      environment is the driver's (Decision 10) or a shape's (Decision 7).
@@ -692,7 +733,9 @@ recommendation. The first design's a1 to a12 were withdrawn in review r1;
 the second design's b2, b3 and b4 are settled by review r2 (below); b1, b5
 to b13 are reworked and b15 is new, as review r2 asked. Review r3
 answered them all: b6 with Jeff's own answer (explicit binary entries, no
-implicit fallback), the others (a) as recommended.
+implicit fallback), the others (a) as recommended. Return r4 (f4-review's
+finding 2) adds b16, flagged, which reopens b2 for one case; the others
+stand as approved at `33956eb`.
 
 - **b1. No trust root; sources and checks are the operator's; nothing
   checked by default.** Proceeding with Decisions 3 and 4: the manifest is
@@ -853,6 +896,65 @@ implicit fallback), the others (a) as recommended.
   `relay_shapes` common; (c) is a fallback between sources GLOBAL-10 rules
   out. **Flagged:** component design, a change to the driver contract and
   the posture of M6's launchers. Answered (a) at design review r3.
+- **b16. A host-mode binary claimed without a `build_link`** (return r4,
+  f4-review finding 2, RELAY-08, GLOBAL-11). The finding: FORM-28 and
+  FORM-29 give a host-mode binary no segment and forbid defaults, while
+  `relay-claim` CLAIM-39 has a host-mode relay claimed without a
+  `build_link` build its link "on a segment fixed when it was started", so
+  a conforming binary has no lawful answer to that claim. Proceeding with
+  (b), as Decision 5's r4 paragraph states it. Options:
+  - (a) a required `--segment=<prefix>,<relay>,<guest>` in host mode, with
+    no default, checked by CLAIM-29's rules, and refused under FORM-29 when
+    missing or malformed; `relay-claim` unchanged;
+  - (b) CLAIM-39 amended: a host-mode relay started with a segment builds
+    on it as now (the Go relay's `-subnet`), and one started without a
+    segment refuses a claim without a `build_link` with `400` and a body
+    that starts `claim refused: `, as CLAIM-38 does for a vm-mode relay
+    whose build interface has no address. A seam 8 binary is started
+    without one (FORM-28), so it refuses; a new launcher requirement of
+    seam 8 says a launcher that starts a binary in host mode claims it with
+    a `build_link`. The `relay-claim` suite runs its fixed-segment case
+    against a target that states its segment, and a new refusal case
+    against one that states none;
+  - (c) CLAIM-39's fixed-segment clause listed as the Go relay's
+    divergence in seam 8, with a `relay-claim` follow-up filed to land
+    before `relay-release-forms/v0.1.0-dev.1`;
+  - (d) CLAIM-39 amended so that every host-mode relay refuses a claim
+    without a `build_link`, the Go relay's `-subnet` fallback becoming its
+    divergence from seam 1.
+
+  Recommended: (b).
+  - RELAY-08 allows before the claim only what the relay needs in order to
+    receive a claim at all. A host-mode relay receives its claim on
+    `--claim-addr`, an address of the host, and builds its build link's
+    stack only when it is claimed (CLAIM-39, CLAIM-44), so a segment is not
+    a pre-claim value. It is the build link, a claim field, and (a) would
+    put it on the boot channel standing in for an absent claim field, which
+    RELAY-08's second bullet forbids. Every warden build would also carry
+    the setting on both channels.
+  - No claimant relies on the fixed segment. vz, the one driver that starts
+    its relay in host mode (`driver/vz/driver.go:317`), always claims with
+    a `build_link` (`driver.go:235`, `req.Link().Claim()`; `Link()` is never
+    nil, `driver/driver.go:95`), and says it "takes the build link from the
+    claim, not --subnet" (`driver.go:314-315`). Only the `relay-claim`
+    suite's `hostNoLink` case uses the fixed segment, and it assumes the Go
+    relay's default (`relay-claim/cases/modes.go:336-350`,
+    `conformance/relay/guest.go:61-67`).
+  - `relay-claim` is at `v0.1.0`, so its document is edited in place
+    (Versioning). The change only relaxes what a relay must do: the Go
+    relay, which always has a segment, conforms unchanged, and no pin in
+    this repository moves for it. The refusal is CLAIM-38's, so a claimant
+    gets the same answer from both modes, and CLAIM-48 keeps the relay
+    claimable.
+  - (c) ships seam 8's first pre-release describing a binary that cannot
+    meet a requirement of the seam it implements, and a known divergence
+    records a difference from a rule, not a contradiction between two
+    specifications. (d) makes the Go relay diverge from seam 1 and no
+    claimant gains.
+
+  **Flagged:** component design. It changes seam 1 (`relay-claim` CLAIM-39
+  and its suite), which the program's design does not name for this item,
+  and it reopens b2 (Decision 5), settled at review r2 (FLOW-19, FLOW-20).
 
 ### Settled, not asked
 
@@ -863,7 +965,9 @@ implicit fallback), the others (a) as recommended.
   (4)"), not asked. The redo finds none of them assumes a trust root, a
   producer or a check: each is the release's or the relay's interface,
   met the same way by an operator's own build. Their wording is the second
-  design's, with that sentence added.
+  design's, with that sentence added. Return r4 reopens b2 only for the
+  host-mode claim without a `build_link` (b16). The rest of Decision 5
+  stands as settled.
 - Native binary as the source distribution, shapes as later versioned
   additions, a preference list, recipes with the drivers or the kit, no
   reproducibility, an environment built around the binary first-class, M6
@@ -906,6 +1010,12 @@ its `main`; whichever merges second takes the next harness version.
   model, and in-process fixture releases, one that conforms and one per
   fault the cases look for; the harness's next minor version. The target
   names no producer and the harness holds no digest of anyone's release.
+  Return r4 (b16): a host-mode relay target states the segment its relay
+  was started with, if any, and the harness's relay stand-in has no
+  default segment.
+- `relay-claim/` (return r4, b16): CLAIM-39 amended in `v1.md`, its suite's
+  fixed-segment case applied only to a target that states its segment, a
+  new case for the refusal, and `CHANGELOG.md`'s `## v0.2.0`.
 - `Makefile`'s `SPECS`, `go.work`'s `use` list, and `README.md`'s index row
   (seam 8, `relay-release-forms`, `FORM`, not yet released), the `release`
   role, and the Implementations table (none yet).
@@ -1027,8 +1137,9 @@ independent session judges them again):
   image", Track R's M2 and M3 deliverables as release forms) to the
   drivers' recipes, a component's ownership, and it changes seam 9 and seam
   4 besides, on Jeff's r1 and r2 direction.
-- U2 fails: b1, b5 to b8 and b15 are component design and b14 privileged
-  work, flagged. b9 to b13 are strategy, assumed.
+- U2 fails: b1, b5 to b8, b15 and b16 (r4) are component design and b14
+  privileged work, flagged. b9 to b13 are strategy, assumed. b16 changes
+  seam 1, which the program's design does not name for this item.
 - U3 holds: `rule_changes` is empty, and the areas (`designs`, `specs`,
   `conformance`, `driver-core`, `driver/container`, `cli`, `book`) reach no
   rule or machinery path of the profile (`docs/development/`,
@@ -1145,6 +1256,21 @@ as the binary and a shape.
   reader loses nothing it needs (Decision 11).
 - **The binary's arguments have no defaults** (Decision 5); the Go relay's
   are known divergences.
+- **A host-mode binary has no segment** (Decision 5, b16, r4). A claim
+  without a `build_link` is refused (`relay-claim` CLAIM-39 as amended),
+  and nothing stands in for it: no default segment and no pre-claim
+  value. The launcher supplies the build link in the claim, as every
+  host-mode claimant of the drivers does. The Go relay's `-subnet`
+  fallback, which `relaycfg` names, is the Go relay's and stays lawful for
+  a relay started with a segment.
+- **A host-mode relay target that states no segment** (the harness, r4):
+  the relay was started without one, so the `relay-claim` suite expects
+  the refusal. This matches a seam 8 binary, which takes no segment. A
+  target for a relay started with a segment states it; this repository's
+  `tools/conformance/targets/relay-host.toml` gains the Go relay's segment,
+  passed as `-subnet` in its `argv`, when its `relay-claim` pin moves to
+  `v0.2.0` (Decision 15's adoption, LOOP-07). This is an assumption under
+  b16's review.
 - **A driver's own relay key** (the container driver's `relay_image`)
   stays the driver's, used as given; its relation to `relay_source` is the
   driver's M6 item's.
@@ -1192,9 +1318,40 @@ Shapes follow driver by driver.
   `specs/metadata-environment/v1.md` and `v1.schema.json`: the optional,
   unsigned `relay` member (Decision 11). The ledger's wire format, the
   signed environment record and every `$id` are unchanged.
-- **`relay-claim` (seam 1): no change.** Seam 8 refers to CLAIM-2 (the claim
-  endpoint), CLAIM-5 and CLAIM-10 (the token before the claim) and CLAIM-28
-  (the environment's metadata written as given).
+- **`relay-claim` (seam 1): changed (return r4, b16).** Seam 8 refers to
+  CLAIM-2 (the claim endpoint), CLAIM-5 and CLAIM-10 (the token before the
+  claim) and CLAIM-28 (the environment's metadata written as given), which
+  do not change. CLAIM-39 is amended in place, as `v0.x` allows
+  (Versioning), and released as `relay-claim/v0.2.0`:
+
+  > **CLAIM-39.** A host-mode relay MUST build its link (its network stack,
+  > its address and the build environment's lease) on the claim's
+  > `build_link`. Without one, a relay started with a segment MUST build
+  > its link on that segment (for the Go relay, `-subnet`, by default
+  > 10.100.0.0/30 with the relay at .1 and the build environment at .2),
+  > and a relay started without one MUST refuse the claim with `400` and a
+  > body that starts `claim refused: `.
+
+  The change only relaxes what a relay must do, so every relay that met
+  the old wording meets the new one, and the Go relay's implementation row
+  stands. A claimant that sends no `build_link` to a host-mode relay may
+  now be refused, which it can tell from the reason, as it can from
+  CLAIM-38's vm-mode refusal. The suite's `hostNoLink` case applies to a
+  target that states its segment and builds on that segment, not on the Go
+  relay's default. A new case claims a host-mode target that states no
+  segment without a `build_link`, expects the refusal, and then claims it
+  with one (CLAIM-39, CLAIM-48). The harness's target format gains the
+  segment, in the same unreleased version as seam 8's `release` role
+  (`conformance/v0.3.0`). This repository's `relay-claim` pin stays at
+  `v0.1.0` until a reconciliation item moves it (LOOP-07).
+- **`relay-release-forms` (seam 8), from return r4:** FORM-28 says that a
+  host-mode binary has no segment and refuses a claim without a
+  `build_link` (`relay-claim` CLAIM-39). A new launcher requirement,
+  FORM-43, says that a launcher that starts a binary in host mode MUST
+  claim it with a `build_link`. FORM-43 is listed in the Conformance
+  section's launcher requirements and in `not-machine-checked.txt`, since
+  the suite sees no launcher. The manifest examples name `relay-claim/v0.2.0`
+  for a binary that runs in host mode.
 - **`bootstrap-model`: no change.** The boot channel stays BOOT-06's; a
   recipe or a shape is the launcher that reads it. No Bootstrap comparison
   is needed (BOOT-07).
@@ -1244,7 +1401,11 @@ did not list.
   in-process releases, coverage, module and tidy checks), and its CI on the
   pull request into the program trunk. The launch case runs in the Linux
   sandbox against a fixture binary built from the harness's own relay
-  stand-in; no relay's release conforms yet (Decision 14).
+  stand-in; no relay's release conforms yet (Decision 14). From return
+  r4, `relay-claim`'s suite runs its host-mode cases against the in-process
+  relay both with a stated segment (the fixed-segment case) and without
+  one (the refusal of a claim without a `build_link`, CLAIM-39 as
+  amended).
 - **In this repository:** `make test` and `make lint`: the driver suite
   against the fake (the capability and the three keys' refusals), the kit's
   tests for the resolver (every order of shapes and binary entries,
@@ -1654,6 +1815,70 @@ keys to `cmd/warden`'s list of common keys, which Decisions 8 and 9
 need. Task 14 updates `structure.md`'s two lines, which describe the kit
 that Decision 13 changes.
 
+**Reconciled at return r4** (Design, 2026-11-30, from f4-review's report
+at `1f74f7d`). Tasks 1 to 16 are done: the specs branch is at `3f1d769`
+and this one at `1f74f7d`. Once Jeff approves b16, Implement makes the
+changes below and leaves the other tasks as they are. If he chooses
+another option, Design reconciles again.
+
+- **Task 2 changes.** In seam 8's `v1.md`:
+  - FORM-28 gains the sentence that a host-mode binary has no segment and
+    refuses a claim without a `build_link` (`relay-claim` CLAIM-39);
+  - FORM-43 is new: a launcher that starts a binary in host mode claims it
+    with a `build_link`. It is added to the Conformance section's launcher
+    list;
+  - the manifest examples of a host-mode binary name `relay-claim/v0.2.0`;
+  - FORM-29's wording, the Errors section and G2 stand. The Go relay's
+    `-subnet` default is still FORM-29's divergence, and it meets the
+    amended CLAIM-39.
+- **Task 3 changes.** `not-machine-checked.txt` lists FORM-43, since the
+  suite sees no launcher.
+- **Task 4 changes.** In the harness, within the unreleased `v0.3.0` and its
+  changelog line:
+  - a host-mode `[relay]` target states the segment its relay was started
+    with, if any, with its refusals in `target`'s tests;
+  - the relay stand-in's `GuestConfig.Segment` loses its default
+    (`DefaultSegment`). Nil means the relay was started without a segment,
+    and a host-mode claim without a `build_link` is refused as amended
+    CLAIM-39 says;
+  - the in-process target used by the suites' self-tests states the
+    segment it starts the stand-in with.
+- **Task 5 is unchanged.** Seam 8's suite gains no case. The binary's
+  refusal is checked by `relay-claim`'s suite, run against the binary as a
+  host-mode target that states no segment.
+- **Task 5a is new** (`relay-claim`, b16):
+  - amend CLAIM-39 in `relay-claim/v1.md` to the wording under
+    **Specification changes**;
+  - `cases/modes.go`: `hostNoLink` applies when the target states its
+    segment and builds on that segment;
+  - a new case claims a host-mode relay that states no segment without a
+    `build_link`, expects `400` `claim refused: `, then claims it with one
+    (CLAIM-39, CLAIM-48);
+  - `CHANGELOG.md` gains `## v0.2.0`. The README's index row keeps the
+    released `v0.1.0` until the tag exists.
+
+  Each case passes against the in-process relay set up both ways, and
+  fails against a stand-in that holds the other behaviour. Tier: the specs
+  repository's CI.
+- **Task 6 is repeated.** Run `make check` with `PROGRAM` set, then push.
+  The specs pull request also carries `relay-claim/v0.2.0`. Like seam 8's
+  pre-release, its tag waits for Publish and the specs workflows (b14).
+- **In this repository**, r4 changes no task's scope. Finding 1 is
+  Implement's and needs no design change, because Decision 9 and
+  **Defaults and overrides** already say it: `relay_verify` unset is
+  `none`, and a value given and not named is refused (GLOBAL-10,
+  DRV-C14). In task 11, `ParseCheck` refuses `""`. In task 12, the default
+  applies only when the key is unset. The tests flip `TestParseCheck`'s
+  `""` row to an error and add `""` to `TestRelayKeys`' refusals, and the
+  suite's `relayRefusals` may add it. The SHOULDs 3 to 5 are Implement's
+  choice or go to the PR body, as the report says. Task 16's gates run
+  again.
+- **Task 17's adoption item** also moves this repository's `relay-claim`
+  pin to `v0.2.0`. When it does, `tools/conformance/targets/relay-host.toml`
+  states the Go relay's segment and passes it as `-subnet` in `argv`.
+  Without that, the new refusal case fails against the Go relay, which
+  defaults its segment.
+
 ## Design review
 
 - r1, 2026-11-23: changes. Read at 40f6c52, in the attended session
@@ -1793,6 +2018,30 @@ that Decision 13 changes.
     `implementations` workflows to read `SPECS` before seam 8's first
     pre-release.
   - sitting: 19:00-20:48 UTC, asks: 13 (1 a batch covering b9 to b13)
+
+- Return r4, 2026-11-30: back to Design from f4-review at `1f74f7d`
+  (specs at `3f1d769`), report
+  `reports/relay-release-forms-spec/1f74f7d5676b.md` on the workflow branch.
+  - **Finding 2** (MUST, RELAY-08 and GLOBAL-11):
+    - FORM-28 and FORM-29 (Decision 5, b2) give a host-mode binary no
+      segment and forbid defaults.
+    - `relay-claim` CLAIM-39 has a host-mode relay claimed without a
+      `build_link` build on "a segment fixed when it was started".
+    - So a conforming binary has no lawful answer.
+  - **What changes:**
+    - Decision 5 gains the r4 paragraph and three rejected alternatives;
+    - b16 is new and flagged;
+    - `seams` gains `relay-claim`;
+    - **Specification changes** gives the amended CLAIM-39 and FORM-43;
+    - **Defaults and overrides** gains two rows;
+    - What the item builds and U2 are updated;
+    - the Implementation plan is reconciled (above).
+
+    Everything else stands as approved at `33956eb`. Jeff reviews the
+    delta from `33956eb`: b16, and b2 reopened for that one case.
+  - **Finding 1** (MUST, GLOBAL-10 and DRV-C14, an empty `relay_verify` taken
+    as `none`) is Implement's and needs no design change (Implementation
+    plan, Reconciled at return r4).
 
 ## Consolidation
 
