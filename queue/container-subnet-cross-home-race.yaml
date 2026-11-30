@@ -39,8 +39,8 @@ steps:
     needs:
       - f6-consolidate
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: host:macos-finch/macbook.20261130T232637Z
+      expires: 2026-12-01T19:27:02.767829Z
     note: 'Blocking native validation (design Validation plan; FLOW-09), on the branch after consolidation, on the macbook with finch v1.19.0 or later. (1) concurrency/xhome.sh from native/macos-finch/2026-11-28/driver-contract-case6/: two builds, one with another HOME, 4 trials: all 8 SUCCEEDED, the logs show different subnets, and a "[warden] network ... was also created by ... at the same time; trying the next /29" line in at least one trial or no overlap in that trial''s networks. (2) The same with three builds over two HOMEs, 4 trials: all succeed. (3) One HOME, 3 concurrent builds, 4 trials: all succeed with no yield line (the lock still serializes). (4) driver-contract''s case 6 (warden clean keeps another HOME''s running build) passes. (5) Capture finch network inspect with the design''s template (Decision 5) for the tier-0 sample. (6) go test ./driver/container/... passes on macOS. (7) Capture how nerdctl fails on a missing name (design Decision 5, a9): finch network inspect --format <template> bridge <a warden-* network> warden-gone, with its exit code, stdout and stderr; an exit 0 that omits the missing name is recorded (safe), an exit 0 that omits a network that exists is a finding. Leave no warden-* network behind (finch network ls) and the VM Running, as found. Evidence under native/macos-finch/<date>/.'
   - id: f6-validate-container-any
     phase: 6
@@ -144,8 +144,8 @@ budget:
     runs: 1
     steps: 8
   spent:
-    runs: 4
-    steps: 15
+    runs: 5
+    steps: 16
 questions:
   - id: a1
     kind: assumed
@@ -402,3 +402,6 @@ history:
   - at: 2026-11-30T23:16:00Z
     by: host:container-any/windows-desktop.20261130T231002Z
     event: 'f6-validate-container-any evidence (unattended, machine windows-desktop, Windows 11 Pro 26300, Git Bash, go1.26.3 windows/amd64, podman client 5.8.3, server 5.8.9 in podman-machine-default (WSL), started for the run and stopped after): feat/container-subnet-cross-home-race 6451ffc6, make build. (1) warden build --driver container --runtime podman of an alpine:3.21 Containerfile (apk add jq, an HTTPS wget of APKINDEX) SUCCEEDED, jq-1.8.2; warden inspect: 26 records, 8 requests, 27 signatures valid, all channels closed. (2) Two concurrent builds (scratch Makefile .scratch/csxhr-run target case2) both SUCCEEDED with different subnets, warden-f6qtd535 100.64.87.0/29 and warden-foa1nhvr 100.64.87.8/29 (sampled with podman network inspect every 2 s; relay resolvers 100.64.87.1 and .9), no yield or re-read line, both ledgers 27 signatures valid, channels closed. (3) podman network inspect --format ''{{.Name}} {{range .Subnets}}{{.Subnet}} {{end}}'' podman warden-csxhr-sample: "podman 10.88.0.0/16 " and "warden-csxhr-sample 100.64.250.0/29 ", exit 0 (the tier-0 sample). (4) a9 missing name: the same inspect with warden-gone added prints both existing networks on stdout, then stderr "Error: network warden-gone: network not found", exit 125: it fails as a whole, like docker, which Decision 5''s whole re-read handles (no exit 0 omitting a name). Also go test -count=1 ./driver/container/... ok on windows/amd64 (39.7 s). No warden-* network left (podman network ls: podman only). Logs: native/container-any/2026-11-30/container-subnet-cross-home-race/.'
+  - at: 2026-11-30T23:27:02Z
+    by: host:macos-finch/macbook.20261130T232637Z
+    event: claimed f6-validate-macos-finch until 2026-12-01T19:27:02Z
