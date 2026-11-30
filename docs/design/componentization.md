@@ -305,7 +305,7 @@ specification and a black-box conformance suite in the specs repository; seam
 | 5 | `initialize` contract (`executor-initialize`) | Driver and executor | No | Written down. |
 | 6 | Bootstrap config | `warden`'s session and executor, through the collector and the relay; the driver reports the guest OS | Code only (`bootstrap/`) | Written down. |
 | 7 | Build-link contract | Driver and the isolation guarantee | No | New (Decision 10). One shared suite proves the guarantee on every driver. |
-| 8 | Relay release forms | Relay releases and drivers | No | New: each form (host-mode binary per platform, unikernel image, appliance image, OCI image) with a published hash, and the devices a relay VM needs. The list is open-ended. |
+| 8 | Relay release forms | Relay releases and drivers | No | New: a descriptive release manifest (files, platforms, roles, and digests as information); the native binary per platform, always released, with its launch interface; and what the relay requires of any environment. Prebuilt shapes (an OCI image, VM images, a unikernel) are each a versioned addition once the relay's release outputs them; a driver may instead build the relay's environment around the relay binary, a binary entry the operator lists like a shape. Where a driver's relay comes from and what is checked are the operator's configuration, nothing by default. The list of shapes is open-ended. |
 | 9 | Driver contract | `warden` and a driver binary | The four-method `driver.Driver` | New command contract: how `warden` finds a driver binary, and the required and optional commands it runs on it (describe, the build, cleanup after a dead driver, doctor, setup, images, clean, shell, a driver's own), with driver-owned configuration and the claim endpoint. A Go kit implements it; the relay source is the kit's. |
 | 10 | Loop Contract | The loop and every repository it works in | Draft, outside any repository | Finished against the running loop. |
 
@@ -349,7 +349,7 @@ no M4.
 | M2 | `relay-core` on the Linux appliance and the OCI image, over the kernel path. UDP and DNS on the build link. |
 | M3 | The Hermit unikernel on firecracker, qemu and vz, over the frame path, with throughput measured. Host mode on Linux first (a3). |
 | M5 | Truststore endpoints to the S2 specification, PKCS12 included. |
-| M6 | Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository. Then the Go relay is retired. |
+| M6 | Reconciliation: one "adopt relay version X" item per driver, each an item in the one queue that names that driver's repository, in which the Rust relay's release becomes the driver's default relay source (a default, not a preferred source: GLOBAL-12) and the driver builds its relay's environment from the relay binary, its binary entry. Then the Go relay is retired. Shapes are adopted driver by driver afterwards. |
 
 **Order**
 
@@ -378,7 +378,7 @@ or remote collector with a session token per build and a client-facing side for
 opening a session, supplying inputs, watching console and status, and fetching
 outputs; the executor
 and guest families in their own repository (seams 3, 5 and 6); more relay
-release forms such as cloud images (seam 8); upstreaming to `hermit-os`
+shapes such as cloud images, and the drivers' adoption of each shape (seam 8); upstreaming to `hermit-os`
 (Decision 15).
 
 ### How program items run
@@ -432,7 +432,7 @@ approved in the design of the item shown (Decision 18).
 |---|---|---|
 | GLOBAL-08 | The driver contract (the commands `warden` runs on a driver binary) becomes a supported seam, unstable before 1.0. The seam list gains the truststore endpoints and the build-link contract. | K1; S2, S3 for their seams |
 | BOOT-02, BOOT-05, the `bootstrap.md` mapping | As in the Bootstrap comparison; BOOT-02 as in K1's own comparison. | K1; S2; S3 |
-| RELAY-04 | Three-mode parity is restated for the Rust relay's release forms and its two network paths. | M6 |
+| RELAY-04 | Three-mode parity is restated for the Rust relay's native binary in each mode, its shapes, and its two network paths. | M6 |
 | RELAY-01 to RELAY-08 | Move to the relay or specs repository, restated where they describe Go internals. RELAY-05 moves with the ledger format (seam 4). | M6 |
 | TEST-05 | Contract tests for the seams become the specs repository's suites. | S1; K1 for the driver suite |
 | ORCH-01 | Driver parity is held by the driver contract and its suite. | K1 |
@@ -467,7 +467,10 @@ approved in the design of the item shown (Decision 18).
 None. This item changes no behaviour. The defaults the program will add are
 settled in the designs of the items that add them: which driver `warden` picks
 when none is named and how it finds a driver binary (K1),
-which relay release form each driver uses and how it is overridden (K1, M6),
+which relay shapes and binary entries each driver prefers, in order and with no
+implicit fallback (an environment built around a binary is an entry listed like
+a shape), where its relay comes from, and what is checked (nothing by default),
+and how each is set (seam 8's item, M6),
 and where a driver's own configuration lives (K1).
 
 ## Cross-driver impact
@@ -479,7 +482,7 @@ a module (K2), declares its build-link class (S3), reports its claim endpoint
 (K1), moves to its own repository (K3, K4) and adopts the
 Rust relay (M6). What differs by driver:
 
-| Driver | Build-link class | Relay form expected at M6 | Other |
+| Driver | Build-link class | Relay shape a driver may adopt after M6 | Other |
 |---|---|---|---|
 | container | By configuration (a host-owned bridge; S3 decides how the contract's "build VM" wording covers it) | OCI image | |
 | qemu | By construction, once it inherits a socket pair in place of the named `vlan.sock` | Unikernel or appliance | Uses `linuxguest` and `winguest` |
@@ -487,8 +490,10 @@ Rust relay (M6). What differs by driver:
 | hyperv | By construction (a private switch per build) | Appliance | The pilot extraction; uses `winguest` |
 | firecracker | By configuration (durable bridge and TAP slots) | Unikernel or appliance | Uses `linuxguest` |
 
-The relay form is each driver's own decision in its M6 item; the column is
-what the relay's milestones are built to allow.
+At M6 every driver builds its relay's environment from the relay binary, its
+binary entry. Which shapes it adopts later, and in what order of preference, is
+each driver's own decision; the column is what the relay's milestones are built
+to allow.
 
 ## Bootstrap comparison
 
@@ -731,6 +736,12 @@ design**.
 **2026-11-28, by `reference-implementation`**, approved in its design review.
 Added the subsection **BuildWarden is a reference implementation** under
 Design. Nothing amended in place.
+
+**2026-11-30, by `relay-release-forms-spec`**, approved in its design review.
+Seam 8's row, the M6 row, the Cross-driver table's relay column, and the
+sentences that follow from them were reworded. The wording each had is in
+[`relay-release-forms-spec`](relay-release-forms-spec.md), under **Amendments
+to the umbrella design**.
 
 ## Consolidation
 
