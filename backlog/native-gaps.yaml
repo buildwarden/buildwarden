@@ -1112,6 +1112,8 @@ gaps:
       2026-11-29 (host:windows-any/windows-desktop.20261129T171002Z, unattended, main 7af045ec, Git Bash): not
       run. main moved (#156, .goreleaser.yaml and CI only), but feat/prebuilt-artifacts is still 49b513a9
       (design only), under the FLOW-20 hold (q1).
+      2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
+      run, nothing changed. feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1257,6 +1259,8 @@ gaps:
       2026-11-29 (host:windows-any/windows-desktop.20261129T171002Z, unattended, main 7af045ec, Git Bash): not
       run. main moved (#156, .goreleaser.yaml and CI only), but feat/workdir-in-context is still 24376c04
       (design only), under the FLOW-20 hold (q1).
+      2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
+      run, nothing changed. feat/workdir-in-context is still 24376c04 (design only), under the FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1393,6 +1397,11 @@ gaps:
       native-tag.sh ("[new tag]") and recorded it through wf record and wf commit. Still no led item and no
       queue step for this machine's hosts (wf next: none; five items wait on human steps), so native-push.sh
       is unexercised.
+      2026-11-30 (host:windows-hyperv/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash):
+      the 23:10Z scheduled run started under Git Bash with no stale host named and worked a queue step
+      (container-subnet-cross-home-race f6-validate-container-any), claimed, done and pushed through wf
+      commit. It is a validation step on a detached worktree, not a led item, so native-push.sh is still
+      unexercised.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1425,6 +1434,9 @@ gaps:
       2026-11-29 (host:windows-hyperv/windows-desktop.20261129T171002Z, unattended, main 7af045ec): not run,
       nothing changed. No led item; .scratch/ holds only an empty leftover/, the local branches are main
       and workflow only, git worktree list the checkout and .dev/workflow only.
+      2026-11-30 (host:windows-hyperv/windows-desktop.20261130T231002Z, unattended, main 7af045ec): not run.
+      Still no led item; this run's validation worktree (.scratch/csxhr-validate, detached) and scratch
+      directories were removed by the session at Close, so nothing is left for the wrapper to clean.
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1684,6 +1696,9 @@ gaps:
       2026-11-29 (host:windows-any/windows-desktop.20261129T171002Z, unattended, main 7af045ec, Git Bash): not
       run for the gone-program-branch case. program/componentization moved to 77cd2c27 by the program sync
       (#157, main's #156), and no program item is done. Kept open.
+      2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
+      run, nothing changed for this entry. program/componentization is still 77cd2c27 and no program item is
+      done. Kept open.
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
     status: done
@@ -1747,3 +1762,6 @@ gaps:
     note: >-
       Tracked, not blocking (design native_validation, a1, a8): Windows is unchanged but runs the same
       wrapper. Added at x1-design (cloud/20261130T190830Z, 2026-11-30). Run on main after the merge.
+      2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
+      run. native-wrapper-api-key-auth has not merged (PR #158 open, waiting on x3-validate-macos-any and
+      Jeff's merge); this run, on main's wrapper, authenticated with claude's own login as before.
