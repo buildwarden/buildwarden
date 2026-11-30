@@ -52,7 +52,7 @@ steps:
   - id: x3-merge
     phase: 3
     affinity: cloud
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -200,3 +200,6 @@ history:
   - at: 2026-11-30T23:07:25Z
     by: cloud/20261130T223009Z-1
     event: entered phase 3 (merge)
+  - at: 2026-11-30T23:23:03Z
+    by: cloud/20261130T223009Z-1
+    event: done x3-merge
