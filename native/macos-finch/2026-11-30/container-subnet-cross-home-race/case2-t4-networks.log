@@ -1,0 +1,45 @@
+--- 23:36:06
+warden-08cedaeb 100.64.87.0/29 
+warden-ucp0cadl 100.64.87.0/29 
+--- 23:36:07
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:09
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:11
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:12
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:14
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:16
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:17
+warden-w4t4slnr 100.64.87.0/29 
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+--- 23:36:19
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:21
+time="2026-11-30T15:36:21-08:00" level=warning msg="failed to inspect Status" error="task 053a2bf5da937aa9e9e640d83818339a2896d98e6f4d981517beeb9a80c9165b not found" id=053a2bf5da937aa9e9e640d83818339a2896d98e6f4d981517beeb9a80c9165b
+time="2026-11-30T15:36:21-08:00" level=warning msg="failed to inspect Status" error="task 61bb27463062cfcba4c3964abd9b0d39dae6ae6ec6ff6b348c3d9d9ca4427d74 not found" id=61bb27463062cfcba4c3964abd9b0d39dae6ae6ec6ff6b348c3d9d9ca4427d74
+warden-08cedaeb 100.64.87.8/29 
+warden-ucp0cadl 100.64.87.16/29 
+warden-w4t4slnr 100.64.87.0/29 
+--- 23:36:23
+warden-w4t4slnr 100.64.87.0/29 
+time="2026-11-30T15:36:23-08:00" level=warning msg="failed to inspect Status" error="task 73c6f5c5427fb5260db4568f36537fa26d3a167d94a6da3233ba82c7e7c2f0f0 not found" id=73c6f5c5427fb5260db4568f36537fa26d3a167d94a6da3233ba82c7e7c2f0f0
+time="2026-11-30T15:36:23-08:00" level=error msg="no network found matching: warden-ucp0cadl"

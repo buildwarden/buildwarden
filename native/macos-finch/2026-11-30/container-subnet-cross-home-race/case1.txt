@@ -1,0 +1,12 @@
+case1 trial 1 build 1 (HOME -): exit 0, build SUCCEEDED, id 4mhtrehd, yields 0 
+case1 trial 1 build 2 (HOME home2): exit 0, build SUCCEEDED, id 4gbl4gi0, yields 0 
+case1 trial 1 subnets seen: time="2026-11-30T15:33:01-08:00" level=warning msg="failed to inspect Status" error="task cad275374394549befd5a71fdbcf58cf3a0f33149967647820fa01bbbd3678fe not found" id=cad275374394549befd5a71fdbcf58cf3a0f33149967647820fa01bbbd3678fe;warden-4gbl4gi0 100.64.87.0/29 ;warden-4mhtrehd 100.64.87.0/29 ;
+case1 trial 2 build 1 (HOME -): exit 0, build SUCCEEDED, id vood72c9, yields 0 
+case1 trial 2 build 2 (HOME home2): exit 0, build SUCCEEDED, id k54hzpwa, yields 0 
+case1 trial 2 subnets seen: time="2026-11-30T15:33:40-08:00" level=warning msg="failed to inspect Status" error="task ddf26096c39498d9e758b001c05ab8cb7fb40a28f68e800d9573de33db4202c3 not found" id=ddf26096c39498d9e758b001c05ab8cb7fb40a28f68e800d9573de33db4202c3;warden-k54hzpwa 100.64.87.8/29 ;warden-vood72c9 100.64.87.0/29 ;
+case1 trial 3 build 1 (HOME -): exit 0, build SUCCEEDED, id 5xudtiz8, yields 1 
+case1 trial 3 build 2 (HOME home2): exit 0, build SUCCEEDED, id 1cwj4fnc, yields 1 
+case1 trial 3 subnets seen: warden-1cwj4fnc 100.64.87.0/29 ;warden-1cwj4fnc 100.64.87.8/29 ;warden-5xudtiz8 100.64.87.0/29 ;warden-5xudtiz8 100.64.87.16/29 ;
+case1 trial 4 build 1 (HOME -): exit 0, build SUCCEEDED, id x75ghrt6, yields 3 
+case1 trial 4 build 2 (HOME home2): exit 0, build SUCCEEDED, id z3j8z1ig, yields 3 
+case1 trial 4 subnets seen: time="2026-11-30T15:34:31-08:00" level=warning msg="failed to inspect Status" error="task ae4ca630dd22b556618490f6776e7cab780fb42153ad51505a6b0afe5dd13688 not found" id=ae4ca630dd22b556618490f6776e7cab780fb42153ad51505a6b0afe5dd13688;time="2026-11-30T15:34:31-08:00" level=warning msg="failed to inspect Status" error="task e3d4865b577a3cc77ae4989910354b9e9d4eb91aaa054e5866dcd3dc24e08927 not found" id=e3d4865b577a3cc77ae4989910354b9e9d4eb91aaa054e5866dcd3dc24e08927;warden-x75ghrt6 100.64.87.32/29 ;warden-z3j8z1ig 100.64.87.24/29 ;

@@ -1,0 +1,40 @@
+--- 23:37:23
+warden-r4yj9uti 100.64.87.0/29 
+--- 23:37:25
+warden-g89b2vfv 100.64.87.8/29 
+warden-r4yj9uti 100.64.87.0/29 
+--- 23:37:27
+warden-g89b2vfv 100.64.87.8/29 
+warden-r48xne4p 100.64.87.16/29 
+warden-r4yj9uti 100.64.87.0/29 
+--- 23:37:29
+warden-g89b2vfv 100.64.87.8/29 
+warden-r48xne4p 100.64.87.16/29 
+warden-r4yj9uti 100.64.87.0/29 
+--- 23:37:30
+warden-g89b2vfv 100.64.87.8/29 
+warden-r48xne4p 100.64.87.16/29 
+warden-r4yj9uti 100.64.87.0/29 
+--- 23:37:32
+warden-g89b2vfv 100.64.87.8/29 
+warden-r48xne4p 100.64.87.16/29 
+warden-r4yj9uti 100.64.87.0/29 
+--- 23:37:34
+warden-r4yj9uti 100.64.87.0/29 
+warden-g89b2vfv 100.64.87.8/29 
+warden-r48xne4p 100.64.87.16/29 
+--- 23:37:36
+warden-r48xne4p 100.64.87.16/29 
+warden-r4yj9uti 100.64.87.0/29 
+warden-g89b2vfv 100.64.87.8/29 
+--- 23:37:37
+warden-g89b2vfv 100.64.87.8/29 
+warden-r48xne4p 100.64.87.16/29 
+warden-r4yj9uti 100.64.87.0/29 
+time="2026-11-30T15:37:38-08:00" level=warning msg="failed to inspect Status" error="task 68d40564d2d16b3b746b9cffef2fa53feed46c36d426779a632a55cc15777fc5 not found" id=68d40564d2d16b3b746b9cffef2fa53feed46c36d426779a632a55cc15777fc5
+--- 23:37:39
+warden-r48xne4p 100.64.87.16/29 
+warden-g89b2vfv 100.64.87.8/29 
+--- 23:37:41
+time="2026-11-30T15:37:42-08:00" level=error msg="no network found matching: warden-r48xne4p"
+time="2026-11-30T15:37:42-08:00" level=fatal msg="unable to find any network matching the provided request"

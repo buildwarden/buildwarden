@@ -1,0 +1,51 @@
+23:38:10 started K=84248 R=84249 H(HOME=home2)=84250
+23:38:21 executing: out/c6-K.log out/c6-R.log out/c6-H.log 
+ids: K=lmmakfua R=rylh2800 H=zfq01hfn
+23:38:21 kill -9 K warden 84248 and driver 84267
+c6.sh: line 22: 84248 Killed: 9               ( cd kproj && exec "$W" build --driver container --tmpdir "$D/tmp1" -o "$D/out/c6K" . ) > out/c6-K.log 2>&1
+--- before clean: finch ps; networks
+warden-build-rylh2800 Up
+warden-holder-rylh2800 Up
+warden-build-lmmakfua Up
+warden-build-zfq01hfn Up
+warden-relay-rylh2800 Up
+warden-holder-lmmakfua Up
+warden-holder-zfq01hfn Up
+warden-relay-lmmakfua Up
+warden-relay-zfq01hfn Up
+warden-lmmakfua
+warden-rylh2800
+warden-zfq01hfn
+$ warden clean --config tmp2.toml --driver container
+[warden] config: /Users/jeff/src/buildwarden-native/.scratch/csxhr-finch/tmp2.toml (--config)
+Cleaning up after build lmmakfua (container)
+Removing container: warden-build-lmmakfua
+Removing container: warden-relay-lmmakfua
+Removing container: warden-holder-lmmakfua
+Removing network: warden-lmmakfua
+Removing image: warden-relay:lmmakfua
+Removing /Users/jeff/src/buildwarden-native/.scratch/csxhr-finch/tmp1/warden-container-lmmakfua-1583717523
+Kept the cache (85411 MB, /Users/jeff/Library/Caches/warden); --cache removes it
+Removed 7 resource(s).
+[exit 0]
+--- after clean: finch ps -a; networks; tmp1
+warden-build-rylh2800 Up
+warden-holder-rylh2800 Up
+warden-build-zfq01hfn Up
+warden-relay-rylh2800 Up
+warden-holder-zfq01hfn Up
+warden-relay-zfq01hfn Up
+warden-rylh2800
+warden-zfq01hfn
+--- R and H alive: R H
+R exit 0
+H exit 0
+--- R
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/csxhr-finch/out/c6R)
+--- H
+warden: build SUCCEEDED (output: /Users/jeff/src/buildwarden-native/.scratch/csxhr-finch/out/c6H)
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+  SIGNATURES: ✅ All 7 signatures valid
+  COMPLETENESS: ✅ All channels closed
+--- end: finch ps -a
