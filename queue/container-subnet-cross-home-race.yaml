@@ -142,7 +142,7 @@ steps:
 budget:
   estimate:
     runs: 1
-    steps: 8
+    steps: 24
   spent:
     runs: 5
     steps: 16
@@ -411,3 +411,6 @@ history:
   - at: 2026-11-30T23:40:21Z
     by: host:macos-finch/macbook.20261130T232637Z
     event: 'f6-validate-macos-finch evidence (unattended, machine macbook, macOS arm64, finch v1.19.0, go1.26.5 darwin/arm64): feat/container-subnet-cross-home-race 6451ffc6, make build, through the scratch Makefile .scratch/csxhr-finch (trials.sh, c6.sh; another HOME is .scratch/csxhr-finch/home2, with mise''s real go first on PATH because the go shim does not resolve under another HOME). (1) two builds, one with another HOME, 4 trials: all 8 SUCCEEDED; trial 1 ran one after the other (no overlap in its networks, both 100.64.87.0/29 at different times), trial 2 different subnets (.0/29 and .8/29) with no yield, trials 3 and 4 each build printed "[warden] network ... was also created by ... at the same time; trying the next /29" (1 and 3 yields each) and ended on different blocks. (2) three builds over two HOMEs, 4 trials: all 12 SUCCEEDED, yield lines in every trial. (3) one HOME, three builds, 4 trials: all 12 SUCCEEDED, no yield line. (4) driver-contract case 6 across HOMEs: K killed -9, warden clean removed only K''s 3 containers, network, image and stage dir; R (this HOME) and H (home2) kept running, both SUCCEEDED, each ledger 7 signatures valid, channels closed. (5) finch network inspect --format ''{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'' bridge warden-csxhr-sample: "bridge 10.4.0.0/24 " and "warden-csxhr-sample 100.64.250.0/29 ", exit 0 (the tier-0 sample). (6) go test -count=1 ./driver/container/... ok on darwin/arm64 (56.2 s). (7) a9 missing name: the same inspect with warden-gone added prints both existing networks, stderr level=error msg="no network found matching: warden-gone", exit 0: it omits only the missing name (safe, recorded); no existing network omitted. No warden-* network or container left; finch VM Running, as found. Logs: native/macos-finch/2026-11-30/container-subnet-cross-home-race/.'
+  - at: 2026-11-30T23:43:29Z
+    by: human/jeff
+    event: 'estimate raised from 8 to 24 steps on Jeff''s word (FLOW-13 runaway: two returns to Design, a re-review and a re-plan; 16 spent)'

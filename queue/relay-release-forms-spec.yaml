@@ -104,7 +104,7 @@ steps:
   - id: f2-design-review-r2
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -123,7 +123,7 @@ budget:
     steps: 18
   spent:
     runs: 4
-    steps: 10
+    steps: 11
 questions:
   - id: b1
     kind: assumed
@@ -281,7 +281,7 @@ questions:
     answer: (a) as recommended, Jeff, 2026-11-30
   - id: b16
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: component design (a change to seam 1, relay-claim CLAIM-39 and its suite, not named by the program''s design for this item; reopens b2, Decision 5). Return r4, f4-review finding 2: FORM-28/29 give a host-mode binary no segment and forbid defaults, but CLAIM-39 has a host-mode relay claimed without build_link build on a segment fixed at start, so a conforming binary has no lawful answer. Proceeding with (b): CLAIM-39 amended in place (relay-claim v0.2.0) so a host-mode relay started without a segment refuses a claim without build_link with 400 claim refused (as CLAIM-38 in vm mode), one started with a segment (the Go relay''s -subnet) unchanged; FORM-28 says a host-mode binary has none; new launcher requirement FORM-43: a launcher claims a host-mode binary with a build_link; relay-claim''s suite applies its fixed-segment case to a target that states its segment and adds the refusal case. Design, Decision 5, Questions b16, Specification changes.'
     options:
       - (a) a required --segment=<prefix>,<relay>,<guest> in host mode, no default; relay-claim unchanged
@@ -289,6 +289,7 @@ questions:
       - (c) CLAIM-39's fixed segment a Go-relay divergence, with a relay-claim follow-up before relay-release-forms/v0.1.0-dev.1
       - (d) CLAIM-39 amended so every host-mode relay refuses a claim without build_link; the Go relay's -subnet a divergence
     recommended: '(b): a host-mode relay needs no segment to receive its claim, so RELAY-08 gives it no pre-claim value and (a) puts the build link on the boot channel standing in for an absent claim field; no claimant uses the fixed segment (vz always sends req.Link().Claim(), driver/vz/driver.go:235, 314-317); relay-claim is v0.x and the change only relaxes a relay''s duty, so the Go relay conforms unchanged; (c) ships a contradiction between two specifications; (d) makes the Go relay diverge for no gain'
+    answer: (b) amend CLAIM-39 (relay-claim v0.2.0); FORM-43, Jeff, 2026-11-30
   - id: q1
     kind: blocking
     status: answered
@@ -464,3 +465,12 @@ history:
   - at: 2026-11-30T23:37:32Z
     by: cloud/20261130T223009Z-3
     event: entered phase 2 (plan)
+  - at: 2026-11-30T23:43:00Z
+    by: human/jeff
+    event: 'assumed question b16 confirmed: (b) amend CLAIM-39 (relay-claim v0.2.0); FORM-43, Jeff, 2026-11-30'
+  - at: 2026-11-30T23:43:01Z
+    by: human/jeff
+    event: claimed f2-design-review-r2 until 2026-12-01T01:43:01Z
+  - at: 2026-11-30T23:43:01Z
+    by: human/jeff
+    event: done f2-design-review-r2
