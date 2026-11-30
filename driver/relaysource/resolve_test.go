@@ -269,11 +269,11 @@ func TestCheckApply(t *testing.T) {
 func TestParseCheck(t *testing.T) {
 	hex64 := strings.Repeat("0a", 32)
 	for value, want := range map[string]Check{
-		"":     Check{Kind: CheckNone},
-		"none": Check{Kind: CheckNone},
-		"manifest": Check{Kind: CheckManifest,
+		"":     {Kind: CheckNone},
+		"none": {Kind: CheckNone},
+		"manifest": {Kind: CheckManifest,
 			Asked: "relay_verify = manifest in w.toml"},
-		"sha256:" + hex64: Check{Kind: CheckSHA256, Digest: hex64,
+		"sha256:" + hex64: {Kind: CheckSHA256, Digest: hex64,
 			Asked: "relay_verify = sha256:" + hex64 + " in w.toml"},
 	} {
 		got, err := ParseCheck(value, "in w.toml")
