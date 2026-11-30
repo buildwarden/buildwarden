@@ -122,12 +122,12 @@ steps:
   - id: f6-consolidate
     phase: 6
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - f6-merge-main
     lease:
-      claimed_by: cloud/20261130T223009Z-2
-      expires: 2026-12-01T00:55:26.684423784Z
+      claimed_by: ""
+      expires: null
   - id: f6-open-pr
     phase: 6
     affinity: cloud
@@ -390,3 +390,6 @@ history:
   - at: 2026-11-30T22:55:26Z
     by: cloud/20261130T223009Z-2
     event: claimed f6-consolidate until 2026-12-01T00:55:26Z
+  - at: 2026-11-30T23:02:49Z
+    by: cloud/20261130T223009Z-2
+    event: done f6-consolidate
