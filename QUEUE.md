@@ -78,7 +78,7 @@ None.
 | 5 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 6 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 7 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
-| 8 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 2 plan | f2-plan (cloud) | - | - | 5 / 18 |
+| 8 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 2 plan | f2-plan (cloud, leased to cloud/20261130T223009Z-3) | - | - | 6 / 18 |
 
 ## Workers
 
