@@ -1,6 +1,6 @@
 ---
 feature: native-wrapper-api-key-auth
-status: draft
+status: archived
 drivers: []              # no driver code changes: the wrapper that starts the native session changes
 seams: []                # no claim, collector, executor, ledger or driver-contract change
 surfaces: []             # native-tick.sh and install-macos.sh are loop machinery, not the product's CLI
@@ -540,6 +540,124 @@ Written after the design review. Outline, in order:
 
 ## Consolidation
 
+Implement and publish, 2026-11-30 (FLOW-10, FLOW-15), on
+`feat/native-wrapper-api-key-auth` at `af2ebfb`, approved at `0a93ec8`
+(r1). `main` had not moved since the branch was cut, so nothing landed to
+reconcile and no merge of `main` was needed.
+
+- **Departures from the Design, none of them a decision:**
+  - `TestInstallMacosPlistEnv`, a test the Design did not name, runs
+    `install-macos.sh`'s `plist_env` (the `EnvironmentVariables` entry
+    `install` writes): with neither override set it prints nothing, even
+    with `ANTHROPIC_API_KEY` in its environment; with both set it prints
+    their names and escaped values, never the key.
+    The Design's static test covers the heredoc; this covers the function
+    the heredoc calls.
+  - `xml_escape`, a helper in `install-macos.sh` the Design did not name:
+    `plist_env` escapes `&`, `<` and `>` in an override's value so an
+    override cannot break the plist's XML. Overrides are item names, not
+    secrets.
+  - `TestNativeEnvDeny` is split out of the a6 case of
+    `TestNativeSettingsRules`: the a6 denies are asserted there as the
+    Design says, and `TestNativeEnvDeny` checks that `Bash(env)` refuses
+    only bare `env`, so the `env GOOS=windows go vet ./...` form the
+    session already runs stays allowed.
+  - The claude command's prompt is built once into a `prompt` variable,
+    since the Design's two command forms (with and without the key) would
+    otherwise repeat it. The prompt's text is unchanged and never names the
+    key.
+  No decision changes; nothing goes back to Design.
+- **Terminology:** the scripts, their comments, the tests and this design
+  use the same words: the login keychain item, service
+  `com.buildwarden.native-tick` and account `anthropic-api-key`; the `auth:`
+  log line and its three sources (the environment, the login keychain,
+  claude's own login); `security add-generic-password ... -w` as the named
+  fix.
+- **FLOW-15 sweep:** loop machinery only. `make deadcode`: no Go outside a
+  test changes, so its list is `main`'s. Duplication: `api_key` and
+  `api_key_check` share the item's defaults by value (two scripts, one
+  sourced by tests only); the tests' fakes follow `TestNativeTickTagsDue`'s
+  extraction and `TestInstallMacosFinch`'s fake `PATH` and repeat no helper.
+  `docs/book/src/concepts/overview.md` describes product components, not
+  `tools/workflow`, and is unchanged. No user-facing surface
+  (`surfaces: []`), so no reference docs (UX-01).
+- **FLOW-18:** no secret is in the diff, a commit, the queue or this
+  design; the tests use obviously fake values (`sk-ant-test-not-a-key`
+  from the fake `security`, `sk-ant-test-from-env` for a set variable).
+- **Seams:** `seams: []`, so no **Specification changes** section (LOOP-02).
+- **Rules proposed:** none (`rule_changes: []`). **Follow-ups filed:**
+  none; a3's (C), the subprocess scrub, stays deferred until Jeff asks.
+  **Regressions `main` already has:** none found.
+- **`dist/wf check`**, its trial-merge lines: it printed none (no other
+  item's branch to trial-merge).
+- **Gates:** `make lint` and `make test` pass at the archive commit.
+
 ## Rollback notes
 
+Revert the PR's merge commit on `main`. Nothing on the `workflow` branch
+depends on it: no queue schema, stamp or digest format changes. After a
+revert the macbook's scheduled runs start claude with its own OAuth login
+again and fail at login whenever that token has expired overnight (the
+fault in Problem). The keychain item can stay; nothing reads it. To retire
+the key as well, revoke it at the Anthropic console and run `security
+delete-generic-password -s com.buildwarden.native-tick -a
+anthropic-api-key`. A plist written with an override keeps its
+`EnvironmentVariables`, which nothing then reads; `install-macos.sh
+install` from the reverted `main` rewrites it without them.
+
 ## Archive summary
+
+Process item, design approved by Jeff at `0a93ec8` (r1), implemented
+2026-11-30 on `feat/native-wrapper-api-key-auth`.
+
+- **Built.**
+  - `tools/workflow/native/native-tick.sh`: `api_key`, run after the gate
+    and before claude starts (stage `auth`). An `ANTHROPIC_API_KEY` already
+    set is used as given; off Darwin nothing is read and claude keeps its
+    own login; on Darwin `security find-generic-password -s <svc> -a <acct>
+    -w` (stdin `/dev/null`, stderr dropped) reads the key into an
+    unexported variable, and a failure or empty value stops the run with
+    one line naming the item, `security`'s exit and the add command. The
+    key reaches claude only as an assignment on its command, is `unset`
+    after, and is in no log line, argument, prompt or file; the log gets
+    an `auth:` line naming the source.
+  - `tools/workflow/native/install-macos.sh`: `api_key_check` in `check`
+    reads the same item into `/dev/null`: `ok`, or a `warn` naming the fix,
+    never a FAIL or the value. `install` writes `BW_KEYCHAIN_SERVICE` and
+    `BW_KEYCHAIN_ACCOUNT`, when set, into the plist's `EnvironmentVariables`
+    (`plist_env`, `xml_escape`), never `ANTHROPIC_API_KEY`, and repeats the
+    fix when the check warned.
+  - `tools/workflow/native/settings.native.json` denies `security
+    find-generic-password`, `find-internet-password`, `dump-keychain`,
+    `printenv` and bare `env`; the `workflow-native` skill's Never
+    (unattended) says never to print the environment or a credential.
+  - `tools/workflow/native/native_test.go`: `TestNativeTickAPIKey` (six
+    cases on fake `security` and `uname`), `TestInstallMacosAPIKey`,
+    `TestInstallMacosPlistEnv`, `TestNoXtraceNoKeyInPlist`, the a6 case of
+    `TestNativeSettingsRules` and `TestNativeEnvDeny`.
+- **Decisions taken:** the key from the macOS login keychain into claude's
+  environment (Jeff's proposal; a3 (A), flagged FLOW-18); no fallback to
+  the OAuth login, a stop with a named reason (a2, GLOBAL-11); Windows
+  unchanged (a1); item `com.buildwarden.native-tick` / `anthropic-api-key`
+  with two exclusive overrides (a4); the install check reads the value into
+  `/dev/null` so a dialog shows attended (a5); the session's denies and
+  skill line (a6); a provided `ANTHROPIC_API_KEY` used exclusively (a7);
+  blocking attended validation on the macbook plus two tracked gaps (a8).
+- **Rejected:** a long-lived `claude setup-token` (Jeff chose the API
+  key); a fallback to the OAuth login, named or not; the Windows Credential
+  Manager or a cross-platform key file; Claude Code's `apiKeyHelper`;
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` now (deferred); an existence-only
+  check without `-w`; fixed item names; overwriting a set
+  `ANTHROPIC_API_KEY` with the keychain's.
+- **For a future design touching `claude-auth`, `api-key`, `keychain`,
+  `credential` or `native-session`:** under launchd claude cannot refresh
+  an expired OAuth login, so an unattended macOS run needs a credential
+  that does not expire overnight. With the key set the macbook's sessions
+  bill to the key's API account, bounded by `BW_MAX_TURNS` and the skill's
+  native budget. The key is in claude's environment and so in every
+  subprocess's: keep the session's denies on reading keychain secrets and
+  printing the environment, and never add `set -x` to either script (a
+  test fails on it). The install check is report-only and must stay so.
+  Validation on the macbook (`x3-validate-macos-any`) and the tracked gaps
+  `native-wrapper-api-key-auth-macbook` and
+  `native-wrapper-api-key-auth-windows` show what only the hosts can.
