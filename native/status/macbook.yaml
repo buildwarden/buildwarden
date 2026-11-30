@@ -1,6 +1,6 @@
 # Written by native-tick.sh; see the workflow README. One line of reason, no logs (FLOW-18).
 machine: macbook
-last_run: 2026-11-29T12:40:05Z
+last_run: 2026-11-30T12:40:05Z
 outcome: failed
 reason: "session ended unfinished: no digest file on origin/workflow; claude exited 1"
 since: 2026-11-29T12:40:05Z
