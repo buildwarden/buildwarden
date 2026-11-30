@@ -1425,7 +1425,7 @@ first (LOOP-02):
   - b14: Jeff changes the specs repository's `release` and
     `implementations` workflows to read `SPECS` before seam 8's first
     pre-release.
-  - sitting: 19:05-20:22 UTC, asks: 15 (1 a batch covering b9 to b13)
+  - sitting: 19:00-20:48 UTC, asks: 13 (1 a batch covering b9 to b13)
 
 ## Consolidation
 
