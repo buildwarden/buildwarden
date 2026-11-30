@@ -98,15 +98,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261130T223009Z-3
+      expires: 2026-12-01T01:31:09.957515598Z
 budget:
   estimate:
     runs: 3
     steps: 18
   spent:
     runs: 4
-    steps: 9
+    steps: 10
 questions:
   - id: b1
     kind: assumed
@@ -425,3 +425,6 @@ history:
   - at: 2026-11-30T23:31:01Z
     by: cloud/20261130T223009Z-3
     event: 'back to design: f4-review finding 2 (MUST, RELAY-08/GLOBAL-11, FLOW-06): FORM-28/29 (Decision 5, b2) give a host-mode binary no segment value and forbid defaults, but relay-claim CLAIM-39 has a host-mode relay claimed without build_link build its link on a segment fixed when it was started; a conforming binary has no lawful answer to that claim. Design chooses: (a) a host-mode pre-claim segment value on the launch interface; (b) a host-mode binary refuses a claim without build_link, with CLAIM-39 or the claimant''s rules amended; (c) CLAIM-39''s fixed-segment clause a Go-relay divergence, with a relay-claim follow-up before relay-release-forms/v0.1.0-dev.1. b2 and seam 1 are Jeff''s, so it returns to his review. Finding 1 (MUST, Implement: relay_verify = "" accepted as none; ParseCheck must refuse it, default only when unset) and SHOULDs 3-5 are in reports/relay-release-forms-spec/1f74f7d5676b.md.'
+  - at: 2026-11-30T23:31:09Z
+    by: cloud/20261130T223009Z-3
+    event: claimed f1-design-r4 until 2026-12-01T01:31:09Z
