@@ -530,6 +530,14 @@ Written after the design review. Outline, in order:
 
 ## Design review
 
+- r1, 2026-11-30: approved at 0a93ec8. Jeff reviewed the design in the
+  attended session (workflow-human).
+  - a3 (A): the key in claude's environment, as proposed (flagged, FLOW-18).
+  - a5 (A): the install check reads the value into /dev/null (flagged).
+  - a1, a2, a4, a6, a7, a8 as recommended (batch).
+  - Nothing was folded in.
+  - sitting: 22:26-22:28 UTC, asks: 4 (1 a batch covering a1, a2, a4, a6, a7 and a8)
+
 ## Consolidation
 
 ## Rollback notes
