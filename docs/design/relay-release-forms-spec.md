@@ -1267,25 +1267,392 @@ did not list.
 
 ## Implementation plan
 
-Plan writes the tasks from the design as reviewed. In outline, specification
-first (LOOP-02):
+Planned on 2026-11-30 from the design as approved at `33956eb` (review
+r3, with its fold-ins at `af902b1` and `33956eb`). The branch head
+`4996969` differs from `33956eb` only in the r3 entry of **Design
+review**. No rule change was approved and `rule_changes` is empty, so
+no task here is a rule change, and none edits `docs/development/`,
+`tools/tier1/`, `tools/workflow/` or `.claude/` (FLOW-14). The design
+adds no later-phase step: `native_validation` is empty.
 
-1. Specs repository: `relay-release-forms/v1.md` with every requirement
-   numbered, the schema and its example, `not-machine-checked.txt`, the
-   changelog and the package; `make check-docs` green.
-2. Specs repository: the harness's `release` role, model and fixtures; the
-   suite and its command; `Makefile`, `go.work`, `README.md`; `make check`
-   green; the pull request into the specs program trunk.
-3. Here: `specs/driver-contract/v1.md` and its schema, and the embedded copy
-   in `cmd/warden`; `specs/metadata-environment/v1.md` and its schema.
-4. Here: `conformance/driver/` cases and the fake.
-5. Here: `driver/relaysource/` and `driver/drivercmd/`, and the container
-   driver's renamed identifiers (rework of K1's code, FLOW-06).
-6. Here: the book's configuration page (UX-01); the umbrella's amendments
-   and its **Amendments** entry.
-7. At Publish: the design archived with its summary. Once seam 8's first
-   pre-release is tagged, the loop files `adopt relay-release-forms at
-   v0.1.0-dev.1` for this repository (Decision 15).
+The order is specification first (LOOP-02) and the specs repository
+first (`merge_first`). Tasks 1 to 6 are in `buildwarden/buildwarden-specs`,
+in the worktree of `feat/relay-release-forms-spec`. That repository has
+no profile, so its gate is its own CI, `make check` (FLOW-03, LOOP-08).
+Tasks 7 to 17 are here, on `feat/relay-release-forms-spec`. Each of them
+leaves `make test` and `make lint` green, and `GOOS=<os> make lint` for
+each platform whose build-tagged files it touches (FLOW-17). Testing
+tasks name their tier (TEST-02) and follow TEST-01: pure-Go,
+table-driven tests that fail on the defect they guard, with no external
+dependency. Here, tier 0 is `make test` and the `driver-contract` job.
+Tier 1 is the `integration` workflow, which runs on this pull request
+because it reaches `driver/container/` and `cmd/`, and the `conformance`
+workflow (TEST-05). No pin under `tools/conformance/` moves (Decision
+15). A task that finds it must change a decision, an impact field, an
+area or a rule stops and reports it for Design (FLOW-06).
+
+**In `buildwarden/buildwarden-specs`**
+
+1. Bring the specs feature branch up to its trunk before any change.
+   `feat/relay-release-forms-spec` is at `70457f1`, an ancestor of
+   `program/componentization` (`286ca6e`, which has
+   `relay-conformance-timeout`'s harness `v0.2.1` from `main`). Merge
+   the trunk into the branch and push it with a plain push: no force,
+   and never to the trunk or `main` (FLOW-17, FLOW-20). This settles the
+   design's note that whichever of the two merged second takes the next
+   harness version. This item takes it: task 4's harness version comes
+   after `v0.2.1`.
+2. Write `relay-release-forms/v1.md` with every requirement numbered
+   `FORM-1` onward. Use the specs repository's sections in its order, as
+   **Seam 8's document, section by section** lays them out
+   (LOOP-02, GLOBAL-08, TEST-05):
+   - **Scope and roles**: the release and the launcher, and what is
+     outside them.
+   - **Transport**: no binding to GitHub, to one host or to one
+     producer.
+   - **Messages and fields**:
+     - the manifest member by member (Decision 3): no `producer` or
+       `official` member, and sizes and digests as information only;
+     - the binaries, platforms and roles (Decision 2): the Linux pair a
+       SHOULD of a general release, a release conforming for the
+       platforms it carries, plain static files, modes per binary, and
+       an open role vocabulary with `binary` the core's only role;
+     - the shape entry's common members and the naming and document of
+       shapes (Decision 7): no trust root or check of a shape's own, and
+       none defined;
+     - the binary entries `binary:<os>/<arch>` and when a release makes
+       one available (Decision 8): `native` resolved by the driver,
+       reserved names that no shape takes;
+     - sources and the named checks `none`, `manifest` and
+       `sha256:<hex>`, as launcher requirements (Decision 4): the
+       single-binary source with its platform from the executable
+       header, `sha256:` checked against the binary itself, `manifest`
+       refused, no producer required, and a failed check never a reason
+       to try anything else;
+     - the launch interface (Decision 5): no defaults, and refusal on
+       stderr before serving;
+     - the environment requirements (Decision 6).
+   - **Ordering**, **Errors**, **Limits**, **Versioning** and
+     **Conformance**, as that list gives them.
+   - **Known divergences**: the Go relay's (Decision 14).
+
+   Each requirement keeps GLOBAL-12's posture: nothing ranks a producer
+   or an official build. RELAY-03 is Decision 6's entropy requirement,
+   and RELAY-08 and BOOT-06 bound what the launch interface takes.
+   Decision 5 refers to CLAIM-2, CLAIM-5, CLAIM-10 and CLAIM-28 without
+   changing `relay-claim`.
+3. Add the directory's other documents and its package
+   (TEST-05, GLOBAL-08, LOOP-02):
+   - `relay-release-forms/v1.manifest.schema.json` (Decision 3), with an
+     example manifest that the document's examples are checked against;
+   - `not-machine-checked.txt`, which lists Decision 6's requirements and
+     Decision 4's launcher requirements, each with its reason (b13);
+   - `CHANGELOG.md` from `## v0.1.0`;
+   - the package `doc.go`, `spec.go` and `spec_test.go`, which embed the
+     document as the other six directories do, and `go.mod`;
+   - `Makefile`'s `SPECS` and `go.work`'s `use` list;
+   - `README.md`: the index row (seam 8, `relay-release-forms`, `FORM`,
+     not yet released), the `release` role in the conventions, and no
+     row in **Implementations** (the Go relay is a known divergence).
+
+   If `speccheck docs` does not yet read a `v1.<name>.schema.json` with
+   its example for a new directory, extend it under
+   `conformance/internal/speccheck` with its own test. `make check-docs`
+   is green over seven directories. `.github/` is not touched: b14 and
+   Decision 16 leave it to Jeff (FLOW-07). Tier: the specs repository's
+   CI.
+4. Change the harness in `conformance/` (TEST-05, TEST-01, GLOBAL-12):
+   - the `release` role in the target format: a `[release]` table that
+     names the release's source, a path or an `https` URL, validated with
+     its own refusals in `target`'s tests;
+   - a release model that reads a manifest and its files;
+   - in-process fixture releases: one that conforms, and one for each
+     fault the cases look for (a manifest the schema refuses, a missing
+     file, a wrong size, a wrong digest, a binary without its platform's
+     file);
+   - a fixture relay binary from the harness's own relay stand-in
+     (`conformance/relay`), built to take Decision 5's arguments and
+     token, for the launch cases.
+
+   The target names no producer, and the harness holds no digest of
+   anyone's release. The harness's next minor version goes at the head
+   of `conformance/CHANGELOG.md` and on `go.work`'s `replace` line,
+   with each specification's `go.mod` raised as `speccheck release
+   -program` requires. Tests are the harness's `go test`. Tier: the
+   specs repository's CI.
+5. Write seam 8's suite in `relay-release-forms/cases/` and
+   `cmd/bw-conformance-relay-release-forms/` (TEST-05, TEST-01, b13).
+   The suite has these cases:
+   - the manifest is valid against its schema;
+   - each file is present with the size and SHA-256 its own manifest
+     states;
+   - each platform the release carries has its file, and no platform is
+     required;
+   - for the binary built for the harness's host, a host-mode start on
+     Decision 5's interface, in the Linux sandbox with the `exec`
+     launcher, that serves its claim endpoint and refuses a request
+     without its token;
+   - refusal to start without each required argument, or with no token.
+
+   Each case passes against the conforming fixture and fails against
+   its own faulty one. The coverage check holds every `FORM-n` either
+   named by a case or listed in `not-machine-checked.txt`. The suite is
+   one an operator runs on any release, their own build included, and
+   not a check a launcher makes. Tier: the specs repository's CI, with
+   the launch cases on Linux.
+6. Get the specs repository green and push it (FLOW-17, FLOW-20,
+   FLOW-08):
+   - `make check` passes with `PROGRAM` set, as CI sets it for a pull
+     request into `program/**`;
+   - the branch is pushed at each green checkpoint.
+
+   Its pull request into `program/componentization` is opened when
+   Publish opens the item's pull requests (FLOW-03), and it merges
+   before the home's (`merge_first`). `relay-release-forms/v0.1.0-dev.1`
+   is not tagged by this item until the workflows know the directory
+   (Decision 16, b14).
+
+**In `buildwarden/buildwarden`**
+
+7. Change `specs/driver-contract/v1.md` for Decisions 8 and 9, as
+   **The driver contract's change** gives it, with the requirements
+   numbered after `DRV-70` (from `DRV-71`) and after `DRV-C12` (from
+   `DRV-C13`) (GLOBAL-08, GLOBAL-09, GLOBAL-10, GLOBAL-11, GLOBAL-12,
+   UX-04, LOOP-02, TEST-05). The changes are:
+   - in `describe`'s table, `capabilities.relay_shapes`, with its syntax
+     and no-repeat requirement and the no-`native` rule for a driver
+     whose relay is not on its host;
+   - in **The common keys of version 1**, the rows `relay_shapes`,
+     `relay_source` and `relay_verify`, with `relay_verify`'s default
+     `none`;
+   - the configuration requirements (an undeclared or repeated entry,
+     `native` and a concrete architecture never matching, and a
+     `relay_verify` value that is not named), each a `fixable` error
+     naming the file and the key at DRV-C7's points;
+   - the build requirements:
+     - the release comes from `relay_source` or the stated default,
+       used exclusively, and an unreadable source is an error with no
+       other source tried;
+     - only what `relay_verify` asks is checked;
+     - resolution in order, with `native` resolved to the architecture
+       of the relay's machine;
+     - no next entry after a failed check or recipe;
+     - when no entry is available, a `fixable` error naming the list,
+       where it was set and the source, with no implicit fallback;
+     - nothing reused from an earlier source after a change of source
+       (Decision 9's last bullet);
+     - the `relay` metadata of Decision 11 is a MAY;
+   - seam 8's row in **What a driver needs besides this contract**,
+     naming `relay-release-forms` in the specs repository for the
+     binary, the release and the environment, and each shape's own
+     document;
+   - rows in **Requirements that are not machine-checked** for the build
+     requirements, since the suite sees no relay.
+
+   `v1.schema.json` gains the capability (an array of unique strings,
+   each `<name>/v<N>` or `binary:<os>/<arch>`) and nothing else. It is
+   copied unchanged to `cmd/warden/driver-contract-v1.schema.json` and
+   `conformance/driver/v1.schema.json`, whose tests compare the copies.
+   The book's `docs/book/src/specs/driver-contract/v1.md` includes the
+   document and needs no edit.
+8. Add `relay_shapes`, `relay_source` and `relay_verify` to `cmd/warden`'s
+   `commonKeys` in `drivercall.go`, so that `checkKeyPlace` accepts a
+   driver that lists `driver.relay_shapes` and refuses
+   `driver.<name>.relay_shapes` as a common key's override (Decisions
+   8 and 9, DRV-38, DRV-C4). `warden` reads none of the values. This
+   also needs the design's note "`cli` is reached only by the embedded
+   schema copy" read as "and its list of the common keys", which is
+   still in the `cli` area. Tests, tier 0: `drivercall_test.go` cases
+   for the three keys accepted under `[driver]` and refused as an
+   override, and the schema-copy test (TEST-01).
+9. Add the optional `relay` member to `specs/metadata-environment/v1.md`
+   and `v1.schema.json` (Decision 11, RELAY-05, GLOBAL-12, GLOBAL-08):
+   - its fields are `version`, `path` (a shape's name or a binary entry
+     as given), `recipe` (`<driver>/<recipe>`), `source` and
+     `manifest_sha256` (64 lowercase hex), every one optional;
+   - a paragraph says the member is unsigned by construction (record
+     metadata is outside the signature input), driver-attested, never
+     needed by a reader to read or verify a ledger, and says nothing of
+     whether a relay is trustworthy;
+   - no member names a producer or an official build;
+   - the `$id` does not change.
+
+   No relay code and no claim field changes (CLAIM-28). Tier 0: tier
+   1's `schema-doc` check holds the pair together.
+10. Rework K1's `driver/relaysource` vocabulary (FLOW-06, Decision 13,
+    GLOBAL-12):
+    - `RelayForm` becomes `Shape`, an open `<name>/v<N>` string, and
+      its four constants go;
+    - `BinaryEntry` (`OS`, `Arch`) is parsed from and printed as
+      `binary:<os>/<arch>`, with `native` resolved by the driver to its
+      relay's host architecture;
+    - `Relay.Form` becomes `Relay.Shape`, and `Bundled` and `Path` take
+      a `Shape`;
+    - the roles keep `binary` as seam 8's, and `kernel`, `initramfs`
+      and `disk` are marked as the VM drivers' provisional roles;
+    - `RelayFile.SHA256` becomes `Want`, set only by a configured check;
+    - `Relay.Verify` checks only `Want`, with the message Decision 13
+      gives (the file, its source, and the `relay_verify` setting and
+      file that asked), and no "published" wording;
+    - the package comment cites seam 8 and says it is not adopted here
+      yet (Decision 15).
+
+    In `driver/container/container.go` and `relay_source_test.go`,
+    `relaysource.RelayOCIImage` becomes a provisional shape local to the
+    driver, `go-relay-oci` (a known divergence, not a shape of seam 8).
+    The container driver's behaviour does not change: it never set a
+    digest (Cross-driver impact). Tests, tier 0, in
+    `relaysource_test.go`, kept TEST-01:
+    - `BinaryEntry` parse and print round-trips;
+    - the refusals for a bad OS, architecture or form;
+    - `Verify` refuses a mismatched `Want`;
+    - a release whose files state digests, with no check configured, is
+      used without hashing anything, with paths that would fail if read.
+
+    Tier 1: the `integration` workflow on the pull request.
+11. Add the kit's check, release and resolver in `driver/relaysource`
+    (Decisions 4, 8, 9 and 13, GLOBAL-10, GLOBAL-11, GLOBAL-12, UX-04):
+    - `Check`, parsed from `relay_verify`: `none`, `manifest`, or
+      `sha256:` followed by 64 lowercase hex digits; any other value is
+      refused as `fixable`;
+    - `Release`, an interface for what a source's release carries for a
+      platform: its shapes, its binaries by OS and architecture, the
+      digests it states (information), and the digest of its manifest or
+      single binary;
+    - the source interface through which a driver or an integrator adds
+      a kind of source;
+    - a single-binary release whose platform is read from the executable
+      header with `debug/elf`, `debug/macho` and `debug/pe` (format and
+      machine), never from the name, and whose unreadable header is a
+      `fixable` error naming the file and the source;
+    - applying a `Check` to a release:
+      - `none` sets no `Want`;
+      - `manifest` sets each used file's `Want` from the stated digest,
+        and is refused as `fixable` for a single-binary source, naming
+        the source;
+      - `sha256:` compares the operator's digest with the manifest's (or
+        the single binary's) first, then works as `manifest`;
+      - each failure names the file, the source and the configuration;
+    - the resolver: it takes the preference list and where it was set,
+      the compatible entries, the relay host's architecture and a
+      `Release`, and returns the first available entry. When none is
+      available it returns the `fixable` error naming the list, where it
+      was set and the source. It has no fallback and no fallback reason.
+
+    Reading a manifest and fetching a release are not written here
+    (Decision 13). Tests, tier 0, table-driven (TEST-01):
+    - every order of shapes and binary entries;
+    - `native` resolved to a given architecture and never matching a
+      concrete entry;
+    - a single-binary source's platform from ELF, Mach-O and PE fixture
+      headers, and an unreadable header;
+    - the no-entry error's text;
+    - a failed configured check after which no later entry is consulted
+      (a `Release` fake that records calls);
+    - `Check` parsing;
+    - the single-binary `manifest` refusal and `sha256:` on the binary.
+12. Change `driver/drivercmd` (Decisions 8, 9 and 13, DRV-C4, DRV-C7,
+    UX-04):
+    - `Capabilities` gains `RelayShapes`, reported in `describe`;
+    - `describe` refuses, as it does the existing capability checks, an
+      entry that matches neither `<name>/v<N>` nor a binary entry, and a
+      repeat;
+    - `commonKeys` gains `relay_shapes` (a string list), `relay_source`
+      and `relay_verify` (strings), and `checkPlace` gives each common
+      key its type instead of requiring an age;
+    - the kit checks the three keys at DRV-C7's points: an entry that is
+      not literally a compatible entry, or a repeat, is refused naming
+      the file, the key and the compatible entries; a `relay_verify`
+      value is parsed by `relaysource`'s `Check`, plus the checks the
+      driver's `usage` names.
+
+    Tests, tier 0, in `drivercmd_test.go`, kept TEST-01: `describe` with
+    the capability, its refusals, each key's refusal and message, and
+    `native` against a concrete entry.
+13. Change the driver suite in `conformance/driver/` (Decisions 8, 9 and
+    13, TEST-05, LOOP-03, b13):
+    - `commonKeys` in `contract.go` gains the three keys, each with its
+      type, so the static checks and `unownedFile` handle them;
+    - a static case checks `capabilities.relay_shapes`'s syntax and that
+      no entry repeats;
+    - probe cases check the three keys' refusals: an undeclared entry, a
+      repeat, `binary:linux/amd64` against a declared
+      `binary:linux/native`, a `relay_verify` value that is not named,
+      and a `relay_source` that is not a string;
+    - the fake (`conformance/driver/fake`) declares two compatible
+      entries, a shape (`conformance-shape/v1`) and
+      `binary:linux/native`, lists and reads the three keys, and refuses
+      as the contract says.
+
+    `TestRequirementsCovered` holds every new `DRV-n` and `DRV-C<n>`
+    either named by a case or listed as not machine-checked. Tier 0:
+    `make test` and the `driver-contract` job on three platforms.
+14. Update the book's configuration page and the kit's entries
+    (UX-01, FLOW-15):
+    - `docs/book/src/guide/configuration.md`: the three common keys in
+      the `[driver]` example and in the sentence that lists the common
+      keys, with `relay_verify`'s default `none` stated, `relay_shapes`'
+      and `relay_source`'s defaults as each driver's own, and the fact
+      that no driver reads them yet;
+    - `docs/book/src/contributing/structure.md`: the `driver/relaysource/`
+      lines (65 and 201), which gain the shape and binary-entry
+      vocabulary, the check, the release interface and the resolver, and
+      drop "its verification" as a default.
+
+    `overview.md` owes no change. No component's flow changes, and the
+    container flow's "resolve the relay image (driver/relaysource) and
+    verify it" is still `Relay.Verify`, which checks nothing unless a
+    check is configured. Implement confirms the line still holds after
+    task 10.
+15. Amend `docs/design/componentization.md` (b8, FLOW-20, GLOBAL-12). Make
+    the seven rewordings of **Amendments to the umbrella design** as
+    approved: seam 8's row, the M6 row, the Later sentence, the RELAY-04
+    rule-table row, Defaults and overrides, the Cross-driver heading,
+    and the sentence below the table. Locate each by its text, since the
+    trunk's line numbers may have moved from `75306b5`. Add the dated
+    **Amendments** entry in the form that section gives. The subsection
+    **BuildWarden is a reference implementation** and Decision 11 are not
+    touched.
+16. Run the gates and push (FLOW-17, TEST-01, TEST-02, TEST-05):
+    - `make test`, `make lint`, and `GOOS=<os> make lint` for any
+      platform whose build-tagged files a task touched;
+    - push `feat/relay-release-forms-spec` here at each green
+      checkpoint, never `main` or the program trunk, and never with
+      force;
+    - tier 1 `integration` and `conformance` stay green on the pull
+      request.
+
+    Once the specs pull request has merged, Publish points task 7's
+    seam 8 link at the document on the specs program trunk if it was
+    written against the feature branch.
+17. At Publish: write the design's **Consolidation** and **Archive
+    summary** and archive the design (FLOW-10, FLOW-12, FLOW-15). Once
+    `relay-release-forms/v0.1.0-dev.1` is tagged after Jeff's workflow
+    change (b14), the loop files `adopt relay-release-forms at
+    v0.1.0-dev.1` for this repository: the pin, GLOBAL-08's list, tier
+    1's `seams`, the book's seams row and the manifest reader (Decision
+    15, LOOP-07, FLOW-20). That filing is not a task of this item's
+    Implement.
+
+**Checked against the design.** Every Decision has a task. Decisions 1
+to 7 and 14 are tasks 2 and 3. Decision 8 is tasks 2, 7, 11, 12 and 13,
+and Decision 9 is tasks 7, 8, 11, 12 and 13. Decision 10 has no task,
+since recipes are M6's. Decision 11 is task 9, Decision 12 is task 15's
+M6 row, Decision 13 is tasks 10 to 12, Decision 15 is task 17, and
+Decision 16 is task 6.
+
+Every item of **What the item builds** has a task: the specs repository
+in tasks 3 to 6, the driver contract and its copies in tasks 7 and 8,
+the environment metadata in task 9, `conformance/driver/` in task 13,
+the kit and the container driver in tasks 10 to 12, the book in task 14,
+and the umbrella in task 15. Every case in the **Validation plan** is in
+tasks 5, 10 to 13 and 16.
+
+Two tasks go further than **What the item builds** lists, and each
+carries out a Decision inside a declared area. Task 8 adds the three
+keys to `cmd/warden`'s list of common keys, which Decisions 8 and 9
+need. Task 14 updates `structure.md`'s two lines, which describe the kit
+that Decision 13 changes.
 
 ## Design review
 
