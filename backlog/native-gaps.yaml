@@ -1281,6 +1281,8 @@ gaps:
       feat/workdir-in-context is design only, held under FLOW-20 (q1).
       2026-11-29 (host:macos-finch/macbook.attended-20261129T131839Z, Jeff present, main 89b6de32): not run.
       feat/workdir-in-context is still 24376c04 (design only), held under FLOW-20 (q1).
+      2026-11-30 (host:macos-finch/macbook.20261130T190152Z, unattended, main 7af045ec): not run.
+      feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1338,6 +1340,12 @@ gaps:
       scheduled run fails only while the stored OAuth token has expired and cannot be refreshed. Needs Jeff:
       a long-lived credential for the launchd job. wf next offers no step (every item waits on a human step);
       native-push.sh still unexercised; no run with the session remote unset.
+      2026-11-30 (host:macos-vz/macbook.20261130T190152Z, unattended, main 7af045ec): a wrapper-started run at
+      19:01:52Z, after the attended session refreshed the keychain credential, authenticated and ran: the
+      wrapper's gate found work and its prompt named no stale host, leftover, unfinished run or due tag. wf next
+      offered no step to any of this machine's six hosts (five items blocked on human or cloud steps, none
+      led), so native-push.sh is still unexercised, and no run with the session remote unset. The long-lived
+      credential is native-wrapper-api-key-auth (intake b070b7f9).
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1583,6 +1591,12 @@ gaps:
       "session ended unfinished" (90563d42), and the gate stamp again did not move (gate-macbook.json still
       2026-11-25T12:40:15Z); its gate named three gaps. No leftover saved (the session changed nothing), so the
       hand-on is still unobserved; (2) and (3) not isolated. Kept open. Log: native/macos-any/2026-11-30/.
+      2026-11-30 (host:macos-any/macbook.20261130T190152Z, unattended, main 7af045ec): (1) this wrapper-started
+      run's prompt named no unfinished run or leftover, consistent with the two failed runs having changed
+      nothing; the hand-on is still unobserved. (2) not isolated: program/componentization is still 77cd2c27
+      (2026-11-29T14:58Z) and the workflow branch moved since. (3) .scratch/ is empty and no local branch
+      (feat/build-link-subnet, feat/jks-test-skip-without-jdk, feat/vz-image-prepare-refresh,
+      fix/qemu-prepare-seed-removable) is a program item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open
