@@ -1,3 +1,2 @@
 podman 10.88.0.0/16 
-warden-k3v9x2ab 100.64.87.0/29 
-warden-dual 100.64.87.8/29 fd00:dead:beef::/64 
+warden-csxhr-sample 100.64.250.0/29 

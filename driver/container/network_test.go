@@ -506,8 +506,9 @@ func TestScanBlocksFixable(t *testing.T) {
 }
 
 // Each runtime's template reaches the inspect, and parses that runtime's
-// output: docker's sample is docker 29.9.3's, finch's and podman's follow
-// their documented formats until the native captures replace them.
+// output: docker's sample is docker 29.9.3's, finch's is finch v1.19.0's
+// (macos-finch case 5) and podman's is podman 5.8.9's (container-any case
+// 3).
 func TestNetworkTemplates(t *testing.T) {
 	const ipam = "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}"
 	for _, tc := range []struct {
@@ -520,12 +521,10 @@ func TestNetworkTemplates(t *testing.T) {
 			"warden-k3v9x2ab": {"100.64.87.0/29"},
 		}},
 		{"finch", ipam, map[string][]string{
-			"bridge": {"10.4.0.0/24"}, "host": nil, "none": nil,
-			"warden-k3v9x2ab": {"100.64.87.0/29"}, "warden-dual": {"100.64.87.8/29"},
+			"bridge": {"10.4.0.0/24"}, "warden-csxhr-sample": {"100.64.250.0/29"},
 		}},
 		{"podman", "{{.Name}} {{range .Subnets}}{{.Subnet}} {{end}}", map[string][]string{
-			"podman": {"10.88.0.0/16"}, "warden-k3v9x2ab": {"100.64.87.0/29"},
-			"warden-dual": {"100.64.87.8/29"},
+			"podman": {"10.88.0.0/16"}, "warden-csxhr-sample": {"100.64.250.0/29"},
 		}},
 	} {
 		t.Run(tc.rt, func(t *testing.T) {
@@ -565,6 +564,14 @@ func TestNetworkTemplates(t *testing.T) {
 	}
 	if _, err := inspectTemplate("lxc"); err == nil {
 		t.Error(`inspectTemplate("lxc") succeeded; want an error`)
+	}
+}
+
+// A dual-stack network keeps its IPv4 subnet only: the driver allocates IPv4.
+func TestParseSubnetsDualStack(t *testing.T) {
+	nets, err := parseSubnets("warden-dual 100.64.87.8/29 fd00:dead:beef::/64 \n")
+	if err != nil || len(nets) != 1 || fmt.Sprint(nets[0].subnets) != "[100.64.87.8/29]" {
+		t.Errorf("parsed %+v, %v; want warden-dual with 100.64.87.8/29 only", nets, err)
 	}
 }
 
