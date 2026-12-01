@@ -1289,6 +1289,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
       2026-11-30 (host:macos-finch/macbook.20261130T232637Z, unattended, main 6942cc7c): not run.
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-11-30 (host:macos-finch/macbook.attended-20261201T011415Z, Jeff present, main 265d0b91): not run.
+      feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1620,6 +1622,11 @@ gaps:
       program trunk or a waiting branch moved", but main moved (#158) while program/componentization is still
       77cd2c27. (3) .scratch/ held nothing at start (this run's own worktree and scratch directories are removed at
       Close); no local branch is a program item's. Kept open.
+      2026-11-30 (host:macos-any/macbook.attended-20261201T011415Z, Jeff present, main 265d0b91): (2) not isolated again:
+      main moved with #159 (265d0b91) and program/componentization moved only by the sync that merged it
+      (#161, e2df460a), so a program-trunk-only move needs a program PR merged with main still. (1) no
+      unfinished run since the last note; (3) .scratch/ holds no worktree and no local branch is a program
+      item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open
