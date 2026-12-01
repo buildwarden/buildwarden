@@ -91,10 +91,9 @@ None.
 
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps spent |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | native-cleanup-done-items | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud, leased to cloud/20261201T185400Z) | - | [#166](https://github.com/buildwarden/buildwarden/pull/166) | 3 |
-| 4 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 |
-| 5 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 |
-| 6 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 |
+| 3 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 |
+| 4 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 |
+| 5 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 |
 
 ## Workers
 
@@ -142,9 +141,9 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 | Pri | Item | Kind | Repositories | Areas |
 |---|---|---|---|---|
-| 2 | wf-state-migration-step | process | buildwarden/buildwarden | - |
-| 3 | program-land | process | buildwarden/buildwarden | - |
-| 7 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared |
-| 8 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared |
-| 9 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared |
-| 10 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay |
+| 1 | wf-state-migration-step | process | buildwarden/buildwarden | - |
+| 2 | program-land | process | buildwarden/buildwarden | - |
+| 6 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared |
+| 7 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared |
+| 8 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared |
+| 9 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay |
