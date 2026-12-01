@@ -564,6 +564,18 @@ changes in `tools/workflow/native/`.
 
 ## Design review
 
+- r1, 2026-12-01: approved at `719057d` (Jeff, attended, `workflow-human`
+  item 3; read from the published page at that commit). Decisions D1 to D7
+  as written; no change folded in.
+  - rule change FLOW-03 approved at `719057d`
+  - rule change FLOW-08 approved at `719057d`
+  - rule change FLOW-16 approved at `719057d`
+  - rule change FLOW-20 approved at `719057d`
+  - Assumptions: q1 (a) recorded or detected; q3 (a) the tier-2 report stays
+    keyed to the exact PR head; q4 (a) a consumable's base is its highest
+    reachable tag, a due record counting, an untagged module directory
+    starting at `-dev.1`; q2, q5 and q6 (a) as stated. All confirmed.
+
 ## Consolidation
 
 ## Rollback notes
