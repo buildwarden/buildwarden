@@ -15,7 +15,7 @@ source: 'windows-desktop attended native session 20261201T062253Z, reading nativ
 pr:
   number: 166
   ci: pending
-  head: e646f2adfbff55b3e17bf7dd088f435c4c3c15ee
+  head: 5fb486e15eb2a02d8242b9b79e1a4a6ec53dba51
 steps:
   - id: x1-design
     phase: 1
