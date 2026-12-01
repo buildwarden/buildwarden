@@ -493,3 +493,61 @@ Evidence, from the verifiers' re-check:
 Not done: the audit's probe step for `wf-design` (check a design's factual
 claims before review), which both verifiers supported, was not in this
 unit.
+
+## Stage 2: review and consolidation findings are fixed where they are found (C06)
+
+Before this stage nothing routed an open tier-2 MUST at the end of Review:
+`wf-review.md` said "the tick sends MUST findings back to `wf-implement`",
+the tick's procedure named only a red tier 1, and Review's done-when asks
+for a report, not for its findings. Consolidation could fix "wording and
+terminology" only, so anything else was a return to Implement and a replay
+of review, guide, merge-main and consolidate; and what consolidation did
+commit was reviewed by nobody.
+
+Now (FLOW-06, FLOW-10):
+
+- One routing rule, in the tick's step 4: no review ends on a red tier 1
+  or an open finding of severity `MUST`. `wf-implement` is dispatched with
+  the report for the fix and `wf-review` again on the delta, inside the
+  same step. An open MUST gets one such round; one still open after it
+  goes to the PR body (LINT-03: tier 2 never blocks on its own), or is
+  deferred on a program item as before.
+- A review after a fix or a consolidation judges the delta: tier 1 on the
+  whole diff, tier 2 with full judgment on the branch's own commits since
+  the last report's head, earlier findings carried with their status. A
+  review after a return to Design reads the whole diff.
+- `f6-consolidate` and a feature's refresh fix in place what meets none of
+  FLOW-06's test (a duplicated helper, a missing planned test, a test's
+  timing), up to 150 added plus removed lines outside `docs/design`,
+  re-running `make lint` and `make test`, each fix a `Fixed in
+  consolidation` line. Past the cap the rest returns to Implement.
+- When a consolidation's or refresh's own commits change any file but the
+  item's design document, `wf-publish` returns `review-delta` and the tick
+  dispatches `wf-review` on the delta before the step ends, on the first
+  pass too. This is an instruction inside the step, not a seeded step: it
+  needs no change to the step templates or to `Back()` (stage 3), and
+  in-flight items keep their steps.
+
+Kept: the first independent review in full; consolidation's own first
+pass, which found what review missed twice; a re-review of every fix
+commit; native validation and its return to Implement.
+
+Not done here (stage 3, `queue/phases.go`): a return to Implement still
+re-seeds the whole tail; replays the tick closes inline still count
+against the run budget; `Back()` still drops pending host steps; no path
+test decides guide, merge-main or consolidate.
+
+Evidence, from the verifiers' re-check: of the 10 returns to Implement, 3
+came from consolidation (firecracker-driver's `hashFile` duplicate,
+hyperv-relay-per-build-channel r2's missing plan-task-36 tests,
+relay-conformance-timeout's review MUST, which passed guide and merge-main
+first: 16 steps against an estimate of 8); each cost 5 to 6 counted steps
+and 7 to 14 minutes. In-step fixing already worked where it happened
+(firecracker's `f4-review`, hyperv r4 "Fixed in-step"). Fix rounds do
+carry defects: hyperv `f4-review-r4` found MUST M4 in a fix commit, and
+firecracker's consolidation commit 5914299 broke a specification against
+its schema, caught only because an unrelated return forced a re-review;
+hyperv's 5ac5532 changed `clean.go` in consolidation unreviewed. Hence
+the delta review. The verifiers' estimate is about 12 to 17 fewer counted
+steps over the record, not measured; the 5 returns from native validation
+are untouched.

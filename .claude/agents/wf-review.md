@@ -10,7 +10,15 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
 
 1. Scope: `git diff origin/<trunk>...<branch>` only (LINT-04), in each
    repository the item has a branch in (its `work`, in the clones at
-   `.dev/checkouts/<owner>/<name>`), each against its own trunk.
+   `.dev/checkouts/<owner>/<name>`), each against its own trunk. A
+   review after a fix or a consolidation is of the delta: when
+   `reports/<feature>/` has a report whose head is an ancestor of the
+   branch head, and the item's history has no `back to design` since,
+   tier 1 runs on the whole diff as below and tier 2 judges, in full,
+   only the branch's own commits since that head (`git log -p --no-merges
+   <that head>..HEAD --not origin/<trunk>`, and of a merge of the trunk
+   only its conflict resolution). Carry the earlier report's findings
+   into the new one, each with the status the delta leaves it.
 2. Tier 1: the fast gate each repository's profile file names (LOOP-01;
    here `make lint`, `make test`), and the `automated` checks that exist so
    far (LINT-02; Deep-dive #2 adds more; `dist/wf check`). Record each
@@ -64,9 +72,13 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
 5. Each finding in the JSON has a `status`: `open`, or `fixed`, `resolved`
    or `suppressed` once it is; never leave it out. The merge gate reads a
    finding with no status, or any other, as open (FLOW-08, point 5).
-   Fixing findings is not your job. Return the counts; the tick sends MUST
-   findings back to `wf-implement` and records the rest for the PR body, where the human acknowledges them at merge
-   (FLOW-08). Each MUST and SHOULD finding names the head it was found on.
+   Fixing findings is not your job. Return the counts and the report's
+   path. The tick has `wf-implement` fix a red tier 1 and each open
+   finding of severity `MUST` inside this step and dispatches you again
+   on the delta, once for a MUST; one still open after that, and the
+   rest, go to the PR body, where the human acknowledges them at merge
+   (FLOW-06, FLOW-08). Each MUST and SHOULD finding names the head it was
+   found on.
    On a program item's PR into its program trunk
    (`docs/development/program.md`, FLOW-20): a MUST finding
    still open after one fix round is deferred, a record of `-kind deferred

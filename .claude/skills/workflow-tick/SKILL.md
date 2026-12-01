@@ -262,8 +262,15 @@ spent:
 
    Steps may carry an `-r<n>` suffix after a return to an earlier phase. Give the agent
    the feature name, step id, the queue file path, the code checkout path, and
-   the workflow checkout path. In Review, a red tier 1 goes to `wf-implement`
-   for the fix and back to `wf-review`, inside the same step.
+   the workflow checkout path. No review ends on a red tier 1 or an open
+   MUST (a finding of severity `MUST`, not `MUST-review`, with status
+   `open` in the report `wf-review` wrote): dispatch `wf-implement` with
+   the report's path for the fix, then `wf-review` on the delta, inside
+   the same step. Tier 1 until green; an open MUST one fix round, and what
+   is still open goes to the PR body (FLOW-06), on a program item as
+   `wf-review.md` step 5 says. When `wf-publish` returns `review-delta`
+   from `f6-consolidate` or a refresh, dispatch `wf-review` on the delta
+   the same way before the step ends (FLOW-10).
    At a loop merge (`f7-merge`, or an `f6-merged-<n>` on a program trunk)
    the agent runs the gate under the claim (`wf check -step` fetches the
    program trunk and checks the branch against its head), merges at once,
@@ -279,8 +286,8 @@ spent:
      refresh, which the confirmation drops.
    - The agent returned `back-to-design`:
      `dist/wf back -state .dev/workflow -worker $W -feature F -why "<finding>"`.
-     Consolidation returning work the plan already covers adds `-to 3`
-     (back to Implement, FLOW-10). An agent that amended the design in
+     `back-to-implement` (consolidation or a refresh past its cap,
+     FLOW-10) adds `-to 3`. An agent that amended the design in
      place, recorded a deviation or asked Jeff with `wf declare -ask`
      returned nothing of the kind: the item stays in its phase (FLOW-06).
    - The agent returned `waiting on q<N>` with tasks left: `dist/wf release

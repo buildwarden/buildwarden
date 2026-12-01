@@ -10,7 +10,10 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
 1. Work the "Implementation plan" in order. Commit per task. First apply
    each answer in the queue file's `questions` that the branch does not
    carry yet: rework of a finished task is added to the plan as a task
-   citing its rule (FLOW-06).
+   citing its rule (FLOW-06). Dispatched with a review report (a fix
+   round inside Review or Publish): read its `.md` and fix tier 1 and each
+   open `MUST` finding it lists, nothing else; a fix that meets step 5's
+   test is Jeff's, as there.
 2. A user-facing change updates its reference docs in the same change (UX-01);
    a component-flow change updates its pseudocode in
    `docs/book/src/concepts/overview.md` (FLOW-15).

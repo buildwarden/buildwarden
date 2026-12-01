@@ -31,8 +31,18 @@ too.
   (`make deadcode`, duplication, `docs/book/src/concepts/overview.md`). A
   design that declares `seams` and has no **Specification changes** section
   gets it here, from what the branch changed (LOOP-02). Fix
-  wording and terminology here. Work beyond that goes back with `wf back
-  -to 3` and the finding; Implement sorts what it needs (FLOW-06). A
+  here what the pass finds that meets none of FLOW-06's test (what does
+  is a question, `wf-implement.md` step 5): wording and terminology, a
+  duplicated helper, a planned test that is missing, a test's timing.
+  Run `make lint` and `make test` again and add to the Consolidation
+  section, for each fix, `Fixed in consolidation: <what>, <commit>`. The
+  cap: a fix that would take `git diff --shortstat <the head the step
+  started on>..HEAD -- . ':(exclude)docs/design'` past 150 added plus
+  removed lines is not made; return `back-to-implement` with the
+  findings left. When
+  `git diff --name-only <that head>..HEAD` names any file but the item's
+  design document, return `review-delta` with the head: the tick has
+  `wf-review` judge the delta before the step ends (FLOW-10). A
   convention that should bind future work lands in this PR only as a rule
   change the design review approved; otherwise `wf back -to 1` for a review
   of it, or a follow-up item (FLOW-10, FLOW-14). Record the trial merge's
@@ -95,8 +105,9 @@ too.
   <merged trunk commit> -ci red -gates`,
   file the fix as the item's follow-up (FLOW-09) unless `main.yaml` already
   names one, record it with `-followup`, and return the step released.
-  Work beyond conflict fixes and wording goes back as in `f6-consolidate`;
-  before returning, convert the PR to a draft (`gh api -X POST
+  A feature's fixes, their cap and `review-delta` are as in
+  `f6-consolidate`, the merge commit not counted; before returning
+  `back-to-implement`, convert the PR to a draft (`gh api -X POST
   repos/<owner>/<name>/pulls/<n>/ccr/convert_to_draft`), which keeps it from being taken as ready
   (FLOW-10). Before the push, with a PR recorded: check that the PR is still
   open and unmerged (`gh api repos/<repo>/pulls/<n>`) and that

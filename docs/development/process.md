@@ -159,7 +159,7 @@ branch, the repositories it works in and what its design declares
 | 1 | Design | Design doc complete per FLOW-02; the queue records what it declares, and its areas cover what its other fields imply (FLOW-02); no unanswered blocking question (FLOW-07); whether it needs a design review decided (FLOW-19). |
 | 2 | Plan | The design review recorded as approved, or validly skipped, before planning starts (FLOW-19). Implementation and testing tasks listed, each citing the rules it must satisfy; rework of existing code is listed as explicit tasks. What the review decided unchanged since its last approval, when there is one (FLOW-19); a skipped review is rechecked by its skip criteria. |
 | 3 | Implement | Tasks done; the fast gate green (LOOP-01; here `make lint` and `make test`); reference docs updated in the same change (UX-01). |
-| 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04). |
+| 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04), after the fix round an open MUST gets (FLOW-06). |
 | 5 | Guide | User-facing narrative docs (guides, examples) written or updated, or, for each surface the design declares, the guide page that already covers it named in the design (`Guide: no change: <path> covers <surface>.`). |
 | 6 | Publish | Once the PR slot is free (FLOW-05): current `main` merged; consolidation section filled (FLOW-10, FLOW-15); design archived with its summary on the branch (FLOW-12); PR opened (no confirmation needed, FLOW-08) with CI green (FLOW-11); blocking native validation done (FLOW-09); each pull request its design names to merge first merged, and the loop has seen it (FLOW-08). |
 | 7 | Merge | The human merged the PR (FLOW-08). The loop confirms it, in an unattended run or in an attended session (FLOW-04); there is no step for the human to claim. The PR is ready for the merge only while its branch contains its trunk (FLOW-08); when that moves past it, a refresh step brings it up to date (FLOW-10). |
@@ -508,9 +508,16 @@ work needs a repository or a rule change the design does not have. The
 changed design then goes through a design review again, judged on its
 delta (FLOW-19), and planning adds any alteration of already-implemented
 code as explicit tasks. A feature that returns to Design more than twice
-escalates to a `human` step instead of looping again. A finding of
-Publish's consolidation or of a native validation returns the feature to
-Implement instead, with no new review. A return
+escalates to a `human` step instead of looping again.
+
+A red tier 1 and an open MUST finding of the review of the branch are no
+return: they are fixed inside the step that reviewed, and the review then
+judges the fix, tier 1 on the whole diff and tier 2 on the branch's
+commits since its last report. An open MUST gets one such round;
+one still open after it is listed in the PR body (FLOW-08), or deferred on
+a program item (FLOW-20). Publish's consolidation fixes in place or
+returns the feature to Implement (FLOW-10), and a failed native validation
+returns it to Implement (FLOW-09), neither with a new design review. A return
 drops every pending step of the phase it returns to and the pending
 template steps of later phases, which are seeded again on re-entry. Other
 pending steps of later phases stay, and Design reconciles them with the
@@ -657,8 +664,15 @@ only as a rule change the design review approved (FLOW-14); otherwise the
 feature goes back to Design for a review of it (FLOW-06), or the rule becomes a
 follow-up item. Rule changes go through the human's merge like any other change.
 
-When consolidation finds work beyond conflict fixes and wording, the feature goes
-back to Implement, where FLOW-06 sorts what the work needs.
+Consolidation, and a feature's refresh, fix in place what they find that
+meets none of FLOW-06's test: wording, a duplicate, a planned test that is
+missing, a test's timing. The gates run again and each fix is a line of
+the consolidation section naming its commit. Past 150 added plus removed
+lines outside the design documents, the work left goes back to Implement.
+When the step's own commits, its merge of the trunk apart, change any
+file but the item's design document, the review judges the branch's
+commits since its last report before the step ends, on the first pass
+too, and routes what it finds as Review does (FLOW-06).
 
 A PR that waits for the human's merge may be merged only while its
 branch contains its trunk (FLOW-08). Whenever a trunk has moved past the

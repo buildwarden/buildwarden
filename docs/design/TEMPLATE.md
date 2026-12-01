@@ -152,8 +152,9 @@ file, why it is kept>`.
 ## Consolidation
 
 Filled in at Publish (FLOW-10, FLOW-15): features landed since the fork,
-terminology aligned, abstractions shared, seams reconciled, rules proposed, and
-the dead-code, duplication and overview sweep.
+terminology aligned, abstractions shared, seams reconciled, rules proposed, the
+dead-code, duplication and overview sweep, and one line per fix made here:
+`Fixed in consolidation: <what>, <commit>`.
 
 ## Rollback notes
 
