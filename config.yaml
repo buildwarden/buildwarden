@@ -59,4 +59,3 @@ limits:
   waiting_on_human: 8      # FLOW-05: items in progress waiting on the human at which no queued feature starts; 8 when unset
 
 lease_minutes: 120         # a claimed step's lease; an expired lease may be reclaimed (FLOW-04)
-runaway_factor: 2          # a feature escalates to the human at this multiple of its step estimate (FLOW-13)
