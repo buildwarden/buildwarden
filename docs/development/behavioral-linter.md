@@ -44,12 +44,9 @@ that lets the docs double as the linter's ruleset.
   a schema change with no doc change (RELAY-05); an input mutation not landing under
   `inputs/` (ORCH-02).
 - **Tier 2, judgment:** the agent evaluates the `agent-judgment` rules against
-  what the change ships. Whether a change followed the development loop
-  (queue state, report format, branch and push hygiene, a design's
-  agent-amended lists and wording, FLOW-06) is tier 1's and the loop's own
-  tooling's, and is no tier-2 finding; of the process rules tier 2 judges
-  the agent part of FLOW-02, FLOW-06, FLOW-14, FLOW-15, LINT-08, LOOP-01
-  to LOOP-03 and PROFILE-01.
+  what the change ships. Whether a change followed the development loop is
+  tier 1's and the loop's own tooling's, and is no tier-2 finding;
+  `wf-review.md` names the process rules tier 2 still judges.
 
 Hybrid rules split: the mechanical half runs in tier 1, the judgment half in tier 2.
 Implementing the tier-1 checks is Deep-dive #2.
@@ -66,11 +63,10 @@ explicit human sign-off (acknowledge, or dismiss with a recorded reason) before 
 release proceeds. A MUST names the trigger that reaches the defect; a finding
 the agent can name no trigger for is a SHOULD, except under GLOBAL-06, a SEC
 rule, RELAY-01 to RELAY-03 or RELAY-05, and one with a trigger keeps its
-rule's severity however unlikely. SHOULD findings are
-informational and are listed for the human once: one the agent marks a
-`defect` (wrong behaviour a user can reach) is fixed with the MUST findings of
-its report, or in one round when a full pass (LINT-04) has none; any other is a
-`note` and starts no work. The agent never auto-blocks, never auto-approves
+rule's severity however unlikely. SHOULD findings are informational and are
+listed for the human once; the agent marks each a `defect` (wrong behaviour
+a user can reach) or a `note`, and FLOW-06 says which get a fix round. The
+agent never auto-blocks, never auto-approves
 trunk, and never dismisses a MUST finding.
 
 Per PR, the sign-off is the human's merge (FLOW-08): the PR body lists the
@@ -103,12 +99,10 @@ it cheap and focused, the same spirit as gofmt-on-touched-lines
 (GLOBAL-02).
 
 Tier 2 judges a feature's whole diff once. A later review judges, in full
-and as new code, only what the branch gained since the last reviewed head
-(fixes, consolidation, merge resolutions, a human's commits): whether the
-findings are closed, whether the delta breaks a rule, and whether it still
-matches the design's decisions. The whole diff is judged a second time only
-after a return to Design, or once when the first diff had over 100 files or
-10,000 changed lines. Tier 1 runs on the whole diff every time.
+and as new code, only what the branch gained since the last reviewed head,
+whoever committed it. The whole diff is judged a second time only after a
+return to Design, or once when the first diff had over 100 files or 10,000
+changed lines. Tier 1 runs on the whole diff every time.
 
 ---
 
@@ -123,11 +117,7 @@ severity. Findings are suppressible with a recorded reason so a re-run does not 
 an already-adjudicated item.
 
 A report holds findings only: no entry for a rule the change keeps. A later
-review of the same feature adds to its report: new findings in full, each
-earlier one still open or just closed as one line, nothing else. The agent
-fixes text and formatting itself (a document's sentence, a design's
-wording, gofmt, line length; nothing in a specification) and records each
-such fix; any change to code is the implementer's and is reviewed.
+review of the same feature adds to its report (`wf-review.md` step 5).
 
 ---
 

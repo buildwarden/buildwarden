@@ -1,10 +1,9 @@
 ---
 # Copy this file to docs/design/<feature>.md. See FLOW-01, FLOW-02 and FLOW-12 in
 # docs/development/process.md. Delete comments once filled in.
-# A design states decisions; mechanism is the implementer's (FLOW-06). With no
-# seams, security_boundary none and alters_relationships false, aim at one
-# page: Problem, Decisions and Validation plan carry it, and every other
-# section that applies is a line or "None".
+# With no seams, security_boundary none and alters_relationships false, aim at one
+# page: Problem, Decisions and Validation plan carry it, and every other section
+# that applies is a line or "None".
 feature: <feature-slug>
 status: draft            # draft | active | archived
 drivers: []              # container, qemu, vz, hyperv, firecracker; or [interface]

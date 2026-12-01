@@ -34,15 +34,13 @@ too.
   here what the pass finds that meets none of FLOW-06's test (what does
   is a question, `wf-implement.md` step 5): wording and terminology, a
   duplicated helper, a planned test that is missing, a test's timing.
-  Run `make lint` and `make test` again and add to the Consolidation
-  section, for each fix, `Fixed in consolidation: <what>, <commit>`. The
-  cap: a fix that would take `git diff --shortstat <the head the step
-  started on>..HEAD -- . ':(exclude)docs/design'` past 150 added plus
-  removed lines is not made; return `back-to-implement` with the
-  findings left. When
-  `git diff --name-only <that head>..HEAD` names any file but the item's
-  design document, return `review-delta` with the head: the tick has
-  `wf-review` judge the delta before the step ends (FLOW-10). A
+  Run `make lint` and `make test` again and add `Fixed in consolidation:
+  <what>, <commit>` to the Consolidation section for each fix. Make no
+  fix that takes `git diff --shortstat <the head the step started
+  on>..HEAD -- . ':(exclude)docs/design'` past 150 added plus removed
+  lines: return `back-to-implement` with the findings left. When `git
+  diff --name-only <that head>..HEAD` names any file but the item's
+  design document, return `review-delta` with the head (FLOW-10). A
   convention that should bind future work lands in this PR only as a rule
   change the design review approved; otherwise `wf back -to 1` for a review
   of it, or a follow-up item (FLOW-10, FLOW-14). Record the trial merge's

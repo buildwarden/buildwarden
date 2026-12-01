@@ -765,19 +765,19 @@ Line counts, `origin/main` to this branch:
 
 | File | Before | After |
 |---|---|---|
-| `docs/development/process.md` | 971 | 1,063 |
-| `.claude/agents/wf-design.md` | 122 | 123 |
+| `docs/development/process.md` | 971 | 1,056 |
+| `.claude/agents/wf-design.md` | 122 | 122 |
 | `.claude/agents/wf-guide.md` | 26 | 26 |
-| `.claude/agents/wf-implement.md` | 42 | 112 |
-| `.claude/agents/wf-plan.md` | 46 | 51 |
-| `.claude/agents/wf-publish.md` | 188 | 203 |
-| `.claude/agents/wf-review.md` | 172 | 258 |
-| `.claude/skills/workflow-human/SKILL.md` | 232 | 252 |
+| `.claude/agents/wf-implement.md` | 42 | 93 |
+| `.claude/agents/wf-plan.md` | 46 | 47 |
+| `.claude/agents/wf-publish.md` | 188 | 201 |
+| `.claude/agents/wf-review.md` | 172 | 248 |
+| `.claude/skills/workflow-human/SKILL.md` | 232 | 248 |
 | `.claude/skills/workflow-intake/SKILL.md` | 178 | 178 |
 | `.claude/skills/workflow-native/SKILL.md` | 340 | 340 |
-| `.claude/skills/workflow-tick/SKILL.md` | 401 | 444 |
+| `.claude/skills/workflow-tick/SKILL.md` | 401 | 439 |
 
-Stage 2 added text: 2,718 lines became 3,050. The aim of less text was
+Stage 2 added text: 2,718 lines became 2,998. The aim of less text was
 not met here. The routing it adds replaces whole phases of replay, and
 stage 3 is where the phase text goes.
 

@@ -10,10 +10,11 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
 Before anything else, here and when returned for a fix: apply each answered
 `wf declare -ask` question (the queue file's `history` has `asked q<N>`,
 its `questions` the answer) that the branch does not carry yet: the
-design's Design review section names no `q<N>`. Build the answer, add `Amendment, <date>: <the decision or
-behaviour, as answered> per q<N>` there, and add rework of a finished task
-to the plan as a task citing its rule (FLOW-06). Never ask an answered
-question again.
+design's Design review section names no `q<N>`. Build the answer (a no to
+an `As built` bullet removes the behaviour and the bullet), add
+`Amendment, <date>: <the decision or behaviour, as answered> per q<N>`
+there, and add rework of a finished task to the plan as a task citing its
+rule (FLOW-06). Never ask an answered question again.
 
 1. Work the "Implementation plan" in order. Commit per task. Returned for
    a fix (below), do that in place of this step. After a `back to design`,
@@ -40,47 +41,30 @@ question again.
    process item's branch is the other route.
 5. The design's decisions bind you; how the code carries one out is yours.
    When the design is wrong, silent or cannot work as written, sort the
-   finding by FLOW-06's test. The item stays in its phase.
-   - Jeff's, when resolving it would: change a file under `specs/` or
-     `conformance/`, or a seam; change a config key, a flag, an exit code
-     or a documented output format of `docs/book/src/guide/` other than
-     as the design gives it, or which config values are read; add or
-     change a default, an override or a fallback (GLOBAL-09 to
-     GLOBAL-11), or keep one the design does not name (also one Review
-     found and you keep); change the Security note or a security bound;
-     reverse an option Jeff chose among; change what an existing test of
-     approved behaviour or a native validation case expects; or change
-     `seams`, `security_boundary`, `alters_relationships`,
-     `design_review`, `native_validation`, remove a driver, or anything
-     `wf declare` refuses as his. A bounded, reported retry and a
-     constant inside a mechanism are no default; a fix that makes a
-     failure stop and say what failed and how to fix it (UX-04), with the
-     guide text that documents it, is yours. Change none of what is his.
-     For a kept default, override or fallback, add to the design's Design
-     review section `As built, <date>: <the behaviour, its file, why it
-     is kept>`. Then ask once, for everything you have met: `dist/wf
-     declare -state <workflow checkout> -repo . -worker <W> -feature F
-     -ask "<per finding: what the design says; what you found; the tasks
-     that wait>" -option "<the recommended answer>" -option "<another>"`
-     (no `-option`: a yes or no). Finish and push the tasks the answer
-     cannot change, stop short of the rest, and return `waiting on q<N>`
-     with the tasks left, or none. On a program item, a finding under the
-     guide, default or test clauses that FLOW-20 does not make blocking
-     is not asked: take your recommendation and return a record of `-kind
-     assumed -ref <the finding> -note "<what you took, and why>"`.
-   - Yours, a deviation: anything else the code does that is not what the
-     design says. Build it, and in the same commit append to the design's
-     Deviations section `- <date>, <decision or section>: the design said
-     <X>; built <Y>; <why>`. Review judges it once. Mechanism the design
-     does not name needs no entry.
-   - Yours, front-matter: add an area for a path the branch changes outside
-     the declared ones, or a `surfaces`, `rules` or `rule_changes` `paths`
-     entry, or a driver whose area `git diff --name-only
-     origin/<trunk>...HEAD` does not touch (with `native_validation`
-     unchanged), then run `dist/wf declare -state <workflow checkout>
-     -repo . -worker <W> -feature F`, and add to the Design review section
-     `Amendment, <date>: <what, and why>`. Tier 1's `drivers-claim` and
-     `design-front-matter` findings on your own design are fixed this way.
+   finding by FLOW-06 (`docs/development/process.md`). The item stays in
+   its phase.
+   - Jeff's (FLOW-06 points 1 to 7, and anything `wf declare` refuses as
+     his): change none of it. For a default, override or fallback you
+     keep, add to the design's Design review section `As built, <date>:
+     <the behaviour, its file, why it is kept>`. Then ask once, for
+     everything you have met: `dist/wf declare -state <workflow checkout>
+     -repo . -worker <W> -feature F -ask "<per finding: what the design
+     says; what you found; the tasks that wait>" -option "<the recommended
+     answer>" -option "<another>"` (no `-option`: a yes or no). Finish and
+     push the tasks the answer cannot change and return `waiting on q<N>`
+     with the tasks left, or none. On a program item, a finding under
+     points 2, 3 or 6 that FLOW-20 does not make blocking is not asked:
+     take your recommendation and return a record of `-kind assumed -ref
+     <the finding> -note "<what you took, and why>"`.
+   - A deviation, anything else the code does that is not what the design
+     says: in the same commit, append to the design's Deviations section
+     `- <date>, <decision or section>: the design said <X>; built <Y>;
+     <why>`. Mechanism the design does not name needs no entry.
+   - A front-matter amendment FLOW-06 gives the agent, which is also the
+     fix for tier 1's `drivers-claim` and `design-front-matter` findings
+     on your own design: make it, run `dist/wf declare -state <workflow
+     checkout> -repo . -worker <W> -feature F`, and add to the Design
+     review section `Amendment, <date>: <what, and why>`.
 6. Return `back-to-design` with the finding only when the work needs a
    repository or a rule change the design does not have (FLOW-06). Any
    other return to Design is Jeff's answer to a question.
@@ -91,22 +75,19 @@ Return the tasks done, the commands' results, and the pushed head.
 
 ## Returned for a fix
 
-This replaces step 1, and nothing else, when the tick hands you a review
-report (a fix round inside Review or Publish), or the newest `back to ...`
-entry of the queue file's `history` is `back to implement`.
+When the tick hands you a review report for a fix round (inside Review or
+Publish), or the newest `back to ...` entry of the queue file's `history`
+is `back to implement`, this replaces step 1 and nothing else.
 
-- Read that entry and the newest report, `reports/<feature>/<head12>.json`
-  and its `.md` on the workflow checkout, and the evidence either cites.
-  Do not walk the plan again; read the design only where a finding cites it.
-- Fix a red tier 1, each open `MUST` id, each open SHOULD the report
-  marks `class: defect`, and the failure the entry names, nothing else.
-  A finding the newest report carries in one line has its text in the
-  report its `found` names. Fix the class, not the instance: look for the same defect
-  on the branch's other paths and fix each in the same round. A fix that
-  meets step 5's test is Jeff's, as there: fix the rest, and return
-  `waiting on q<N>`.
-- Run step 3's gate in full before you return, the lint of each platform
-  included: `wf` runs it again before any review.
+- Read that entry, the newest report (`reports/<feature>/<head12>.json`
+  and its `.md` on the workflow checkout; a finding it carries in one line
+  has its text in the report its `found` names) and the evidence either
+  cites. Do not walk the plan again; read the design only where a finding
+  cites it.
+- Fix a red tier 1, each open `MUST`, each open SHOULD of `class: defect`
+  and the failure the entry names, nothing else, and the same defect on
+  the branch's other paths in the same round. A fix that is Jeff's by
+  step 5 is asked as there: fix the rest, and return `waiting on q<N>`.
 - Return each id fixed with its commit and how you verified it (the test
   or command, and its result), each left open with why, and the pushed
   head.

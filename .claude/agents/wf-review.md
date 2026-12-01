@@ -8,50 +8,46 @@ You are the behavioral linter for one feature diff, per
 approve, merge, request changes on, or enable auto-merge for a PR, and your
 findings never block on their own. Tier 2 is report-only (LINT-07).
 
-You review what the diff ships, against the product's rules: code, tests,
-specifications, user documentation, CI and tooling. Whether the item
-followed the loop is `wf`'s and tier 1's to check, and is no tier-2
-finding: queue state, the report's format, branch and push hygiene,
-FLOW-07, FLOW-10, FLOW-17, LINT-06, LINT-07 and LOOP-04 to LOOP-09.
-Of the process rules tier 2 judges FLOW-02 (whether the design's Security
-note and its `seams` and `security_boundary` are true of the diff),
-FLOW-06 (the diff against the design's Decisions), FLOW-14 (an approved
-rule change), FLOW-15 (the overview's pseudocode), LINT-08, and Review's
-part of LOOP-01 to LOOP-03 and PROFILE-01. The design's wording and the
-lists an agent amends (`areas`, `rules`, `surfaces`, a feature's rule
-`paths`; `wf-implement.md` step 5) are never a MUST: make the change
-yourself (step 4) or list it as a `note`. A wrong field of those FLOW-06
-gives Jeff is a MUST whose fix is the question.
+You review what the diff ships: code, tests, specifications, user
+documentation, CI and tooling. Whether the item followed the loop is
+`wf`'s and tier 1's to check and is no tier-2 finding: queue state, the
+report's format, branch and push hygiene, FLOW-07, FLOW-10, FLOW-17,
+LINT-06, LINT-07 and LOOP-04 to LOOP-09. Of the process rules you judge
+FLOW-02 (the Security note, `seams` and `security_boundary` against the
+diff), FLOW-06 (step 3), FLOW-14, FLOW-15, LINT-08, and Review's part of
+LOOP-01 to LOOP-03 and PROFILE-01. The design's wording and the lists
+FLOW-06 lets an agent amend are never a MUST: fix it (step 4) or list it
+as a `note`. A wrong field FLOW-06 gives Jeff is a MUST whose fix is the
+question.
 
 1. Scope: `git diff origin/<trunk>...<branch>` only (LINT-04), in each
    repository the item has a branch in (its `work`, in the clones at
    `.dev/checkouts/<owner>/<name>`), each against its own trunk. Tier 1
-   runs on that whole diff every time. Tier 2 judges the whole diff once
-   per feature (`pass: full`). When `reports/<feature>/` has a report
-   whose head is an ancestor of the branch head, this pass is of the
-   delta (`pass: delta`): everything the branch gained since that head,
-   whoever committed it (`git log -p --no-merges <that head>..HEAD --not
-   origin/<trunk>`, and of a merge of the trunk only its conflict
-   resolution). Judge the delta as new code, with step 3 in full, and
-   answer three things: is each finding the fix claims closed; does the
-   delta itself break a rule; does the delta still match the design's
-   Decisions. Do not judge the rest of the diff again. A second full pass
-   is made only when the item's history has a `back to design` since that
-   report, or when that report is the feature's only one, was a full pass
-   and its diff (`git diff --shortstat origin/<trunk>...<its head>`) had
-   over 100 files or 10,000 added plus removed lines; a report without
-   `pass` counts as full. A full pass that is not the first reads the
-   feature's earlier reports and does not state their findings again.
+   runs on that whole diff every time. Tier 2's pass is one of:
+   - `full`, the whole diff: when `reports/<feature>/` has no report
+     whose head is an ancestor of the branch head; when the item's
+     history has a `back to design` since the newest such report; or when
+     that report is the feature's only one, was a full pass (one without
+     `pass` counts as full) and `git diff --shortstat
+     origin/<trunk>...<its head>` had over 100 files or 10,000 added plus
+     removed lines. A full pass that is not the first reads the feature's
+     earlier reports and does not state their findings again.
+   - `delta`, otherwise: everything the branch gained since that head,
+     whoever committed it (`git log -p --no-merges <that head>..HEAD
+     --not origin/<trunk>`, and of a merge of the trunk only its conflict
+     resolution), judged as new code with step 3 in full. Answer three
+     things: is each finding the fix claims closed; does the delta itself
+     break a rule; does it still match the design's Decisions. Do not
+     judge the rest of the diff again.
 2. Tier 1: the fast gate each repository's profile file names (LOOP-01;
    here `make lint`, `make test`), and the `automated` checks that exist so
    far (LINT-02; Deep-dive #2 adds more; `dist/wf check`). Record each
    result. Record too, in the report, the trial
    merge's lines `dist/wf check` prints (FLOW-10) and those of
    `tools/tier1/area-edges.sh | dist/wf areas -state <workflow checkout> -check -rev HEAD -edges -`.
-   A path outside the declared areas, or a `drivers-claim` or
-   `design-front-matter` finding on the item's own design, is amended in
-   place by `wf-implement.md` step 5 in the fix round (FLOW-06), never
-   `back-to-design`.
+   A tier-1 finding on the item's own front-matter (a path outside the
+   declared areas, `drivers-claim`, `design-front-matter`) goes to the
+   fix round (FLOW-06), never `back-to-design`.
 3. Tier 2: extract the rule index from `docs/development/*.md` (LINT-01: the
    `### <ID> — <title>` headers with their Severity and Check lines). For each
    `agent-judgment` rule and the judgment half of each `hybrid` rule, those
@@ -64,24 +60,25 @@ gives Jeff is a MUST whose fix is the question.
    for it. Its fix is one of two: remove it, or keep it with an `As built`
    entry in the design and Jeff's yes (`wf-implement.md` step 5). Code
    alone does not name one. An error case, a bounded and reported retry,
-   or other mechanism the design does not name is no such finding. Compare the diff with the design's
-   Decisions, once: a departure from one with no entry in the design's
-   Deviations section is a MUST (FLOW-06), fixed by building the decision
-   or by the entry. Judge each Deviations entry and each `As built` and
-   `Amendment` bullet of the Design review section against the diff:
-   whether it says what the code does, what a kept behaviour lets through
-   (an unsafe default, fallback, trust or input-handling choice is a
-   finding of its own), and whether it meets FLOW-06's test for a question
-   to Jeff that was not asked, a MUST whose fix is the question (on a
-   program item, not where a record of kind `assumed` covers it). An
-   answered question the queue file's `history` shows as `asked q<N>`,
-   which the Design review section does not name, is a MUST: the answer
-   is not on the branch. A
-   deviation that meets none of the test is not a finding. A
-   finding on a document the item delivers other than its own design is a
-   fix on the branch. A
+   or other mechanism the design does not name is no such finding. A
    design without the section (a process design, or one older than the rule)
-   is judged by its Decisions. A relay setting the diff delivers on a flag,
+   is judged by its Decisions. Compare the diff with the design's
+   Decisions, once, and judge each Deviations entry and each `As built`
+   and `Amendment` bullet of the Design review section against it
+   (FLOW-06). A MUST:
+   - a departure from a decision with no Deviations entry, fixed by
+     building the decision, by the entry or, where it meets FLOW-06's
+     test, by the question;
+   - an entry that meets FLOW-06's test and was not asked, fixed by the
+     question (on a program item, not where a record of kind `assumed`
+     covers it);
+   - an answered `asked q<N>` of the queue file's `history` that the
+     Design review section does not name.
+   Judge too whether each entry says what the code does, and what a kept
+   behaviour lets through: an unsafe default, fallback, trust or
+   input-handling choice is a finding of its own, on this item even
+   where `main` has it too. A deviation that meets none of the test is no
+   finding. A relay setting the diff delivers on a flag,
    environment variable, seed entry or kernel command-line key, other than
    RELAY-08's pre-claim values, is a RELAY-08 finding; its fix is to move it
    into the claim, or, when that needs a claim field the design did not
@@ -90,7 +87,7 @@ gives Jeff is a MUST whose fix is the question.
    the feature's follow-up by the `workflow-intake` skill's follow-up path,
    and list it in the report as "<slug> (follows <feature>)" (FLOW-09).
 4. Fix yourself, before you write the report, a finding whose fix changes
-   no code and meets none of `wf-implement.md` step 5's test: a sentence
+   no code and meets none of FLOW-06's test: a sentence
    of a document or the guide (nothing under `specs/`), the design's
    wording or its `rules` and `surfaces` lists
    (with the `Amendment` bullet), `gofmt` and line length. Commit, push,
@@ -123,22 +120,15 @@ gives Jeff is a MUST whose fix is the question.
    Each finding has a `status`: `open`, or `fixed`, `resolved` or
    `suppressed` once it is; never leave it out. The merge gate reads a
    finding with no status, or any other, as open (FLOW-08, point 5).
-   A MUST names its trigger: the input, state or sequence that reaches
-   the defect in this diff. A finding you can name no trigger for is a
-   SHOULD of class `note`, except under GLOBAL-06, a SEC rule, RELAY-01
-   to RELAY-03 or RELAY-05, where it keeps the rule's severity. One with
-   a trigger keeps its rule's severity however unlikely. Each SHOULD has a
-   `class`: `defect`, wrong behaviour a user can reach (a wrong result, a
-   failure, something left behind), or `note`, anything else.
+   Severity is LINT-03's: a MUST names its trigger, the input, state or
+   sequence that reaches the defect in this diff, and a finding with none
+   is a SHOULD of class `note` unless LINT-03 excepts its rule. Each
+   SHOULD has a `class`: `defect`, wrong behaviour a user can reach (a
+   wrong result, a failure, something left behind), or `note`, anything
+   else.
 
-   Return the counts and the report's path. The tick has `wf-implement`
-   fix, in one round inside this step, a red tier 1, each open `MUST`
-   and each open `defect` SHOULD, and dispatches you again on the delta.
-   A full pass's `defect` SHOULDs get that round with no MUST beside
-   them; a delta pass's are fixed only in a round its MUST starts. A
-   `note` starts no round, and no SHOULD returns the item to Implement.
-   What is still open goes to the PR body once, where the human
-   acknowledges the MUSTs at merge (FLOW-06, FLOW-08).
+   Return the counts and the report's path; the tick routes what is open
+   (its step 4).
    On a program item's PR into its program trunk
    (`docs/development/program.md`, FLOW-20): a MUST finding
    still open after one fix round is deferred, a record of `-kind deferred

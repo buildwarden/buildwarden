@@ -444,7 +444,8 @@ wrong, silent or cannot work as written, the agent that meets it sorts the
 finding by the test below, in any phase after Design, and the item stays in
 its phase.
 
-**The human's.** The finding is the human's when resolving it would:
+**The human's.** A finding, or the fix of one, is the human's when
+resolving it would:
 
 1. change a file under a specification or conformance path (here `specs/`
    or `conformance/`), or a seam;
@@ -453,8 +454,7 @@ its phase.
    than as the design gives it, or which config values are read;
 3. add or change a default, an override or a fallback (GLOBAL-09 to
    GLOBAL-11), or keep one the code has and the design does not name
-   (**as built**). A bounded, reported retry (GLOBAL-11) and a constant
-   inside a mechanism are not one;
+   (**as built**);
 4. change the design's Security note or a security bound;
 5. reverse an option the human chose among: an answered question or a
    decision of a design review;
@@ -465,26 +465,24 @@ its phase.
    `native_validation` so that a validation host is added or removed or a
    driver is added whose area the diff changes.
 
-A fix that makes a failure stop and say what failed and how to fix it
-(UX-04), with the reference text that documents it, meets none of these.
+A bounded retry and the line that reports it (GLOBAL-11), a constant
+inside a mechanism, and a fix that makes a failure stop and say what
+failed and how to fix it (UX-04), with the reference text that documents
+it, fall under neither point 2 nor point 3.
 
 The agent changes none of these. It raises one blocking question (`wf
-declare -ask`, FLOW-07) that gives what the design says, what was found,
-the options with the recommended one first, and the plan tasks that depend
-on the answer; findings met together go in one question. It finishes the
-tasks that do not depend on the answer and stops short of those that do;
-its step is released, not done, so the item waits where it is. On a
-program item, a finding under points 2, 3 or 6 that FLOW-20 does not make
-blocking is not asked: the agent takes its recommendation, with a record
-of kind `assumed`, and the review judges it.
-The answer is applied where the item stands, with no new design, design
-review or plan: a front-matter change by the attended session, which
-declares it as the human and records it with `(q<N>), approved at <sha>`,
-the commit the Plan gate then compares with (FLOW-19); anything else by
-the implementer, before any other work on the branch, which records it as
-`Amendment, <date>: <what> per q<N>` and adds rework of finished tasks to
-the plan as tasks. An answered question is not asked again. A no to an
-as-built behaviour is a fix on the branch.
+declare -ask`, FLOW-07) for the findings met together, giving what the
+design says, what was found, the options with the recommended one first,
+and the plan tasks that depend on the answer. It finishes the tasks that
+do not depend on it, and the item waits where it is. On a program item, a
+finding under points 2, 3 or 6 that FLOW-20 does not make blocking is not
+asked: the agent takes its recommendation, with a record of kind
+`assumed`, and the review judges it. The answer is applied where the item
+stands, with no new design, design review or plan: a front-matter change
+by the attended session as the human, at a commit the Plan gate then
+compares with (FLOW-19); anything else by the implementer, before any
+other work on the branch. A no to an as-built behaviour is a fix on the
+branch.
 
 **The agent's.** Everything else is resolved on the branch and recorded in
 the commit that makes it:
@@ -497,13 +495,12 @@ the commit that makes it:
   driver's area only where the approved design lists the driver and
   declares no shared area); `surfaces`; `rules`; the `paths` of a
   feature's approved rule change; and a driver added to `drivers` when the
-  branch's diff changes no path in that driver's area and
-  `native_validation` is unchanged, as when the diff reaches a shared
-  package (FLOW-02).
+  branch's diff changes no path in that driver's area, as when the diff
+  reaches a shared package (FLOW-02). Its host is not added:
+  `native_validation` stays as approved.
 
 A front-matter amendment and an as-built behaviour are each one bullet of
-the design's **Design review** section, `Amendment, <date>: <what, and
-why>` or `As built, <date>: <the behaviour, its file, why it is kept>`.
+the design's **Design review** section.
 The review of the branch judges every entry against the diff, once
 (LINT-04): a departure from a decision that has no entry is a MUST, and so
 are an entry that meets the test above and was not asked, and an answer
@@ -512,24 +509,23 @@ the entries into the PR body. A finding on a document the item delivers
 other than its own design (another design's front-matter, a guide, a
 specification) that meets none of the test is a fix on the branch.
 
-The feature returns to Design, with the finding recorded, only when the
-human answers a question with "redesign", when an answer adds, changes or
-removes a requirement of a seam's specification (LOOP-02), or when the
-work needs a repository or a rule change the design does not have. The
+Outside its design review (FLOW-19), the feature returns to Design, with
+the finding recorded, only when the human answers a question with
+"redesign", when an answer adds, changes or removes a requirement of a
+seam's specification (LOOP-02), or when the work needs a repository or a
+rule change the design does not have. The
 changed design then goes through a design review again, judged on its
 delta (FLOW-19), and planning adds any alteration of already-implemented
 code as explicit tasks. A feature that returns to Design more than twice
 escalates to a `human` step instead of looping again.
 
 A red tier 1 and an open MUST finding of the review of the branch are no
-return: they are fixed inside the step that reviewed, and the review then
-judges the fix, tier 1 on the whole diff and tier 2 on the branch's
-commits since its last report (LINT-04). An open MUST gets one such round,
-and so does a SHOULD the review marks a defect (LINT-03); one still open
-after it is listed in the PR body (FLOW-08), or deferred on a program
-item (FLOW-20). No other SHOULD starts a round or a return. Publish's consolidation fixes in place or
-returns the feature to Implement (FLOW-10), and a failed native validation
-returns it to Implement (FLOW-09), neither with a new design review. A return
+return: they are fixed inside the step that reviewed, with the SHOULDs its
+report marks a defect (LINT-03), and the review then judges the fix
+(LINT-04). An open MUST gets one such round, and so do the defects of a
+full pass that has none; what is still open after it is listed in the PR
+body (FLOW-08), or deferred on a program item (FLOW-20). No other SHOULD
+starts a round or a return. A return
 drops every pending step of the phase it returns to and the pending
 template steps of later phases, which are seeded again on re-entry. Other
 pending steps of later phases stay, and Design reconciles them with the
@@ -677,14 +673,11 @@ feature goes back to Design for a review of it (FLOW-06), or the rule becomes a
 follow-up item. Rule changes go through the human's merge like any other change.
 
 Consolidation, and a feature's refresh, fix in place what they find that
-meets none of FLOW-06's test: wording, a duplicate, a planned test that is
-missing, a test's timing. The gates run again and each fix is a line of
-the consolidation section naming its commit. Past 150 added plus removed
-lines outside the design documents, the work left goes back to Implement.
-When the step's own commits, its merge of the trunk apart, change any
-file but the item's design document, the review judges the branch's
-commits since its last report before the step ends, on the first pass
-too, and routes what it finds as Review does (FLOW-06).
+meets none of FLOW-06's test, up to 150 added plus removed lines outside
+the design documents; the work left goes back to Implement. When the
+step's own commits, its merge of the trunk apart, change any file but the
+item's design document, the review judges them before the step ends
+(LINT-04) and routes what it finds as Review does (FLOW-06).
 
 A PR that waits for the human's merge may be merged only while its
 branch contains its trunk (FLOW-08). Whenever a trunk has moved past the
