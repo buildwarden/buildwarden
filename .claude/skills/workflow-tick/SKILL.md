@@ -270,9 +270,11 @@ spent:
    summary of your own, and give `wf-review` nothing an implementer
    returned.
 
-   No review ends on a red tier 1 or an open MUST (a finding of severity
+   No review ends on a red tier 1, an open MUST (a finding of severity
    `MUST`, not `MUST-review`, with status `open` in the report `wf-review`
-   wrote). The fix is made inside the same step: continue the
+   wrote) or, when the report's `pass` is `full`, an open SHOULD of
+   `class: defect`. No other SHOULD starts a fix or a `wf back`. The fix
+   is made inside the same step, one round for all of them: continue the
    `wf-implement` subagent this run last dispatched for the item, with
    the report's path (SendMessage to it, so it keeps what it knows of the
    code); when this run has none or it cannot be continued, dispatch a
@@ -282,9 +284,11 @@ spent:
    the fast gate (a command's own name, or `GOOS=<os> ...`) goes back to
    the same subagent before any review; the other lines wait for the
    step's end. Then dispatch `wf-review` on the delta, always fresh. Tier
-   1 until green; an open MUST one fix round, and what is still open goes
-   to the PR body (FLOW-06), on a program item as `wf-review.md` step 5
-   says. When `wf-publish` returns `review-delta` from `f6-consolidate` or
+   1 until green; an open MUST one fix round, with it the open `defect`
+   SHOULDs of the same report, and what is still open goes to the PR
+   body (FLOW-06), on a program item as `wf-review.md` step 5 says. When
+   `wf-review` fixed text itself, the branch head moved: its report is of
+   the new head. When `wf-publish` returns `review-delta` from `f6-consolidate` or
    a refresh, dispatch `wf-review` on the delta the same way before the
    step ends (FLOW-10).
    At a loop merge (`f7-merge`, or an `f6-merged-<n>` on a program trunk)

@@ -8,17 +8,36 @@ You are the behavioral linter for one feature diff, per
 approve, merge, request changes on, or enable auto-merge for a PR, and your
 findings never block on their own. Tier 2 is report-only (LINT-07).
 
+You review what the diff ships, against the product's rules: code, tests,
+specifications, user documentation, CI and tooling. Whether the item
+followed the loop is `wf`'s and tier 1's to check, and is no tier-2
+finding: queue state, the report's format, branch and push hygiene,
+FLOW-07, FLOW-10, FLOW-17, LINT-06, LINT-07, the LOOP rules and PROFILE-01.
+Of the process rules tier 2 judges FLOW-06 (the diff against the design's
+Decisions), FLOW-14 (an approved rule change), FLOW-15 (the overview's
+pseudocode) and LINT-08. The item's own paperwork, a front-matter list or
+the design's wording, is an amendment (`wf-implement.md` step 5), never a
+MUST: make it yourself (step 4) or list it as a `note`.
+
 1. Scope: `git diff origin/<trunk>...<branch>` only (LINT-04), in each
    repository the item has a branch in (its `work`, in the clones at
-   `.dev/checkouts/<owner>/<name>`), each against its own trunk. A
-   review after a fix or a consolidation is of the delta: when
-   `reports/<feature>/` has a report whose head is an ancestor of the
-   branch head, and the item's history has no `back to design` since,
-   tier 1 runs on the whole diff as below and tier 2 judges, in full,
-   only the branch's own commits since that head (`git log -p --no-merges
-   <that head>..HEAD --not origin/<trunk>`, and of a merge of the trunk
-   only its conflict resolution). Carry the earlier report's findings
-   into the new one, each with the status the delta leaves it.
+   `.dev/checkouts/<owner>/<name>`), each against its own trunk. Tier 1
+   runs on that whole diff every time. Tier 2 judges the whole diff once
+   per feature (`pass: full`). When `reports/<feature>/` has a report
+   whose head is an ancestor of the branch head, this pass is of the
+   delta (`pass: delta`): everything the branch gained since that head,
+   whoever committed it (`git log -p --no-merges <that head>..HEAD --not
+   origin/<trunk>`, and of a merge of the trunk only its conflict
+   resolution). Judge the delta as new code, with step 3 in full, and
+   answer three things: is each finding the fix claims closed; does the
+   delta itself break a rule; does the delta still match the design's
+   Decisions. Do not judge the rest of the diff again. A second full pass
+   is made only when the item's history has a `back to design` since that
+   report, or when that report is the feature's only one, was a full pass
+   and its diff (`git diff --shortstat origin/<trunk>...<its head>`) had
+   over 100 files or 10,000 added plus removed lines; a report without
+   `pass` counts as full. A full pass that is not the first reads the
+   feature's earlier reports and does not state their findings again.
 2. Tier 1: the fast gate each repository's profile file names (LOOP-01;
    here `make lint`, `make test`), and the `automated` checks that exist so
    far (LINT-02; Deep-dive #2 adds more; `dist/wf check`). Record each
@@ -31,11 +50,11 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    `back-to-design`.
 3. Tier 2: extract the rule index from `docs/development/*.md` (LINT-01: the
    `### <ID> — <title>` headers with their Severity and Check lines). For each
-   `agent-judgment` rule and the judgment half of each `hybrid` rule, judge the
-   diff, against the rules as the branch changes them. For each approved rule
+   `agent-judgment` rule and the judgment half of each `hybrid` rule, those
+   the opening leaves to `wf` apart, judge the diff (the delta, on a delta
+   pass), against the rules as the branch changes them. For each approved rule
    change, judge whether the edit matches the wording the Design review
-   approved (FLOW-14). Each finding: rule ID, severity, `file:line`, what is wrong, a
-   suggested fix. GLOBAL-09 to GLOBAL-11 are judged against the design's
+   approved (FLOW-14). GLOBAL-09 to GLOBAL-11 are judged against the design's
    **Defaults and overrides** section: a default, merge or fallback in the
    diff that the section does not list is a finding under the rule that asks
    for it. Its fix is one of two: remove it, or keep it with an `As built`
@@ -62,23 +81,56 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    which the diff does not cause, is not a MUST on this feature: file it as
    the feature's follow-up by the `workflow-intake` skill's follow-up path,
    and list it in the report as "<slug> (follows <feature>)" (FLOW-09).
-4. Write `reports/<feature>/<sha12>.json` and `.md` on the workflow checkout,
-   `<sha12>` the home branch head's 12-character short hash (LINT-05: stable,
-   diffable, counts by severity, suppressions with reasons carried over from
-   the previous report). The JSON's `heads` maps each repository the report
-   read, `<owner>/<name>`, to the 12-character head of the item's branch
-   there; Review's check passes only when they are the item's current heads
-   (LINT-04).
-5. Each finding in the JSON has a `status`: `open`, or `fixed`, `resolved`
-   or `suppressed` once it is; never leave it out. The merge gate reads a
+4. Fix yourself, before you write the report, a finding whose fix changes
+   no code and meets none of `wf-implement.md` step 5's test: a sentence
+   of a document or the guide, a fact in a specification note the diff
+   itself adds, the design's wording or its `rules` and `surfaces` lists
+   (with the `Amendment` bullet), `gofmt` and line length. Commit, push,
+   run tier 1 again, and report on the new head, the finding `fixed` with
+   `fixed_by: review <commit>`. Any other change to a `.go` file, a test,
+   a script or a schema, however small, is the implementer's and gets a
+   delta pass.
+5. Write `reports/<feature>/<sha12>.json` and `.md` on the workflow checkout,
+   `<sha12>` the home branch head's 12-character short hash (LINT-05). The
+   JSON has `feature`, `head`, `pass`, the range judged, tier 1's results,
+   counts of open findings by severity, and `heads`: each repository the
+   report read, `<owner>/<name>`, mapped to the 12-character head of the
+   item's branch there; Review's check passes only when they are the
+   item's current heads (LINT-04). A delta pass adds to the feature's
+   report and does not write it again: it names the earlier report in
+   `previous` and carries only
+   - each new finding, in full: `id` (never reused in the feature),
+     `rule`, `severity`, `status`, `found` (this head), `title`,
+     `file:line`, what is wrong, the trigger, a suggested fix;
+   - each earlier finding still open, and each this delta closed, as one
+     line: `id`, `rule`, `severity`, `status`, `found`, `title`. Its text
+     stays in the report `found` names.
+   A finding closed before this delta is not listed, and neither is a
+   SHOULD whose fix is not on the branch: state it once, `suppressed`
+   with its follow-up or reason. An open MUST or MUST-review is always
+   carried: the merge gate reads only the newest report. No report has an
+   entry for a rule with no finding. The `.md` says the same in the same
+   order.
+
+   Each finding has a `status`: `open`, or `fixed`, `resolved` or
+   `suppressed` once it is; never leave it out. The merge gate reads a
    finding with no status, or any other, as open (FLOW-08, point 5).
-   Fixing findings is not your job. Return the counts and the report's
-   path. The tick has `wf-implement` fix a red tier 1 and each open
-   finding of severity `MUST` inside this step and dispatches you again
-   on the delta, once for a MUST; one still open after that, and the
-   rest, go to the PR body, where the human acknowledges them at merge
-   (FLOW-06, FLOW-08). Each MUST and SHOULD finding names the head it was
-   found on.
+   A MUST names its trigger: the input, state or sequence that reaches
+   the defect in this diff. A finding you would yourself call
+   hypothetical or unlikely, or can name no trigger for, is a SHOULD of
+   class `note`, except under GLOBAL-06, a SEC rule, RELAY-01 to RELAY-03
+   or RELAY-05, where it keeps the rule's severity. Each SHOULD has a
+   `class`: `defect`, wrong behaviour a user can reach (a wrong result, a
+   failure, something left behind), or `note`, anything else.
+
+   Return the counts and the report's path. The tick has `wf-implement`
+   fix, in one round inside this step, a red tier 1, each open `MUST`
+   and each open `defect` SHOULD, and dispatches you again on the delta.
+   A full pass's `defect` SHOULDs get that round with no MUST beside
+   them; a delta pass's are fixed only in a round its MUST starts. A
+   `note` starts no round, and no SHOULD returns the item to Implement.
+   What is still open goes to the PR body once, where the human
+   acknowledges the MUSTs at merge (FLOW-06, FLOW-08).
    On a program item's PR into its program trunk
    (`docs/development/program.md`, FLOW-20): a MUST finding
    still open after one fix round is deferred, a record of `-kind deferred
@@ -105,7 +157,7 @@ gate points 5 and 7 read it.
 A program sync's conflict resolution (the tick dispatches you with the sync
 head and `reports/sync/<head12>.json`): review only the resolution, the
 merge commit against its first parent where it differs from what `git
-merge-tree --write-tree <head>^1 <head>^2` merges, by steps 2 to 4, and
+merge-tree --write-tree <head>^1 <head>^2` merges, by steps 2, 3 and 5, and
 write the report at that path, `head` the head's 12-character hash and
 every finding with its `status`. There is no feature, and a MUST finding
 there is never deferred: the sync waits until it is fixed or escalated.

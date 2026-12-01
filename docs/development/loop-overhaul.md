@@ -612,3 +612,67 @@ The verifiers' estimate is 1 to 3 rounds over the record, plus a cheaper
 start for each of the 11 returns to Implement; not measured, and no
 transcript shows whether a continued implementer does better than a
 fresh one.
+
+## Stage 2: review converges (C10)
+
+What changed, in `wf-review.md`, `behavioral-linter.md` (LINT-02 to
+LINT-05), the tick's step 4, `wf-implement.md`, `wf-publish.md` and
+FLOW-06:
+
+- One full tier-2 pass per feature. Every later review judges the delta,
+  everything the branch gained since the last reviewed head (fixes,
+  consolidation, merge resolutions, a human's commits), as new code with
+  full judgment, and answers three things: are the findings closed, does
+  the delta break a rule, does it still match the design's decisions. A
+  second full pass is made only after a return to Design, or once when
+  the first diff had over 100 files or 10,000 changed lines. Tier 1 still
+  runs on the whole diff every time.
+- A delta pass adds to the report: new findings in full, each earlier one
+  still open or just closed as one line, nothing else. Reports have no
+  entry for a rule with no finding. The file is still
+  `reports/<feature>/<head12>.json` and `.md`, which Review's done-when
+  and merge gate point 5 key on; an open MUST or MUST-review is always
+  carried, because the gate reads only the newest report
+  (`TestDeltaReport`). No Go changed but that test.
+- The reviewer fixes text and formatting itself (a document's sentence, a
+  fact in a specification note the diff adds, the design's wording and
+  lists, gofmt, line length), where the fix meets none of FLOW-06's test.
+  Any change to code goes to the implementer and gets a delta pass. This
+  replaces "Fixing findings is not your job".
+- A MUST names its trigger. A finding the reviewer itself calls
+  hypothetical or unlikely is a SHOULD `note`, except under GLOBAL-06, a
+  SEC rule, RELAY-01 to RELAY-03 or RELAY-05.
+- Each SHOULD is a `defect` (wrong behaviour a user can reach) or a
+  `note`. Defects are fixed in the round the MUSTs start, or in one round
+  when a full pass has no MUST; a delta pass's defect starts none. A note
+  starts no round, no SHOULD returns an item to Implement, and the PR
+  body lists the open SHOULDs once.
+- Tier 2 reviews what the diff ships. The loop's own bookkeeping (queue
+  state, report format, branch and push hygiene, FLOW-07, FLOW-10,
+  FLOW-17, LINT-06, LINT-07, LOOP, PROFILE) is no tier-2 finding, and the
+  item's own front-matter lists and design wording are amendments (C04),
+  never a MUST.
+
+Kept: the first independent full review; full judgment on every fix,
+which is where re-reviews found real defects
+(hyperv-relay-per-build-channel M4, driver-contract finding 4,
+firecracker-driver 13, 15 and 18); FLOW-06, FLOW-14, FLOW-15 and LINT-08
+in tier 2; tier 1 on every head; the merge gate's reading of open MUSTs.
+
+Where the verifiers differed: the delta's full judgment, the SHOULD
+classes and the narrower rule list are the risk verifier's. Self-fixes
+are held to text and lint, the evidence verifier's stricter limit. The
+low-likelihood rule joins both: the evidence verifier's trigger
+requirement, and the protected rules kept out of the downgrade.
+
+Evidence: 57 reports on 26 features; 31 re-reviews, of which 20 added no
+new finding; 138 SHOULD findings, 91 of them under TEST and GLOBAL rules;
+about 554 rule entries, mostly sign-offs. hyperv-relay-per-build-channel's
+report grew from 14 KB to 44 KB over seven reports with five SHOULDs
+carried open and never fixed. One re-review in 31 found what the first
+full pass missed (driver-contract 78a4a6ea0e8b, on a 191-file diff),
+which is the second-pass trigger. SHOULD-only rounds: build-link-subnet
+and pre-release-cleanup; firecracker-driver findings 9 and 10 were real
+bugs labelled SHOULD, which is the `defect` class. The verifiers'
+estimate is 3 to 5 rounds over the record and about half the report
+volume; not measured.

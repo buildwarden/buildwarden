@@ -513,9 +513,10 @@ escalates to a `human` step instead of looping again.
 A red tier 1 and an open MUST finding of the review of the branch are no
 return: they are fixed inside the step that reviewed, and the review then
 judges the fix, tier 1 on the whole diff and tier 2 on the branch's
-commits since its last report. An open MUST gets one such round;
-one still open after it is listed in the PR body (FLOW-08), or deferred on
-a program item (FLOW-20). Publish's consolidation fixes in place or
+commits since its last report (LINT-04). An open MUST gets one such round,
+and so does a SHOULD the review marks a defect (LINT-03); one still open
+after it is listed in the PR body (FLOW-08), or deferred on a program
+item (FLOW-20). No other SHOULD starts a round or a return. Publish's consolidation fixes in place or
 returns the feature to Implement (FLOW-10), and a failed native validation
 returns it to Implement (FLOW-09), neither with a new design review. A return
 drops every pending step of the phase it returns to and the pending
@@ -556,7 +557,7 @@ blocking question and with no return to Design. Questions live in the feature's 
 This is LINT-03 applied to the process. No agent approves or merges a PR
 to a trunk, in any repository, and auto-merge is not enabled by agents. The human's merge is the sign-off: it
 covers the PR, the archived design it carries, and the tier-2 behavioral report,
-whose MUST findings the PR body lists. The human acknowledges them by merging, or
+whose open findings the PR body lists. The human acknowledges them by merging, or
 dismisses one with a recorded reason in a PR comment. Changes that declare a
 `security_boundary` additionally need the security note acknowledged (GLOBAL-06).
 

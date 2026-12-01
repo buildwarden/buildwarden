@@ -85,8 +85,10 @@ file's `history` is `back to implement`.
 - Read that entry and the newest report, `reports/<feature>/<head12>.json`
   and its `.md` on the workflow checkout, and the evidence either cites.
   Do not walk the plan again; read the design only where a finding cites it.
-- Fix a red tier 1, each open `MUST` id and the failure the entry names,
-  nothing else. Fix the class, not the instance: look for the same defect
+- Fix a red tier 1, each open `MUST` id, each open SHOULD the report
+  marks `class: defect`, and the failure the entry names, nothing else.
+  A finding the newest report carries in one line has its text in the
+  report its `found` names. Fix the class, not the instance: look for the same defect
   on the branch's other paths and fix each in the same round. A fix that
   meets step 5's test is Jeff's, as there.
 - Run step 3's gate in full before you return, the lint of each platform

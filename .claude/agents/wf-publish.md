@@ -65,8 +65,10 @@ too.
   requests (FLOW-08). A work entry marked `first` is listed ready like any
   other; the tick's confirmation of its merge completes `f6-merged-<n>`.
   The body links the design
-  (FLOW-01), the tier-2 report, and lists its MUST findings for the human to
-  acknowledge at merge. It copies, under **Amendments since the design
+  (FLOW-01), the tier-2 report (the newest; a finding it carries in one
+  line has its text in the report its `found` names), and lists its open
+  MUST findings for the human to acknowledge at merge and, once, one line
+  each, its open SHOULD findings. It copies, under **Amendments since the design
   review**, each entry of the design's Deviations section and each
   `Amendment` and `As built` bullet of its Design review section, one line
   each (FLOW-06). A design with `rule_changes` gets a **Rule changes**
