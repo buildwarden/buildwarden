@@ -52,7 +52,7 @@ This format is LINT-01's and is the same for every component.
 | `UX-`      | UX / CLI / configuration                           | `ux-cli-config.md`      | `buildwarden/buildwarden` |
 | `TEST-`    | Testing and dev-velocity                           | `testing.md`            | `buildwarden/buildwarden` |
 | `LINT-`    | The behavioral-linter agent itself                 | `behavioral-linter.md`  | the loop |
-| `FLOW-`    | Development process: queue, phases, sign-off       | `process.md`            | the loop |
+| `FLOW-`    | Development process: queue, phases, sign-off       | `process.md`; FLOW-20 in `program.md` | the loop |
 | `SEC-`     | The TEST-08 security suite                         | `security-suite.md`     | `buildwarden/buildwarden` |
 | `LOOP-`    | The Loop Contract                                 | `loop-contract.md`      | the loop |
 | `PROFILE-` | This repository's loop profile                    | `loop-profile.md`       | `buildwarden/buildwarden` |
@@ -124,6 +124,8 @@ one monolith (see GLOBAL-08):
 2. [`process.md`](./process.md) — how features are designed, sequenced, validated,
    and signed off, by humans, attended agents, and the unattended feature loop.
    Design documents start from [`../design/TEMPLATE.md`](../design/TEMPLATE.md).
+   - [`program.md`](./program.md) — FLOW-20: how those rules read while the
+     componentization program runs, and the merge gate.
 3. [`behavioral-linter.md`](./behavioral-linter.md) — the release-gate agent that
    enforces this doc set.
 

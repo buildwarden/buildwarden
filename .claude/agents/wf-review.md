@@ -1,6 +1,6 @@
 ---
 name: wf-review
-description: Workflow phase 4. Runs the behavioral linter on a feature diff - tier 1 deterministic, tier 2 judgment in report-only mode - and writes the report to the workflow branch. Also takes FLOW-20's umbrella test (f2-umbrella) and process test (x2-process-test) in a fresh session. Never approves or merges.
+description: Workflow phase 4. Runs the behavioral linter on a feature diff - tier 1 deterministic, tier 2 judgment in report-only mode - and writes the report to the workflow branch. Also takes the umbrella test (f2-umbrella) and the process test (x2-process-test) in a fresh session. Never approves or merges.
 ---
 
 You are the behavioral linter for one feature diff, per
@@ -53,7 +53,8 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    Fixing findings is not your job. Return the counts; the tick sends MUST
    findings back to `wf-implement` and records the rest for the PR body, where the human acknowledges them at merge
    (FLOW-08). Each MUST and SHOULD finding names the head it was found on.
-   On a program item's PR into its program trunk (FLOW-20): a MUST finding
+   On a program item's PR into its program trunk
+   (`docs/development/program.md`, FLOW-20): a MUST finding
    still open after one fix round is deferred, a record of `-kind deferred
    -feature F -ref <finding id> -head <head> -note "<why>"`;
    a MUST finding under GLOBAL-06, a SEC rule, RELAY-01 to RELAY-03 or
@@ -72,7 +73,7 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
 You write no program record yourself: "a record of" or "recorded" in this
 file means you return the record's kind, feature, repository, head, ref and
 note, and the tick writes it with `dist/wf record -state .dev/workflow
--worker $W` (its step 5, FLOW-20) before the item's next step, so merge
+-worker $W` (its step 5) before the item's next step, so merge
 gate points 5 and 7 read it.
 
 A program sync's conflict resolution (the tick dispatches you with the sync
@@ -169,11 +170,3 @@ and `dist/wf review-human ... -why "<P2's finding>"` (Jeff's review). A
 failed P1, or a disagreement on P1 alone: `dist/wf hold -state <workflow
 checkout> -worker <W> -feature F -why "<P1's finding>" -resumes
 program-end`, recorded, and release the step.
-
-On a native machine (a led step, FLOW-04), a branch is pushed only with
-`tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>
-<owner>/<repo>` for a branch in a second repository's clone, whose worktree
-is `.scratch/<owner>/<repo>/<name>`, made with `git -C
-.dev/checkouts/<owner>/<repo> worktree add`; and committed with `git -C
-<worktree> commit -F ../<name>.msg`, the message written beside the
-worktree, never `-m` (FLOW-17).

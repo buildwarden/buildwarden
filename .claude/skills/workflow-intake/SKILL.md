@@ -7,8 +7,8 @@ description: Adds a feature to the workflow queue - checks archived designs for 
 
 Adds one queue item (FLOW-03). Its Design phase happens later, in the loop,
 unless the same-sitting lane below (step 6) is taken; intake only frames the
-item. Rules: FLOW-01, FLOW-05, FLOW-12, FLOW-13,
-FLOW-20.
+item. Rules: FLOW-01, FLOW-05, FLOW-12, FLOW-13, and, while the
+program runs, `docs/development/program.md` (FLOW-20).
 
 1. Set up as in `workflow-tick` step 1.
 2. Search `docs/design/` front-matter (`concepts`, `drivers`, `seams`) and the
@@ -40,7 +40,7 @@ FLOW-20.
    (FLOW-05).
    A process item also lists the
    workers it holds while in progress (`cloud`, `host:*`, `host:<name>`), or
-   none when it disrupts no running work (FLOW-05). While FLOW-20 stands,
+   none when it disrupts no running work (FLOW-05). While the program runs,
    agree too whether the item is a program item (its design will list
    `componentization.md` in `related`): one is filed with `-program`, placed
    above every released item of its class that is not a program item, and
@@ -48,10 +48,10 @@ FLOW-20.
    them. An item that is neither a program item nor a process item is held,
    a security or regression fix included, unless Jeff releases it: file it
    with `-hold "<why>" -resumes "<when>"`, `program-end` unless Jeff names
-   another point (FLOW-20). Never held: the fix for a failing `main` or
+   another point. Never held: the fix for a failing `main` or
    program trunk, and a fix that `follows` a program item; a non-program
    follow-up of a held item takes that item's resume point. A process item
-   filed while FLOW-20 stands carries a **Program payoff** section in its
+   filed while the program runs carries a **Program payoff** section in its
    design; its Design is `cloud`, `wf-design` creates its branch (step 6's
    "create `feat/<slug>`" holds only once FLOW-20 is retired), and it takes
    the process test unless it touches a rule FLOW-20 reserves to Jeff.
@@ -73,7 +73,7 @@ FLOW-20.
    whatever the count is that day, and pass it only on Jeff's word. Do not
    offer it for anything else, and decline it when asked for anything
    else, saying that the mark is for a security fix and that the limit is
-   his to raise (FLOW-05). The mark does not release a hold (FLOW-20).
+   his to raise (FLOW-05). The mark does not release a hold.
 4. Write it:
 
    ```bash
@@ -94,8 +94,8 @@ FLOW-20.
 
    `-hold` files the item with an open blocking question `q1` that only Jeff
    answers, naming when it resumes (`-resumes`, which `-hold` needs); a held
-   item counts toward no limit and is listed once under **Held** (FLOW-20,
-   FLOW-07, FLOW-05). `dist/wf answer -question q1` resumes it. An item
+   item counts toward no limit and is listed once under **Held**
+   (FLOW-07, FLOW-05). `dist/wf answer -question q1` resumes it. An item
    already queued or in progress is held with `dist/wf hold -feature F -why
    "<why>" -resumes "<when>"`.
 
@@ -129,9 +129,9 @@ FLOW-20.
    toward the sitting's cap. LOOP-09's owner review and owner merge, and
    every rule-change ask, stay as they are.
 
-## The loop's own filings (FLOW-20)
+## The loop's own filings
 
-While FLOW-20 stands the loop files, unattended, with its own worker
+While the program runs (FLOW-20) the loop files, unattended, with its own worker
 (`-worker $W`) and recorded with `dist/wf record`: the items of a phase row
 of the program's design once the gate before its wave is met (`-program`,
 placed by the phase order), a reconciliation item that adopts a
@@ -139,7 +139,7 @@ pre-release on a program trunk (`-adopts`, LOOP-07), the relations between
 items their designs name, and `program-sync-<main sha>` for a program sync
 whose conflict it cannot resolve (`-program -escalate "<the conflicting
 paths and both sides' commits>"`, whose first step is the escalation).
-Steps 1, 2 and 4 apply; Jeff may call any back (FLOW-20).
+Steps 1, 2 and 4 apply; Jeff may call any back.
 
 ## A regression's follow-up
 

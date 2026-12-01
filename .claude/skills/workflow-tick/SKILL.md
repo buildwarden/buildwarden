@@ -32,12 +32,12 @@ feature's cloud steps.
   tag: it pushes none and calls no tag API. It records each pre-release
   `wf tag-next` names, `-dev.N` and `-rc.N`, as due (`-due`), and the next
   native session on a machine that lists the repository creates it
-  (FLOW-17, FLOW-20). Opening a PR
+  (FLOW-17). Opening a PR
   needs no confirmation (FLOW-08): `f6-open-pr` and a process item's
   `x2-implement` open theirs.
 - Edit `docs/development/`, `.claude/`, or `tools/workflow/` anywhere but on
-  a process item's branch after its design review or, while FLOW-20
-  stands, its process test (FLOW-14, FLOW-20). The
+  a process item's branch after its design review or its process test
+  (FLOW-14). The
   exceptions: FLOW-14's tested bug fix, an ordinary PR; and a rule change a feature's design review approved by name, made
   on that feature's branch in its approved `paths` (never `.claude/` or
   `tools/workflow/` outside `check/`, and never a loop rule or its
@@ -85,7 +85,7 @@ other items. Each repository's trunk is the one its `config.yaml`
 
 Keep any `limit:` lines `wf validate` prints for the digest (step 2.5
 and step 4). The tick edits `.dev/workflow/areas.yaml` only while
-`config.yaml` records a program trunk (FLOW-20), and then only for a change
+`config.yaml` records a program trunk, and then only for a change
 that a program item's design, reviewed by Jeff or passed by the umbrella
 test, names (a new repository's map, an area a move creates or empties, a
 split, a mode), or that brings `reaches` in line with the dependency edges
@@ -111,8 +111,8 @@ the priority order, push it, and stop.
 
 ## 2. Take steps
 
-While FLOW-20 stands (a `config.yaml` repositories entry has
-`program_trunk`), a program item works against its repository's program
+While the program runs (`docs/development/program.md`, FLOW-20; a
+`config.yaml` repositories entry has `program_trunk`), a program item works against its repository's program
 trunk: `dist/wf trunk -state .dev/workflow -feature F [-repository R]`
 prints the branch an item forks from, merges, refreshes against and opens
 its PR to. A fifth return
@@ -171,7 +171,7 @@ the follow-up of the item whose PR that merge was, and record it with
 **Blocked on Jeff**. Then `dist/wf stale -state .dev/workflow -repo .
 -checkouts .dev/checkouts -worker $W`, which seeds a refresh step on each
 item its own trunk has moved past, in any repository it has a branch in
-(FLOW-10). Then the program sync (FLOW-20, Decision 14 of
+(FLOW-10). Then the program sync (Decision 14 of
 `docs/design/program-north-star.md`): for each repository with a program
 trunk, `dist/wf sync-program -state .dev/workflow -repo . -checkouts
 .dev/checkouts -repository <owner>/<name>`; on `sync`, dispatch `wf-publish`
@@ -235,7 +235,7 @@ spent:
    | `f0-branch-setup`, `f6-merge-main`, `f6-consolidate`, `f6-open-pr` | `wf-publish` |
    | `f6-refresh`, `x2-refresh` (any `-r<n>`) | `wf-publish` |
    | `f7-merge`, `f6-merged-<n>` on a program trunk (`wf next` offers them only then) | `wf-publish` |
-   | `f1-design`, a process item's cloud `x1-design` (FLOW-20) | `wf-design` |
+   | `f1-design`, a process item's cloud `x1-design` | `wf-design` |
    | `f2-umbrella`, `x2-process-test` | `wf-review`, in a fresh session that did not write the design |
    | `*-plan` | `wf-plan` |
    | `f3-implement`, `f3-implement-r<n>` | `wf-implement` |
@@ -248,7 +248,7 @@ spent:
    repository the item has a branch in, in this checkout and each clone,
    against the trunk the item merged into there, which `dist/wf trunk -state
    .dev/workflow -feature F [-repository R]` prints (a program trunk for an
-   item that works against one, FLOW-20): remove any worktree on the branch,
+   item that works against one): remove any worktree on the branch,
    set that trunk as the branch's upstream (`git branch -u origin/<trunk>
    <branch>`) and `git branch -d` it, as `native-tick.sh` does (a
    squash-merged branch: `git branch -D`, only once the merge step's
@@ -303,7 +303,7 @@ spent:
      `wf sync-program -head` writes, which is committed here too): `dist/wf record -state
      .dev/workflow -worker $W -kind <kind> [-feature F] [-repository R]
      [-head <sha>] [-ref <ref>] -note "<what and why>"`, committed with
-     `program/records.yaml` (FLOW-20).
+     `program/records.yaml`.
    - After a loop merge on a program trunk: `dist/wf tag-next -state
      .dev/workflow -repo . -checkouts .dev/checkouts -repository R` names
      the `-dev.N` tags. When the merged item is the component's last phase
@@ -357,14 +357,14 @@ order:
   is a line of its own: the repository, the tag and its commit (FLOW-17). Each lead this run set or
   cleared (`wf new -lead`, `wf lead`) is a line of its own, from the item's
   history line (FLOW-04).
-- **Held**: one line, the items `QUEUE.md` lists under **Held** (FLOW-20);
+- **Held**: one line, the items `QUEUE.md` lists under **Held**;
   a held item is never listed under **Blocked on Jeff**.
 - **Decided for you**: the run's records (`dist/wf record -state
   .dev/workflow -list -since <run start>`, which lists a departure from his
   decisions and a return past the second first), so Jeff
-  can call any back (FLOW-20).
+  can call any back.
 - **Blocked on Jeff**: each step named with its kind, setup, design or
-  privileged, or as an escalation (FLOW-20): open blocking questions
+  privileged, or as an escalation: open blocking questions
   (options and recommendation),
   design reviews waiting (`*-design-review` steps, FLOW-19), each open PR
   to a trunk, as ready to merge or as waiting for a refresh (FLOW-08,

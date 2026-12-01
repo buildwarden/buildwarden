@@ -208,3 +208,52 @@ Not in the repository: the cloud environment's `golangci-lint` is built with
 go1.25 and refuses this module (go 1.26.3), as on 2026-12-01. The fix is one
 line in the environment's setup script, the `go install` of CI's `lint` job
 with `GOTOOLCHAIN` set to the module's Go.
+
+## Stage 1: the program rule in its own file; one home per rule (C13 b, d)
+
+Moved: FLOW-20, FLOW-08's merge gate and program sync, and the program
+clauses of FLOW-03, FLOW-04, FLOW-05, FLOW-06, FLOW-07, FLOW-14 and FLOW-19,
+from `process.md` to [`program.md`](./program.md). The rule text and the gate's
+points are moved as written; nothing a program item is held to is dropped.
+`process.md` keeps one sentence that says who reads `program.md`, and one in
+FLOW-08 that names the gate.
+
+Removed:
+
+- the native commit-and-push paragraph from the six `wf-*.md` agents, the
+  same seven lines in each. The `workflow-native` skill has it and now tells
+  the agent it dispatches.
+- FLOW-17's account of how the native tag and push scripts work. The
+  `workflow-native` skill, the scripts, their tests and
+  `settings.native.json`'s denies hold it.
+- in `wf-publish.md`, the second copy of the cancelled-job sentence, the
+  second and third statements of one loop merge at a time, and the program
+  clause on CI repair.
+- "while FLOW-20 stands" and bare `(FLOW-20)` citations in the agents and
+  skills where they restated the rule. Each file that acts differently on a
+  program item names `program.md` once.
+
+Kept: FLOW-11's cancelled-job paragraph, which no code enforces and which
+has an incident (2026-11-23) and a use (2026-11-30).
+
+Sizes, lines / words:
+
+| File | Before | After |
+|---|---|---|
+| `process.md` | 1,291 / 12,307 | 971 / 8,824 |
+| `program.md` | none | 327 / 3,365 |
+| `wf-design.md` | 130 / 1,298 | 122 / 1,235 |
+| `wf-guide.md` | 34 / 289 | 26 / 232 |
+| `wf-implement.md` | 50 / 437 | 42 / 380 |
+| `wf-plan.md` | 54 / 524 | 46 / 462 |
+| `wf-publish.md` | 198 / 2,120 | 188 / 2,003 |
+| `wf-review.md` | 179 / 1,802 | 172 / 1,746 |
+| `workflow-human` | 231 / 2,306 | 232 / 2,303 |
+| `workflow-intake` | 178 / 1,701 | 178 / 1,706 |
+| `workflow-native` | 341 / 3,034 | 340 / 3,029 |
+| `workflow-tick` | 400 / 3,574 | 400 / 3,564 |
+
+Evidence, from the audit's verifiers: FLOW-20 was 243 lines and about 2,560
+words of `process.md`, a fifth of it, and 34 lines outside the rule named
+it; the native-push paragraph was byte-identical in six agent files. This
+lowers reading and amendment cost. Nothing shows it lowers review rounds.

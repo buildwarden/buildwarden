@@ -9,9 +9,9 @@ restate).
 
 1. Read the design and the code it reaches. Plan starts from the design as
    its review approved it (the newest review entry's `approved at <sha>`,
-   or, on a program item while FLOW-20 stands, its `umbrella test passed at
+   or, on a program item, its `umbrella test passed at
    <sha>` entry), or as Design left it when the review was validly skipped
-   (FLOW-19, FLOW-20). Edit only the design's
+   (FLOW-19). Edit only the design's
    Implementation plan section.
 2. Fill the design's "Implementation plan" with a numbered list. Every task
    cites the rule IDs it must satisfy (the done-when check rejects a task
@@ -42,13 +42,5 @@ restate).
 Return the task count and anything that needs Design. When the review is
 required, `f2-design-review` precedes `f2-plan` and is done before Plan is
 dispatched; on a program item that took the umbrella test, `f2-umbrella`
-precedes it in the design review's place (FLOW-20); the tick's `wf done` on `f2-plan` is the phase's gate (FLOW-03,
+precedes it in the design review's place; the tick's `wf done` on `f2-plan` is the phase's gate (FLOW-03,
 FLOW-19).
-
-On a native machine (a led step, FLOW-04), a branch is pushed only with
-`tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>
-<owner>/<repo>` for a branch in a second repository's clone, whose worktree
-is `.scratch/<owner>/<repo>/<name>`, made with `git -C
-.dev/checkouts/<owner>/<repo> worktree add`; and committed with `git -C
-<worktree> commit -F ../<name>.msg`, the message written beside the
-worktree, never `-m` (FLOW-17).

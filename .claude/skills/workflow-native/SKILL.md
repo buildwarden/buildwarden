@@ -186,7 +186,7 @@ for steps and file order for the backlog. Queue steps come before the backlog.
 ## Work
 
 Validation steps and backlog entries: test in one sitting, `main` first,
-then each program trunk (`program/componentization`, while FLOW-20 stands),
+then each program trunk (`program/componentization`),
 then each waiting branch (FLOW-09), each against its own trunk (`dist/wf
 trunk -state .dev/workflow -feature F`), using the commands each design's Validation
 plan names and `make deadcode` where the backlog asks for it.
@@ -199,8 +199,7 @@ checkout, which stays on `main`:
 - Branch setup: run `dist/wf trunk -state .dev/workflow -feature <item>`
   first and use its first field, `<trunk>`, literally (no command
   substitution, which the allowlist matcher cannot see through): `git
-  worktree add .scratch/<item> -b feat/<item> origin/<trunk>`. A program
-  item's trunk is its program trunk (FLOW-20).
+  worktree add .scratch/<item> -b feat/<item> origin/<trunk>`.
 - A later step, no worktree yet: `git worktree add .scratch/<item>
   feat/<item>`.
 - A worktree kept from an earlier night (the wrapper keeps it while the
@@ -210,8 +209,8 @@ checkout, which stays on `main`:
   the reason; never a reset or a force-push (FLOW-17).
 
 Dispatch to
-the phase agent as in `workflow-tick` step 2.4, telling it the worktree, and
-finish as in its step 2.5. On this machine every commit of the branch is
+the phase agent as in `workflow-tick` step 2.4, telling it the worktree and
+the commit and push commands below, and finish as in its step 2.5. On this machine every commit of the branch is
 `git -C .scratch/<item> commit -F ../<item>.msg`, the message written to
 `.scratch/<item>.msg` first, and every push, at each green checkpoint
 (FLOW-17), is `tools/workflow/native/native-push.sh <item>`, which pushes
