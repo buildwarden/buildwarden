@@ -343,3 +343,17 @@
   kind: filed
   feature: native-cleanup-done-items
   note: 'process item filed by the windows-desktop attended native session as native-cleanup-done-items (follows loop-native-lead): native-tick.sh''s cleanup misses done items under queue/done/'
+- at: 2026-12-01T11:02:13Z
+  by: cloud/20261201T105600Z
+  kind: sync
+  repo: buildwarden/buildwarden
+  head: 924fcc429282e21d29061ba2ad4f2cb8ee7209e9
+  ref: sync/program-9795dbe7e31f
+  note: 'sync/program-9795dbe7e31f pushed at 924fcc429282: a clean merge'
+- at: 2026-12-01T11:15:09Z
+  by: cloud/20261201T105600Z
+  kind: merge
+  repo: buildwarden/buildwarden
+  head: be23c399fe05ca87e321a4bb0b9b50493f1ff838
+  ref: '#165'
+  note: 'program sync: origin/main 9795dbe merged into program/componentization, clean (no conflict), gate passed, merge commit be23c39'

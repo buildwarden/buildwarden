@@ -5,19 +5,37 @@ kind: process
 follows: loop-native-lead
 status: in_progress
 round: process
-phase: 1
+phase: 2
 design: docs/design/native-cleanup-done-items.md
 branch: feat/native-cleanup-done-items
+declared: f7e38f8
 alters_relationships: null
+design_review: process-test
 source: 'windows-desktop attended native session 20261201T062253Z, reading native-tick.sh while staging native-loop-fixes-windows'' gone-program-branch case (main 9795dbe7): clean_worktrees (tools/workflow/native/native-tick.sh:317) tests ''status: done'' in .dev/workflow/queue/<item>.yaml, but wf commit moves a done item to queue/done/<item>.yaml (queue-positions, #126, the same day loop-native-lead #129 added the test), so the test never matches: a .scratch worktree of a done item is removed only when its branch is also gone from origin. A done item whose remote branch survives (the case f8-escalate-branch exists for, or a repository that does not delete a branch on merge) keeps its worktree and local branch on the native machine for good, against FLOW-16. Fix: read queue/done/<item>.yaml too (or ask wf), with a native_test case for a done item whose origin branch remains.'
 steps:
   - id: x1-design
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x2-process-test
+    phase: 2
+    affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261201T105600Z
-      expires: 2026-12-01T12:57:50.291063481Z
+      claimed_by: ""
+      expires: null
+  - id: x2-implement
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - x2-process-test
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -25,7 +43,31 @@ budget:
   spent:
     runs: 1
     steps: 1
-questions: []
+questions:
+  - id: q1
+    kind: assumed
+    status: open
+    question: Read the two queue paths (queue/<item>.yaml, queue/done/<item>.yaml) in the shell, or ask wf for an item's status?
+    options:
+      - item_done in native-tick.sh reads both files
+      - a new wf subcommand reports the status and the wrapper calls it
+    recommended: item_done in native-tick.sh reads both files (design D1)
+  - id: q2
+    kind: assumed
+    status: open
+    question: Is the native validation tracked or blocking?
+    options:
+      - 'tracked: each machine''s first scheduled run after the merge (backlog)'
+      - blocking f6-validate-* steps on the branch
+    recommended: tracked; the wrapper runs from origin/main, so no scheduled run reads the branch, and the tests run the function under bash
+  - id: q3
+    kind: assumed
+    status: open
+    question: Does the design take FLOW-20's process test or Jeff's review?
+    options:
+      - process-test
+      - required
+    recommended: process-test; by effect it makes the wrapper do what FLOW-16 and loop-native-lead already require, touching no reserved rule
 history:
   - at: 2026-12-01T06:25:25Z
     by: host:windows-hyperv/windows-desktop.attended-20261201T062253Z
@@ -39,3 +81,12 @@ history:
   - at: 2026-12-01T10:57:50Z
     by: cloud/20261201T105600Z
     event: claimed x1-design until 2026-12-01T12:57:50Z
+  - at: 2026-12-01T11:01:48Z
+    by: cloud/20261201T105600Z
+    event: 'declared at f7e38f8: design_review unset -> process-test'
+  - at: 2026-12-01T11:15:09Z
+    by: cloud/20261201T105600Z
+    event: done x1-design
+  - at: 2026-12-01T11:15:09Z
+    by: cloud/20261201T105600Z
+    event: entered phase 2 (implement)

@@ -1966,3 +1966,25 @@ gaps:
       "Permission to use Bash with command rm -f ~/.bw-deny-probe has been denied." No other command of the run
       was refused by a deny (one compound `... ; echo "exit=$?"` asked for approval under the allowlist, not a
       deny, and ran without the echo); no second-HOME harness ran.
+  - id: native-cleanup-done-items-macbook
+    host: macos-any
+    status: open
+    what: >-
+      On main after native-cleanup-done-items merges, in the macbook's first scheduled run (bash 3.2): stage
+      worktrees passes with no new cleanup note; if a .scratch/ worktree of a done item (queue/done/) whose
+      origin branch remains is on the machine, it is removed and its local branch deleted with git branch -d or
+      named as a leftover.
+    design: docs/design/native-cleanup-done-items.md
+    note: >-
+      Tracked, not blocking (design native_validation, Q2). Added at x1-design (cloud/20261201T105600Z,
+      2026-12-01). Run on main after the merge.
+  - id: native-cleanup-done-items-windows
+    host: windows-any
+    status: open
+    what: >-
+      On main after native-cleanup-done-items merges, in windows-desktop's first scheduled run under Git Bash:
+      the same as native-cleanup-done-items-macbook.
+    design: docs/design/native-cleanup-done-items.md
+    note: >-
+      Tracked, not blocking (design native_validation, Q2). Added at x1-design (cloud/20261201T105600Z,
+      2026-12-01). Run on main after the merge.
