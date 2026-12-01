@@ -2,6 +2,7 @@ package relaysource
 
 import (
 	"crypto/sha256"
+	"debug/elf"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -300,9 +301,15 @@ func TestParseCheck(t *testing.T) {
 // Minimal executable headers of each format, for the platform a single
 // binary's header states.
 func elfHeader(machine uint16) []byte {
+	return elfHeaderFor(machine, elf.ELFOSABI_NONE)
+}
+
+// elfHeaderFor is an ELF header whose EI_OSABI is osabi.
+func elfHeaderFor(machine uint16, osabi elf.OSABI) []byte {
 	h := make([]byte, 64)
 	copy(h, "\x7fELF")
 	h[4], h[5], h[6] = 2, 1, 1 // 64-bit, little-endian, version 1
+	h[7] = byte(osabi)
 	binary.LittleEndian.PutUint16(h[16:], 2)
 	binary.LittleEndian.PutUint16(h[18:], machine)
 	binary.LittleEndian.PutUint32(h[20:], 1)
@@ -338,6 +345,7 @@ func TestSingleBinary(t *testing.T) {
 	}{
 		{elfHeader(62), "linux", "amd64"},
 		{elfHeader(183), "linux", "arm64"},
+		{elfHeaderFor(62, elf.ELFOSABI_LINUX), "linux", "amd64"},
 		{machoHeader(0x01000007), "darwin", "amd64"},
 		{machoHeader(0x0100000c), "darwin", "arm64"},
 		{peHeader(0x8664), "windows", "amd64"},
@@ -362,13 +370,20 @@ func TestSingleBinary(t *testing.T) {
 			)
 		}
 	}
-	bad := filepath.Join(dir, "relay_linux_amd64")
-	write(t, bad, "#!/bin/sh\necho relay\n")
-	_, err := SingleBinary(bad, "/opt/relay")
-	var fe *driver.FixableError
-	if !errors.As(err, &fe) || !strings.Contains(fe.Msg, bad) ||
-		!strings.Contains(fe.Msg, "/opt/relay") {
-		t.Errorf("an unreadable header: %v", err)
+	// A script has no executable header, and a FreeBSD ELF file's states
+	// an operating system that is not Linux (FORM-21).
+	for name, body := range map[string][]byte{
+		"relay_linux_amd64": []byte("#!/bin/sh\necho relay\n"),
+		"relay_linux_arm64": elfHeaderFor(62, elf.ELFOSABI_FREEBSD),
+	} {
+		bad := filepath.Join(dir, name)
+		write(t, bad, string(body))
+		_, err := SingleBinary(bad, "/opt/relay")
+		var fe *driver.FixableError
+		if !errors.As(err, &fe) || !strings.Contains(fe.Msg, bad) ||
+			!strings.Contains(fe.Msg, "/opt/relay") {
+			t.Errorf("an unreadable header in %s: %v", name, err)
+		}
 	}
 }
 

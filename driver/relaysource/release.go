@@ -97,7 +97,9 @@ func (s *singleBinary) Digest() (string, error) {
 }
 
 // headerPlatform reads the platform an executable's header states, as Go
-// names it. An ELF file is taken to be Linux's.
+// names it. An ELF file is Linux's only when its EI_OSABI says so or says
+// nothing (ELFOSABI_NONE, which Linux executables, Go's among them, carry);
+// one that names another operating system is a header it cannot read.
 func headerPlatform(path string) (goos, goarch string, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -105,6 +107,13 @@ func headerPlatform(path string) (goos, goarch string, err error) {
 	}
 	defer f.Close()
 	if e, err := elf.NewFile(f); err == nil {
+		if e.OSABI != elf.ELFOSABI_NONE && e.OSABI != elf.ELFOSABI_LINUX {
+			return "", "", fmt.Errorf(
+				"an ELF executable for the operating system %v, "+
+					"which is not Linux and no binary entry names",
+				e.OSABI,
+			)
+		}
 		switch e.Machine {
 		case elf.EM_X86_64:
 			return "linux", "amd64", nil
