@@ -184,8 +184,8 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261201T002405Z-3
+      expires: 2026-12-01T02:55:36.473230343Z
 budget:
   estimate:
     runs: 3
@@ -609,3 +609,6 @@ history:
   - at: 2026-12-01T00:55:25Z
     by: cloud/20261201T002405Z-3
     event: entered phase 7 (merge)
+  - at: 2026-12-01T00:55:36Z
+    by: cloud/20261201T002405Z-3
+    event: claimed f7-merge until 2026-12-01T02:55:36Z
