@@ -404,3 +404,92 @@ areas within the approved design". It becomes "after Design an agent may
 only add areas (a driver's area only within the approved design), and `wf
 declare -ask TEXT` raises a blocking question for a change that is Jeff's".
 No queue file changes: an item in flight reads as before.
+
+## Stage 2: designs state decisions; one test for what goes to Jeff (C05)
+
+Before this stage a design was read as a literal contract: "Plan follows
+the design literally", and an implementer that found a decision could not
+work as written returned to Design, which re-seeded the design, a human
+design review and the plan.
+
+Now (FLOW-06):
+
+- One test, by paths and fields, says what is Jeff's. A finding is his when
+  resolving it would change a file under `specs/` or `conformance/` or a
+  seam; text under `docs/book/src/guide/` or which config values are read;
+  a default, override or fallback (the As built entries of C04 are this
+  point); the Security note or a security bound; an option he chose among;
+  the expectation of an existing test of approved behaviour or of a native
+  validation case; or the front-matter fields C04 gave him.
+- What is his is one blocking question (`wf declare -ask`), with findings
+  met together batched into it, and no phase change. The agent finishes
+  the tasks the answer cannot change and returns `waiting on q<N>`; the
+  tick releases the step, and the next agent on the branch applies the
+  answer, with rework added to the plan as tasks.
+- Everything else is the agent's. Where the code does not do what the
+  design says, it is a deviation: one entry in the design's new
+  **Deviations** section, written in the commit that makes it, copied to
+  the PR body and judged once by the review. Mechanism the design does not
+  name needs no entry.
+- The review compares the diff with the design's Decisions. A departure
+  with no entry is a MUST, and so is an entry that meets the test and was
+  not asked. A deviation that meets none of it is not a finding.
+- A return to Design is left for three cases: Jeff answers "redesign"; his
+  answer adds, changes or removes a requirement of a seam's specification;
+  or the work needs a repository or a rule change the design lacks. A
+  failed native validation and a consolidation finding go back to
+  Implement, which applies the same test.
+- `TEMPLATE.md`: each decision is numbered and stated once; a call
+  sequence, a syscall, or a byte or retry count is not a decision unless
+  the number is the decision (a security bound, a retry a user sees);
+  **Design** is a proposal as to mechanism; a Validation plan case names
+  what it expects to observe; a design with no `seams`, `security_boundary:
+  none` and `alters_relationships: false` aims at one page.
+
+Kept:
+
+- The human design review of a seam-level change, and the review, plan and
+  escalation on the third return that a return to Design brings.
+- **Decisions**, **Defaults and overrides**, the Security note and the
+  Validation plan in the template, with every section `wf check` asks for.
+  The one-page tier is chosen by front-matter fields that only Jeff
+  changes after an approval, and drops no section.
+- The review's reading of the diff against the design. It is what caught
+  the departures on record: driver-contract `dd370cbbf4f4` finding 1 (a
+  blocked doctor printed "ok", and a test was changed to expect it) and
+  `ab5a4674ea98` finding 4, project-config-trust F1, firecracker-driver
+  finding 5.
+- C04's rule that a kept behaviour the design does not name is always a
+  question to Jeff.
+
+Where the audit's two verifiers differed, the stricter was taken: a
+question blocks the tasks that depend on it (one verifier had the agent
+proceed on its recommendation and Jeff check at the PR); the template
+keeps its sections and gains no second template (one verifier called a
+lighter tier a risk, so the tier is set by front-matter, not by the
+designer's judgment). The Design review, Consolidation and Archive summary
+sections stay in the design file, since `wf` reads them: stage 3.
+
+Evidence, from the verifiers' re-check:
+
+- Of the 26 returns to Design, 13 came from Plan, Implement, Review or
+  validation. None of the fresh design reviews that followed one caught a
+  defect: all 10 answered questions raised after a return took the
+  recommendation.
+- container-subnet-cross-home-race: Decision 5 fixed "`network ls` then
+  one `network inspect`"; the return cost 4 minutes of design work, 27.8
+  hours for "(A)" as recommended, and 31.4 hours until Implement resumed.
+- driver-contract task 20 (TOML key case): Jeff answered in 4.9 hours;
+  Implement resumed after 79.3, the rest being the reset. Under the test
+  it is still his (which config values are read, `specs/`), and so is the
+  clean row (`conformance/driver/`, native case 6). Both changed the
+  driver contract, so both would still return.
+- seam-specs: Jeff ordered by hand that 34 divergences be recorded as
+  found and approved once. Batching is now the rule.
+- The verifiers put the saving at about 4 returns removed outright
+  (counted with C04's) and the reset removed from about 6 more: 20 to 30
+  steps and 6 to 10 sittings.
+
+Not done: the audit's probe step for `wf-design` (check a design's factual
+claims before review), which both verifiers supported, was not in this
+unit.

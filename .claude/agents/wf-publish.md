@@ -31,9 +31,8 @@ too.
   (`make deadcode`, duplication, `docs/book/src/concepts/overview.md`). A
   design that declares `seams` and has no **Specification changes** section
   gets it here, from what the branch changed (LOOP-02). Fix
-  wording and terminology here. Work beyond that goes back: `wf back -to 3`
-  when the plan already covers it, `wf back -to 1` with the finding
-  when the design must change (FLOW-06, which seeds a new design review). A
+  wording and terminology here. Work beyond that goes back with `wf back
+  -to 3` and the finding; Implement sorts what it needs (FLOW-06). A
   convention that should bind future work lands in this PR only as a rule
   change the design review approved; otherwise `wf back -to 1` for a review
   of it, or a follow-up item (FLOW-10, FLOW-14). Record the trial merge's
@@ -58,8 +57,9 @@ too.
   The body links the design
   (FLOW-01), the tier-2 report, and lists its MUST findings for the human to
   acknowledge at merge. It copies, under **Amendments since the design
-  review**, each `Amendment` and `As built` bullet of the design's Design
-  review section, one line each (FLOW-06). A design with `rule_changes` gets a **Rule changes**
+  review**, each entry of the design's Deviations section and each
+  `Amendment` and `As built` bullet of its Design review section, one line
+  each (FLOW-06). A design with `rule_changes` gets a **Rule changes**
   section in the body: each rule, its change and paths (FLOW-14). A design with a **Specification changes**
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**

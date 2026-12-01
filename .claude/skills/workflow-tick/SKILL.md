@@ -281,9 +281,12 @@ spent:
      `dist/wf back -state .dev/workflow -worker $W -feature F -why "<finding>"`.
      Consolidation returning work the plan already covers adds `-to 3`
      (back to Implement, FLOW-10). An agent that amended the design in
-     place, or asked Jeff with `wf declare -ask`, returned nothing of the
-     kind: the item stays in its phase (FLOW-06), and the step ends as
-     below.
+     place, recorded a deviation or asked Jeff with `wf declare -ask`
+     returned nothing of the kind: the item stays in its phase (FLOW-06).
+   - The agent returned `waiting on q<N>` with tasks left: `dist/wf release
+     ... -why "waits on q<N>: <the tasks left>"`. The open question keeps
+     the step from unattended workers until Jeff answers; with no task
+     left, the step ends as below.
    - Otherwise:
      `dist/wf done -state .dev/workflow -repo . -checkouts .dev/checkouts -worker $W -feature F -step S -run`.
      It runs the phase's done-when check (FLOW-03). If it fails, run

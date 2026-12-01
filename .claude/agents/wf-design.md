@@ -21,7 +21,8 @@ For a program item or a process item, also `docs/development/program.md`
    and the standards for overlap, and cite what you reuse (FLOW-01, FLOW-12).
    An older design you rely on that has no front-matter gets it now (FLOW-12).
 2. Write `docs/design/<feature>.md` from the template, front-matter derived
-   conservatively (FLOW-02). A change to `bootstrap-model` fills the Bootstrap
+   conservatively (FLOW-02). State each decision once, as the template's
+   Decisions section says, and keep to its one page when it applies. A change to `bootstrap-model` fills the Bootstrap
    comparison (BOOT-07); a `security_boundary` other than `none` fills the
    Security note (GLOBAL-06). Declare `repos` and `areas` in the
    front-matter, starting from what intake recorded in the queue file

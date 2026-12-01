@@ -62,8 +62,14 @@ Read the latest file in `.dev/workflow/digest/`.
    AskUserQuestion: its options, the recommended one first. Record the answer
    with `dist/wf answer -worker $W -feature F -question Q -answer "..."`,
    which also completes the matching `-answer-<Q>` step. A question an
-   agent raised with `wf declare -ask` is an amendment of an approved
-   design (FLOW-06), and the item stays in its phase whatever he answers.
+   agent raised with `wf declare -ask` is a finding against an approved
+   design that FLOW-06 gives Jeff. Ask its options, the recommended one
+   first, with "redesign" as the last. The item stays in its phase and no
+   design review or plan is seeded, unless he answers "redesign" or his
+   answer adds, changes or removes a requirement of a seam's
+   specification: then `dist/wf back -worker $W -feature F -why "<Q>: <his
+   answer>"`. Any other answer is recorded as he gave it, and the next
+   agent on the branch applies it.
    On a yes to a front-matter change: make it on the item's branch, commit
    and push, add to the design's Design review section `Amendment, <date>:
    <field: was -> now> (<Q>), approved at <that commit>`, commit and push,
@@ -72,8 +78,7 @@ Read the latest file in `.dev/workflow/digest/`.
    `f6-validate-<host>` step, as Design adds one. On a yes to `keep as
    built`, append `kept (<Q>)` to the `As built` bullet. A no changes
    nothing here: the next agent on the branch reads the answer and removes
-   the behaviour and its entry, or returns to Design if the work cannot do
-   without the change.
+   the behaviour and its entry.
 3. **Design reviews** (`*-design-review` steps, FLOW-19), in FLOW-05's
    order, capped by load. A program design reaches
    this item only when the umbrella test failed a component-design point,
@@ -154,7 +159,8 @@ Read the latest file in `.dev/workflow/digest/`.
       `as recommended (batch), Jeff, <date>`), or turn it into a change.
    5. **Outcome.** Approved: first fold the small changes Jeff makes while
       approving into the design text and commit them, with no second review;
-      Plan follows the design literally. Then add an entry to the design's
+      Plan works from the design as committed and holds to its decisions,
+      not to its mechanism (FLOW-06). Then add an entry to the design's
       Design review section, one top-level bullet led by `r<N>, <date>:
       <outcome>`, whose head for an approval reads `approved at <sha>`; an
       earlier approval it cites comes after that (date, outcome, decisions, `approved at <sha>` of

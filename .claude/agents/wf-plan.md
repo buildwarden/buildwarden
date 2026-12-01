@@ -12,8 +12,8 @@ restate).
    or, on a program item, its `umbrella test passed at
    <sha>` entry), or as Design left it when the review was validly skipped
    (FLOW-19). Edit the design's
-   Implementation plan section, and amend in place what `wf-implement.md`
-   step 5 lists as an agent's or asks Jeff for (FLOW-06).
+   Implementation plan section, and sort what you find against the design
+   by `wf-implement.md` step 5 (FLOW-06).
 2. Fill the design's "Implementation plan" with a numbered list. Every task
    cites the rule IDs it must satisfy (the done-when check rejects a task
    without one). A rule a task cites that the design's `rules` lacks is
@@ -26,23 +26,22 @@ restate).
    approve sends the feature back to Design (FLOW-06, FLOW-14). You may
    refine the note of a later-phase step Design added (an `f6-validate-<host>`
    with the cases the plan assigns it), but do not add or remove such steps:
-   a missing blocking host is a design gap (FLOW-06, FLOW-09).
-4. Check the plan against the design before you finish: every decision and
-   every component the design names is carried out by a task, and no task
-   changes a decision of the design. The design is approved, so fix a
-   gap in the plan; a detail the design does not name is an As built entry
-   (`wf-implement.md` step 5), and only a decision that cannot work as
-   written goes back (FLOW-06).
+   a missing blocking host is Jeff's to add, by a question (FLOW-06, FLOW-09).
+4. Check the plan against the design before you finish: every decision
+   the design states is carried out by a task. The plan holds to the
+   decisions, not to the design's mechanism: a task that does it another
+   way is a deviation, and one that meets FLOW-06's test waits on a
+   question to Jeff while the other tasks are planned (`wf-implement.md`
+   step 5).
 5. Commit the plan on the feature branch, then run `dist/wf check -state
    <workflow checkout> -repo . -feature F` from the feature checkout: the
    check reads the design as committed. It fails when `seams`,
    `security_boundary`, `alters_relationships`, the blocking hosts, `repos`
    or the rules changed differ from the design at its last approval
    (FLOW-19): restore the field, and ask Jeff (`dist/wf declare -ask`) when
-   the plan needs the change. A decision that cannot work as written, or a
-   repository or rule change the review did not approve, is a design
-   change: do not plan around it. Record the finding in the queue history
-   and return `back-to-design` (FLOW-06).
+   the plan needs the change. A repository or rule change the review did
+   not approve is a design change: do not plan around it. Record the
+   finding in the queue history and return `back-to-design` (FLOW-06).
 
 Return the task count and anything that needs Design. When the review is
 required, `f2-design-review` precedes `f2-plan` and is done before Plan is

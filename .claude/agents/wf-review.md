@@ -30,15 +30,19 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    suggested fix. GLOBAL-09 to GLOBAL-11 are judged against the design's
    **Defaults and overrides** section: a default, merge or fallback in the
    diff that the section does not list is a finding under the rule that asks
-   for it. Its fix is one of three: remove it; keep it with an `As built`
-   entry in the design and Jeff's yes (`wf-implement.md` step 5), when it
-   changes no decision of the design; or `back-to-design` (FLOW-06), when
-   it changes one. Code alone does not name one. The same three hold for
-   any behaviour the diff has that the design does not name. Judge each
-   `As built` and `Amendment` bullet of the design's Design review section
-   against the diff: whether it says what the code does, and what a kept
-   behaviour lets through (an unsafe default, fallback, trust or
-   input-handling choice is a finding of its own). A
+   for it. Its fix is one of two: remove it, or keep it with an `As built`
+   entry in the design and Jeff's yes (`wf-implement.md` step 5). Code
+   alone does not name one. The same two hold for any behaviour the diff
+   has that the design does not name. Compare the diff with the design's
+   Decisions, once: a departure from one with no entry in the design's
+   Deviations section is a MUST (FLOW-06), fixed by building the decision
+   or by the entry. Judge each Deviations entry and each `As built` and
+   `Amendment` bullet of the Design review section against the diff:
+   whether it says what the code does, what a kept behaviour lets through
+   (an unsafe default, fallback, trust or input-handling choice is a
+   finding of its own), and whether it meets FLOW-06's test for a question
+   to Jeff that was not asked, a MUST whose fix is the question. A
+   deviation that meets none of the test is not a finding. A
    finding on a document the item delivers other than its own design is a
    fix on the branch. A
    design without the section (a process design, or one older than the rule)
