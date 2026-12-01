@@ -199,7 +199,7 @@ func commitClaimDropped(t *testing.T) {
 		}},
 		{"a process item's hold", "held by process item p", func(t *testing.T, b string) {
 			must(t, b, "new", "-worker", "human/jeff", "-feature", "p", "-title", "P",
-				"-priority", "9", "-estimate-steps", "4", "-kind", "process",
+				"-priority", "9", "-kind", "process",
 				"-holds", "cloud")
 			claimStep(t, b, "human/jeff", "p", "x1-design")
 			// Its design done, the item holds from its Implement on (FLOW-20).

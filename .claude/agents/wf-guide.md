@@ -24,11 +24,3 @@ user reads to learn the change. Follow the UX rules the design cites
    lines included. Then return the pages changed or, when every surface
    has a `Guide: no change` line and no page changed, `no-change` with
    those lines: only after the commit and push.
-
-On a native machine (a led step, FLOW-04), a branch is pushed only with
-`tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>
-<owner>/<repo>` for a branch in a second repository's clone, whose worktree
-is `.scratch/<owner>/<repo>/<name>`, made with `git -C
-.dev/checkouts/<owner>/<repo> worktree add`; and committed with `git -C
-<worktree> commit -F ../<name>.msg`, the message written beside the
-worktree, never `-m` (FLOW-17).

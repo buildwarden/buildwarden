@@ -42,7 +42,7 @@ func problemsBefore(fm *Front, feature string) []string {
 	return append(out, ruleChangesBefore(fm.RuleChanges)...)
 }
 
-// ruleChangesBefore is ruleChangeProblems with kindBefore.
+// ruleChangesBefore is ruleChangeProblems as wf hard-coded it.
 func ruleChangesBefore(rcs []RuleChange) []string {
 	var out []string
 	for i, rc := range rcs {
@@ -58,12 +58,6 @@ func ruleChangesBefore(rcs []RuleChange) []string {
 		}
 		if len(rc.Paths) == 0 {
 			out = append(out, fmt.Sprintf("rule_changes %s: paths is empty", who))
-		}
-		for _, p := range rc.Paths {
-			if kindBefore(p) == machinery {
-				out = append(out, fmt.Sprintf("rule_changes %s: %s changes only "+
-					"through a process item (FLOW-14)", who, p))
-			}
 		}
 	}
 	return out

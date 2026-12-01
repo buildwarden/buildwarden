@@ -21,7 +21,7 @@
 //	wf answer   -state DIR -worker W -feature F -question Q -answer TEXT
 //	wf back     -state DIR -worker W -feature F -why FINDING [-to 1|3]
 //	wf new      -state DIR -worker W -feature F -title T -priority P
-//	            -estimate-steps N -estimate-runs N [-source S] [-follows ITEM]
+//	            [-source S] [-follows ITEM]
 //	            [-kind process -holds PATTERN,...] [-hold WHY -resumes WHEN]
 //	            [-repos OWNER/NAME,...] [-areas AREA,...] [-seams SEAM,...]
 //	            [-adopts CONSUMABLE@VERSION] [-urgent] [-lead host:NAME] [-program]
@@ -32,7 +32,6 @@
 //	            [-repository OWNER/NAME] [-head SHA] [-ref REF]
 //	wf record   -state DIR -list [-since TIME]
 //	wf program-body -state DIR [-repository OWNER/NAME]
-//	wf reestimate -state DIR -worker W -feature F
 //	wf tag-next -state DIR -repo DIR [-checkouts DIR] [-repository OWNER/NAME]
 //	            [-rc -feature F] [-due -worker W]
 //	wf tags-due -state DIR [-machine M]
@@ -55,9 +54,8 @@
 //	wf areas    -state DIR -check -repo DIR [-rev REV] [-edges FILE|-]
 //	wf gate     -state DIR -repo DIR -machine M -stamp FILE [-sweep-days N] [-record]
 //	wf budget   -state DIR [-native]
+//	wf rounds   -state DIR [-top N] [-line]
 //	wf migrate  -state DIR -worker W [-done]
-//	wf drops    -repo DIR [-base REV | -state DIR] -main FILE -branch FILE [-head REV]
-//	wf sync-shape -repo DIR -base SHA -branch REF -head SHA -trunk REF -profile FILE
 //
 // An open item's priority is its position in FLOW-05's order, 1 for the
 // first; a done item has none once queue/done/ exists (FLOW-05). Every
@@ -123,8 +121,8 @@
 // security boundary is none, or its only trip is GLOBAL-06's relay clause,
 // accepted at its review (a security-note -ref design record) and found by
 // Review to hold on the head (a security-note -ref diff record on it), or the
-// human acknowledged its note (a security-ack record on the head); the
-// merged-first PRs merged; and the rule changes are cleared. Every other
+// human acknowledged its note (a security-ack record on the head); and the
+// merged-first PRs merged. Every other
 // merge step is the human's, as before. sync-program prints whether the
 // trunk is ahead of the program trunk and, when it is, the sync branch
 // sync/program-<trunk sha>; it waits while a program-sync-<sha> item that
@@ -143,7 +141,7 @@
 // FLOW-20 lets the loop take in the human's place (a loop merge, a deferred
 // or protected finding, an umbrella test, a process test, a security note
 // read, an assumed question, a departure from a strategy decision, a return
-// past the second, a re-estimate, a sync and its conflict resolution, a filed
+// past the second, a sync and its conflict resolution, a filed
 // item or relation, an area-map change, a tag, a hold resumed, an
 // escalation), and the human's security-ack of a security note at a program
 // merge; QUEUE.md lists the last week's under Decided for you, and record
@@ -159,9 +157,7 @@
 // requires the approval line: "approved at", "umbrella test passed at" or,
 // on a process item, "process test passed at". review-human sends a pending
 // umbrella test or process test to the human's design review. A program
-// item escalates at its fifth return to Design, and its first runaway is
-// answered by reestimate, which raises its estimate to its spend so far and
-// is the cloud's only then; status names an item that needs it.
+// item escalates at its fifth return to Design.
 //
 // tag-next prints the pre-release tags the loop may create on a program
 // trunk's head, vX.Y.Z-dev.N after the latest release without a suffix
@@ -341,23 +337,6 @@
 // budget prints the steps one run may take: run_budget, or with -native the
 // native_budget a scheduled native session spends (FLOW-13), falling back to
 // run_budget.
-//
-// drops reads no queue: it is FLOW-14's check of an enforcement change by
-// main's enforcement, run by tools/workflow/enforcement-check.sh. -main is
-// the tier1 -json report of tier1 built from the merge base, -branch the
-// branch's own, both over the diff from REV to -head (default HEAD). It
-// fails when the branch's report drops a finding on a rule no approved
-// rule_changes entry names.
-//
-// sync-shape reads no queue either: it is CI's recognition of a program
-// sync's pull request (FLOW-01, FLOW-14, FLOW-20), run by main.yml's program
-// sync step. -head on -branch must be a merge of two parents, the first an
-// ancestor of -base (the PR's base commit) and the second of -trunk, whose
-// hash the branch, sync/program-<sha>, names, and its resolution (where its
-// tree differs from git's own merge of the two) may edit no path FLOW-14
-// guards under -profile at either parent. Exit 0 prints "sync <head>
-// merges <second> into <first>"; 1 prints each failed condition, and the PR
-// is judged as any PR; 2 is a usage or git error, judged the same.
 package main
 
 import (
@@ -379,8 +358,8 @@ const usage = "usage: wf " +
 	"validate|status|next|claim|renew|release|check|done|answer|back|new|hold|move|urgent|" +
 	"lead|trunk|" +
 	"state-step|declare|" +
-	"relate|relations|stale|commit|main|digest|areas|gate|tags-due|budget|migrate|" +
-	"drops|sync-shape [flags]"
+	"relate|relations|stale|commit|main|digest|areas|gate|tags-due|budget|rounds|" +
+	"migrate [flags]"
 
 // errIdle is gate's "nothing to do", exit status 3.
 var errIdle = errors.New("idle")
@@ -399,12 +378,13 @@ type opts struct {
 	escalate, ref, since                                      string
 	// given holds the names of the flags the command line set, for a flag
 	// whose empty value means something.
-	given                                      map[string]bool
-	base, head, mainReport, branchReport       string
-	priority, estSteps, estRuns, sweepDays, to int
-	run, record, native, md, all, held, done   bool
-	stale                                      bool
-	now                                        time.Time
+	given                                    map[string]bool
+	head                                     string
+	priority, sweepDays, to                  int
+	run, record, native, md, all, held, done bool
+	stale, line                              bool
+	top                                      int
+	now                                      time.Time
 	// trunkRev is the trunk the command compares with, origin/<trunk>; empty,
 	// the queue repository's origin/main.
 	trunkRev string
@@ -420,10 +400,6 @@ func main() {
 			os.Exit(3)
 		}
 		fmt.Fprintln(os.Stderr, "wf:", err)
-		var xe *exitError
-		if errors.As(err, &xe) {
-			os.Exit(xe.code)
-		}
 		var ce *queue.CommitError
 		if errors.As(err, &ce) {
 			os.Exit(ce.Code)
@@ -435,7 +411,7 @@ func main() {
 func run(cmd string, args []string, now time.Time) error {
 	// These read no queue and parse their own flags.
 	if own, ok := map[string]func([]string) error{
-		"main": mainCmd, "rules": rulesCmd, "sync-shape": syncShapeCmd,
+		"main": mainCmd, "rules": rulesCmd,
 	}[cmd]; ok {
 		return own(args)
 	}
@@ -528,44 +504,30 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.StringVar(&o.with, "with", "", "relate: the item the feature collides with")
 	fs.IntVar(&o.priority, "priority", 0,
 		"new: the position asked for, 1 first, kept as nearly as the item's class allows")
-	fs.IntVar(&o.estSteps, "estimate-steps", 0, "new: estimated steps")
-	fs.IntVar(&o.estRuns, "estimate-runs", 0, "new: estimated runs")
 	fs.StringVar(&o.machine, "machine", "", "gate, tags-due: the machine's name in hosts.yaml")
 	fs.StringVar(&o.stamp, "stamp", "", "gate: file recording the last finished session")
 	fs.IntVar(&o.sweepDays, "sweep-days", 7, "gate: re-sweep open gaps after this many days")
 	fs.BoolVar(&o.record, "record", false, "gate: write the stamp instead of deciding")
 	fs.BoolVar(&o.native, "native", false, "budget: the native session's budget")
+	fs.IntVar(&o.top, "top", 0, "rounds: only the N most repeated items")
+	fs.BoolVar(&o.line, "line", false, "rounds: only the totals line, for a digest")
 	fs.BoolVar(&o.md, "md", false, "status: print the QUEUE.md summary instead")
 	fs.BoolVar(&o.all, "all", false, "status: add done items, for a retrospective (FLOW-13)")
 	fs.BoolVar(&o.done, "done", false,
 		"migrate: move the done items to queue/done/, once (queue-positions)")
-	fs.StringVar(&o.base, "base", "origin/main", "drops: the diff's base; given -state "+
-		"and not -base, origin/<program trunk> while a program item is in flight")
-	fs.StringVar(&o.head, "head", "HEAD", "drops: the diff's head; sync-program: the "+
-		"sync head to record")
-	fs.StringVar(&o.mainReport, "main", "", "drops: the merge base's tier1 -json report")
-	fs.StringVar(&o.branchReport, "branch", "", "drops: the branch's tier1 -json report")
-	_ = fs.Parse(args)
+	fs.StringVar(&o.head, "head", "HEAD", "sync-program: the sync head to record")
+	// Only commit takes words that are not flags: the paths it pushes.
+	paths, err := parseFlags(fs, args, cmd == "commit")
+	if err != nil {
+		return err
+	}
 	o.given = map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { o.given[fl.Name] = true })
 	// -hold given with an empty reason is refused by new, never read as no hold.
 	o.held = o.given["hold"]
 	switch cmd {
-	case "drops":
-		if !o.given["base"] && o.given["state"] {
-			// While a program item is in flight the diff's base is its
-			// program trunk, as for wf areas -rev (FLOW-20).
-			s, err := queue.Load(o.state)
-			if err != nil {
-				return err
-			}
-			if pt := programInFlight(s, s.Config.Repository); pt != "" {
-				o.base = pt
-			}
-		}
-		return drops(o)
 	case "commit":
-		return commitCmd(o, fs.Args())
+		return commitCmd(o, paths)
 	}
 
 	s, err := queue.Load(o.state)
@@ -578,10 +540,10 @@ func run(cmd string, args []string, now time.Time) error {
 		"answer": answer, "back": back, "new": newFeature, "move": move, "urgent": urgent,
 		"lead": lead, "state-step": stateStep, "hold": hold, "trunk": trunkCmd,
 		"sync-program": syncProgram, "record": record, "program-body": programBody,
-		"reestimate": reestimate, "review-human": reviewHuman, "tag-next": tagNext,
+		"review-human": reviewHuman, "tag-next": tagNext,
 		"tags-due": tagsDue, "gate": gate, "budget": budget, "migrate": migrate,
 		"stale": stale, "declare": declareItem, "relate": relate, "relations": relations,
-		"digest": digest, "areas": areasCmd, "native": native,
+		"digest": digest, "areas": areasCmd, "native": native, "rounds": rounds,
 	}
 	for _, c := range []string{"claim", "release", "renew", "done"} {
 		cmds[c] = func(s *queue.State, o opts) error {
@@ -596,6 +558,33 @@ func run(cmd string, args []string, now time.Time) error {
 		return fmt.Errorf("unknown command %q; %s", cmd, usage)
 	}
 	return f(s, o)
+}
+
+// parseFlags reads a command's flags wherever they stand among its words, so
+// a flag after a word that is not one is still read. It returns those words
+// when the command takes them, and otherwise refuses the first: it is most
+// often the second word of an unquoted value, and the flags after it used to
+// be dropped without a word. Everything after "--" is a word.
+func parseFlags(fs *flag.FlagSet, args []string, words bool) ([]string, error) {
+	var rest []string
+	for len(args) > 0 {
+		given := args
+		_ = fs.Parse(given)
+		args = fs.Args()
+		if len(args) == 0 {
+			break
+		}
+		if read := len(given) - len(args); read > 0 && given[read-1] == "--" {
+			rest = append(rest, args...)
+			break
+		}
+		rest, args = append(rest, args[0]), args[1:]
+	}
+	if len(rest) > 0 && !words {
+		return nil, fmt.Errorf("%s: %q is not a flag and %s takes no other words; "+
+			"quote a value of more than one word", fs.Name(), rest[0], fs.Name())
+	}
+	return rest, nil
 }
 
 // wire sets the merge gate's answers on the state: whether it passes for an
@@ -644,7 +633,9 @@ func mainCmd(args []string) error {
 	fs.StringVar(&r.Followup, "followup", "", "the item filed to fix a red main")
 	fs.StringVar(&r.UpToDate, "up-to-date", "",
 		"whether GitHub requires an up-to-date branch on main: required or not-required")
-	_ = fs.Parse(args)
+	if _, err := parseFlags(fs, args, false); err != nil {
+		return err
+	}
 	if r == (queue.MainReading{}) {
 		return errors.New("main needs -sha and -ci, -followup or -up-to-date")
 	}
@@ -704,6 +695,17 @@ func digest(s *queue.State, _ opts) error {
 	return err
 }
 
+// rounds is wf rounds: each item's steps, repeat steps and returns, and the
+// totals across the done items. It reads the state and writes nothing.
+func rounds(s *queue.State, o opts) error {
+	if o.line {
+		fmt.Println(s.RoundsLine())
+		return nil
+	}
+	fmt.Print(s.RoundsReport(o.top))
+	return nil
+}
+
 func validate(s *queue.State, o opts) error {
 	if o.given["areas"] {
 		return validateCandidate(s, o)
@@ -732,14 +734,13 @@ func status(s *queue.State, o opts) error {
 	// The positions as the order has them now, whatever a hand edit wrote.
 	s.Renumber()
 	for _, f := range s.Listed(o.all) {
-		b := f.Budget
 		pos := "-"
 		if f.Priority > 0 {
 			pos = fmt.Sprint(f.Priority)
 		}
-		fmt.Printf("%s\t%s\t%s\t%s/%d %s\tsteps %d/%d\truns %d/%d\n",
+		fmt.Printf("%s\t%s\t%s\t%s/%d %s\tsteps %d\truns %d\n",
 			pos, f.Feature, f.Status, f.Round, f.Phase, queue.PhaseName(f),
-			b.Spent.Steps, b.Estimate.Steps, b.Spent.Runs, b.Estimate.Runs)
+			f.Budget.Spent.Steps, f.Budget.Spent.Runs)
 		if f.IsProcess() {
 			fmt.Printf("\t  process item, holds: %s\n", holdList(f.Holds))
 		}
@@ -763,9 +764,6 @@ func status(s *queue.State, o opts) error {
 		}
 		if f.Lead != "" {
 			fmt.Printf("\t  lead: %s\n", f.Lead)
-		}
-		if s.NeedsReestimate(f) {
-			fmt.Printf("\t  first runaway: wf reestimate (FLOW-13, FLOW-20)\n")
 		}
 		for _, q := range f.Questions {
 			if q.Status == "open" {
@@ -1044,22 +1042,101 @@ func stepCmd(cmd string, s *queue.State, o opts) error {
 			fmt.Println(line)
 		}
 	case "release":
-		s.Release(f, st, o.worker, o.now, o.why)
+		if s.ReleaseAt(f, st, o.worker, itemHead(s, f, o), o.why, o.now) {
+			fmt.Printf("stalled\t%s\t%s\n", f.Feature, o.step)
+		}
 	case "renew":
 		if err := s.Renew(f, st, o.worker, o.now); err != nil {
 			return err
 		}
 	case "done":
-		// The tick and an attended session may both confirm a merge: the
-		// second is refused, not logged twice (FLOW-04).
-		if st.Status == "done" {
-			return fmt.Errorf("%s is already done; nothing to confirm", st.ID)
-		}
 		if err := finish(s, f, st, o); err != nil {
-			return err
+			return failed(s, f, o, err)
 		}
 	}
 	return s.Save(f)
+}
+
+// unmet is a done-when that did not pass, with the checks that failed.
+type unmet struct {
+	error
+	checks []string
+}
+
+// notMet prints the results and, when one failed, returns the error that
+// names the failed checks.
+func notMet(rs []check.Result, format string, a ...any) error {
+	if printResults(rs) {
+		return nil
+	}
+	u := unmet{error: fmt.Errorf(format, a...)}
+	for _, r := range rs {
+		if !r.OK {
+			u.checks = append(u.checks, r.Name)
+		}
+	}
+	return u
+}
+
+// failed is wf done refused: a done-when that failed under the worker's
+// lease is recorded with the head of the item's branch, and the second in a
+// row at one head stalls the step (queue.FailedAt). It returns err.
+func failed(s *queue.State, f *queue.Feature, o opts, err error) error {
+	var u unmet
+	st, serr := f.Step(o.step)
+	if !errors.As(err, &u) || serr != nil {
+		return err
+	}
+	recorded, stalled := s.FailedAt(f, st, o.worker, itemHead(s, f, o),
+		strings.Join(u.checks, "; "), o.now)
+	if stalled {
+		fmt.Printf("stalled\t%s\t%s\n", f.Feature, o.step)
+	}
+	if recorded {
+		return errors.Join(err, s.Save(f))
+	}
+	return err
+}
+
+// itemHead is the head of the item's branch in the code checkout and in
+// each other repository it works in, 12 digits each. It is "" when the
+// item has no branch there yet or a checkout is missing: a release or
+// failure at a head wf cannot read counts toward no stall.
+func itemHead(s *queue.State, f *queue.Feature, o opts) string {
+	head := branchHead(o.repo, f.Branch)
+	if head == "" {
+		return ""
+	}
+	for _, w := range f.Work {
+		dir, err := check.Clone(env(s, o), w.Repo)
+		if err != nil {
+			return ""
+		}
+		h := branchHead(dir, w.Branch)
+		if h == "" {
+			h = "none"
+		}
+		head += "+" + h
+	}
+	return head
+}
+
+// branchHead is the branch's commit in the checkout: HEAD when the branch
+// is checked out, else origin's as last fetched, or "".
+func branchHead(repo, branch string) string {
+	if branch == "" {
+		return ""
+	}
+	ref := "refs/remotes/origin/" + branch
+	if cur, err := git(repo, "symbolic-ref", "-q", "--short", "HEAD"); err == nil &&
+		cur == branch {
+		ref = "HEAD"
+	}
+	sha, err := git(repo, "rev-parse", "-q", "--verify", ref+"^{commit}")
+	if err != nil {
+		return ""
+	}
+	return short12(sha)
 }
 
 // releaseLeases is release -session and release -machine -stale: it releases
@@ -1098,23 +1175,38 @@ func releaseLeases(s *queue.State, o opts) error {
 // which no phase seeds, the refresh's (FLOW-10), and an f6-merged-<n>, the
 // merge of its work entry's pull request (FLOW-08).
 func finish(s *queue.State, f *queue.Feature, st *queue.Step, o opts) error {
+	// The tick and an attended session may both confirm a merge: the second
+	// is refused, not logged twice (FLOW-04).
+	if st.Status == "done" {
+		return fmt.Errorf("%s is already done; nothing to confirm", st.ID)
+	}
 	if err := queue.Early(f, st); err != nil {
 		return err
 	}
-	if queue.IsReviewGate(st) && !printResults(check.Review(env(s, o), f)) {
-		return fmt.Errorf("%s has no recorded approval (FLOW-19, FLOW-20)", st.ID)
+	if queue.IsReviewGate(st) {
+		if err := notMet(check.Review(env(s, o), f),
+			"%s has no recorded approval (FLOW-19, FLOW-20)", st.ID); err != nil {
+			return err
+		}
 	}
-	if queue.IsGate(f, st) && !runChecks(s, o, f) {
-		return fmt.Errorf("%s done-when not met; phase stays %d (FLOW-03)", st.ID,
-			f.Phase)
+	if queue.IsGate(f, st) {
+		err := notMet(check.Phase(env(s, o), f),
+			"%s done-when not met; phase stays %d (FLOW-03)", st.ID, f.Phase)
+		if err != nil {
+			return err
+		}
 	}
-	if queue.IsRefresh(st) && !printResults(check.Refresh(env(s, o), f)) {
-		return fmt.Errorf("%s done-when not met (FLOW-10)", st.ID)
+	if queue.IsRefresh(st) {
+		if err := notMet(check.Refresh(env(s, o), f),
+			"%s done-when not met (FLOW-10)", st.ID); err != nil {
+			return err
+		}
 	}
-	if n, ok := queue.MergedFirst(st); ok && !printResults(check.MergedFirst(env(s, o), f,
-		n)) {
-		return fmt.Errorf("%s done-when not met: the work entry's PR is not merged "+
-			"(FLOW-08)", st.ID)
+	if n, ok := queue.MergedFirst(st); ok {
+		if err := notMet(check.MergedFirst(env(s, o), f, n), "%s done-when not met: "+
+			"the work entry's PR is not merged (FLOW-08)", st.ID); err != nil {
+			return err
+		}
 	}
 	if _, ok := queue.MergedFirst(st); ok || queue.IsMerge(st) {
 		recordMerges(s, f, o)
@@ -1224,8 +1316,8 @@ func migrate(s *queue.State, o opts) error {
 
 // newFeature queues a feature (the workflow-intake entry point).
 func newFeature(s *queue.State, o opts) error {
-	if o.feature == "" || o.title == "" || o.priority < 1 || o.estSteps < 1 {
-		return fmt.Errorf("new needs -feature, -title, -priority and -estimate-steps")
+	if o.feature == "" || o.title == "" || o.priority < 1 {
+		return fmt.Errorf("new needs -feature, -title and -priority")
 	}
 	kind, holds, err := kindFlags(o)
 	if err != nil {
@@ -1238,7 +1330,6 @@ func newFeature(s *queue.State, o opts) error {
 		Feature: o.feature, Title: o.title, Priority: o.priority, Source: o.source,
 		Kind: kind, Holds: holds, Follows: o.follows, Lead: o.lead, Program: o.program,
 		Design: "docs/design/" + o.feature + ".md", Branch: "feat/" + o.feature,
-		Budget: queue.Budget{Estimate: queue.Count{Runs: o.estRuns, Steps: o.estSteps}},
 	}
 	taken, err := declare(s, f, o)
 	if err != nil {
@@ -1334,34 +1425,6 @@ func record(s *queue.State, o opts) error {
 		return err
 	}
 	fmt.Printf("recorded\t%s\t%s\n", r.Kind, orDash(r.Feature))
-	return nil
-}
-
-// reestimate is wf reestimate: a program item's first runaway raises its
-// estimate to its spend so far, recorded; any other re-estimate is the
-// human's (FLOW-13, FLOW-20).
-func reestimate(s *queue.State, o opts) error {
-	f, err := s.Find(o.feature)
-	if err != nil {
-		return err
-	}
-	if o.worker == "" {
-		return errors.New("reestimate needs -worker")
-	}
-	if err := s.Reestimate(f, o.worker, o.now); err != nil {
-		return err
-	}
-	if err := s.Save(f); err != nil {
-		return err
-	}
-	if f.Program {
-		if err := queue.AppendRecord(o.state, queue.Record{At: o.now, By: o.worker,
-			Kind: "re-estimate", Feature: f.Feature,
-			Note: f.History[len(f.History)-1].Event}); err != nil {
-			return err
-		}
-	}
-	fmt.Printf("reestimated\t%s\t%d steps\n", f.Feature, f.Budget.Estimate.Steps)
 	return nil
 }
 
@@ -1608,8 +1671,8 @@ func itemTrunk(s *queue.State, f *queue.Feature, repo string) (string, error) {
 }
 
 // programInFlight returns origin/<program trunk> of repo while an open
-// program item works against it there, or "": wf areas -rev and wf drops
-// -base default to it then (FLOW-20).
+// program item works against it there, or "": wf areas -rev
+// defaults to it then (FLOW-20).
 func programInFlight(s *queue.State, repo string) string {
 	pt := s.Config.ProgramTrunkOf(repo)
 	if pt == "" {
@@ -2090,26 +2153,6 @@ func printResults(rs []check.Result) bool {
 	return check.OK(rs)
 }
 
-// drops compares main's tier 1 report with the branch's (FLOW-14).
-func drops(o opts) error {
-	if o.mainReport == "" || o.branchReport == "" {
-		return fmt.Errorf("drops needs -main and -branch")
-	}
-	was, err := os.ReadFile(o.mainReport)
-	if err != nil {
-		return err
-	}
-	now, err := os.ReadFile(o.branchReport)
-	if err != nil {
-		return err
-	}
-	if !printResults(check.Drops(o.repo, o.base, o.head, was, now)) {
-		return fmt.Errorf(
-			"the branch drops main's tier 1 findings without an approved rule change")
-	}
-	return nil
-}
-
 func lastLines(s string, n int) string {
 	lines := strings.Split(s, "\n")
 	if len(lines) > n {
@@ -2357,4 +2400,12 @@ func checkAreas(s *queue.State, o opts) error {
 		return nil
 	}
 	return s.RecordAreas(sha, c)
+}
+
+// short12 is a commit's 12-character short hash.
+func short12(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
 }

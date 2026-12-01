@@ -41,6 +41,12 @@ unattended cloud loop, a human-attended session, or a session on a specific nati
 host. Every step declares which kind of worker may take it (FLOW-04), so one state
 machine covers all three.
 
+While the componentization program runs, [`program.md`](./program.md)
+(FLOW-20) changes how these rules read for a program item, holds every
+other item that is not a process item, and adds to a process item's design
+and its review; intake, a program item's steps and a process item's Design
+read it.
+
 ---
 
 ### FLOW-01 — Design before implementation
@@ -51,8 +57,7 @@ machine covers all three.
 Every feature has a design document under `docs/design/`, written from
 [`TEMPLATE.md`](../design/TEMPLATE.md), before implementation begins, and the PR
 that lands the feature links it. Changes that carry no design decisions
-(dependency bumps, typo fixes, CI-only changes) are exempt and are labelled
-`no-design` on the PR.
+(dependency bumps, typo fixes, CI-only changes) are exempt.
 
 A feature that changes behaviour a specification defines is also
 spec-first: the specification changes before the code that implements
@@ -61,14 +66,9 @@ it, and the design lists the change (LOOP-02).
 The design phase starts by searching archived designs (FLOW-12) and these standards
 for overlap, and cites what it reuses.
 
-The automated part checks that a non-exempt PR links a design document with valid
-front-matter; the agent part judges whether the design actually covers the change.
-Two kinds of change carry only changes already judged on their own PRs, and are
-not judged again: a push to a trunk or a program trunk, and a program sync's PR
-(FLOW-20), which CI recognizes by its shape: a merge of the program trunk and a
-commit of the trunk on its `sync/program-<sha>` branch, whose conflict
-resolution edits no path FLOW-14 guards. The sync's resolution is judged by its
-tier-2 review (FLOW-08, FLOW-20).
+The automated part validates the front-matter of each design a PR carries, and
+hints, without failing, when code changes with no design in the diff; the agent
+part judges whether the design actually covers the change.
 
 ---
 
@@ -157,11 +157,11 @@ branch, the repositories it works in and what its design declares
 | 0 | Branch setup | Branch exists on the remote. |
 | 1 | Design | Design doc complete per FLOW-02; the queue records what it declares, and its areas cover what its other fields imply (FLOW-02); no unanswered blocking question (FLOW-07); whether it needs a design review decided (FLOW-19). |
 | 2 | Plan | The design review recorded as approved, or validly skipped, before planning starts (FLOW-19). Implementation and testing tasks listed, each citing the rules it must satisfy; rework of existing code is listed as explicit tasks. The design's impact fields and `rule_changes` unchanged since its last approval, when there is one (FLOW-19); a skipped review is rechecked by its skip criteria. |
-| 3 | Implement | Tasks done; the fast gate green (LOOP-01; here `make lint` and `make test`); reference docs updated in the same change (UX-01); every edit to the rules or their enforcement cleared by an approved rule change (FLOW-14). |
-| 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04); the rule-change clearance still passes (FLOW-14). |
+| 3 | Implement | Tasks done; the fast gate green (LOOP-01; here `make lint` and `make test`); reference docs updated in the same change (UX-01). |
+| 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04). |
 | 5 | Guide | User-facing narrative docs (guides, examples) written or updated, or, for each surface the design declares, the guide page that already covers it named in the design (`Guide: no change: <path> covers <surface>.`). |
-| 6 | Publish | Once the PR slot is free (FLOW-05): current `main` merged; consolidation section filled (FLOW-10, FLOW-15); the rule-change clearance still passes (FLOW-14); design archived with its summary on the branch (FLOW-12); PR opened (no confirmation needed, FLOW-08) with CI green (FLOW-11); blocking native validation done (FLOW-09); each pull request its design names to merge first merged, and the loop has seen it (FLOW-08). |
-| 7 | Merge | The human merged the PR (FLOW-08), or, for a PR to a program trunk, the loop merged it once FLOW-08's merge gate passed (FLOW-20). The loop confirms it, in an unattended run or in an attended session (FLOW-04); there is no step for the human to claim. The PR is ready for the merge only while its branch contains its trunk, `main`, or, for a PR to a program trunk, that program trunk (FLOW-08); when that moves past it, a refresh step brings it up to date (FLOW-10). |
+| 6 | Publish | Once the PR slot is free (FLOW-05): current `main` merged; consolidation section filled (FLOW-10, FLOW-15); design archived with its summary on the branch (FLOW-12); PR opened (no confirmation needed, FLOW-08) with CI green (FLOW-11); blocking native validation done (FLOW-09); each pull request its design names to merge first merged, and the loop has seen it (FLOW-08). |
+| 7 | Merge | The human merged the PR (FLOW-08). The loop confirms it, in an unattended run or in an attended session (FLOW-04); there is no step for the human to claim. The PR is ready for the merge only while its branch contains its trunk (FLOW-08); when that moves past it, a refresh step brings it up to date (FLOW-10). |
 | 8 | Close | Merged branches and validation leftovers cleaned up (FLOW-16); the design is archived on `main`. |
 
 A transition happens only when the phase's done-when checks pass mechanically
@@ -195,8 +195,7 @@ design and its review are the home's. "`main`" in the tables above reads
 as each repository's trunk.
 
 Once an item's pull request in a repository has merged, as the queue
-records it or, until it does, as the merge confirmation's proofs show it
-(FLOW-08), no check reads that repository's branch, pull request or
+records it or, until it does, as GitHub reports it (FLOW-08), no check reads that repository's branch, pull request or
 report again: a done-when, a refresh and a merge gate report the merge
 there and pass, and only the merge confirmation and Close run in it. The
 queue records each pull request an item opens and the commit it merged
@@ -204,19 +203,18 @@ as; that record is the item's account of the repository's work.
 
 A **process item** (queue `kind: process`) changes the rules the loops run
 under: `docs/development/`, `.claude/` or `tools/workflow/`. Its design is
-settled by the human in a design review (FLOW-19), or, while FLOW-20 stands
-and the change touches none of the rules FLOW-20 reserves to the human, by
-FLOW-20's process test; after that the loop works on its
+settled by the human in a design review (FLOW-19); after that the loop works on its
 branch, and nothing it changes reaches the running loop until the human merges
 it (FLOW-14). A feature may also change the rules of a component it works in, and
 their enforcement, never a loop rule (LOOP-09), when its design review
 approves each change by name (FLOW-14); `.claude/` and the
-rest of `tools/workflow/` change only through a process item:
+rest of `tools/workflow/` change through a process item or, for a tested
+bug fix, an ordinary PR (FLOW-14):
 
 | # | Phase | Done when |
 |---|-------|-----------|
-| 1 | Design | The design document exists on the branch and its design review is recorded as approved; while FLOW-20 stands, the design document exists on the branch and Design has recorded whether it takes the process test or the human's design review (FLOW-19, FLOW-20). |
-| 2 | Implement | While FLOW-20 stands, its design review recorded as approved, or its process test as passed, before implementing starts (FLOW-20). The branch is pushed (FLOW-17), the design archived on it with its summary, and its PR open with CI green. |
+| 1 | Design | The design document exists on the branch and its design review is recorded as approved (FLOW-19). |
+| 2 | Implement | The branch is pushed (FLOW-17), the design archived on it with its summary, and its PR open with CI green. |
 | 3 | Merge | A human merged it into `main` (FLOW-08), confirmed as phase 7's merge is. Its PR is ready and is refreshed as a feature's is (FLOW-08, FLOW-10). |
 | 4 | Close | As phase 8, and its state step done when the human recorded one: a `human` step that brings the `workflow` branch in line with the merged change. Only the human records it, at the design review or later; the queue's tooling adds it when Close is entered, or at once when it is recorded during Close, and Close's own step waits for it. |
 
@@ -242,12 +240,8 @@ Every pending step carries an affinity:
 - `cloud` — design, planning, implementation, review, docs, CI fixes. Taken by the
   unattended loop.
 - `human` — answering blocking questions, the design review (FLOW-19),
-  except one FLOW-20's umbrella test or process test takes, which is
-  `cloud`, and escalations: a runaway budget (FLOW-13; a program item's
-  second), CI repair exhausted (FLOW-11), a third return to Design
-  (FLOW-06; a program item's fifth), a program sync whose conflict the
-  loop cannot resolve (FLOW-20), a branch that did not delete on merge
-  (FLOW-16).
+  and escalations: CI repair exhausted (FLOW-11), a third return to Design
+  (FLOW-06), a branch that did not delete on merge (FLOW-16).
   Also a tracked item's steps (FLOW-03), and a step its design adds that
   only the human may take, such as cutting a release.
 - `host:<name>` — work that needs native hardware, for example `host:macos-vz`
@@ -267,10 +261,7 @@ lead starts a queued led feature, and no other claim does.
 
 A merge step, and a step confirming that a pull request its design names
 to merge first has merged (FLOW-08), stays `cloud` and is never offered
-to a worker (FLOW-05), except the merge of a pull request into a program
-trunk, and the confirmation of one into a program trunk, which are
-offered to a `cloud` worker that merges it while FLOW-08's merge gate
-passes for its repository (FLOW-20).
+to a worker (FLOW-05).
 A `human` or `host:<name>` worker may also complete one, which is the one exception to
 taking only steps whose affinity a worker satisfies: the same done-when
 check runs, so the step completes only once the merge has happened, and a
@@ -295,7 +286,7 @@ again on the new state: it stands if the step may still be claimed
 there, and otherwise it is lost and the worker re-reads state. A
 machine's lease lasts 20 hours, or what the human sets in `config.yaml`;
 its session renews it while it is actively working on the step, and a
-renewal counts nothing against the item's budget. A `cloud` or `human`
+renewal counts nothing against the run's budget. A `cloud` or `human`
 lease lasts what the human sets, 120 minutes when he sets none. When a
 machine's scheduled session ends, the machine releases every lease that
 session still holds, and a machine releases at its next run any lease an
@@ -332,7 +323,7 @@ a done item has none. The queue's tooling (`wf`) renumbers the open items
 whenever a change moves one: an item queued or moved, started, changing
 class, or done. Renumbering changes the numbers, never the order. Only
 the human places an item, at intake or by moving it, except where a rule
-places it (FLOW-09, LOOP-04, FLOW-20), and the position asked for is kept
+places it (FLOW-09, LOOP-04), and the position asked for is kept
 as nearly as the item's class, and its status within that class, allow.
 
 While a process item is in progress, a worker matching one of its `holds`
@@ -359,10 +350,7 @@ the areas it changes (FLOW-02). A repository's *area map* gives each
 area its paths, its mode and the areas it reaches. The map is kept with
 the queue state, where the Areas entry of the repository's profile says
 (LOOP-01), and it changes only in an attended session, on the human's
-word: no agent changes it otherwise, except that, while FLOW-20 stands,
-the loop makes a change that a program item's design, reviewed or passed
-by FLOW-20's umbrella test, names, or that brings the map's `reaches` in
-line with the repository's dependency edges, and records it (FLOW-20). Two items cannot both change an
+word: no agent changes it otherwise. Two items cannot both change an
 *exclusive* area; any number may change an *ordered* area, and the
 later to merge is put in order by its refresh (FLOW-10). Area A *reaches* area B when code in A
 depends on code in B; only exclusive areas reach and are reached. A
@@ -424,10 +412,8 @@ human: a queued feature does not start while that many items, or more,
 wait on the human. An item
 waits on the human when it is in progress and has a `human` step of a
 phase it has reached that could be taken now, an open blocking
-question, a pull request waiting for
-the human's merge, or held at a program trunk's merge on a security note
-or a finding only the human may clear (FLOW-08), or a spent budget
-(FLOW-13), which a program item's first is not (FLOW-20); it counts once, and
+question, or a pull request waiting for
+the human's merge; it counts once, and
 neither a tracked item nor an item on hold (`resumes`) counts. This limit
 counts by no relation and stops only a
 start: work in progress goes on, so the count can pass it. A fix that
@@ -435,8 +421,7 @@ start: work in progress goes on, so the count can pass it. A fix that
 (FLOW-09), a security fix the human has marked urgent, a process
 item and a tracked item start whatever
 the count. Only the human marks a security fix urgent; the mark lifts
-this limit for it, and nothing else: it does not release a hold
-(FLOW-20).
+this limit for it, and nothing else.
 
 The in-progress limit, the `alters_relationships` limit and the waiting
 limit are the values the human sets in the workflow branch's
@@ -459,8 +444,7 @@ consider, the feature returns to Design with the finding recorded. Design then
 decides; planning adds any alteration of already-implemented code as explicit
 tasks, and the changed design goes through a design review again, judged on its
 delta (FLOW-19). A feature that returns to Design more than twice escalates to a
-`human` step instead of looping again; a program item, more than four times
-(FLOW-20). Each of a program item's returns past the second is recorded. When Publish's consolidation finds work
+`human` step instead of looping again. When Publish's consolidation finds work
 the plan already covers, the feature returns to Implement instead, with no new
 review. A return drops every pending step of the phase it returns to and the
 pending template steps of later phases, which are seeded again on re-entry.
@@ -480,10 +464,7 @@ Questions about intent are raised during Design, not discovered mid-implementati
 Each question is one of:
 
 - **Blocking** — the design cannot proceed without the answer. The feature waits on
-  a `human` step; the worker moves on to other work. For a program item
-  (FLOW-20), a question is blocking only when it is component design or
-  needs setup or privileged work; any other proceeds as assumed, on its
-  recommendation.
+  a `human` step; the worker moves on to other work.
 - **Assumed** — the design proceeds on a stated default, recorded in the design as
   "proceeding with X; confirm". Assumptions are confirmed in the design review
   (FLOW-19), and must all be confirmed before planning starts.
@@ -495,7 +476,7 @@ has not already settled. Questions live in the feature's queue state on the
 
 ---
 
-### FLOW-08 — Only a human merges to trunk; the loop merges to a program trunk
+### FLOW-08 — Only a human merges to trunk
 
 **Severity:** MUST
 **Check:** automated
@@ -507,53 +488,9 @@ whose MUST findings the PR body lists. The human acknowledges them by merging, o
 dismisses one with a recorded reason in a PR comment. Changes that declare a
 `security_boundary` additionally need the security note acknowledged (GLOBAL-06).
 
-While FLOW-20 stands, the loop merges a program item's pull request into
-its program trunk, which is not a trunk, and nothing else, except the
-program sync below. It merges a program item's pull request, in each
-repository the item has one that has not merged yet, only while the
-*merge gate* passes on its head; a pull request already merged, as the
-queue records it or the merge confirmation's proofs show it (FLOW-03), is
-not gated again, and nothing is merged there:
-
-1. the base is the program trunk;
-2. the head is the one recorded for the item's pull request and the
-   remote branch's head;
-3. every check on it passed or was skipped, none failed, and every check
-   the program trunk's protection requires passed;
-4. the branch contains the program trunk;
-5. the tier-2 report is for that head and has no open MUST finding but
-   one FLOW-20's records defer;
-6. no human step of the item is pending;
-7. its `security_boundary` is `none`, or its only trip is GLOBAL-06's
-   relay clause with no change to a boundary's posture, which its review
-   accepted; otherwise the human acknowledges its security note before
-   the merge;
-8. each pull request its design names to merge first has merged;
-9. the rule-change clearance passes;
-10. GitHub reports the pull request mergeable by its base branch's
-    protection for any caller, read before the merge (`mergeable_state`
-    `clean`, `unstable` or `has_hooks`), never while it is still being
-    computed.
-
-The *program sync* is a pull request whose head merges the trunk into
-the program trunk. The loop merges it once points 1 to 4 and 10 pass,
-where the
-head in point 2 is the one the sync step recorded and point 4 also needs
-the head to contain the trunk, and point 5 on its conflict-resolution
-commit when it had one (FLOW-20). The loop merges with a merge commit,
-never a squash or a rebase, pinned to the head it checked, and records
-the merge (FLOW-20). It merges into a program trunk one pull request at
-a time per repository: no loop merge in a repository is taken while
-another holds its claim, and under the claim the loop reads the program
-trunk's head again, runs the gate on it and merges at once. The loop
-defers a MUST finding
-only after one fix round, and never one under GLOBAL-06, a SEC rule,
-RELAY-01 to RELAY-03 or RELAY-05, or that breaks what FLOW-20 says never
-breaks: such a finding returns the item to Design for a change that
-conforms (FLOW-20). It never dismisses one. The human's merge of the program trunk
-into its trunk is the sign-off for everything the loop merged there, and
-its pull request lists each deferred finding and each security note to
-acknowledge.
+The loop merges a program item's pull request into its program trunk,
+which is not a trunk, only while the merge gate of
+[`program.md`](./program.md) passes (FLOW-20).
 
 There is no sign-off step in the queue: the loop sees the merge of each
 pull request an item records, in whichever repository it is (FLOW-03,
@@ -737,27 +674,21 @@ budget in FLOW-05 order, so the first item in FLOW-05's order can use all of it.
 The cloud run spends `run_budget`. A scheduled native session spends its own
 budget, `native_budget`, which falls back to `run_budget` when unset, so
 native and integration testing never compete with the cloud loop; a step it
-takes for an item a machine leads counts against it like any other. Each
-feature also has a work budget, which is a runaway check rather than a share of
-the run: an open (queued or in-progress) item that spends `runaway_factor` times
-its estimated steps escalates to a `human` step (a program item's first
-time, its estimate is raised to its spend so far instead, and recorded; its
-second escalates, FLOW-20), and no unattended run takes
-more of its steps before Merge, nor any step of an item with an open
-blocking question (FLOW-07). Only a step that changes the item's
-repositories counts: every claim of a step before the item's Merge phase
-counts against the work budget and the run's, whichever worker makes it,
-except the first claim of a refresh (FLOW-10); renewing a lease does not
-(FLOW-04). From Merge on (a merge or its confirmation, an
-`f6-merged-<n>`, Close and its state step), and the records and digest a
-run writes, nothing counts against either budget, and the runaway check
-holds none of it. Runs are counted but never trip it. The
-loop posts a periodic
+takes for an item a machine leads counts against it like any other. Only a
+step that changes the item's repositories counts against the run's budget:
+every claim of a step before the item's Merge phase, whichever worker makes
+it, except the first claim of a refresh (FLOW-10); renewing a lease does not
+(FLOW-04). From Merge on (a merge or its confirmation, an `f6-merged-<n>`,
+Close and its state step), and the records and digest a run writes, nothing
+counts. No unattended run takes a step of an item with an open blocking
+question (FLOW-07). A step that two claims in a row release, or fail the
+done-when of, with the item's branch head unchanged is stalled: `wf` raises a
+blocking question that names what failed. The steps an item has spent are
+reported and stop nothing. The loop posts a periodic
 digest (what moved, what is blocked on a human, what is waiting on a native host,
 what open items spent), and notifies when a new blocking question appears. Done
-items are left out of the runaway check, of the digest's blocked and spent lines,
-of `wf status` and of `QUEUE.md`; their budgets are looked at again only in a
-retrospective the human asks for. Reading archived designs (FLOW-01, FLOW-12) and
+items are left out of the digest's blocked and spent lines, of `wf status` and
+of `QUEUE.md`. Reading archived designs (FLOW-01, FLOW-12) and
 open native gaps from merged designs (FLOW-09) are not affected.
 
 ---
@@ -771,16 +702,21 @@ Agent definitions and skills (for example under `.claude/` or `.kiro/`) carry
 phase instructions and cite rule IDs; they do not restate rules. When a rule and an
 agent definition disagree, the rule wins and the definition is fixed. Agents do not
 change their own definitions or these standards on `main` without the human.
-There are two routes, and both reach the running loop only through the human's
-merge (FLOW-08):
+There are three routes, and each reaches the running loop only through the
+human's merge (FLOW-08):
 
+- **A tested bug fix** to `tools/workflow/`, `tools/tier1/`, the native
+  wrapper or a skill, one that makes a check more correct, or more lenient on
+  a false block already observed. It is an ordinary PR with no queue item, no
+  design document and no design review, and one fresh-context review of the
+  diff before the PR opens.
 - **A process item** (FLOW-03), whose design the human settles in a design
-  review (FLOW-19), or, while FLOW-20 stands, whose design passes FLOW-20's
-  process test because it touches none of the rules FLOW-20 reserves to
-  the human, before the loop implements it on its branch. It is the only
-  route for `.claude/` and for `tools/workflow/` outside `check/`, the loop's
-  own machinery, for a loop rule (LOOP-09), and the route for a rule change
-  no feature needs.
+  review (FLOW-19), before the loop implements it on its branch. It is the route
+  for every other change to `.claude/` and to `tools/workflow/` outside
+  `check/`, the loop's own machinery, for a loop rule (LOOP-09), and for a
+  rule change no feature needs. A change to what the merge gate, the release
+  gate, FLOW-20's autonomous merge, the native push and tag scripts or the
+  FLOW-18 check accepts always takes it, with a short design and a review.
 - **A rule change a feature's design declares.** A feature's design may
   declare a change to the invariants and profile of a component it works
   in and to their enforcement, and never to a loop rule (LOOP-\*,
@@ -795,24 +731,15 @@ merge (FLOW-08):
   section, with the current and proposed wording, severity and check, and what
   the enforcement change does. The design review approves each change by name
   (FLOW-19); Plan gives each approved change a task, and Implement makes it on
-  the feature branch. A rule change found after the review is not cleared: the
-  feature goes back to Design (FLOW-06) for a review of that change.
+  the feature branch. A rule change found after the review sends the
+  feature back to Design (FLOW-06) for a review of that change.
 
-The automated part runs at the Implement, Review and Publish done-when
-(FLOW-03): every file a feature branch changes under the rule-change paths
-above must be in the `paths` of a `rule_changes` entry that the Design review
-section records as `rule change <ID> approved at <sha>`, with that entry in the
-design's front-matter at that commit; a change to `.claude/` or to
-`tools/workflow/` outside `check/` fails outright. A process item's branch is
-exempt. When a branch changes `tools/tier1/` or `tools/workflow/check/`, Review
-and CI also run tier 1 built from the merge base's code with the branch's
-configuration (`tools/tier1/rules.yaml` and `golangci.yml`) against the branch,
-and every finding it reports that the branch's tier 1 no longer reports must be
-on a rule an approved `rule_changes` entry names; Review also runs the merge
-base's `wf check`. A program sync's PR (FLOW-01) is not compared so: each
-enforcement change it carries was compared on its own PR, and its resolution
-edits none of these paths. A configuration edit is an approved path that Review judges.
-The agent part judges whether each edit matches the approved wording.
+A PR that changes a file under the rule-change paths above says so in its
+body. The automated part is the Plan gate's comparison of `rule_changes` with
+the approved design (FLOW-19); the agent part judges whether each edit matches
+the approved wording. A self-policing check or rule paragraph added for an
+incident names the incident, and is deleted after two false blocks or when it
+has not fired on a real defect across the next ten items.
 
 ---
 
@@ -876,20 +803,14 @@ else (a
 deviation, a deferred question, a validation left for another host) is not a
 reason to keep a branch; it starts from trunk on a new one.
 
-Deleting a branch loses any commit not on trunk, so a branch is deleted only
-after it is shown to be contained in the trunk it merged into, the program
-trunk for an item that works against one (FLOW-20): `git branch -d` with
-that trunk as the branch's upstream, `git branch --merged` against it, the
-PR's merge commit, or, for a squash merge, a commit on trunk naming the PR whose
-tree equals the branch head's tree, or a one-parent such commit C whose
-tree is exactly what merging the branch head onto C's parent writes, from
-the single merge base B of the two:
-`git merge-tree --write-tree --merge-base=B C^ <head>`, with git's safe forms
-(`git branch -d`) and never by force-pushing. `git branch -d` refuses a
-squash-merged branch, so that case alone deletes the local branch with
-`git branch -D`, and only after `wf check` has shown the equal tree or
-that merge; otherwise the escalation gives the human these commands, and
-an agent never runs them. Caches a later build reuses (prepared images,
+Deleting a branch loses any commit its pull request did not merge. A pull
+request is merged when GitHub reports it merged, and its branch is deleted
+only after the merge step's `wf check` has compared each head of the branch
+still around, on the remote and in the checkout, with the head the pull
+request merged: `git branch -d` with the item's trunk as the branch's
+upstream, or, where that refuses a squash-merged branch, `git branch -D`. A
+head that differs goes to the human with the commits it holds, and an agent
+deletes nothing there. Caches a later build reuses (prepared images,
 support images) stay. An agent without permission to delete lists the
 exact commands for the human instead of skipping the step.
 
@@ -918,17 +839,9 @@ word, a force-push, rewriting history that is already on the remote,
 deleting a remote branch (FLOW-16), or a tag, except a pre-release tag or
 a program trunk's final tag FLOW-20 lets the loop create, and a release
 tag an attended session pushes on the human's word; no tag is moved or
-deleted. The loop creates its tags only on a native machine: a cloud
-session records each tag `wf tag-next` names as due, at the commit it
-checked, and pushes none; the next native session on a machine that
-lists the repository creates it, as an annotated tag at that commit,
-through the loop's tag script on trunk, which only creates a due tag that
-the remote does not have, and records it. An unattended session on a
-native machine pushes a feature branch only through the loop's push
-script on trunk, which pushes one branch of an item in progress,
-fast-forward only, a due tag only through the loop's tag script, and the
-queue state only through the loop's state commit; it runs no other
-push.
+deleted. The loop creates its tags only on a native machine, and an
+unattended session there pushes only through the loop's push, tag and
+state-commit scripts (the `workflow-native` skill).
 
 ---
 
@@ -992,19 +905,13 @@ as a list of questions. The session goes over, at a high level:
   flagged as recommended, naming any exceptions; each exception is then
   answered on its own. A question is flagged, and always answered on its
   own, when it touches a security boundary or a seam, or departs from
-  prior art or from an earlier decision of the human's. For a program item
-  (FLOW-20), a question is flagged only when it is component design: when
-  it changes a seam in a way the program's design does not name for the
-  item's phase, changes a security boundary's posture, a component's
-  boundary or a contract, or departs from an earlier decision of the
-  human's on component design.
+  prior art or from an earlier decision of the human's.
 
 It ends approved, or with changes that send the feature back to Design with the
 human's notes as the finding. The design's **Design review** section records each
 review: its date, its outcome, the decisions taken, and for an approval, the
 commit of the design as approved, with any changes made in the sitting folded in
-(`approved at <sha>`). Each approved rule change gets its own line, `rule change
-<ID> approved at <sha>`; one "approved with a change" names that same commit. A
+(`approved at <sha>`). A
 rejected rule change sends the feature back to Design (FLOW-06), unless the
 review keeps the feature and the design drops the change.
 
@@ -1013,15 +920,8 @@ finding for Design (FLOW-06), and the fresh review follows the delta rule below.
 Otherwise there is no second review.
 
 Design decides whether the review is needed and records it as
-`design_review: required`, `skip`, or, while FLOW-20 stands, `umbrella` for
-a program feature or `process-test` for a process item (FLOW-20), in the
-front-matter and the queue. An `umbrella` review is taken by FLOW-20's
-umbrella test; its line `umbrella test passed at <sha>` is an approval; a
-failed component-design point makes it `required`, and any other failed
-point returns the feature to Design (FLOW-06). A `process-test` review is
-taken by FLOW-20's process test; its line `process test passed at <sha>` is
-an approval; a failed or doubtful reserved-rule point makes it `required`.
-`skip` is
+`design_review: required` or `skip`, in the
+front-matter and the queue. `skip` is
 allowed only when the design declares `alters_relationships: false`, no `seams`,
 `security_boundary: none` and no blocking `native_validation`; raises no assumed
 question; declares no `rule_changes`; declares no fewer repositories or
@@ -1045,251 +945,6 @@ design-review step's completion and the Plan gate check its approval, and the
 Plan gate fails on a change to an impact field, to `repos` or `areas`, or
 to `rule_changes` since it. The agent part
 judges whether the session covered the design.
-
----
-
-### FLOW-20 — The componentization program is the north star
-
-**Severity:** MUST
-**Check:** automated + agent-judgment
-
-The componentization program is the work set out in
-[`componentization`](../design/componentization.md): the relay, the
-drivers, the kit, the specs and the loop become separate components coupled
-through written seams. A *program item* is a queue item whose design lists
-that design in `related`. The program is the north star until it completes
-(the human, 2026-11-21): work is prioritized to finish it, with as many of
-its items in flight at once as the relations allow, even where an item
-breaks an interface for a while, and as little of it as possible waits on
-the human where the program's design already gives the answer. While this
-rule stands:
-
-- **Hold.** An item that is neither a program item nor a process item is
-  held unless the human releases it; a fix for a security problem or for a
-  regression is held like any other. Intake files it on hold, with a
-  blocking question only the human answers that names when it resumes: the
-  program's end, unless the human names another point. An item already
-  queued or in progress that is neither is held the same way unless the
-  human has released it, and keeps its branch and design; on resume it
-  returns to Design for what the program changed (FLOW-06). Never held:
-  the fix for a failing `main` or program trunk (FLOW-09, FLOW-10), and a
-  fix that `follows` a program item. A held item holds no limit and does
-  not wait on the human (FLOW-05). The human releases a held item by
-  answering its question, or files one unheld at intake; marking a fix
-  urgent does not release it.
-- **Areas.** A program item names its repositories and areas (FLOW-02) at
-  intake where the program's design gives them, and by the end of its
-  Design at the latest, so that only real collisions keep it waiting
-  (FLOW-05). Its design is scoped so that its review fits one sitting; a
-  larger one is split at Design into items that can run side by side.
-- **Loop work.** A process item (FLOW-03) carries a **Program payoff**
-  section. It shows, with figures and how they were reached, either the
-  human interactions it removes that decide nothing (a confirmation with
-  one possible answer, a decision restated on every run, a step only the
-  human may complete with nothing to judge), counted per week, or the
-  program time it saves before the program ends against its own cost in
-  steps and review. Its design review, or the process test's session,
-  declines one that does neither, and the item is then held until the
-  program's end, unless the human releases or closes it. The rules this
-  rule *reserves to the human* are, read by a change's effect and not by
-  the files it names: any change that widens the loop's own authority,
-  that is, lets the loop take without the human a step, merge, push, tag,
-  filing or decision it could not take before, removes or narrows a gate
-  of the human's, loosens the umbrella test or the process test, relaxes
-  or removes a check that stops the loop, or raises a limit, budget or
-  permission of the loop's; and any change to a rule about security,
-  merging to a trunk, pushing, or release tags without a suffix. A merge
-  into a program trunk under FLOW-08's merge gate, and a pre-release or
-  final tag this rule lets the loop create, are the loop's: a change to
-  how it takes them is reserved only when it removes or narrows a point
-  of the merge gate, lets the loop take two merges into one program trunk
-  at once, lets a tag move or be deleted, or meets another clause above;
-  a merge or tag the loop may already take is not one it could not take
-  before, whatever worker or machinery takes it. A process item whose
-  change touches none of
-  them is settled by the *process test* in place of the human's review
-  (LOOP-09, FLOW-14): its Program payoff section shows this bar is met;
-  it touches none of the reserved rules; and a review session that did
-  not write the design agrees on each point. A doubt about the second
-  point sends the design to the human's review (FLOW-19); one whose
-  payoff the session does not find shown is held until the program's end.
-  The pass is recorded, and the item's merge to the trunk stays the
-  human's (FLOW-08).
-- **Interfaces.** A program item may break an interface for the program,
-  and its design names each break:
-  - the Go API of any package, the driver contract, and the internals of
-    the drivers, relay, executor and collector (GLOBAL-08), within the
-    BOOT rules and RELAY-08;
-  - a seam's behaviour, by a new pre-1.0 release of its specification
-    first (GLOBAL-08, LOOP-02), each implementation adopting it as LOOP-07
-    sets out;
-  - a CLI flag, subcommand, config key, environment variable or output
-    form, with no alias or removal window (UX-03, ORCH-03), only where the
-    program's change needs it; the CLI and config otherwise keep their
-    shape (the human: "mostly similar"), and a rename for its own sake is
-    not a program break. A form a tagged release exposed is refused with
-    an error that names its replacement (UX-04), never silently ignored;
-    one no release exposed may simply go. The reference docs change with
-    it (UX-01), with a migration note for a released form. Where tier 1
-    flags the removal, the commit carries a `Tier1-Allow` trailer whose
-    reason names this rule (LINT-05).
-
-  These never break: the ledger wire format (`specs/build-ledger/v1.md`)
-  and its signatures, which change only additively; the reader's support
-  for every ledger a release wrote; a schema `$id` already written
-  (RELAY-05); and any security boundary (GLOBAL-06). If the program needs
-  a new major version of the ledger format, it is developed as a *working
-  draft* beside v1 on the program trunk, marked unreleased in the document
-  and in the specifications index, and written by no build tagged from
-  the program trunk; the design that opens it is component design, and it
-  is finalized and released as that version only when the program lands.
-  A program trunk may
-  lack a capability for a while when the design that removes it names the
-  gap and the item that restores it; the program trunk still passes its
-  own checks, no such state opens a boundary, and no gap is open when it
-  lands. Compatibility kept by trying the new interface and then the old
-  one is a fallback (GLOBAL-10, GLOBAL-11).
-- **Program trunk.** Each repository the program works in has a *program
-  trunk*, `program/componentization`, which the loop's configuration
-  records beside its trunk (LOOP-01). It is not a trunk, and it moves only
-  by merged pull requests. A program item that is not a process item and
-  changes none of the loop's machinery or the repository's CI and release
-  configuration works against it wherever these
-  rules name the trunk an item forks from, merges, is refreshed against,
-  opens its pull request to, or is archived on. The loop merges such an
-  item's pull request into it when FLOW-08's merge gate passes, and merges
-  the trunk into it whenever the trunk moves past it, each as a merge
-  commit, never a squash or a rebase. A process item, and any change to
-  the loop's rules or machinery, goes to the trunk by the human's merge
-  (LOOP-09).
-- **Human gates.** A step waits on the human only when it is one of three
-  kinds (the human, 2026-11-21): *setup*, the one-time setup of the
-  program's repositories and infrastructure; *component design*, a
-  question or review about a component's seams, boundaries, contracts or
-  security posture, not about the strategy to implement it, and the
-  design of a process item the process test may not settle (LOOP-09); and
-  *privileged* work, which needs
-  the human's privileges or configuration: a merge to a trunk, a change
-  to CI or release configuration, a release without a suffix, making a
-  repository public, the machines of the hosts table (LOOP-05), a native
-  step only the human's attended machine can take, and a failure only
-  those can fix. An escalation of a program item that does not converge,
-  below, also reaches the human. The loop decides everything else, and
-  records it:
-  - A program feature's design review is taken by the *umbrella test*
-    when every component-design point holds: the design implements the
-    components, seams and boundaries the program's design names for one
-    of its phases, or a filed split, follow-up or re-sequencing of them,
-    within that phase's work; no blocking or flagged question is open; it
-    declares no rule change (FLOW-14), and changes no loop machinery and
-    no check that enforces a loop rule (LOOP-09); its
-    `security_boundary` is `none`, or its only trip is GLOBAL-06's relay
-    clause and its security note shows no boundary's posture changes;
-    and each interface break is one this rule allows. A review session
-    that did not write the design judges each point, and checks the
-    item's repositories and areas against the area map and the
-    repository's dependency edges; a failure of that check, or a
-    disagreement on anything but a component-design point, returns the
-    design to Design (FLOW-06). A design that fails a component-design
-    point is reviewed by the human (FLOW-19).
-  - On a program item, a question is blocking, or flagged, only when it
-    is component design or needs setup or privileged work; any other
-    question proceeds as assumed on Design's recommendation, and the
-    umbrella test's session confirms it (FLOW-07, FLOW-19). A design
-    follows the human's recorded decisions: one that departs from a
-    decision on component design flags the question, and one that
-    departs from a decision on strategy records the departure.
-  - A program item that does not converge escalates later than other
-    items: it escalates when it returns to Design more than four times
-    (FLOW-06), and its first runaway budget raises its estimate to its
-    spend so far, recorded, so that only its second escalates (FLOW-13).
-    A CI failure Publish cannot repair escalates as FLOW-11 says. A program
-    sync whose conflict the loop cannot resolve leaves the program trunk
-    as it is, and escalates: the loop files a program item that resolves
-    it, whose first step is the escalation.
-  - A tier-2 MUST finding the loop may not defer (FLOW-08) returns the
-    item to Design for a change that conforms; it reaches the human only
-    to be dismissed, or when the posture or contract it protects would
-    have to change.
-  - The loop files a phase's items once the gate before its wave is met,
-    a reconciliation item that adopts a pre-release on a program trunk
-    (LOOP-07), and the relations between items that their designs name;
-    and it changes an area map where a program item's design, reviewed or
-    passed by the umbrella test, names the change, or where the change
-    brings the map's `reaches` in line with the repository's dependency
-    edges (FLOW-05). It places what it files (FLOW-05): a phase's items by
-    the phase order of the program's design, and any other program item
-    as intake places one, above every released item of its class that is
-    not a program item; and it records each placement.
-  - Releasing a hold, marking a fix urgent and the order of the queue are
-    the human's word whenever given; no step waits on it.
-  - Every repository on the program's list is created private in the
-    setup. A repository not on it is a new component, and proposing one
-    is component design; making one public is privileged work.
-- **Records.** Each decision this rule lets the loop take in the human's
-  place (a loop merge, a deferred tier-2 MUST finding, a protected one
-  sent back to Design, an umbrella test, a process test, a security note
-  read under the umbrella test, a question settled as assumed, a departure
-  from a decision on strategy, a return to Design past the second, a
-  re-estimate, a program sync's conflict resolution, a filed item or
-  relation, an area-map change, a pre-release or final tag, a hold resumed at the program's
-  end) is recorded in the
-  workflow branch's program records, named in the run's digest, and listed
-  again in the pull request that lands the program trunk. The human may
-  call any back: a blocking question on an open item, or a follow-up
-  program item for a merged one.
-- **Pre-releases.** On a program trunk, the loop may tag a pre-release,
-  `vX.Y.Z-dev.N` (`<directory>/vX.Y.Z-dev.N` for a specification), on a
-  head whose checks passed, for each consumable that a merge changed since
-  that consumable's last tag, a tag recorded as due included, however many
-  merges have landed since, and `-rc.N` once the component's last
-  phase has merged on its program trunk and its CI and conformance suites
-  pass at the latest pre-releases of what it consumes, on a commit whose
-  checks passed. Each is
-  published as a pre-release that moves no `latest`, and is never moved
-  or deleted. On a program trunk a pre-release is a release for LOOP-07; a
-  trunk names only releases without a suffix. A release without a suffix
-  is the human's, cut from the trunk through the full release gate
-  (LINT-03).
-- **Moves.** A program item whose change only moves code between packages,
-  modules or repositories, with no change in behaviour, says so in its
-  design. Where the move trips a path-coupling check, it carries a
-  `Tier1-Allow` trailer whose reason names this rule (LINT-05). Review
-  judges that the change is only a move.
-- **Overview.** A program item may leave FLOW-15's overview sweep to the
-  last item of its phase, which the phase's designs name.
-
-Nothing else is relaxed. GLOBAL-06, GLOBAL-09 to GLOBAL-11, the BOOT
-rules, the relay's ledger, key and claim rules (RELAY-01 to RELAY-03,
-RELAY-05, RELAY-08), the SEC rules, UX-01, UX-04, FLOW-11, FLOW-18 and
-the LOOP rules other than LOOP-07 and LOOP-09 apply to program items as
-written; FLOW-06, FLOW-07, FLOW-08, FLOW-13, FLOW-14, FLOW-19, LOOP-07
-and LOOP-09 apply as this rule reads them.
-
-The program ends when every component works as intended when built from
-its own repository, and the human has squash-merged each program trunk
-into its trunk, or earlier by the human's word. A process item that the
-loop holds until the program's last phase has merged lands it: its design
-names one pull request per repository from the program trunk to the
-trunk, whose body lists the program records and the evidence that each
-component works when built from its own repository, and its own change
-retires this rule. Before the landing pull requests open, the loop tags
-each program trunk's head `program/componentization-final`, recorded, so
-the per-item merge commits stay reachable; it is never moved or deleted.
-Its Close resumes every item held until the program's
-end, each returning to Design for what the program changed, and records
-it; the human may close any of them instead.
-
-The automated part: wf chooses an item's trunk, checks the queue's program
-mark against the design's `related`, takes an umbrella-test or
-process-test line as an approval, counts a held item toward no limit,
-seeds a program item's escalations at the later points above, and merges
-with a merge commit only; a test refuses a ledger working draft on a
-pull request or push to the trunk. The agent part: intake and Design
-judge whether an item is a program item and which kind a question is;
-the design review, the umbrella test's session or the process test's
-session judges a Program payoff, each interface break, each reserved
-rule and each point of its test.
 
 ---
 

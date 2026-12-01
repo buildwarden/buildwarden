@@ -412,7 +412,7 @@ rule assumes nothing beyond the list.
 The loop rules (LOOP-\*, FLOW-\*, LINT-\*), the loop's machinery (its
 tools, skills and agent definitions) and the checks that enforce a loop
 rule, wherever they are kept, change only through a process item
-(FLOW-03, FLOW-14). Its design is settled by the owner, the human of
+(FLOW-03, FLOW-14), or, for a tested bug fix, FLOW-14's ordinary PR. Its design is settled by the owner, the human of
 FLOW-08, in a design review (FLOW-19), and its merge is the owner's. While
 FLOW-20 stands, a process item whose change touches none of the rules
 FLOW-20 reserves to the owner is settled instead by FLOW-20's process
@@ -432,7 +432,7 @@ its start. A process item whose change cannot wait for that, or that
 would disrupt running work, declares the workers it holds (FLOW-05).
 
 A component's profile and invariants, and the checks that enforce them,
-are its own. They change by either of FLOW-14's routes, in that
+are its own. They change by FLOW-14's routes, in that
 component.
 
 The agent part: intake and the design review, or the process test's

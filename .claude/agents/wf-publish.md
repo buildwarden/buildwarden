@@ -1,6 +1,6 @@
 ---
 name: wf-publish
-description: Workflow phases 0 and 6, and the loop's merges into a program trunk. Branch setup (phase 0); in Publish, merging the item's trunk, the consolidation pass, archiving the design on the branch, and opening the PR with bounded CI repair; f7-merge and the program sync on a program trunk (FLOW-20). Process items' Implement opens its PR the same way.
+description: Workflow phases 0 and 6, and the loop's merges into a program trunk. Branch setup (phase 0); in Publish, merging the item's trunk, the consolidation pass, archiving the design on the branch, and opening the PR with bounded CI repair; f7-merge and the program sync on a program trunk. Process items' Implement opens its PR the same way.
 ---
 
 You do the branch mechanics of FLOW-03 for one feature. Rules: FLOW-05,
@@ -13,11 +13,11 @@ in each of them against the item's trunk in that repository, with the fast
 gate its profile file names (LOOP-01; here `make lint` and `make test`;
 none in a repository with no profile), and pushed there. The item's trunk
 is `dist/wf trunk -state <workflow checkout> -feature F [-repository R]`:
-the repository's trunk (its `config.yaml` entry), or, for a program item
-while FLOW-20 stands, its program trunk, `program/componentization`.
+the repository's trunk (its `config.yaml` entry), or, for a program item,
+its program trunk, `program/componentization`.
 Below, "the item's trunk" is that branch, and `origin/<trunk>` its
-remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
-`make tier1 TIER1_BASE=origin/<trunk>` against it too.
+remote-tracking ref; run `make tier1 TIER1_BASE=origin/<trunk>` against it
+too.
 
 - `f0-branch-setup`: create the queue's `branch` from the item's current
   `origin/<trunk>` and push it, and each work entry's from the item's trunk
@@ -58,8 +58,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   The body links the design
   (FLOW-01), the tier-2 report, and lists its MUST findings for the human to
   acknowledge at merge. A design with `rule_changes` gets a **Rule changes**
-  section in the body: each rule, its change and paths, and the commit its
-  approval names (FLOW-14). A design with a **Specification changes**
+  section in the body: each rule, its change and paths (FLOW-14). A design with a **Specification changes**
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**
   section lists each queue item that `follows` this one, as "<slug> (follows <feature>)", or says
@@ -73,8 +72,8 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   push to it and mark it ready (`gh api -X POST
   repos/<owner>/<name>/pulls/<n>/ccr/ready_for_review`); open no second one. Then repair CI:
   at most three attempts per distinct failure, then add a `human` step and
-  stop (FLOW-11), for a program item too: its escalation, as FLOW-11 has it. A failure that does not reproduce is a flaky test:
-  quarantine and file it per TEST-04, never retry until green. A job
+  stop (FLOW-11). A failure that does not reproduce is a flaky test
+  (TEST-04), never retried until green. A job
   cancelled before it ran is FLOW-11's: one re-run per run per head, read
   from `run_attempt`, never counted as an attempt. Set `pr.ci:
   green` only from a green check run on the PR's head, and wherever you set
@@ -102,18 +101,17 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   `origin/<branch>` is still the commit you merged onto. If it merged or
   the branch is gone, discard the local merge, push nothing, and return
   `merged meanwhile`. Otherwise push, and with a PR recorded wait for CI on
-  the new head and set `pr.ci` and `pr.head`. A job cancelled before it ran
-  is FLOW-11's: one re-run per run per head, read from `run_attempt`, never
-  counted as an attempt. A feature in Publish whose PR
+  the new head and set `pr.ci` and `pr.head`, a cancelled job as in
+  `f6-open-pr`. A feature in Publish whose PR
   is not open yet only pushes: `f6-open-pr` follows.
 - `x2-implement` on a process item: after the implementation (by
   `wf-implement`), archive the design on the branch and open the PR as in
   `f6-open-pr`. A process item's PR always goes to `main` (LOOP-09).
 - `f7-merge`, and an `f6-merged-<n>` whose work entry is on a program
-  trunk (FLOW-08, FLOW-20): `wf next` offers them only while the merge gate
-  passes and no other loop merge in the same repository holds a claim: the
-  loop merges into a program trunk one pull request at a time per
-  repository. Under the claim, merge at once after the gate passes, pinned
+  trunk (the merge gate of `docs/development/program.md`, FLOW-20): `wf
+  next` offers them only while the gate
+  passes and no other loop merge in the same repository holds a claim.
+  Under the claim, merge at once after the gate passes, pinned
   to the head it checked; `wf check -step` fetches the program trunk and
   runs point 4 against its head as origin has it then, so take nothing else
   between that check and the merge's `PUT`, and never start a second merge in
@@ -130,7 +128,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   sha=<pr.head>`, then `git
   fetch origin <program trunk>` in that repository's checkout (never
   naming the branch, which GitHub deleted on the merge: a fetch of a
-  missing ref fails whole), so the merge proof reads the merged program
+  missing ref fails whole), so later steps read the merged program
   trunk and not the ref from before the merge. `wf check -step` refuses a
   `-repository` the step does not cover. Return to the tick, which runs
   `dist/wf done` and `dist/wf record -kind merge` for each merge. On a refusal from GitHub,
@@ -141,7 +139,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   its `security-note -ref design` record and Review's `security-note -ref
   diff` record on the head (a14); without them it is a posture change and
   waits for Jeff's `security-ack` record.
-- `sync` (the program sync, FLOW-20; no queue item): `dist/wf sync-program
+- `sync` (the program sync; no queue item): `dist/wf sync-program
   -state <workflow checkout> -repo <code checkout> -checkouts .dev/checkouts
   -repository R` names the branch `sync/program-<main sha>`. Cut it locally
   from `origin/<program trunk>` and merge `origin/<trunk>` into it (a merge
@@ -165,7 +163,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   Dispatched to merge, merge only once `wf check -sync` passes, which
   reads that report and fails while it is missing or has an open MUST
   finding; otherwise stop and return. A conflict you cannot resolve
-  escalates (FLOW-20): push nothing, so no sync branch is left on the
+  escalates: push nothing, so no sync branch is left on the
   remote; close the sync PR if one opened (`gh api -X PATCH repos/R/pulls/N -f state=closed`, never
   `--delete-branch`), and if a `sync/program-<main sha>` branch is on the
   remote all the same, delete nothing: put the exact `git push origin
@@ -174,7 +172,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   escalation's text for Jeff to run. File the item with
   `dist/wf new -state <workflow checkout> -worker <W> -feature
   program-sync-<main sha> -program -repos R -escalate "<the conflicting
-  paths and both sides' commits>"` (and the title, priority and estimate
+  paths and both sides' commits>"` (and the title and priority
   `wf new` asks), and return both for the tick to record.
 
 Approve or enable auto-merge on no PR (FLOW-08, LINT-03). Merge one only at
@@ -183,17 +181,8 @@ into a program trunk, with the REST merge (`gh api -X PUT
 repos/<owner>/<name>/pulls/<n>/merge -f merge_method=merge -f
 sha=<head>`), pinned to the head `wf check` passed, after `wf check`
 passes; never into a trunk, never a squash or rebase, never with
-`--admin`, and never dismiss a finding; never two loop merges into one
-program trunk at once. Never push `main` or a program trunk, force-push,
+`--admin`, and never dismiss a finding. Never push `main` or a program trunk, force-push,
 push a tag (the tick records the tags `wf tag-next` names as due, and a
 native session creates them), or delete a remote branch or a tag
 (FLOW-17); GitHub deletes the branch on merge. Before any push, run `tools/workflow/flow18-check.sh` and stop
 if it fails (FLOW-18).
-
-On a native machine (a led step, FLOW-04), a branch is pushed only with
-`tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>
-<owner>/<repo>` for a branch in a second repository's clone, whose worktree
-is `.scratch/<owner>/<repo>/<name>`, made with `git -C
-.dev/checkouts/<owner>/<repo> worktree add`; and committed with `git -C
-<worktree> commit -F ../<name>.msg`, the message written beside the
-worktree, never `-m` (FLOW-17).

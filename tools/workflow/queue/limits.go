@@ -341,14 +341,14 @@ func (f *Feature) holdsPRSlot() bool {
 
 // waitsForPRSlot reports whether the item waits for the PR slot: a counted
 // feature in Publish whose newest f6-merge-main is pending with no claim,
-// with no PR recorded, no open blocking question and no spent runaway budget.
+// with no PR recorded and no open blocking question.
 func (s *State) waitsForPRSlot(f *Feature) bool {
 	if !s.counted(f) || f.Status != "in_progress" || f.Phase != 6 || f.hasPR() {
 		return false
 	}
 	st := f.mergeMain()
 	return st != nil && st.Status == "pending" && st.Lease.ClaimedBy == "" &&
-		len(f.OpenBlocking()) == 0 && !s.Runaway(f)
+		len(f.OpenBlocking()) == 0
 }
 
 // prSlotAhead is the PR slot's tie-break: the item is refused while an item
@@ -379,10 +379,9 @@ func (s *State) prSlotAhead(f *Feature) string {
 // FLOW-05 order: the count the waiting limit compares, and the number
 // QUEUE.md's Needs Jeff opens with (FLOW-05). An item waits when it is in
 // progress, is not tracked, and has a human step that is due, an open
-// blocking question, a pull request at its merge step, or a spent runaway
-// budget (FLOW-13). A queued item is not counted, and an item on hold is not
-// either, in progress or not: holding it was the human's decision, and it
-// waits for no new one (FLOW-20).
+// blocking question, or a pull request at its merge step. A queued item is
+// not counted, and an item on hold is not either, in progress or not:
+// holding it was the human's decision, and it waits for no new one (FLOW-20).
 func (s *State) WaitsOnHuman() []*Feature {
 	var out []*Feature
 	for _, f := range s.Ordered() {
@@ -394,7 +393,7 @@ func (s *State) WaitsOnHuman() []*Feature {
 }
 
 func (s *State) waitsOnHuman(f *Feature) bool {
-	if len(f.OpenBlocking()) > 0 || s.Runaway(f) {
+	if len(f.OpenBlocking()) > 0 {
 		return true
 	}
 	done := map[string]bool{}

@@ -60,8 +60,7 @@ type Config struct {
 	// HostLeaseMinutes is a machine's claim's lease, which its session
 	// renews while it works (wf renew); 0 or unset is 1200, Jeff's 20 hours
 	// (FLOW-04). A value below 0 is an error.
-	HostLeaseMinutes int     `yaml:"host_lease_minutes,omitempty"`
-	RunawayFactor    float64 `yaml:"runaway_factor"`
+	HostLeaseMinutes int `yaml:"host_lease_minutes,omitempty"`
 }
 
 // RepositoryEntry is one config.yaml repositories entry.
@@ -288,10 +287,11 @@ func (l Lease) Held(now time.Time) bool {
 	return l.ClaimedBy != "" && l.Expires != nil && now.Before(*l.Expires)
 }
 
-// Budget is the per-feature runaway check (FLOW-13). Runs and steps are both
-// counted; only steps trip the check, and only for an open item.
+// Budget is the item's spend, which wf reports and nothing compares: the
+// runs and steps claimed on it. Estimate is read from the files that carry
+// one and never used.
 type Budget struct {
-	Estimate Count `yaml:"estimate"`
+	Estimate Count `yaml:"estimate,omitempty"`
 	Spent    Count `yaml:"spent"`
 }
 
@@ -1606,71 +1606,6 @@ func (s *State) validateReview(f *Feature, bad func(string, ...any)) {
 	case f.DesignReview == "process-test" && !f.IsProcess():
 		bad("design_review process-test is for a process item (FLOW-20)")
 	}
-}
-
-// reestimated is the history line wf reestimate writes.
-const reestimated = "re-estimated (FLOW-13)"
-
-// Reestimates counts the item's re-estimates by wf reestimate.
-func (f *Feature) Reestimates() int {
-	n := 0
-	for _, e := range f.History {
-		if strings.HasPrefix(e.Event, reestimated) {
-			n++
-		}
-	}
-	return n
-}
-
-// spentBudget reports whether an open item has spent its runaway budget: the
-// runaway factor times its step estimate (FLOW-13).
-func (s *State) spentBudget(f *Feature) bool {
-	if f.Status == "done" {
-		return false
-	}
-	factor := s.Config.RunawayFactor
-	if factor == 0 {
-		factor = 2
-	}
-	est := f.Budget.Estimate.Steps
-	return est > 0 && float64(f.Budget.Spent.Steps) >= factor*float64(est)
-}
-
-// Runaway reports whether an open item is a runaway that escalates to the
-// human (FLOW-13): it has spent its runaway budget, a pending step of it
-// would count (Budgeted), and it is not a program item that has not been
-// re-estimated yet, whose first runaway the loop answers with wf reestimate
-// (FLOW-20). A done item never is, and neither is one whose pending steps
-// are all from Merge on: the runaway check holds none of them.
-func (s *State) Runaway(f *Feature) bool {
-	return s.spentBudget(f) && f.pendingBudgeted() && !s.NeedsReestimate(f)
-}
-
-// NeedsReestimate reports whether a program item has spent its runaway
-// budget for the first time with a pending step that would count
-// (Budgeted): the tick raises its estimate with wf reestimate before it
-// claims anything else, and it waits on no one (FLOW-13, FLOW-20).
-func (s *State) NeedsReestimate(f *Feature) bool {
-	return f.Program && s.spentBudget(f) && f.pendingBudgeted() && f.Reestimates() == 0
-}
-
-// Reestimate raises the item's step estimate to its spend so far and logs
-// it (wf reestimate). A cloud worker may only answer a program item's first
-// runaway; any other re-estimate is the human's (FLOW-13, FLOW-20).
-func (s *State) Reestimate(f *Feature, worker string, now time.Time) error {
-	human := Kind(worker) == "human"
-	switch {
-	case !human && !s.NeedsReestimate(f):
-		return fmt.Errorf("%s: only a program item's first runaway is re-estimated by "+
-			"the loop; any other is the human's (FLOW-13, FLOW-20)", f.Feature)
-	case f.Status == "done":
-		return fmt.Errorf("%s is done", f.Feature)
-	}
-	was := f.Budget.Estimate.Steps
-	f.Budget.Estimate.Steps = f.Budget.Spent.Steps
-	f.Log(now, worker, "%s: estimate raised from %d to %d steps, its spend so far",
-		reestimated, was, f.Budget.Estimate.Steps)
-	return nil
 }
 
 // Step returns the feature's step with the given id.

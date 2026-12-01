@@ -2,9 +2,8 @@ package queue
 
 import "testing"
 
-// TestUnattendedHold: an open blocking question and a spent runaway budget
-// stop every worker but a human, a machine's included; a human is offered
-// the step (FLOW-07, FLOW-13).
+// TestUnattendedHold: an open blocking question stops every worker but a
+// human, a machine's included; a human is offered the step (FLOW-07).
 func TestUnattendedHold(t *testing.T) {
 	blocking := func(f *Feature) {
 		f.Questions = append(f.Questions, Question{ID: "q1", Kind: "blocking",
@@ -13,14 +12,11 @@ func TestUnattendedHold(t *testing.T) {
 	}
 	workers := map[string]string{"cloud": "cloud/run",
 		"host:macos-vz": "host:macos-vz/macbook.r1", "human": "human/jeff"}
-	runaway := func(f *Feature) { f.Budget.Spent.Steps = 14 }
 	for _, c := range []struct {
 		make func(*Feature)
 		want string
 	}{
 		{blocking, "waiting on blocking question q1"},
-		{runaway, "waiting on runaway budget (14 of 7 estimated steps spent; " +
-			"escalate to human, FLOW-13)"},
 	} {
 		for _, aff := range []string{"cloud", "host:macos-vz", "human"} {
 			f := working("a", 1, 3)

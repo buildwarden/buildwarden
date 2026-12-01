@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,24 +31,27 @@ func atProcessMerge(t *testing.T, dir, work, name string, pr int) {
 	})
 }
 
-// githubMerged is a GitHub on which every pull request has merged.
-type githubMerged struct{}
+// fakeGitHub is the GitHub the tests make wf read: the pull requests mergePR
+// merged, by number, and every other one open. No test runs the gh command.
+type fakeGitHub map[int]check.MergeView
 
-func (githubMerged) PR(string, int) (check.PRView, error) { return check.PRView{}, nil }
+func (fakeGitHub) PR(string, int) (check.PRView, error) { return check.PRView{}, nil }
 
-func (githubMerged) Merged(string, int) (bool, error) { return true, nil }
+func (g fakeGitHub) Merged(_ string, number int) (check.MergeView, error) {
+	return g[number], nil
+}
 
-func (githubMerged) CheckRuns(string, string) ([]check.CheckRun, error) { return nil, nil }
+func (fakeGitHub) CheckRuns(string, string) ([]check.CheckRun, error) { return nil, nil }
 
-func (githubMerged) Required(string, string) ([]string, error) { return nil, nil }
+func (fakeGitHub) Required(string, string) ([]string, error) { return nil, nil }
 
-// mergedOnGitHub makes wf read GitHub as githubMerged for the rest of the
-// test: the merge confirmation records a merge only once GitHub's merged
-// field confirms it (D3 of docs/design/loop-merged-pr-progress.md).
-func mergedOnGitHub(t *testing.T) {
-	t.Helper()
-	gitHub = githubMerged{}
-	t.Cleanup(func() { gitHub = nil })
+// merges is the fakeGitHub every test reads, emptied after a test that
+// merged.
+var merges = fakeGitHub{}
+
+func TestMain(m *testing.M) {
+	gitHub = merges
+	os.Exit(m.Run())
 }
 
 // TestAttendedConfirmsAMerge: a human or host worker completes a merge step
@@ -55,7 +59,6 @@ func mergedOnGitHub(t *testing.T) {
 // it may not claim one, and a step already done is not completed again
 // (FLOW-04, FLOW-08; merge-confirm-attended, Decisions 2 and 3).
 func TestAttendedConfirmsAMerge(t *testing.T) {
-	mergedOnGitHub(t)
 	work := codeRepo(t, "px", "ph", "fx")
 	dir := stateDir(t, here)
 	atProcessMerge(t, dir, work, "px", 61)

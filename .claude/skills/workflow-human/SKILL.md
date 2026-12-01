@@ -21,7 +21,7 @@ Read the latest file in `.dev/workflow/digest/`.
 ## Never
 
 - Merge, approve, or enable auto-merge on any PR (FLOW-08, LINT-03). A PR
-  into a program trunk is the loop's to merge (`workflow-tick`, FLOW-20);
+  into a program trunk is the loop's to merge (`workflow-tick`);
   this session merges nothing.
 - Change a trunk's or a program trunk's protection: on GitHub, its branch
   protection rule and the rulesets that apply to it (FLOW-08).
@@ -33,14 +33,15 @@ Read the latest file in `.dev/workflow/digest/`.
 0. **Process items** (`kind: process`, FLOW-03) before anything else. Their
    design is Jeff's: hold its design review (item 3 below) on the branch the
    queue names, and record the design step with `dist/wf claim` and
-   `dist/wf done` as `human/jeff`, both at the outcome (3.5). While FLOW-20
-   stands (a repository entry has `program_trunk`), a process item's
+   `dist/wf done` as `human/jeff`, both at the outcome (3.5). While the program runs
+   (`docs/development/program.md`, FLOW-20; a repository entry has
+   `program_trunk`), a process item's
    `x1-design` is `cloud` (Jeff takes it, when he wants to, through
    `/workflow-tick attended <feature>`), and its review is
    `x2-design-review`, which this session claims and completes as above; a
    process item whose `design_review` is `process-test` is the loop's
    process test, not this session's, and is skipped here. Show its Program
-   payoff section, which the review judges (FLOW-20). After that the loop implements the item on
+   payoff section, which the review judges. After that the loop implements the item on
    its branch; while one is in progress it holds the workers its `holds` name
    (FLOW-05). A process design fills **Defaults and overrides** like a
    feature's (GLOBAL-09 to GLOBAL-11); `wf check` does not check it. Show each
@@ -57,12 +58,12 @@ Read the latest file in `.dev/workflow/digest/`.
 2. **Blocking questions**, in FLOW-05's order (`dist/wf status`). Show the
    items on hold (`QUEUE.md`'s **Held**) apart, once, and ask nothing about
    them: holding is decided, and Jeff releases one by answering its
-   question whenever he says so (FLOW-20). Ask each with
+   question whenever he says so. Ask each with
    AskUserQuestion: its options, the recommended one first. Record the answer
    with `dist/wf answer -worker $W -feature F -question Q -answer "..."`,
    which also completes the matching `-answer-<Q>` step.
 3. **Design reviews** (`*-design-review` steps, FLOW-19), in FLOW-05's
-   order, capped by load. While FLOW-20 stands, a program design reaches
+   order, capped by load. A program design reaches
    this item only when the umbrella test failed a component-design point,
    and a process design only when it touches a rule FLOW-20 reserves to
    Jeff; for a process item, check its Program payoff, and for a program
@@ -78,7 +79,7 @@ Read the latest file in `.dev/workflow/digest/`.
    one. An intake Jeff asks for mid-review is noted and done after that
    review's outcome. The review comes after Design and before Plan. Note the
    walkthrough's start time (UTC). Claim the review step (`x1-design` for a
-   process item, or `x2-design-review` while FLOW-20 stands) only at the
+   process item, or `x2-design-review` while the program runs) only at the
    outcome, together with its done: a claim of a
    queued process item starts it, which would hold its `holds` and its
    areas through a review that may end in changes. Check out the feature branch and read the design, and, for a
@@ -123,9 +124,9 @@ Read the latest file in `.dev/workflow/digest/`.
       (GLOBAL-09 to GLOBAL-11).
       Ask the `rule_changes` entries (FLOW-14), each its own
       AskUserQuestion entry with its current and proposed wording, up to 4
-      entries per call: approve, approve with a change, or reject. Record
-      each approval in the Outcome entry as `rule change <ID> approved at
-      <sha>`; a rejection is a change unless the design drops it. Refuse a
+      entries per call: approve, approve with a change, or reject. Name
+      each approved rule in the Outcome entry; a rejection is a change
+      unless the design drops it. Refuse a
       feature's entry that names a LOOP, FLOW or LINT rule, whatever its
       paths: a loop rule changes only through a process item (LOOP-09).
    4. **Assumptions** (FLOW-07, FLOW-19). First show a table of every
@@ -160,11 +161,10 @@ Read the latest file in `.dev/workflow/digest/`.
 4. **Escalations** (`escalate` steps, `f8-escalate-returned` (a PR Jeff
    merged while its item was sent back; file its finding as a follow-up or
    drop it, on his word), a red `main` (FLOW-09), holders over a limit
-   (FLOW-05), a runaway budget on an open item
-   (FLOW-13), CI repair exhausted, a branch that did not delete on merge),
+   (FLOW-05), CI repair exhausted, a branch that did not delete on merge),
    and a tracked item's steps (FLOW-03, FLOW-04):
    show the decision or the command needed; record the outcome in the queue
-   history; raise an estimate only on Jeff's word.
+   history.
 5. **Open PRs** to a trunk; a PR to a program trunk is not offered (the
    loop merges it), except one held at `f7-merge` on a security note with a
    posture change, which Jeff acknowledges here with `dist/wf record -state
@@ -191,7 +191,7 @@ Read the latest file in `.dev/workflow/digest/`.
    refresh that one with `/workflow-tick attended <item>`, wait for CI on the
    new head, and list it as ready. A finding he dismisses is recorded as a
    PR comment with his reason.
-6. **The program's landing**, once `program-land` resumes (FLOW-20): walk
+6. **The program's landing**, once `program-land` resumes: walk
    Jeff through each landing PR, one per repository from
    `program/componentization` to its trunk, specifications first, with the
    body `dist/wf program-body -state .dev/workflow -repository <owner>/<name>`

@@ -16,7 +16,7 @@ func TestLeadCommands(t *testing.T) {
 	for i, w := range []string{"human/jeff", "cloud/run-1", hyperv + "/windows-desktop.r1"} {
 		name := []string{"a", "b", "c"}[i]
 		must(t, dir, "new", "-worker", w, "-feature", name, "-title", "x", "-priority",
-			[]string{"1", "2", "3"}[i], "-estimate-steps", "9", "-lead", hyperv)
+			[]string{"1", "2", "3"}[i], "-lead", hyperv)
 		f := item(t, dir, name)
 		if f.Lead != hyperv || f.Steps[0].Affinity != hyperv ||
 			events(f)[0] != w+": queued at position "+[]string{"1", "2", "3"}[i]+
@@ -26,8 +26,8 @@ func TestLeadCommands(t *testing.T) {
 		}
 	}
 	refused(t, dir, "a process item is never led (FLOW-09)", "new", "-worker",
-		"human/jeff", "-feature", "x", "-title", "x", "-priority", "9",
-		"-estimate-steps", "9", "-kind", "process", "-lead", hyperv)
+		"human/jeff", "-feature", "x", "-title", "x", "-priority", "9", "-kind", "process",
+		"-lead", hyperv)
 
 	queued(t, dir, "d", "4")
 	must(t, dir, "claim", "-worker", "cloud/run-1", "-feature", "d", "-step",

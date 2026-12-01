@@ -52,7 +52,7 @@ func TestNewAndMovePrintPositions(t *testing.T) {
 	queued(t, dir, "a", "1")
 	queued(t, dir, "b", "2")
 	out := must(t, dir, "new", "-worker", "human/jeff", "-feature", "p", "-title", "P",
-		"-priority", "3", "-estimate-steps", "4", "-kind", "process")
+		"-priority", "3", "-kind", "process")
 	if out != "queued\tp\tposition 1\n" {
 		t.Fatalf("wf new printed %q", out)
 	}

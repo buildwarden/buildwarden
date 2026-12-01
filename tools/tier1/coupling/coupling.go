@@ -109,7 +109,8 @@ func (c *Checker) isCode(p string) bool {
 }
 
 // NoDesignInDiff is the FLOW-01 half of design-front-matter: code changed and
-// the diff carries no design, unless -no-design says none is needed.
+// the diff carries no design. It is a hint, never a failure; -no-design
+// silences it.
 func (c *Checker) NoDesignInDiff() []report.Finding {
 	if c.NoDesign || len(c.Designs.List) > 0 {
 		return nil
@@ -124,8 +125,9 @@ func (c *Checker) NoDesignInDiff() []report.Finding {
 		return nil
 	}
 	sort.Strings(code)
-	return []report.Finding{c.finding("FLOW-01", "design-front-matter", code[0],
-		"%d code path(s) changed and no docs/design/*.md is in the diff; add or "+
-			"update the feature's design, or pass -no-design (the no-design label)",
-		len(code))}
+	f := c.finding("FLOW-01", "design-front-matter", code[0],
+		"%d code path(s) changed and no docs/design/*.md is in the diff; a change "+
+			"that makes design decisions adds or updates its design", len(code))
+	f.Severity = report.Hint
+	return []report.Finding{f}
 }

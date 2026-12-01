@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/buildwarden/buildwarden/tools/workflow/check"
 	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
@@ -71,9 +72,15 @@ func moveMain(t *testing.T, work, msg string, files ...string) {
 
 // mergePR merges feat/<name> into main as GitHub merges a pull request, and
 // deletes the branch on the remote and in the checkout, as GitHub and Close
-// do.
+// do. From then on the test's GitHub reports the pull request merged.
 func mergePR(t *testing.T, work, name string, pr int) {
 	t.Helper()
+	head := gitT(t, work, "rev-parse", "feat/"+name)
+	t.Cleanup(func() { clear(merges) })
+	defer func() {
+		merges[pr] = check.MergeView{Merged: true, Head: head,
+			Commit: gitT(t, work, "rev-parse", "origin/main")}
+	}()
 	gitT(t, work, "checkout", "-q", "main")
 	gitT(t, work, "merge", "-q", "--no-ff", "-X", "theirs", "-m",
 		"Merge pull request #"+strconv.Itoa(pr)+" from o/feat/"+name, "feat/"+name)
@@ -168,7 +175,7 @@ func staleMainMoved(t *testing.T) {
 	work, dir := codeRepo(t, "a", "x"), stateDir(t, here)
 	reach(t, dir, work, "a", "1", 7, 7)
 	must(t, dir, "new", "-worker", "human/jeff", "-feature", "x", "-title", "X", "-priority",
-		"2", "-estimate-steps", "9", "-kind", "process")
+		"2", "-kind", "process")
 	edit(t, dir, "x", func(f *queue.Feature) {
 		f.Status = "in_progress"
 		for f.Phase < 3 {
@@ -406,5 +413,87 @@ func TestDoneRunsTheRefreshCheck(t *testing.T) {
 	}
 	if got := pending(t, dir, "a"); got != "f7-merge f6-refresh" {
 		t.Fatalf("pending steps %q", got)
+	}
+}
+
+// TestDoneStallsAtAnUnchangedHead: wf done whose done-when fails under the
+// worker's lease records the failure with the branch's head, once for a
+// claim; the next claim's failure at that head stalls the step, with a
+// blocking question naming the failed check, and wf next offers the cloud
+// nothing of the item. A release at a new commit stalls nothing.
+func TestDoneStallsAtAnUnchangedHead(t *testing.T) {
+	work, dir := codeRepo(t, "a"), stateDir(t, here)
+	reach(t, dir, work, "a", "1", 7, 7)
+	moveMain(t, work, "another item (#8)", "other.txt")
+	runStale(t, dir, work)
+	head := gitT(t, work, "rev-parse", "origin/feat/a")[:12]
+	step := func(run string) []string {
+		return []string{"-repo", work, "-worker", "cloud/" + run, "-feature", "a",
+			"-step", "f6-refresh"}
+	}
+	fails := func(run string) string {
+		t.Helper()
+		out, err := wf(t, dir, "done", step(run)...)
+		if err == nil || !strings.Contains(err.Error(), "done-when not met") {
+			t.Fatalf("wf done: %v\n%s", err, out)
+		}
+		return out
+	}
+	must(t, dir, "claim", step("r1")...)
+	fails("r1")
+	want := "cloud/r1: failed f6-refresh at " + head + ": done-when current main merged"
+	if got := lastEvent(t, dir, "a"); !strings.HasPrefix(got, want) {
+		t.Fatalf("history ends %q, want %q", got, want)
+	}
+	n := len(item(t, dir, "a").History)
+	if out := fails("r1"); strings.Contains(out, "stalled") ||
+		len(item(t, dir, "a").History) != n {
+		t.Fatalf("the claim's second failure was recorded or stalled:\n%s", out)
+	}
+	if out := must(t, dir, "release", append(step("r1"), "-why", "main moved")...); out != "" {
+		t.Fatalf("wf release = %q", out)
+	}
+	must(t, dir, "claim", step("r2")...)
+	if out := fails("r2"); !strings.Contains(out, "stalled\ta\tf6-refresh") {
+		t.Fatalf("the second claim's failure at the head did not stall:\n%s", out)
+	}
+	f := item(t, dir, "a")
+	q := f.OpenBlocking()
+	if len(q) != 1 || !strings.Contains(q[0].Question, "f6-refresh ended twice in a row "+
+		"with the branch head unchanged at "+head) ||
+		!strings.Contains(q[0].Question, "done-when failed: current main merged") {
+		t.Fatalf("questions = %+v", q)
+	}
+	must(t, dir, "validate")
+	must(t, dir, "release", append(step("r2"), "-why", "stalled")...)
+	if out := must(t, dir, "next", "-worker", "cloud/r3"); !strings.Contains(out, "none") {
+		t.Fatalf("wf next = %q, want none", out)
+	}
+}
+
+// TestReleaseAtNewCommits: releases of a step by claims in a row, each at a
+// new commit of the branch, stall nothing.
+func TestReleaseAtNewCommits(t *testing.T) {
+	work, dir := codeRepo(t, "a"), stateDir(t, here)
+	reach(t, dir, work, "a", "1", 3, 0)
+	gitT(t, work, "checkout", "-q", "feat/a")
+	step := []string{"-repo", work, "-worker", "cloud/run", "-feature", "a", "-step",
+		"f3-implement"}
+	for _, n := range []string{"one", "two", "three"} {
+		change(t, work, n, n, "a.txt")
+		must(t, dir, "claim", step...)
+		out := must(t, dir, "release", append(step, "-why", "more to do")...)
+		if out != "" {
+			t.Fatalf("wf release after commit %s = %q", n, out)
+		}
+	}
+	if q := item(t, dir, "a").Questions; len(q) != 0 {
+		t.Fatalf("questions = %+v", q)
+	}
+	// Two more at the last commit stall it.
+	must(t, dir, "claim", step...)
+	out := must(t, dir, "release", append(step, "-why", "nothing to do")...)
+	if !strings.Contains(out, "stalled\ta\tf3-implement") {
+		t.Fatalf("wf release at an unchanged head = %q", out)
 	}
 }

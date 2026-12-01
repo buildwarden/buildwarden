@@ -1,14 +1,14 @@
 ---
 name: workflow-intake
-description: Adds a feature to the workflow queue - checks archived designs for overlap, picks a slug, priority and budget estimate with Jeff, and writes queue/<feature>.yaml. Use when Jeff has a new feature idea, or a session finds a regression main already has and files it as the item's follow-up (attended or not).
+description: Adds a feature to the workflow queue - checks archived designs for overlap, picks a slug and priority with Jeff, and writes queue/<feature>.yaml. Use when Jeff has a new feature idea, or a session finds a regression main already has and files it as the item's follow-up (attended or not).
 ---
 
 # Feature intake
 
 Adds one queue item (FLOW-03). Its Design phase happens later, in the loop,
 unless the same-sitting lane below (step 6) is taken; intake only frames the
-item. Rules: FLOW-01, FLOW-05, FLOW-12, FLOW-13,
-FLOW-20.
+item. Rules: FLOW-01, FLOW-05, FLOW-12, FLOW-13, and, while the
+program runs, `docs/development/program.md` (FLOW-20).
 
 1. Set up as in `workflow-tick` step 1.
 2. Search `docs/design/` front-matter (`concepts`, `drivers`, `seams`) and the
@@ -17,7 +17,9 @@ FLOW-20.
 3. Agree with Jeff on the kind (FLOW-03): `process` when the change is to
    the rules the loops run under (`docs/development/`, `.claude/`,
    `tools/workflow/`) and no feature needs it, otherwise a feature; a
-   feature that needs a rule changed declares it in its design (FLOW-14).
+   feature that needs a rule changed declares it in its design, and a
+   tested bug fix to the loop's tools or a skill is an ordinary PR with no
+   item (FLOW-14).
    A change to a loop rule (LOOP-\*, FLOW-\*, LINT-\*) or to its enforcement
    is a process item, never a feature's rule change (LOOP-09). Agree with
    Jeff which repositories the item works in, its home first (`-repos`,
@@ -38,7 +40,7 @@ FLOW-20.
    (FLOW-05).
    A process item also lists the
    workers it holds while in progress (`cloud`, `host:*`, `host:<name>`), or
-   none when it disrupts no running work (FLOW-05). While FLOW-20 stands,
+   none when it disrupts no running work (FLOW-05). While the program runs,
    agree too whether the item is a program item (its design will list
    `componentization.md` in `related`): one is filed with `-program`, placed
    above every released item of its class that is not a program item, and
@@ -46,10 +48,10 @@ FLOW-20.
    them. An item that is neither a program item nor a process item is held,
    a security or regression fix included, unless Jeff releases it: file it
    with `-hold "<why>" -resumes "<when>"`, `program-end` unless Jeff names
-   another point (FLOW-20). Never held: the fix for a failing `main` or
+   another point. Never held: the fix for a failing `main` or
    program trunk, and a fix that `follows` a program item; a non-program
    follow-up of a held item takes that item's resume point. A process item
-   filed while FLOW-20 stands carries a **Program payoff** section in its
+   filed while the program runs carries a **Program payoff** section in its
    design; its Design is `cloud`, `wf-design` creates its branch (step 6's
    "create `feat/<slug>`" holds only once FLOW-20 is retired), and it takes
    the process test unless it touches a rule FLOW-20 reserves to Jeff.
@@ -59,7 +61,7 @@ FLOW-20.
    position: the class order decides where an item can go, `wf new` places
    it as near the asked position as its class and status allow and prints
    where it went, and a new item never goes ahead of an in-progress item of
-   its own class), and an estimate in steps and runs. A fix or follow-up of another item sets
+   its own class). A fix or follow-up of another item sets
    `-follows <item>`: it is then a fix (FLOW-05 class 3) and starts only once
    that item is done.
    When the waiting limit is reached (`dist/wf next` prints it), say so: a
@@ -71,17 +73,12 @@ FLOW-20.
    whatever the count is that day, and pass it only on Jeff's word. Do not
    offer it for anything else, and decline it when asked for anything
    else, saying that the mark is for a security fix and that the limit is
-   his to raise (FLOW-05). The mark does not release a hold (FLOW-20).
-   Size guide: small 7 to 9 steps, one run; medium 12 to 18; large 25 or more;
-   a process item 4 steps, one run, plus 1 step for each expected state step
-   (`x4-state`).
-   The runaway check escalates at `runaway_factor` (2) times the step
-   estimate, while the item is open (FLOW-13).
+   his to raise (FLOW-05). The mark does not release a hold.
 4. Write it:
 
    ```bash
    dist/wf new -state .dev/workflow -worker human/<name> -feature <slug> \
-     -title "<title>" -priority <n> -estimate-steps <n> -estimate-runs <n> \
+     -title "<title>" -priority <n> \
      -source "<where it came from>" [-follows <item>] \
      [-repos <home>,<other>] [-areas <a>,<b>] [-seams <s>] \
      [-adopts <consumable>@<version>] [-urgent] [-lead host:<name>] \
@@ -97,16 +94,10 @@ FLOW-20.
 
    `-hold` files the item with an open blocking question `q1` that only Jeff
    answers, naming when it resumes (`-resumes`, which `-hold` needs); a held
-   item counts toward no limit and is listed once under **Held** (FLOW-20,
-   FLOW-07, FLOW-05). `dist/wf answer -question q1` resumes it. An item
+   item counts toward no limit and is listed once under **Held**
+   (FLOW-07, FLOW-05). `dist/wf answer -question q1` resumes it. An item
    already queued or in progress is held with `dist/wf hold -feature F -why
    "<why>" -resumes "<when>"`.
-   After a `-hold`, `dist/wf status` must show the item's
-   `blocking question q1`, and after `-urgent` its `urgent:` line: `wf` stops reading flags at the first word that
-   is not one, such as the second word of an unquoted value, and says
-   nothing, so a hold or a mark after it is dropped. If the line is missing, do not
-   commit (step 5), since the loop would be offered the item at once:
-   discard the uncommitted queue change and write the item again.
 
    A feature whose design or implementation needs a native host from its
    first step is led by that host: `-lead host:<name>`, which gives its steps
@@ -138,9 +129,9 @@ FLOW-20.
    toward the sitting's cap. LOOP-09's owner review and owner merge, and
    every rule-change ask, stay as they are.
 
-## The loop's own filings (FLOW-20)
+## The loop's own filings
 
-While FLOW-20 stands the loop files, unattended, with its own worker
+While the program runs (FLOW-20) the loop files, unattended, with its own worker
 (`-worker $W`) and recorded with `dist/wf record`: the items of a phase row
 of the program's design once the gate before its wave is met (`-program`,
 placed by the phase order), a reconciliation item that adopts a
@@ -148,7 +139,7 @@ pre-release on a program trunk (`-adopts`, LOOP-07), the relations between
 items their designs name, and `program-sync-<main sha>` for a program sync
 whose conflict it cannot resolve (`-program -escalate "<the conflicting
 paths and both sides' commits>"`, whose first step is the escalation).
-Steps 1, 2 and 4 apply; Jeff may call any back (FLOW-20).
+Steps 1, 2 and 4 apply; Jeff may call any back.
 
 ## A regression's follow-up
 
@@ -167,8 +158,7 @@ apply, with these defaults in place of step 3's agreement:
   `-areas`: `wf new -follows` takes the followed item's repositories and
   areas, for the fix's design to confirm (FLOW-09);
 
-- a feature, `-follows <item>`, a small estimate (7 to 9 steps, one run), and
-  the evidence in `-source` (the failing command or case, and where on `main`
+- a feature, `-follows <item>`, and the evidence in `-source` (the failing command or case, and where on `main`
   it also fails); logs go under `native/` as today;
 - `-priority`: the top of the fixes: the position of the first open class-3
   item (a feature with `follows` set, not yet in implementation); with none,
