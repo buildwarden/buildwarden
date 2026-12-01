@@ -13,7 +13,8 @@ restate).
    <sha>` entry), or as Design left it when the review was validly skipped
    (FLOW-19). Edit the design's
    Implementation plan section, and sort what you find against the design
-   by `wf-implement.md` step 5 (FLOW-06).
+   by `wf-implement.md` step 5 (FLOW-06). An answered question of yours
+   is planned as answered; the implementer records it.
 2. Fill the design's "Implementation plan" with a numbered list. Every task
    cites the rule IDs it must satisfy (the done-when check rejects a task
    without one). A rule a task cites that the design's `rules` lacks is

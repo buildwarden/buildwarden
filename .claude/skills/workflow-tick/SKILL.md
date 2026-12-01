@@ -270,6 +270,13 @@ spent:
    summary of your own, and give `wf-review` nothing an implementer
    returned.
 
+   An answer of Jeff's comes first. When the item's `history` has `asked
+   q<N>`, the question is answered and the design's Design review section
+   on the branch names no `q<N>`, and the step is not a `*-plan` or an
+   implement step (whose own agent applies it): dispatch `wf-implement`
+   with the question id before the step's own agent, in Review
+   `wf-review` on the delta. This is not the one fix round a MUST gets.
+
    No review ends on a red tier 1, an open MUST (a finding of severity
    `MUST`, not `MUST-review`, with status `open` in the report `wf-review`
    wrote) or, when the report's `pass` is `full`, an open SHOULD of
@@ -279,7 +286,8 @@ spent:
    the report's path (SendMessage to it, so it keeps what it knows of the
    code); when this run has none or it cannot be continued, dispatch a
    fresh `wf-implement` with the path, which takes its "Returned for a
-   fix" section. When it returns, run `dist/wf check -state .dev/workflow
+   fix" section. If it returns `waiting on q<N>`, the round ends there
+   with no check and no review, and step 5 releases the step. Otherwise run `dist/wf check -state .dev/workflow
    -repo . -checkouts .dev/checkouts -feature F -run`: a failing line of
    the fast gate (a command's own name, or `GOOS=<os> ...`) goes back to
    the same subagent before any review; the other lines wait for the
@@ -310,10 +318,12 @@ spent:
      FLOW-10) adds `-to 3`. An agent that amended the design in
      place, recorded a deviation or asked Jeff with `wf declare -ask`
      returned nothing of the kind: the item stays in its phase (FLOW-06).
-   - The agent returned `waiting on q<N>` with tasks left: `dist/wf release
-     ... -why "waits on q<N>: <the tasks left>"`. The open question keeps
-     the step from unattended workers until Jeff answers; with no task
-     left, the step ends as below.
+   - An agent returned `waiting on q<N>`, the step's own or a fix round's,
+     with tasks left or none: `dist/wf release ... -why "waits on q<N>:
+     <the tasks left>"`, never `wf done`. The open question keeps the
+     step from unattended workers until Jeff answers, and the step is
+     then offered again, so the answer is applied in the phase that
+     asked.
    - Otherwise:
      `dist/wf done -state .dev/workflow -repo . -checkouts .dev/checkouts -worker $W -feature F -step S -run`.
      It runs the phase's done-when check (FLOW-03). If it fails, run

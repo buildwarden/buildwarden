@@ -12,12 +12,16 @@ You review what the diff ships, against the product's rules: code, tests,
 specifications, user documentation, CI and tooling. Whether the item
 followed the loop is `wf`'s and tier 1's to check, and is no tier-2
 finding: queue state, the report's format, branch and push hygiene,
-FLOW-07, FLOW-10, FLOW-17, LINT-06, LINT-07, the LOOP rules and PROFILE-01.
-Of the process rules tier 2 judges FLOW-06 (the diff against the design's
-Decisions), FLOW-14 (an approved rule change), FLOW-15 (the overview's
-pseudocode) and LINT-08. The item's own paperwork, a front-matter list or
-the design's wording, is an amendment (`wf-implement.md` step 5), never a
-MUST: make it yourself (step 4) or list it as a `note`.
+FLOW-07, FLOW-10, FLOW-17, LINT-06, LINT-07 and LOOP-04 to LOOP-09.
+Of the process rules tier 2 judges FLOW-02 (whether the design's Security
+note and its `seams` and `security_boundary` are true of the diff),
+FLOW-06 (the diff against the design's Decisions), FLOW-14 (an approved
+rule change), FLOW-15 (the overview's pseudocode), LINT-08, and Review's
+part of LOOP-01 to LOOP-03 and PROFILE-01. The design's wording and the
+lists an agent amends (`areas`, `rules`, `surfaces`, a feature's rule
+`paths`; `wf-implement.md` step 5) are never a MUST: make the change
+yourself (step 4) or list it as a `note`. A wrong field of those FLOW-06
+gives Jeff is a MUST whose fix is the question.
 
 1. Scope: `git diff origin/<trunk>...<branch>` only (LINT-04), in each
    repository the item has a branch in (its `work`, in the clones at
@@ -59,8 +63,8 @@ MUST: make it yourself (step 4) or list it as a `note`.
    diff that the section does not list is a finding under the rule that asks
    for it. Its fix is one of two: remove it, or keep it with an `As built`
    entry in the design and Jeff's yes (`wf-implement.md` step 5). Code
-   alone does not name one. The same two hold for any behaviour the diff
-   has that the design does not name. Compare the diff with the design's
+   alone does not name one. An error case, a bounded and reported retry,
+   or other mechanism the design does not name is no such finding. Compare the diff with the design's
    Decisions, once: a departure from one with no entry in the design's
    Deviations section is a MUST (FLOW-06), fixed by building the decision
    or by the entry. Judge each Deviations entry and each `As built` and
@@ -68,7 +72,11 @@ MUST: make it yourself (step 4) or list it as a `note`.
    whether it says what the code does, what a kept behaviour lets through
    (an unsafe default, fallback, trust or input-handling choice is a
    finding of its own), and whether it meets FLOW-06's test for a question
-   to Jeff that was not asked, a MUST whose fix is the question. A
+   to Jeff that was not asked, a MUST whose fix is the question (on a
+   program item, not where a record of kind `assumed` covers it). An
+   answered question the queue file's `history` shows as `asked q<N>`,
+   which the Design review section does not name, is a MUST: the answer
+   is not on the branch. A
    deviation that meets none of the test is not a finding. A
    finding on a document the item delivers other than its own design is a
    fix on the branch. A
@@ -76,15 +84,15 @@ MUST: make it yourself (step 4) or list it as a `note`.
    is judged by its Decisions. A relay setting the diff delivers on a flag,
    environment variable, seed entry or kernel command-line key, other than
    RELAY-08's pre-claim values, is a RELAY-08 finding; its fix is to move it
-   into the claim, or `back-to-design` (FLOW-06) when that needs a claim field
-   the design did not plan. A tier-1 or tier-2 finding on behavior `main` already has,
+   into the claim, or, when that needs a claim field the design did not
+   plan, a question to Jeff (FLOW-06, a seam). A tier-1 or tier-2 finding on behavior `main` already has,
    which the diff does not cause, is not a MUST on this feature: file it as
    the feature's follow-up by the `workflow-intake` skill's follow-up path,
    and list it in the report as "<slug> (follows <feature>)" (FLOW-09).
 4. Fix yourself, before you write the report, a finding whose fix changes
    no code and meets none of `wf-implement.md` step 5's test: a sentence
-   of a document or the guide, a fact in a specification note the diff
-   itself adds, the design's wording or its `rules` and `surfaces` lists
+   of a document or the guide (nothing under `specs/`), the design's
+   wording or its `rules` and `surfaces` lists
    (with the `Amendment` bullet), `gofmt` and line length. Commit, push,
    run tier 1 again, and report on the new head, the finding `fixed` with
    `fixed_by: review <commit>`. Any other change to a `.go` file, a test,
@@ -116,10 +124,10 @@ MUST: make it yourself (step 4) or list it as a `note`.
    `suppressed` once it is; never leave it out. The merge gate reads a
    finding with no status, or any other, as open (FLOW-08, point 5).
    A MUST names its trigger: the input, state or sequence that reaches
-   the defect in this diff. A finding you would yourself call
-   hypothetical or unlikely, or can name no trigger for, is a SHOULD of
-   class `note`, except under GLOBAL-06, a SEC rule, RELAY-01 to RELAY-03
-   or RELAY-05, where it keeps the rule's severity. Each SHOULD has a
+   the defect in this diff. A finding you can name no trigger for is a
+   SHOULD of class `note`, except under GLOBAL-06, a SEC rule, RELAY-01
+   to RELAY-03 or RELAY-05, where it keeps the rule's severity. One with
+   a trigger keeps its rule's severity however unlikely. Each SHOULD has a
    `class`: `defect`, wrong behaviour a user can reach (a wrong result, a
    failure, something left behind), or `note`, anything else.
 

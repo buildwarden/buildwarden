@@ -68,8 +68,10 @@ Read the latest file in `.dev/workflow/digest/`.
    design review or plan is seeded, unless he answers "redesign" or his
    answer adds, changes or removes a requirement of a seam's
    specification: then `dist/wf back -worker $W -feature F -why "<Q>: <his
-   answer>"`. Any other answer is recorded as he gave it, and the next
-   agent on the branch applies it.
+   answer>"`. Any other answer is recorded as he gave it, the chosen
+   option's text for each finding the question batches and never a bare
+   "yes" or "as recommended", and `wf-implement` applies it before any
+   other work on the branch.
    On a yes to a front-matter change: make it on the item's branch, commit
    and push, add to the design's Design review section `Amendment, <date>:
    <field: was -> now> (<Q>), approved at <that commit>`, commit and push,
@@ -77,8 +79,8 @@ Read the latest file in `.dev/workflow/digest/`.
    -feature F`; a host added to `native_validation` also gets its
    `f6-validate-<host>` step, as Design adds one. On a yes to `keep as
    built`, append `kept (<Q>)` to the `As built` bullet. A no changes
-   nothing here: the next agent on the branch reads the answer and removes
-   the behaviour and its entry.
+   nothing here: `wf-implement` reads the answer and removes the behaviour
+   and its entry.
 3. **Design reviews** (`*-design-review` steps, FLOW-19), in FLOW-05's
    order, capped by load. A program design reaches
    this item only when the umbrella test failed a component-design point,

@@ -448,33 +448,43 @@ its phase.
 
 1. change a file under a specification or conformance path (here `specs/`
    or `conformance/`), or a seam;
-2. change what the user's reference says, other than as the design gives
-   it (here `docs/book/src/guide/`: output, error text, exit codes, config
-   keys), or which config values are read;
+2. change a config key, a flag, an exit code or a documented output
+   format of the user's reference (here `docs/book/src/guide/`), other
+   than as the design gives it, or which config values are read;
 3. add or change a default, an override or a fallback (GLOBAL-09 to
-   GLOBAL-11), or keep behaviour the code has and the design does not
-   name: an error case, a default, a fallback (**as built**);
+   GLOBAL-11), or keep one the code has and the design does not name
+   (**as built**). A bounded, reported retry (GLOBAL-11) and a constant
+   inside a mechanism are not one;
 4. change the design's Security note or a security bound;
 5. reverse an option the human chose among: an answered question or a
    decision of a design review;
 6. change what an existing test of approved behaviour, or a native
    validation case, expects;
 7. change `seams`, `security_boundary`, `alters_relationships` or
-   `design_review`, remove an area, or change `drivers` or
+   `design_review`, remove an area or a driver, or change `drivers` or
    `native_validation` so that a validation host is added or removed or a
    driver is added whose area the diff changes.
+
+A fix that makes a failure stop and say what failed and how to fix it
+(UX-04), with the reference text that documents it, meets none of these.
 
 The agent changes none of these. It raises one blocking question (`wf
 declare -ask`, FLOW-07) that gives what the design says, what was found,
 the options with the recommended one first, and the plan tasks that depend
 on the answer; findings met together go in one question. It finishes the
-tasks that do not depend on the answer and stops short of those that do.
+tasks that do not depend on the answer and stops short of those that do;
+its step is released, not done, so the item waits where it is. On a
+program item, a finding under points 2, 3 or 6 that FLOW-20 does not make
+blocking is not asked: the agent takes its recommendation, with a record
+of kind `assumed`, and the review judges it.
 The answer is applied where the item stands, with no new design, design
 review or plan: a front-matter change by the attended session, which
-declares it as the human and records it with `approved at <sha>`, the
-commit the Plan gate then compares with (FLOW-19); anything else by the
-next agent on the branch, with rework of finished tasks added to the plan
-as tasks. A no to an as-built behaviour is a fix on the branch.
+declares it as the human and records it with `(q<N>), approved at <sha>`,
+the commit the Plan gate then compares with (FLOW-19); anything else by
+the implementer, before any other work on the branch, which records it as
+`Amendment, <date>: <what> per q<N>` and adds rework of finished tasks to
+the plan as tasks. An answered question is not asked again. A no to an
+as-built behaviour is a fix on the branch.
 
 **The agent's.** Everything else is resolved on the branch and recorded in
 the commit that makes it:
@@ -496,7 +506,8 @@ the design's **Design review** section, `Amendment, <date>: <what, and
 why>` or `As built, <date>: <the behaviour, its file, why it is kept>`.
 The review of the branch judges every entry against the diff, once
 (LINT-04): a departure from a decision that has no entry is a MUST, and so
-is an entry that meets the test above and was not asked. Publish copies
+are an entry that meets the test above and was not asked, and an answer
+the branch does not carry. Publish copies
 the entries into the PR body. A finding on a document the item delivers
 other than its own design (another design's front-matter, a guide, a
 specification) that meets none of the test is a fix on the branch.
