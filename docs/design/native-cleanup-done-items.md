@@ -327,6 +327,62 @@ worktrees only, and test images, VMs and containers stay the skill's.
 
 ## Design review
 
+- r1, 2026-12-01: process test passed at f7e38f8 (FLOW-20). Judged by a
+  wf-review session that did not write the design (worker
+  cloud/20261201T105600Z's x2-process-test).
+  - **The defect, checked against the code.** On main `9795dbe7`,
+    `native-tick.sh:317-318` is `q=.dev/workflow/queue/$item.yaml` and
+    `if ! grep -qx 'status: done' "$q" 2>/dev/null && git ... rev-parse
+    ... origin/$branch`. `wf commit` moves a done file to `queue/done/`
+    (`queue/commit.go:532-534`, `f.Status == "done" && s.doneDir`), and
+    `wf` reads both folders (`queue/queue.go:579-581`). On the `workflow`
+    branch at `d8dc045`, all 72 done items are under `queue/done/` and no
+    file in `queue/` has a top-level `status: done` (only steps' indented
+    lines, which `-x` does not match): the test is dead, as Problem says.
+    FLOW-16 (`process.md:859-865`), the wrapper's comments (`:43-44`,
+    `:269-279`) and the skill's Close (`SKILL.md:304-306`) all say "done
+    or branch gone".
+  - **P1, payoff shown.** Figures checked, not taken on the design's word:
+    72 files in `queue/done/`, their earliest history 2026-10-28; `grep -l
+    escalate-branch` names exactly the three it lists; 11 carry a
+    host-affinity step; `delete_branch_on_merge` is true on 8 of the 9
+    repositories in `config.yaml` (REST; `buildwarden-ai-workflow` not
+    readable here either). The section gives the rate and how it was
+    reached and says plainly the bar is met narrowly: each occurrence
+    today is a silent leak found only by an attended look on the machine
+    and cleaned by hand, an interaction whose only answer FLOW-16 already
+    gives, plus disk against `BW_MIN_FREE_GB`, which skips runs; the cost
+    is two unattended steps and the merge. A refused `-d` note recurs at
+    most once (the worktree is gone at the next run, so the branch is not
+    revisited), so the change adds no recurring interaction. Met, modestly.
+  - **P2, no reserved rule touched.** Read by effect. Paths reached:
+    `tools/workflow/native/native-tick.sh` (one new function, one
+    condition, one comment) and `native_test.go`; `rule_changes: []`; no
+    `cmd/wf`, `queue/`, `check/`, `.claude/`, `settings.native.json`,
+    `config.yaml` key, limit, budget, `runaway_factor` or allow list. The
+    effect is that the wrapper removes a done item's clean `.scratch/`
+    worktree and `-d`-deletes its local branch when the origin branch
+    survives: a step FLOW-16 (Jeff's rule) and loop-native-lead's design
+    (Jeff's review) already give the machine, and that it already takes
+    for every item whose branch is gone. It pushes nothing and touches no
+    remote; FLOW-16's pushing clause and FLOW-17 are relied on, not
+    changed. No gate of Jeff's narrows; no check that stops the loop is
+    relaxed (a dirty worktree still sets `dirty_worktree` and fails the
+    run; a refused `-d` becomes a reported leftover where it was silent);
+    the umbrella and process tests are untouched; no security, merge,
+    push or tag rule changes. No doubt found.
+  - **P3.** Agreed on P1 and P2 as above. D1's rejection of (b) and (c)
+    and D3's rejection of a grep test are sound; Q1-Q3's recommendations
+    stand.
+  - **For x2-implement (not findings against the test):** (1) drop `q`
+    from `clean_worktrees`' `local` line, as the Design says. (2) Case 3
+    should also assert the worktree is gone and the note text names
+    `main`, since `item_trunk` is stubbed. (3) `item_done`'s comment-line
+    and indented-line cases belong in `TestNativeTickItemDone` as listed;
+    a `status: done ` with trailing space or CRLF line end fails `-x`, the
+    same as the line it replaces, so no new case is needed unless `wf`
+    can write one.
+
 ## Consolidation
 
 ## Rollback notes
