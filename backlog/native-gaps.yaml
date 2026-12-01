@@ -1299,6 +1299,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
       2026-11-30 (host:macos-finch/macbook.20261201T015601Z, unattended, main 265d0b91): not run.
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-11-30 (host:macos-finch/macbook.attended-20261201T061834Z, Jeff present, main 9795dbe7): not run.
+      feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1653,6 +1655,9 @@ gaps:
       stamp is 2026-11-30T23:26:42Z, and since then both main (265d0b91, 00:23Z) and program/componentization
       (e2df460a, 01:10Z) moved. (1) this prompt named no unfinished run or leftover. (3) .scratch/ is empty and no
       local branch is a program item's. Kept open.
+      2026-11-30 (host:macos-any/macbook.attended-20261201T061834Z, Jeff present, main 9795dbe7): (2) not observable: since
+      the last run only main moved (#163, 9795dbe7); program/componentization is still e2df460a. (1) no
+      unfinished run; (3) .scratch/ holds no worktree and no local branch is a program item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open
@@ -1865,6 +1870,9 @@ gaps:
       Tracked, not blocking (design native_validation, a5): the session reads main's settings, so the branch
       cannot reach a scheduled run before the merge. Added at x1-design (cloud/20261201T023512Z,
       2026-12-01). Run on main after the merge.
+      2026-11-30 (host:macos-any/macbook.attended-20261201T061834Z, Jeff present, main 9795dbe7): merged (design archived
+      260cd209; main's settings.native.json carries the go clean and $HOME denies). Not run: the cases need the
+      first unattended run under settings.native.json, which an attended session does not use. Kept open.
   - id: native-session-real-home-guard-windows
     host: windows-any
     status: done
