@@ -9,7 +9,9 @@ No item in progress waits on you (limit 8).
 
 ### Ready to merge
 
-None.
+One at a time: each merge puts every other open PR behind `main`, and it needs a refresh before it can merge (FLOW-08).
+
+- **relay-release-forms-spec**: [PR #160](https://github.com/buildwarden/buildwarden/pull/160), CI green
 
 ### After a refresh
 
@@ -66,13 +68,14 @@ None.
 - merge buildwarden/buildwarden #157 at `77cd2c2`: Program sync merged: main 7af045e into program/componentization (75306b5 -> 77cd2c2), clean merge, wf check -sync passed, REST merge pinned to 6d14324. Brings #156's goreleaser before-hook fix (red release run of v0.7.0-dev.2). The sync branch and PR #157 were opened by cloud/20261129T141250Z; this run verified the tree and merged. (cloud/20261129T145338Z, 2026-11-29)
 - tag-due buildwarden/buildwarden v0.7.0-dev.3 at `77cd2c2`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261129T145338Z, 2026-11-29)
 - tag buildwarden/buildwarden v0.7.0-dev.3 at `77cd2c2`: created by native-tag.sh (host:windows-hyperv/windows-desktop.20261129T171002Z, 2026-11-29)
+- merge **relay-release-forms-spec** buildwarden/buildwarden-specs #11 at `61d41e6`: Loop merge (f6-merged-1): specs#11 into program/componentization (286ca6e -> 61d41e6), gate passed, REST merge pinned to 4c1bd65: relay-release-forms v1 (FORM-1 to FORM-43), relay-claim v0.2.0 (CLAIM-39), harness v0.3.0. (cloud/20261201T002405Z-3, 2026-12-01)
 
 ## Active
 
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud) | - | [#158](https://github.com/buildwarden/buildwarden/pull/158) | 3 / 5 |
-| 2 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 6 publish | f6-merged-1 (cloud, leased to cloud/20261201T002405Z-3) | - | [#160](https://github.com/buildwarden/buildwarden/pull/160) | 18 / 18 |
+| 5 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 7 merge | f7-merge (cloud) | your merge | [#160](https://github.com/buildwarden/buildwarden/pull/160) | 18 / 18 |
 | 6 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 7 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 8 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
@@ -138,9 +141,9 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 | Pri | Item | Kind | Repositories | Areas | Est. steps |
 |---|---|---|---|---|---|
-| 3 | native-session-real-home-guard | process | buildwarden/buildwarden | - | 5 |
-| 4 | wf-state-migration-step | process | buildwarden/buildwarden | - | 5 |
-| 5 | program-land | process | buildwarden/buildwarden | - | 5 |
+| 2 | native-session-real-home-guard | process | buildwarden/buildwarden | - | 5 |
+| 3 | wf-state-migration-step | process | buildwarden/buildwarden | - | 5 |
+| 4 | program-land | process | buildwarden/buildwarden | - | 5 |
 | 9 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared | 18 |
 | 10 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared | 9 |
 | 11 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared | 7 |

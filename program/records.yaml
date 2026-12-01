@@ -223,3 +223,11 @@
   head: 3f1d76995c7d
   ref: finding 2
   note: 'back-to-design (FLOW-06): FORM-28/29 give a host-mode binary no segment and forbid defaults; relay-claim CLAIM-39 requires a segment fixed at start for a host-mode claim without build_link; resolving it changes Decision 5 (b2) or seam 1'
+- at: 2026-12-01T00:55:25Z
+  by: cloud/20261201T002405Z-3
+  kind: merge
+  feature: relay-release-forms-spec
+  repo: buildwarden/buildwarden-specs
+  head: 61d41e6fa87f775644eb3a9cb0ccc965dc0304cf
+  ref: '#11'
+  note: 'Loop merge (f6-merged-1): specs#11 into program/componentization (286ca6e -> 61d41e6), gate passed, REST merge pinned to 4c1bd65: relay-release-forms v1 (FORM-1 to FORM-43), relay-claim v0.2.0 (CLAIM-39), harness v0.3.0.'
