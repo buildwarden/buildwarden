@@ -371,3 +371,10 @@
   feature: native-cleanup-done-items
   ref: q1,q2,q3
   note: 'q1 read both queue paths in the shell; q2 native validation tracked (macbook, windows backlog); q3 process test, not Jeff''s review: the recommended answers, supported by the process test at f7e38f8'
+- at: 2026-12-01T11:32:24Z
+  by: cloud/20261201T105600Z
+  kind: tag-due
+  repo: buildwarden/buildwarden
+  head: be23c399fe05ca87e321a4bb0b9b50493f1ff838
+  ref: v0.7.0-dev.5
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
