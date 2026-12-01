@@ -3,7 +3,7 @@ title: native-tick's cleanup sees a done item, which wf keeps under queue/done/
 priority: 1
 kind: process
 follows: loop-native-lead
-status: queued
+status: in_progress
 round: process
 phase: 1
 design: docs/design/native-cleanup-done-items.md
@@ -16,15 +16,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261201T105600Z
+      expires: 2026-12-01T12:57:50.291063481Z
 budget:
   estimate:
     runs: 1
     steps: 4
   spent:
-    runs: 0
-    steps: 0
+    runs: 1
+    steps: 1
 questions: []
 history:
   - at: 2026-12-01T06:25:25Z
@@ -33,3 +33,9 @@ history:
   - at: 2026-12-01T06:25:25Z
     by: host:windows-hyperv/windows-desktop.attended-20261201T062253Z
     event: 'repos and areas taken from loop-native-lead: it has none'
+  - at: 2026-12-01T10:57:50Z
+    by: cloud/20261201T105600Z
+    event: started (FLOW-05)
+  - at: 2026-12-01T10:57:50Z
+    by: cloud/20261201T105600Z
+    event: claimed x1-design until 2026-12-01T12:57:50Z
