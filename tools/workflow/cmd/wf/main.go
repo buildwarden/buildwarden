@@ -830,7 +830,10 @@ func checkPhase(s *queue.State, o opts) error {
 }
 
 // checkMerge is wf check -step for a loop merge: FLOW-08's merge gate in each
-// repository the step covers, or only -repository's (FLOW-20).
+// repository the step covers, or only -repository's (FLOW-20). In a
+// repository whose pull request has merged the gate reports the merge and
+// passes (FLOW-03), so a step whose repositories have all merged passes and
+// its confirmation records the merges.
 func checkMerge(s *queue.State, o opts, f *queue.Feature) error {
 	st, err := f.Step(o.step)
 	if err != nil {
@@ -1126,8 +1129,17 @@ func finish(s *queue.State, f *queue.Feature, st *queue.Step, o opts) error {
 }
 
 // recordMerges writes each work entry's merge commit, once the merge
-// confirmation has seen it, as the entry's merged (FLOW-08).
+// confirmation has seen it, as the entry's merged, and the home's as
+// pr.merged: the queue's record of each pull request the item opened and
+// the commit it merged as, which later checks read (FLOW-03, FLOW-08).
 func recordMerges(s *queue.State, f *queue.Feature, o opts) {
+	if f.PR != nil && f.PR.Merged == "" {
+		if sha := check.HomeMerge(env(s, o), f); sha != "" {
+			f.PR.Merged = sha
+			f.Log(o.now, o.worker, "%s merged as %s (FLOW-08)", s.ReposOf(f)[0],
+				short(sha))
+		}
+	}
 	for i, sha := range check.WorkMerges(env(s, o), f) {
 		if sha != "" && f.Work[i].Merged == "" {
 			f.Work[i].Merged = sha
@@ -1714,8 +1726,12 @@ func kindFlags(o opts) (string, []string, error) {
 // env is where the done-when checks look for this command line.
 func env(s *queue.State, o opts) check.Env {
 	return check.Env{Repo: o.repo, Checkouts: o.checkouts, Workflow: o.state, Run: o.run,
-		State: s}
+		State: s, GitHub: gitHub}
 }
+
+// gitHub is what the checks wf runs read from GitHub; nil reads it with the
+// gh command (check.Env.GitHub). Only the tests set it.
+var gitHub check.GitHub
 
 // declareItem is wf declare: it copies what the item's design declares on
 // its branch into the queue file, by the rule for where the item is and who

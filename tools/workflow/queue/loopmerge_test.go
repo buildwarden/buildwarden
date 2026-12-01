@@ -237,3 +237,29 @@ func oneAtATime(t *testing.T) (*State, *Feature, *Feature) {
 	s.MergeGate = func(*Feature, string) bool { return true }
 	return s, p, q
 }
+
+// TestUnmergedSkipsRecordedHome: a loop merge whose home pull request has
+// its merge recorded as pr.merged has no repository left to gate: the gate
+// is not asked there, nothing waits on it, and the human's hold is not read
+// for it (FLOW-03, FLOW-08).
+func TestUnmergedSkipsRecordedHome(t *testing.T) {
+	s, f := loopMerging(t, false)
+	asked := 0
+	s.MergeGate = func(*Feature, string) bool { asked++; return false }
+	s.MergeWaitsOnHuman = func(*Feature, string) bool { asked++; return true }
+	st, _ := f.Step("f7-merge")
+	if got := s.Unmerged(f, st); len(got) != 1 {
+		t.Fatalf("Unmerged before the record = %v", got)
+	}
+	f.PR.Merged = "0123456789abcdef0123456789abcdef01234567"
+	if got := s.Unmerged(f, st); len(got) != 0 {
+		t.Fatalf("Unmerged with pr.merged recorded = %v", got)
+	}
+	asked = 0
+	if why := s.gateWait(f, st); why != "" || asked != 0 {
+		t.Errorf("gateWait = %q, gate asked %d times", why, asked)
+	}
+	if s.loopMergeWaitsOnHuman(f, st) || asked != 0 {
+		t.Errorf("a recorded merge waits on the human (asked %d times)", asked)
+	}
+}

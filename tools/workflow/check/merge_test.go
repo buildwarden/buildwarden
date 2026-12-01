@@ -18,14 +18,23 @@ const programTrunk = "program/componentization"
 // fakeGitHub is what the gate reads from GitHub in the tests. states, when
 // set, are the mergeable_state values its reads of the PR return in turn, the
 // last one repeated; moved, when set, is the head every read after the first
-// returns. reads counts the reads of the PR.
+// returns. reads counts the reads of the PR. merged and mergedErr are what
+// its reads of the PR's merged field return, counted in mergedReads.
 type fakeGitHub struct {
-	view     PRView
-	runs     []CheckRun
-	required []string
-	states   []string
-	moved    string
-	reads    int
+	view        PRView
+	runs        []CheckRun
+	required    []string
+	states      []string
+	moved       string
+	reads       int
+	merged      bool
+	mergedErr   error
+	mergedReads int
+}
+
+func (g *fakeGitHub) Merged(string, int) (bool, error) {
+	g.mergedReads++
+	return g.merged, g.mergedErr
 }
 
 func (g *fakeGitHub) PR(string, int) (PRView, error) {
@@ -787,4 +796,146 @@ func TestSyncReadyMergeable(t *testing.T) {
 		env, gh, _ := syncFixture(t, false)
 		return gh, func() []Result { return SyncReady(env, hereRepo, 7) }
 	})
+}
+
+// twoRepoGate is gateFixture's program item with a work entry in o/specs on
+// the program trunk there too, its branch pushed with PR #7 recorded.
+func twoRepoGate(t *testing.T) (*gated, string) {
+	t.Helper()
+	g := gateFixture(t, design, nil)
+	checkouts := t.TempDir()
+	clone := second(t, checkouts, specsProfile)
+	git(t, clone, "push", "-q", "origin", "main:refs/heads/"+programTrunk)
+	branchIn(t, clone, "spec.go")
+	g.env.Checkouts = checkouts
+	s := g.env.State
+	s.Config.Repositories = append(s.Config.Repositories, queue.RepositoryEntry{
+		Name: "o/specs", Trunk: "main", Profile: "loop-profile.yaml",
+		ProgramTrunk: programTrunk})
+	g.f.Repos = []string{hereRepo, "o/specs"}
+	head := fullHead(t, clone, "origin/feat/demo")
+	g.f.Work = []queue.Work{{Repo: "o/specs", Branch: "feat/demo", Trunk: programTrunk,
+		PR: &queue.PR{Number: 7, CI: "green", Head: head}}}
+	return g, clone
+}
+
+// mergeInto merges feat/demo into the program trunk of the clone as PR n's
+// merge commit, pushes it, deletes the branch on the remote as GitHub does,
+// and fetches with prune.
+func mergeInto(t *testing.T, clone, n string) string {
+	t.Helper()
+	git(t, clone, "checkout", "-q", "-B", "pt", "origin/"+programTrunk)
+	git(t, clone, "merge", "-q", "--no-ff", "-m", "Merge pull request #"+n+
+		" from o/feat/demo", "feat/demo")
+	git(t, clone, "push", "-q", "origin", "pt:"+programTrunk, ":feat/demo")
+	git(t, clone, "fetch", "-q", "--prune", "origin")
+	return fullHead(t, clone, "origin/"+programTrunk)
+}
+
+// TestMergeGateSkipsMergedEntry: the merge gate of a two-entry item whose
+// specs pull request has merged, its branch deleted, passes there with the
+// merge line and reads no pull request view from GitHub, whether the queue
+// records the merge or the proofs detect it and GitHub's merged field
+// confirms it, and still gates the home; it does not wait on the human there
+// either (FLOW-03, FLOW-08). A detected merge GitHub does not confirm, or
+// whose merged field cannot be read, is gated in full (fail closed).
+func TestMergeGateSkipsMergedEntry(t *testing.T) {
+	g, clone := twoRepoGate(t)
+	if rs := MergeReady(g.env, g.f, "o/specs"); OK(rs) {
+		t.Fatalf("the gate passed in o/specs before its merge: %+v", rs)
+	}
+	merge := mergeInto(t, clone, "7")
+	for _, gh := range []struct {
+		name string
+		err  error
+	}{{"GitHub says open", nil}, {"GitHub unread", errors.New("gh api: 502")}} {
+		g.gh.merged, g.gh.mergedErr = false, gh.err
+		if rs := MergeReady(g.env, g.f, "o/specs"); OK(rs) ||
+			strings.Contains(rs[0].Info, "not checked again") {
+			t.Errorf("%s: %+v", gh.name, rs)
+		}
+	}
+	g.gh.merged, g.gh.mergedErr = true, nil
+	for _, how := range []string{"detected", "recorded"} {
+		if how == "recorded" {
+			g.f.Work[0].Merged = merge
+		}
+		g.gh.reads, g.gh.mergedReads = 0, 0
+		rs := MergeReady(g.env, g.f, "o/specs")
+		if !OK(rs) || len(rs) != 1 || !strings.Contains(rs[0].Info,
+			"merged at "+merge[:7]+" ("+how+"), not checked again") {
+			t.Errorf("%s: %+v", how, rs)
+		}
+		want := map[string]int{"detected": 1, "recorded": 0}[how]
+		if g.gh.reads != 0 || g.gh.mergedReads != want {
+			t.Errorf("%s: the gate read the PR %d times and its merged field %d, "+
+				"want 0 and %d", how, g.gh.reads, g.gh.mergedReads, want)
+		}
+		if MergeWaitsOnHuman(g.env, g.f, "o/specs") {
+			t.Errorf("%s: a merged PR waits on the human", how)
+		}
+	}
+	if rs := MergeReady(g.env, g.f, hereRepo); !OK(rs) || len(rs) < 10 {
+		t.Fatalf("the home's gate: %+v", rs)
+	}
+}
+
+// TestMergeGateOpenPRNamedOnTrunk: a pull request still open on GitHub,
+// whose number a trunk commit's subject carries and whose branch refs are
+// deleted, or stale at a commit the trunk contains, passes the merge proofs
+// but is not detected as merged: GitHub's merged field is false, so the
+// gate runs in full there (D1 of loop-merged-pr-progress, FLOW-08).
+func TestMergeGateOpenPRNamedOnTrunk(t *testing.T) {
+	for _, refs := range []string{"absent", "stale"} {
+		g, clone := twoRepoGate(t)
+		git(t, clone, "checkout", "-q", "-B", "pt", "origin/"+programTrunk)
+		git(t, clone, "commit", "-q", "--allow-empty", "-m", "Looks merged (#7)")
+		git(t, clone, "push", "-q", "origin", "pt:"+programTrunk, ":feat/demo")
+		git(t, clone, "fetch", "-q", "--prune", "origin")
+		if refs == "absent" {
+			git(t, clone, "branch", "-q", "-D", "feat/demo")
+		} else {
+			old := "origin/" + programTrunk + "~1"
+			git(t, clone, "branch", "-q", "-f", "feat/demo", old)
+		}
+		g.gh.merged = false
+		rs := MergeReady(g.env, g.f, "o/specs")
+		if OK(rs) || strings.Contains(rs[0].Info, "not checked again") {
+			t.Errorf("refs %s: %+v", refs, rs)
+		}
+		if g.gh.mergedReads == 0 {
+			t.Errorf("refs %s: the proofs held but GitHub was not read", refs)
+		}
+	}
+}
+
+// TestMergeGateNotSpoofed: a pull request is detected as merged only by a
+// commit on the trunk that names it and the merge proofs: a branch whose PR
+// the trunk does not name, a commit naming the PR while the branch is not
+// in it, or a branch that adds nothing, is gated as before (FLOW-08).
+func TestMergeGateNotSpoofed(t *testing.T) {
+	g, clone := twoRepoGate(t)
+	// The trunk names PR #7, but the branch is not in it.
+	git(t, clone, "checkout", "-q", "-B", "pt", "origin/"+programTrunk)
+	git(t, clone, "commit", "-q", "--allow-empty", "-m", "Unrelated (#7)")
+	git(t, clone, "push", "-q", "origin", "pt:"+programTrunk)
+	git(t, clone, "fetch", "-q", "origin")
+	if rs := MergeReady(g.env, g.f, "o/specs"); OK(rs) ||
+		strings.Contains(rs[0].Info, "not checked again") {
+		t.Errorf("a commit naming the PR without the branch: %+v", rs)
+	}
+	// A branch that adds nothing to the trunk, its PR recorded and not
+	// named on the trunk, and then with no PR recorded.
+	g, clone = twoRepoGate(t)
+	git(t, clone, "checkout", "-q", "-B", "feat/demo", "origin/"+programTrunk)
+	git(t, clone, "push", "-q", "-f", "origin", "feat/demo")
+	git(t, clone, "fetch", "-q", "origin")
+	if rs := MergeReady(g.env, g.f, "o/specs"); OK(rs) ||
+		strings.Contains(rs[0].Info, "not checked again") {
+		t.Errorf("a branch equal to the trunk: %+v", rs)
+	}
+	g.f.Work[0].PR = nil
+	if rs := MergeReady(g.env, g.f, "o/specs"); OK(rs) {
+		t.Errorf("a branch equal to the trunk, no PR: %+v", rs)
+	}
 }

@@ -2190,6 +2190,22 @@ func TestConfigTrunk(t *testing.T) {
 	}
 }
 
+// TestValidatePRMerged: the home's pr.merged, once written, is a commit id,
+// as a work entry's merged is (FLOW-03, FLOW-08).
+func TestValidatePRMerged(t *testing.T) {
+	f := feature("a", 1, "in_progress")
+	s := own(state(f), "o/here")
+	f.PR = &PR{Number: 3, Merged: "4c1d9e2"}
+	if errs := s.Validate(); len(errs) != 0 {
+		t.Fatalf("Validate = %v", errs)
+	}
+	f.PR.Merged = "HEAD"
+	errs := s.Validate()
+	if len(errs) != 1 || errs[0].Error() != `a: pr.merged "HEAD" is not a commit id` {
+		t.Errorf("Validate = %v", errs)
+	}
+}
+
 // TestValidateWork: work, once written, agrees with repos after the home and
 // the item's branch (Validation plan test 8).
 func TestValidateWork(t *testing.T) {
