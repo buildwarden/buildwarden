@@ -17,9 +17,10 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    result. Record too, in the report, the trial
    merge's lines `dist/wf check` prints (FLOW-10) and those of
    `tools/tier1/area-edges.sh | dist/wf areas -state <workflow checkout> -check -rev HEAD -edges -`.
-   A path outside the declared areas: widen it with `dist/wf declare` when
-   the approved design covers it, otherwise `back-to-design` (FLOW-03,
-   FLOW-06).
+   A path outside the declared areas, or a `drivers-claim` or
+   `design-front-matter` finding on the item's own design, is amended in
+   place by `wf-implement.md` step 5 in the fix round (FLOW-06), never
+   `back-to-design`.
 3. Tier 2: extract the rule index from `docs/development/*.md` (LINT-01: the
    `### <ID> — <title>` headers with their Severity and Check lines). For each
    `agent-judgment` rule and the judgment half of each `hybrid` rule, judge the
@@ -29,8 +30,17 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    suggested fix. GLOBAL-09 to GLOBAL-11 are judged against the design's
    **Defaults and overrides** section: a default, merge or fallback in the
    diff that the section does not list is a finding under the rule that asks
-   for it. Its fix is to remove it, or, where the work needs it,
-   `back-to-design` (FLOW-06) to name it; code alone does not name one. A
+   for it. Its fix is one of three: remove it; keep it with an `As built`
+   entry in the design and Jeff's yes (`wf-implement.md` step 5), when it
+   changes no decision of the design; or `back-to-design` (FLOW-06), when
+   it changes one. Code alone does not name one. The same three hold for
+   any behaviour the diff has that the design does not name. Judge each
+   `As built` and `Amendment` bullet of the design's Design review section
+   against the diff: whether it says what the code does, and what a kept
+   behaviour lets through (an unsafe default, fallback, trust or
+   input-handling choice is a finding of its own). A
+   finding on a document the item delivers other than its own design is a
+   fix on the branch. A
    design without the section (a process design, or one older than the rule)
    is judged by its Decisions. A relay setting the diff delivers on a flag,
    environment variable, seed entry or kernel command-line key, other than

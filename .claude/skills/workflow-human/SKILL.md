@@ -61,7 +61,19 @@ Read the latest file in `.dev/workflow/digest/`.
    question whenever he says so. Ask each with
    AskUserQuestion: its options, the recommended one first. Record the answer
    with `dist/wf answer -worker $W -feature F -question Q -answer "..."`,
-   which also completes the matching `-answer-<Q>` step.
+   which also completes the matching `-answer-<Q>` step. A question an
+   agent raised with `wf declare -ask` is an amendment of an approved
+   design (FLOW-06), and the item stays in its phase whatever he answers.
+   On a yes to a front-matter change: make it on the item's branch, commit
+   and push, add to the design's Design review section `Amendment, <date>:
+   <field: was -> now> (<Q>), approved at <that commit>`, commit and push,
+   and run `dist/wf declare -state .dev/workflow -repo . -worker $W
+   -feature F`; a host added to `native_validation` also gets its
+   `f6-validate-<host>` step, as Design adds one. On a yes to `keep as
+   built`, append `kept (<Q>)` to the `As built` bullet. A no changes
+   nothing here: the next agent on the branch reads the answer and removes
+   the behaviour and its entry, or returns to Design if the work cannot do
+   without the change.
 3. **Design reviews** (`*-design-review` steps, FLOW-19), in FLOW-05's
    order, capped by load. A program design reaches
    this item only when the umbrella test failed a component-design point,

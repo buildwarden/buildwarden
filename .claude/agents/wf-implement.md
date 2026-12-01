@@ -28,14 +28,30 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
    wording. Never edit `.claude/` or the rest of `tools/workflow/` there. A
    rule change the work needs that was not approved is a finding for Design
    (step 5). A process item's branch is the other route.
-5. A path the branch changes outside the areas the design declares
-   (FLOW-03): when the approved design covers it, widen the declaration with
-   `dist/wf declare`; otherwise return `back-to-design` with the path
-   (FLOW-06).
-6. If the plan is not viable or uncovers complexity the design missed, a
-   fallback the design's **Defaults and overrides** does not name among them
-   (GLOBAL-10), stop and return `back-to-design` with the finding (FLOW-06). Do not redesign in
-   code.
+5. A mismatch with the approved design that changes no decision is amended
+   in place, never returned (FLOW-06). Each amendment is one bullet in the
+   design's Design review section, committed with the change.
+   - Yours: add an area for a path the branch changes outside the declared
+     ones, or a `surfaces`, `rules` or `rule_changes` `paths` entry, or a
+     driver whose area `git diff --name-only origin/<trunk>...HEAD` does not
+     touch (with `native_validation` unchanged), then run `dist/wf declare
+     -state <workflow checkout> -repo . -worker <W> -feature F`. Bullet:
+     `Amendment, <date>: <what, and why>`. Tier 1's `drivers-claim` and
+     `design-front-matter` findings on your own design are fixed this way.
+   - Jeff's: what `wf declare` refuses as his, and any change to `seams`,
+     `security_boundary`, `alters_relationships`, `design_review` or
+     `native_validation`. Leave the field as approved and run `dist/wf
+     declare ... -ask "<field: was -> wanted; why>"`: one blocking question,
+     no phase change. Finish what does not depend on it, then return.
+   - As built: behaviour the work needs that the design does not name (an
+     error case, a default, a fallback), or that Review found and you keep.
+     Bullet: `As built, <date>: <the behaviour, its file, why it is kept>`,
+     then `dist/wf declare ... -ask "keep as built: <the behaviour>?"`.
+     Review judges the entry with your diff.
+6. Return `back-to-design` with the finding only when a decision of the
+   design cannot work as written, the plan is not viable, or the work needs
+   a repository or a rule change the design does not have (FLOW-06). Do not
+   redesign in code.
 7. Push the branch at each green checkpoint (FLOW-17). Never push `main`,
    force-push, or rewrite pushed history.
 

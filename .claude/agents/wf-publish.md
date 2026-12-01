@@ -57,7 +57,9 @@ too.
   other; the tick's confirmation of its merge completes `f6-merged-<n>`.
   The body links the design
   (FLOW-01), the tier-2 report, and lists its MUST findings for the human to
-  acknowledge at merge. A design with `rule_changes` gets a **Rule changes**
+  acknowledge at merge. It copies, under **Amendments since the design
+  review**, each `Amendment` and `As built` bullet of the design's Design
+  review section, one line each (FLOW-06). A design with `rule_changes` gets a **Rule changes**
   section in the body: each rule, its change and paths (FLOW-14). A design with a **Specification changes**
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**

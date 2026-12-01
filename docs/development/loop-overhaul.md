@@ -322,3 +322,85 @@ the sync's refusal of a resolution that edits a rule or machinery path
 merge what, and the hold. Left for stage 3 (phases and the state machine):
 the phases and their steps, the step templates, the refresh and merge
 steps, and the queue file's shape.
+
+## Stage 2: amend in place instead of returning to Design (C04)
+
+A return to Design re-seeds the design, a human design review and the plan.
+Before this stage it was also the only remedy for a front-matter list that
+was short, and for one unnamed error case the code kept.
+
+Now (FLOW-06):
+
+- An agent amends in place, in any phase after Design: an added area
+  (`wf declare`, which Plan no longer refuses and which no longer asks that
+  the approved design's surfaces or rule paths imply the area), `surfaces`,
+  `rules` (the list need not be complete), a feature's `rule_changes`
+  `paths`, and a driver added to `drivers` when the diff changes no path in
+  its area and `native_validation` is unchanged.
+- Jeff's, as one blocking question raised with `wf declare -ask`, with no
+  phase change: `seams`, `security_boundary`, `alters_relationships`,
+  `design_review`, a `drivers` or `native_validation` change that adds or
+  removes a validation host, and a removed area. The attended session that
+  records his yes makes the change and records `Amendment ... approved at
+  <sha>`, the commit the Plan gate then compares with.
+- As built: behaviour the code has, the design does not name and the work
+  keeps is one `As built` bullet and the same question to Jeff. The review
+  judges the bullet with the diff. It is the third remedy in `wf-review.md`,
+  beside removing the behaviour and returning to Design.
+- The Plan gate's comparison since the approval is narrowed to `seams`,
+  `security_boundary`, `alters_relationships`, the blocking hosts, `repos`
+  and which rules change. It no longer compares areas or a feature's rule
+  paths.
+- Each amendment is one bullet in the design's Design review section, and
+  Publish copies the bullets into the PR body.
+
+Kept:
+
+- A decision that cannot work as written, a new repository and a new rule
+  change still return to Design, with the fresh review and the escalation
+  on the third return. 18 of the 26 recorded returns were Jeff changing a
+  decision (13) or a real design defect (5).
+- A driver's area is still added only where the approved design lists the
+  driver and declares no shared area: a driver's tree the design did not
+  plan to edit can add a validation host.
+- `design_review` stays out of agents' hands. Right after wf-gate-rest's
+  mode changed to the process test, that test caught a merge-gate bypass.
+- A kept behaviour always gets Jeff's yes and the reviewer's reading.
+  project-config-trust's kept behaviour, read again as a delta, produced
+  a14: a reproduced out-of-memory crash on a `./warden.toml` linked to
+  `/proc/self/pagemap`.
+- A process item's rule paths are still compared after its process test,
+  which read them.
+- Tier 1's `drivers-claim` and `design-front-matter` checks are unchanged;
+  only what a finding costs changed.
+
+Where the audit's two verifiers differed, the stricter was taken: every As
+built entry is a question to Jeff (one verifier asked that only for an item
+with a security boundary, or a default, fallback, trust or input-handling
+choice), and the blocking hosts and `repos` stay in the Plan gate, which
+both left out of its list.
+
+Evidence, from the verifiers' re-check of the 26 returns to Design:
+
+- 4 were front-matter alone, and none found a defect:
+  detached-prepare-windows-exe (`drivers` widened to all five; 3 steps and
+  24 hours for Jeff's "as recommended, no native validation added"),
+  program-autonomy (`rule_changes` paths; "implementation stands"),
+  wf-gate-rest (the review mode) and design-front-matter-retrofit r3
+  (`rules` lacked BOOT-06 and BOOT-02; it reached the third-return
+  escalation and waited 18 hours).
+- 2 were "code kept, design amended": project-config-trust F1 (design,
+  review and plan repeated; estimate 14 steps, spent 21) and seam-specs.
+- The Plan gate's comparison of areas and rule paths has no recorded
+  catch. Of 79 `declared at` history lines, the only changes after an
+  approval were one seam (a return this stage keeps), one area added
+  before the review, and wf-gate-rest's mode.
+- The verifiers put the saving at 3 to 6 of the 26 returns and 10 to 25
+  steps, most of it calendar time on unattended items.
+
+For Jeff, on the `workflow` branch: in `README.md`, the sentence on `wf
+declare` reads "nothing in Plan; from Implement on, an agent may only add
+areas within the approved design". It becomes "after Design an agent may
+only add areas (a driver's area only within the approved design), and `wf
+declare -ask TEXT` raises a blocking question for a change that is Jeff's".
+No queue file changes: an item in flight reads as before.

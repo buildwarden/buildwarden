@@ -126,6 +126,11 @@ last approval. Each review is one top-level bullet led by `r<N>, <date>:
 earlier approval cited in the entry comes after it: `wf` reads an entry's
 first `approved at <sha>` as its approval.
 
+After the entries, one bullet per amendment made in place since the approval
+(FLOW-06): `Amendment, <date>: <what, and why>`, ending `approved at <sha>`
+when it is one the human made, or `As built, <date>: <the behaviour, its
+file, why it is kept>`.
+
 ## Consolidation
 
 Filled in at Publish (FLOW-10, FLOW-15): features landed since the fork,
