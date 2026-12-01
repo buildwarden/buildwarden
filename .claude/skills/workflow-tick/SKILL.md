@@ -260,17 +260,33 @@ spent:
    .dev/checkouts/<owner>/<name> ...` for another), and make `f8-close` need
    it.
 
-   Steps may carry an `-r<n>` suffix after a return to an earlier phase. Give the agent
-   the feature name, step id, the queue file path, the code checkout path, and
-   the workflow checkout path. No review ends on a red tier 1 or an open
-   MUST (a finding of severity `MUST`, not `MUST-review`, with status
-   `open` in the report `wf-review` wrote): dispatch `wf-implement` with
-   the report's path for the fix, then `wf-review` on the delta, inside
-   the same step. Tier 1 until green; an open MUST one fix round, and what
-   is still open goes to the PR body (FLOW-06), on a program item as
-   `wf-review.md` step 5 says. When `wf-publish` returns `review-delta`
-   from `f6-consolidate` or a refresh, dispatch `wf-review` on the delta
-   the same way before the step ends (FLOW-10).
+   Steps may carry an `-r<n>` suffix after a return to an earlier phase.
+   Give the agent the feature name, the step id, the worker, the code and
+   workflow checkout paths, and the path of each thing it must read: the
+   queue file; the design (the queue file's `design`); the newest review
+   report when the item has one (`git -C .dev/workflow log -1 --format=
+   --name-only -- reports/F/` prints its `.json` and `.md`); and the newest
+   `back to ...` entry of the queue file's `history`, quoted whole. Add no
+   summary of your own, and give `wf-review` nothing an implementer
+   returned.
+
+   No review ends on a red tier 1 or an open MUST (a finding of severity
+   `MUST`, not `MUST-review`, with status `open` in the report `wf-review`
+   wrote). The fix is made inside the same step: continue the
+   `wf-implement` subagent this run last dispatched for the item, with
+   the report's path (SendMessage to it, so it keeps what it knows of the
+   code); when this run has none or it cannot be continued, dispatch a
+   fresh `wf-implement` with the path, which takes its "Returned for a
+   fix" section. When it returns, run `dist/wf check -state .dev/workflow
+   -repo . -checkouts .dev/checkouts -feature F -run`: a failing line of
+   the fast gate (a command's own name, or `GOOS=<os> ...`) goes back to
+   the same subagent before any review; the other lines wait for the
+   step's end. Then dispatch `wf-review` on the delta, always fresh. Tier
+   1 until green; an open MUST one fix round, and what is still open goes
+   to the PR body (FLOW-06), on a program item as `wf-review.md` step 5
+   says. When `wf-publish` returns `review-delta` from `f6-consolidate` or
+   a refresh, dispatch `wf-review` on the delta the same way before the
+   step ends (FLOW-10).
    At a loop merge (`f7-merge`, or an `f6-merged-<n>` on a program trunk)
    the agent runs the gate under the claim (`wf check -step` fetches the
    program trunk and checks the branch against its head), merges at once,

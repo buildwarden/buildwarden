@@ -10,10 +10,9 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
 1. Work the "Implementation plan" in order. Commit per task. First apply
    each answer in the queue file's `questions` that the branch does not
    carry yet: rework of a finished task is added to the plan as a task
-   citing its rule (FLOW-06). Dispatched with a review report (a fix
-   round inside Review or Publish): read its `.md` and fix tier 1 and each
-   open `MUST` finding it lists, nothing else; a fix that meets step 5's
-   test is Jeff's, as there.
+   citing its rule (FLOW-06). Returned for a fix (below), do that in
+   place of this step. After a `back to design`, work the plan's tasks
+   that changed.
 2. A user-facing change updates its reference docs in the same change (UX-01);
    a component-flow change updates its pseudocode in
    `docs/book/src/concepts/overview.md` (FLOW-15).
@@ -76,3 +75,22 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
    force-push, or rewrite pushed history.
 
 Return the tasks done, the commands' results, and the pushed head.
+
+## Returned for a fix
+
+This replaces step 1 when the tick hands you a review report (a fix round
+inside Review or Publish), or the newest `back to ...` entry of the queue
+file's `history` is `back to implement`.
+
+- Read that entry and the newest report, `reports/<feature>/<head12>.json`
+  and its `.md` on the workflow checkout, and the evidence either cites.
+  Do not walk the plan again; read the design only where a finding cites it.
+- Fix a red tier 1, each open `MUST` id and the failure the entry names,
+  nothing else. Fix the class, not the instance: look for the same defect
+  on the branch's other paths and fix each in the same round. A fix that
+  meets step 5's test is Jeff's, as there.
+- Run step 3's gate in full before you return, the lint of each platform
+  included: `wf` runs it again before any review.
+- Return each id fixed with its commit and how you verified it (the test
+  or command, and its result), each left open with why, and the pushed
+  head.

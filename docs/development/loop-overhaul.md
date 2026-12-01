@@ -551,3 +551,64 @@ hyperv's 5ac5532 changed `clean.go` in consolidation unreviewed. Hence
 the delta review. The verifiers' estimate is about 12 to 17 fewer counted
 steps over the record, not measured; the 5 returns from native validation
 are untouched.
+
+## Stage 2: the fix round reads the report and is gated before review (C08)
+
+Before this stage `wf-implement.md` had no instruction for a fix: its
+step 1 was "work the plan in order", the tick handed every agent five
+strings (feature, step, three paths), and the lint of another platform's
+files rested on the fixing agent alone. C06 added one sentence pointing
+an in-step fixer at the report; this unit makes it the whole route.
+
+Now:
+
+- `wf-implement.md` has a "Returned for a fix" section, taken in place of
+  step 1 when the tick hands over a review report or the newest `back to
+  ...` history entry is `back to implement`: read that entry and the
+  newest `reports/<feature>/<head12>.json` and `.md`; fix the red tier 1,
+  the open MUST ids and the named failure, and the same defect elsewhere
+  on the branch; do not walk the plan again; return each id with its
+  commit and how it was verified. After a `back to design` the plan's
+  changed tasks are worked as before.
+- The tick's dispatch names what each agent must read: the queue file,
+  the design, the newest report and the newest `back to ...` entry, with
+  no summary of its own, and nothing an implementer returned goes to
+  `wf-review`.
+- Inside a review's fix loop the tick continues the `wf-implement`
+  subagent the run already has, with the report's path, and falls back to
+  a fresh one, which the section above serves. The reviewer is always
+  fresh.
+- The fast gate has a platform half `wf` runs (`platform_gate` in the
+  profile file, `check/platform.go`): `GOOS=<os> make lint` for each of
+  Linux, Windows and macOS, the host's apart, for which the branch's diff
+  has a Go file tagged by its name or its `//go:build` line. It runs
+  wherever the fast gate does (`wf done -run` in Implement and Review),
+  and the tick runs `wf check -run` after a fix and before the re-review,
+  so a red gate goes back to the fixer without costing a review. A branch
+  whose profile file predates the key has no platform gate until it
+  merges `main`.
+
+Kept: the fresh, independent review of every fix; the cold start, which
+is the only route for a return from a native machine or a later run; the
+report format, which already carries rule, file, line, finding and
+suggestion.
+
+Not done: a structured `wf back` brief, a hand-off note beside the
+report, a "class of defect" field in the report, and `-report` and
+`-findings` flags on `wf back -to 3` (the risk verifier's alternative to
+the brief; the back entries already cite their evidence path).
+
+Evidence, from the verifiers' re-check: of 18 to 23 `implement-rN` steps,
+8 to 12 followed a return to Design and need the revised plan, 5 came
+from a native machine, and about 4 were a review or consolidation finding
+in the same run; the in-step loop is where most fixes are made
+(firecracker-driver wrote five reports inside one `f4-review`). Of the
+re-reviews that found a new MUST in a fix, one was a class missed
+(hyperv-relay-per-build-channel 29a57eaea52f M4, the third variant of a
+service read reported as "not installed") and one a skipped lint
+(firecracker-driver e68c41338370 finding 17, errorlint in
+`slots_linux.go`: "the commit's FLOW-17 per-platform lint was missed").
+The verifiers' estimate is 1 to 3 rounds over the record, plus a cheaper
+start for each of the 11 returns to Implement; not measured, and no
+transcript shows whether a continued implementer does better than a
+fresh one.
