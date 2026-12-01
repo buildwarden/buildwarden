@@ -62,7 +62,7 @@ func TestNativeSettingsRules(t *testing.T) {
 			t.Errorf("allow rule %q allows a push", r)
 		}
 	}
-	for _, rule := range []string{
+	for _, rule := range append([]string{
 		"Bash(git push*)",
 		"Bash(git -C * push*)",
 		"Bash(git -C * push origin main*)",
@@ -79,9 +79,222 @@ func TestNativeSettingsRules(t *testing.T) {
 		"Bash(security dump-keychain:*)",
 		"Bash(printenv:*)",
 		"Bash(env)",
-	} {
+	}, realHomeDenies...) {
 		if !has(s.Permissions.Deny, rule) {
 			t.Errorf("deny lacks %s", rule)
+		}
+	}
+}
+
+// realHomeDenies are the rules that keep the unattended session from clearing
+// or changing state keyed to the real HOME: Go's caches and configuration,
+// warden's cache, the container runtimes' stores, mise's installs and
+// settings, and the home directory's dot files
+// (docs/design/native-session-real-home-guard.md, Decisions 1-3). The Edit
+// rules are checked for presence only, since matches reads Bash rules; the
+// design's matcher check is their evidence.
+var realHomeDenies = []string{
+	"Bash(go clean*)",
+	"Bash(go -C * clean*)",
+	"Bash(mise*go clean*)",
+	"Bash(mise*go -C * clean*)",
+	"Bash(powershell*go clean*)",
+	"Bash(powershell*go -C * clean*)",
+	"Bash(pwsh*go clean*)",
+	"Bash(pwsh*go -C * clean*)",
+	"Bash(wsl*go clean*)",
+	"Bash(wsl*go -C * clean*)",
+	"Bash(go env*-w*)",
+	"Bash(go env*-u*)",
+	"Bash(.scratch/*/dist/warden* clean*--cache*)",
+	"Bash(dist/warden* clean*--cache*)",
+	"Bash(./warden* clean*--cache*)",
+	"Bash(tools/workflow/native/native-run.sh* clean*--cache*)",
+	"Bash(go run* clean*--cache*)",
+	"Bash(go -C * run* clean*--cache*)",
+	"Bash(finch system prune*)",
+	"Bash(finch image prune*)",
+	"Bash(finch builder prune*)",
+	"Bash(finch volume prune*)",
+	"Bash(docker system prune*)",
+	"Bash(docker image prune*)",
+	"Bash(docker builder prune*)",
+	"Bash(docker volume prune*)",
+	"Bash(podman system prune*)",
+	"Bash(podman image prune*)",
+	"Bash(podman builder prune*)",
+	"Bash(podman volume prune*)",
+	"Bash(docker buildx prune*)",
+	"Bash(finch vm remove*)",
+	"Bash(podman system reset*)",
+	"Bash(podman machine rm*)",
+	"Bash(podman machine reset*)",
+	"Bash(mise cache*)",
+	"Bash(mise prune*)",
+	"Bash(mise uninstall*)",
+	"Bash(mise implode*)",
+	"Bash(mise self-update*)",
+	"Bash(mise use*)",
+	"Bash(mise unuse*)",
+	"Bash(mise settings set*)",
+	"Bash(mise settings unset*)",
+	"Bash(mise settings add*)",
+	"Bash(rm *~*)",
+	"Bash(rm *$HOME*)",
+	"Bash(rm *${HOME}*)",
+	"Bash(cp *~*)",
+	"Bash(cp *$HOME*)",
+	"Bash(cp *${HOME}*)",
+	"Bash(mv *~*)",
+	"Bash(mv *$HOME*)",
+	"Bash(mv *${HOME}*)",
+	"Bash(tee *~*)",
+	"Bash(tee *$HOME*)",
+	"Bash(tee *${HOME}*)",
+	"Bash(rm */go/pkg/mod*)",
+	"Bash(rm */go-build*)",
+	"Bash(rm */.cache/*)",
+	"Bash(rm */Library/Caches/*)",
+	"Bash(rm */AppData/*)",
+	"Bash(find*-delete*)",
+	"Edit(~/.finch/**)",
+	"Edit(~/.docker/**)",
+	"Edit(~/.config/**)",
+	"Edit(~/.local/**)",
+	"Edit(~/.cache/**)",
+	"Edit(~/go/pkg/**)",
+	"Edit(~/go/bin/**)",
+	"Edit(~/Library/**)",
+	"Edit(~/AppData/**)",
+	"Edit(~/.ssh/**)",
+	"Edit(~/.gitconfig)",
+}
+
+// assignment is one leading NAME=value word of a command.
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=\S*\s+`)
+
+// TestNativeRealHomeDenies holds the real-HOME denies to their purpose under
+// matches: the incident's command and the other clears and changes are
+// refused, and the routine commands a session runs are still allowed
+// (docs/design/native-session-real-home-guard.md, Decision 6).
+func TestNativeRealHomeDenies(t *testing.T) {
+	raw, err := os.ReadFile("settings.native.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+			Deny  []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	any := func(rules []string, command string) bool {
+		for _, r := range rules {
+			if strings.HasPrefix(r, "Bash(") && matches(r, command) {
+				return true
+			}
+		}
+		return false
+	}
+	// A deny matches past any leading assignment, an allow does not past
+	// one outside Claude Code's safe list
+	// (docs/design/native-allowlist-scratch-tools.md).
+	denied := func(command string) bool {
+		for {
+			if any(s.Permissions.Deny, command) {
+				return true
+			}
+			loc := assignment.FindStringIndex(command)
+			if loc == nil {
+				return false
+			}
+			command = command[loc[1]:]
+		}
+	}
+	allowed := func(command string) bool {
+		return any(s.Permissions.Allow, command) && !denied(command)
+	}
+	for _, command := range []string{
+		// The incident, as it ran, and other forms of it.
+		"go clean -modcache",
+		"go clean -x -modcache",
+		"go clean -cache",
+		"go clean -i ./...",
+		"go -C .scratch/x clean -testcache",
+		"GOMODCACHE=.scratch/x/m go clean -modcache",
+		"mise exec -- go clean -modcache",
+		`powershell -Command "go clean -modcache"`,
+		`pwsh -Command "go -C .scratch/x clean -cache"`,
+		"wsl -- go clean -fuzzcache",
+		"go env -w GOFLAGS=-mod=mod",
+		"go env -u GOFLAGS",
+		".scratch/x/dist/warden clean --cache",
+		"dist/warden.exe clean --driver hyperv --cache",
+		"./warden clean --cache",
+		"tools/workflow/native/native-run.sh -- .scratch/x/dist/warden clean --cache",
+		"go run ./cmd/warden clean --cache",
+		// Bash(go -C * clean*) also refuses warden's clean without
+		// --cache when run by go -C; no record uses that form.
+		"go -C .scratch/x run ./cmd/warden clean",
+		"finch system prune -a",
+		"docker image prune -a",
+		"podman volume prune",
+		"docker buildx prune -a",
+		"podman system reset",
+		"podman machine rm",
+		"finch vm remove",
+		"mise cache clear",
+		"mise prune",
+		"mise uninstall go@1.26",
+		"mise use -g go@1.26",
+		"mise settings set experimental true",
+		"rm -rf ~/go/pkg/mod",
+		"rm -rf /Users/u/go/pkg/mod",
+		"rm -rf $HOME/.cache/warden",
+		"rm -rf ${HOME}/Library/Caches/warden",
+		`rm -rf C:/Users/u/AppData/Local/warden`,
+		"mv ~/.finch x",
+		"tee ~/.config/warden/config.toml",
+		// A read, refused with the writes; cat still serves.
+		"cp ~/.finch/finch.yaml .scratch/x/",
+		"find ~/go -delete",
+		// Removals inside .scratch the rm and find denies also refuse: a
+		// second HOME goes whole, by its scratch Makefile's clean target.
+		"rm -rf .scratch/x/home2/go/pkg/mod",
+		"rm -rf .scratch/x/home2/.cache/warden",
+		"rm -rf .scratch/go-build-1",
+		"find .scratch/x -name '*.o' -delete",
+	} {
+		if !denied(command) {
+			t.Errorf("%q is not denied", command)
+		}
+	}
+	for _, command := range []string{
+		"go test ./...",
+		"go -C .scratch/hyperv-clean test ./...",
+		"go env GOMODCACHE",
+		"go env -json",
+		"go run ./cmd/wf",
+		".scratch/x/dist/warden clean",
+		".scratch/x/dist/warden clean --driver container",
+		"dist/warden clean --driver vz",
+		"finch vm status",
+		"finch image rm warden-holder:x",
+		"mise exec -- go test ./...",
+		"mise install",
+		"mise where go",
+		"rm -rf .scratch/x",
+		"rm -rf .scratch/t/home2",
+		"cp .scratch/x/a .scratch/x/b",
+		"cat ~/.finch/finch.yaml",
+		"make -C .scratch/x clean",
+		"git -C .scratch/x status",
+	} {
+		if !allowed(command) {
+			t.Errorf("%q is not allowed", command)
 		}
 	}
 }
