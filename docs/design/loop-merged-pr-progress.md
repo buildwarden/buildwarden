@@ -619,6 +619,28 @@ a41d04c.
 6. *SHOULD, `wf-guide.md`.* The `no-change` return preceded step 3's commit
    and push. Fixed: it follows them. Commit dab760d.
 
+**2026-12-01, re-review of fc85d28.** Reproduced by the re-review; the fix's
+test fails on fc85d28.
+
+7. *MUST, `check.go` `HomeMerge` and `WorkMerges`.* Commit cac1a3f made
+   `HomeMerge` record the home's merge from the merge step's proofs alone,
+   with no read of GitHub, as `WorkMerges` already did for each work entry.
+   The proofs pass for a stale local `feat/<x>` the trunk contains with no
+   `origin/feat/<x>`, and `mergeCommit` then gives the trunk's head, so the
+   merge confirmation (each `f6-merged-<n>` and the merge step) could write
+   `pr.merged` or a work entry's `merged` for a pull request still open;
+   `mergedAt` then read it as recorded and skipped the gate there. Fixed:
+   both now go through `confirmedMerge`, which returns the proofs' merge
+   only once GitHub's `merged` field for that pull request is true; open,
+   or a failed read, records nothing (fail closed). `mergedAt`'s detected
+   merge uses the same function. A rebase or fast-forward merge GitHub
+   confirms is still recorded. The merge confirmation's own done-when
+   (`merged`) is unchanged. `recordMerges` in `cmd/wf/main.go` is the only
+   writer of either field (`declare` only carries an existing value over).
+   `TestMergeRecordedOnlyOnGitHub` (open, unreadable, merged, home and work
+   entry), `TestHomeMergeFastForward` (confirmed), `TestAttendedConfirmsAMerge`
+   (through `wf done`).
+
 The replay on `buildwarden/buildwarden-specs` (wf built from this branch,
 `tag-next` without `-due`) still names exactly `conformance/v0.3.0-dev.1`,
 `relay-claim/v0.2.0-dev.1` and `relay-release-forms/v0.1.0-dev.1`.

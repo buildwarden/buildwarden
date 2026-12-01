@@ -1,6 +1,7 @@
 package check
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1244,6 +1245,7 @@ func TestPRCommitsSubjectOnly(t *testing.T) {
 func TestHomeMergeFastForward(t *testing.T) {
 	work := repo(t, design)
 	env := here(work)
+	env.GitHub = &fakeGitHub{merged: true}
 	f := demo(7)
 	f.PR = &queue.PR{Number: 9}
 	if sha := HomeMerge(env, f); sha != "" {
@@ -1254,7 +1256,69 @@ func TestHomeMergeFastForward(t *testing.T) {
 	git(t, work, "push", "-q", "origin", "main")
 	git(t, work, "fetch", "-q", "origin")
 	if sha, want := HomeMerge(env, f), fullHead(t, work, "origin/main"); sha != want {
-		t.Errorf("a fast-forward merge: %q, want %s", sha, want)
+		t.Errorf("a fast-forward merge GitHub confirms: %q, want %s", sha, want)
+	}
+}
+
+// staleOpen moves the checkout's main one commit past feat/demo's base,
+// points the local feat/demo at main's parent and drops origin/feat/demo:
+// a stale branch ref the trunk contains, whose pull request may still be
+// open.
+func staleOpen(t *testing.T, work string) {
+	t.Helper()
+	git(t, work, "checkout", "-q", "main")
+	if err := os.WriteFile(filepath.Join(work, "later.md"), []byte("later\n"),
+		0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "add", ".")
+	git(t, work, "commit", "-q", "-m", "later")
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "fetch", "-q", "origin")
+	git(t, work, "branch", "-q", "-f", "feat/demo", "main~1")
+	git(t, work, "update-ref", "-d", "refs/remotes/origin/feat/demo")
+}
+
+// TestMergeRecordedOnlyOnGitHub: the merge confirmation records a pull
+// request's merge, the home's pr.merged and each work entry's merged, only
+// once GitHub's merged field confirms it for that pull request. A stale
+// branch ref the trunk contains, with no remote ref, passes the merge step's
+// proofs, but with the pull request open, or GitHub unreadable, nothing is
+// recorded (fail closed); confirmed, the trunk's head is (D3 of
+// docs/design/loop-merged-pr-progress.md, FLOW-08).
+func TestMergeRecordedOnlyOnGitHub(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		gh     fakeGitHub
+		record bool
+	}{
+		{"open", fakeGitHub{merged: false}, false},
+		{"unreadable", fakeGitHub{merged: true, mergedErr: errors.New("gh: 502")}, false},
+		{"merged", fakeGitHub{merged: true}, true},
+	} {
+		env, f, clone := twoRepos(t, 7, specsProfile)
+		f.PR, f.Work[0].PR = &queue.PR{Number: 9}, &queue.PR{Number: 7}
+		branchIn(t, clone, "spec.md")
+		staleOpen(t, env.Repo)
+		staleOpen(t, clone)
+		gh := c.gh
+		env.GitHub = &gh
+		home, works := HomeMerge(env, f), WorkMerges(env, f)
+		if gh.mergedReads != 2 {
+			t.Errorf("%s: %d reads of GitHub's merged field, want 2", c.name,
+				gh.mergedReads)
+		}
+		wantHome, wantWork := "", ""
+		if c.record {
+			wantHome = fullHead(t, env.Repo, "origin/main")
+			wantWork = fullHead(t, clone, "origin/main")
+		}
+		if home != wantHome {
+			t.Errorf("%s: HomeMerge = %q, want %q", c.name, home, wantHome)
+		}
+		if works[0] != wantWork {
+			t.Errorf("%s: WorkMerges = %q, want %q", c.name, works[0], wantWork)
+		}
 	}
 }
 

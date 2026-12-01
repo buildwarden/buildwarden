@@ -161,17 +161,10 @@ func (c *checker) mergedAt() (sha, how string) {
 	if pr == nil || pr.Number == 0 || len(c.prCommits(pr.Number)) == 0 {
 		return "", ""
 	}
-	probe := &checker{env: c.env, f: c.f, home: c.home, at: r, others: c.others}
-	probe.merged()
-	merge := r.merge
-	r.merge = ""
-	if !OK(probe.out) || merge == "" {
+	merge := c.confirmedMerge()
+	if merge == "" {
 		return "", ""
 	}
-	if ok, err := c.env.github().Merged(r.name, pr.Number); err != nil || !ok {
-		return "", ""
-	}
-	r.merge = merge
 	r.mergedSha, r.mergedHow = merge, "detected"
 	return r.mergedSha, r.mergedHow
 }

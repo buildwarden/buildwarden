@@ -1726,8 +1726,12 @@ func kindFlags(o opts) (string, []string, error) {
 // env is where the done-when checks look for this command line.
 func env(s *queue.State, o opts) check.Env {
 	return check.Env{Repo: o.repo, Checkouts: o.checkouts, Workflow: o.state, Run: o.run,
-		State: s}
+		State: s, GitHub: gitHub}
 }
+
+// gitHub is what the checks wf runs read from GitHub; nil reads it with the
+// gh command (check.Env.GitHub). Only the tests set it.
+var gitHub check.GitHub
 
 // declareItem is wf declare: it copies what the item's design declares on
 // its branch into the queue file, by the rule for where the item is and who

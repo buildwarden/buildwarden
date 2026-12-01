@@ -683,9 +683,9 @@ func (c *checker) mergeCommit(prCommits []string) string {
 }
 
 // WorkMerges returns, for each of the item's work entries in order, the
-// merge commit the merge step's proofs confirm in that repository, or ""
-// where they do not hold: what the merge confirmation records as the
-// entry's merged (FLOW-08).
+// merge commit to record as the entry's merged (FLOW-08): the one the queue
+// records, else the one confirmedMerge confirms in that repository, else ""
+// (D3 of docs/design/loop-merged-pr-progress.md).
 func WorkMerges(env Env, f *queue.Feature) []string {
 	c := newChecker(env, f)
 	out := make([]string, len(f.Work))
@@ -697,18 +697,17 @@ func WorkMerges(env Env, f *queue.Feature) []string {
 			continue
 		}
 		c.at = r
-		c.merged()
-		out[i] = r.merge
+		if out[i] = c.recordedMerge(); out[i] == "" {
+			out[i] = c.confirmedMerge()
+		}
 	}
 	return out
 }
 
-// HomeMerge returns the merge commit of the item's pull request in its home
-// repository, as the queue records it or, until it does, as the merge step's
-// proofs confirm it (merged), or "" where they do not hold: what the merge
-// confirmation records as pr.merged, as WorkMerges does for each work entry,
-// a rebase or fast-forward merge included (D3 of
-// docs/design/loop-merged-pr-progress.md, FLOW-08).
+// HomeMerge returns the merge commit to record as the item's pr.merged
+// (FLOW-08): the one the queue records, else the one confirmedMerge confirms
+// in its home repository, a rebase or fast-forward merge included, else ""
+// (D3 of docs/design/loop-merged-pr-progress.md).
 func HomeMerge(env Env, f *queue.Feature) string {
 	c := newChecker(env, f)
 	if f.PR == nil || f.PR.Number == 0 || !c.ready() {
@@ -717,11 +716,34 @@ func HomeMerge(env Env, f *queue.Feature) string {
 	if f.PR.Merged != "" {
 		return f.PR.Merged
 	}
-	c.merged()
-	if !OK(c.out) {
+	return c.confirmedMerge()
+}
+
+// confirmedMerge is the merge commit of the item's pull request in the
+// repository being checked once both the merge step's proofs hold (merged)
+// and GitHub's merged field for that pull request is true; else "". The
+// local refs alone never confirm one: a stale branch ref the trunk contains
+// passes the proofs while its pull request is still open. A repository with
+// no pull request, or a read of GitHub that fails, confirms nothing (fail
+// closed). It leaves the repository's merge unset when it confirms nothing.
+func (c *checker) confirmedMerge() string {
+	r := c.at
+	pr := c.pr()
+	if pr == nil || pr.Number == 0 {
 		return ""
 	}
-	return c.home.merge
+	probe := &checker{env: c.env, f: c.f, home: c.home, at: r, others: c.others}
+	probe.merged()
+	merge := r.merge
+	r.merge = ""
+	if !OK(probe.out) || merge == "" {
+		return ""
+	}
+	if ok, err := c.env.github().Merged(r.name, pr.Number); err != nil || !ok {
+		return ""
+	}
+	r.merge = merge
+	return merge
 }
 
 // refMerged reports whether ref is on the trunk, by the first of three

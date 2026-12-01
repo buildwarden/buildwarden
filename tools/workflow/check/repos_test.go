@@ -231,6 +231,7 @@ func mergeIn(t *testing.T, work string, pr string) {
 // of its entry (Validation plan tests 4 and 5, FLOW-08).
 func TestMergedPerRepository(t *testing.T) {
 	env, f, clone := twoRepos(t, 7, specsProfile)
+	env.GitHub = &fakeGitHub{merged: true}
 	branchIn(t, clone, "spec.md")
 	f.PR, f.Work[0].PR = &queue.PR{Number: 5}, &queue.PR{Number: 7}
 	got := failures(Phase(env, f))
