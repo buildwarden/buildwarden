@@ -292,7 +292,7 @@ func (c *checker) referenceDocs(name string, guides bool) {
 		prefixes = p.ReferenceDocs.Guides
 	}
 	if len(prefixes) > 0 {
-		c.docsTouched(name, prefixes...)
+		c.docsTouched(name, guides, prefixes...)
 	}
 }
 

@@ -410,8 +410,10 @@ func (c *checker) onBranchHead() {
 }
 
 // docsTouched passes when the design declares no surfaces, or the branch
-// changes a file under one of the prefixes.
-func (c *checker) docsTouched(name string, prefixes ...string) {
+// changes a file under one of the prefixes. For the guides (Guide's
+// done-when), it also passes when the design names, for each surface, the
+// guide page that already covers it (coveringPages, FLOW-03).
+func (c *checker) docsTouched(name string, guides bool, prefixes ...string) {
 	at := c.at
 	c.at = c.home
 	d, err := c.loadDesign(c.f.Branch)
@@ -437,7 +439,72 @@ func (c *checker) docsTouched(name string, prefixes ...string) {
 			}
 		}
 	}
-	c.add(name, false, "surfaces %v but nothing under %v changed", d.Front.Surfaces, prefixes)
+	if !guides {
+		c.add(name, false, "surfaces %v but nothing under %v changed", d.Front.Surfaces,
+			prefixes)
+		return
+	}
+	lines, missing := c.coveringPages(d, prefixes)
+	if len(missing) == 0 {
+		c.add(name, true, "surfaces %v; no guide changed, and the design names the "+
+			"page that covers each: %s", d.Front.Surfaces, strings.Join(lines, " "))
+		return
+	}
+	c.add(name, false, "surfaces %v but nothing under %v changed, and %s", d.Front.Surfaces,
+		prefixes, strings.Join(missing, "; "))
+}
+
+// guideNoChangeRe is a design's line naming the guide page that already
+// covers a surface: Guide: no change: <path> covers <surface>. (FLOW-03
+// phase 5), the path and the surface optionally in backticks.
+var guideNoChangeRe = regexp.MustCompile("(?m)^[ \t]*(?:[-*][ \t]+)?Guide: no change: " +
+	"`?([^`\\s]+)`? covers `?([^`\\s.]+)`?\\.")
+
+// coveringPages reads the design's Guide: no change lines: for each surface
+// it declares, a line whose path exists at the branch head of the repository
+// being checked under one of the guide prefixes. It returns the lines that
+// count, and what is missing for each surface that has none (D6 of
+// docs/design/loop-merged-pr-progress.md).
+func (c *checker) coveringPages(d *Design, prefixes []string) (lines, missing []string) {
+	var body strings.Builder
+	for _, text := range d.Sections {
+		body.WriteString(text + "\n")
+	}
+	found := guideNoChangeRe.FindAllStringSubmatch(body.String(), -1)
+	for _, surface := range d.Front.Surfaces {
+		var why []string
+		ok := false
+		for _, m := range found {
+			p, sf := m[1], m[2]
+			if sf != surface {
+				continue
+			}
+			under := slices.ContainsFunc(prefixes, func(pre string) bool {
+				return strings.HasPrefix(p, pre)
+			})
+			_, err := c.git("cat-file", "-e", "refs/heads/"+c.f.Branch+":"+p)
+			switch {
+			case !under:
+				why = append(why, p+" is not under "+strings.Join(prefixes, ", "))
+			case err != nil:
+				why = append(why, p+" is not on "+c.f.Branch)
+			default:
+				ok = true
+				lines = append(lines, fmt.Sprintf("%q", strings.TrimSpace(m[0])))
+			}
+			if ok {
+				break
+			}
+		}
+		if !ok {
+			if len(why) == 0 {
+				why = []string{"no line names it"}
+			}
+			missing = append(missing, fmt.Sprintf("Guide: no change for %s: %s", surface,
+				strings.Join(why, ", ")))
+		}
+	}
+	return lines, missing
 }
 
 // tier2Report checks that the tier-2 report for the home's branch head is

@@ -1,6 +1,8 @@
 package check
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -189,5 +191,43 @@ func TestCloseReadsRecordedMerge(t *testing.T) {
 	p.PR.Merged = strings.Repeat("e", 40)
 	if r := result(t, Phase(env, p), "merged (FLOW-08)"); r.OK {
 		t.Errorf("x4 on a recorded merge not on the trunk: %+v", r)
+	}
+}
+
+// TestGuideNoChangeLine: Guide's done-when passes with no guide changed when
+// the design names, for its surface, a page under a guide prefix that exists
+// on the branch; a missing path, a path outside the guide prefixes, or a
+// surface with no line fails (D6, FLOW-03).
+func TestGuideNoChangeLine(t *testing.T) {
+	const name = "guides or examples updated"
+	work := repo(t, design)
+	page := filepath.Join(work, "docs", "book", "src", "guide", "output.md")
+	_ = os.MkdirAll(filepath.Dir(page), 0o755)
+	if err := os.WriteFile(page, []byte("# Output\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "add", ".")
+	git(t, work, "commit", "-q", "-m", "guide page")
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "checkout", "-q", "feat/demo")
+	git(t, work, "merge", "-q", "--no-edit", "main")
+	env, f := here(work), demo(5)
+	if r := result(t, Phase(env, f), name); r.OK || !strings.Contains(r.Info,
+		"no line names it") {
+		t.Fatalf("no line: %+v", r)
+	}
+	for line, ok := range map[string]bool{
+		"Guide: no change: `docs/book/src/guide/output.md` covers `output`.": true,
+		"- Guide: no change: docs/book/src/guide/output.md covers output.":   true,
+		"Guide: no change: docs/book/src/guide/missing.md covers output.":    false,
+		"Guide: no change: docs/design/TEMPLATE.md covers output.":           false,
+		"Guide: no change: docs/book/src/guide/output.md covers config.":     false,
+	} {
+		commit(t, work, strings.Replace(design, "Write inputs/.", "Write inputs/.\n\n"+
+			line, 1))
+		if r := result(t, Phase(env, f), name); r.OK != ok {
+			t.Errorf("%s: %+v, want ok %v", line, r, ok)
+		}
 	}
 }
