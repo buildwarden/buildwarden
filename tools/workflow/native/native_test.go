@@ -62,7 +62,7 @@ func TestNativeSettingsRules(t *testing.T) {
 			t.Errorf("allow rule %q allows a push", r)
 		}
 	}
-	for _, rule := range []string{
+	for _, rule := range append([]string{
 		"Bash(git push*)",
 		"Bash(git -C * push*)",
 		"Bash(git -C * push origin main*)",
@@ -79,12 +79,7 @@ func TestNativeSettingsRules(t *testing.T) {
 		"Bash(security dump-keychain:*)",
 		"Bash(printenv:*)",
 		"Bash(env)",
-	} {
-		if !has(s.Permissions.Deny, rule) {
-			t.Errorf("deny lacks %s", rule)
-		}
-	}
-	for _, rule := range realHomeDenies {
+	}, realHomeDenies...) {
 		if !has(s.Permissions.Deny, rule) {
 			t.Errorf("deny lacks %s", rule)
 		}
