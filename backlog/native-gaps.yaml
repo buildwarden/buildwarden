@@ -1313,6 +1313,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
       2026-11-30 (host:macos-finch/macbook.20261201T062226Z, unattended, main 9795dbe7): not run, nothing
       changed. feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-12-01 (host:macos-finch/macbook.20261201T124005Z, unattended, main 9795dbe7): not run, nothing
+      changed. feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1390,6 +1392,12 @@ gaps:
       unrecorded sessions; native/status/macbook.yaml reads 2026-11-30T23:26:37Z worked. wf next offered no step
       to any of the six hosts (three items blocked on human step f2-answer-q1, none led), so native-push.sh is
       still unexercised, and no run with the session remote unset.
+      2026-12-01 (host:macos-vz/macbook.20261201T124005Z, unattended, main 9795dbe7): the 04:40 slot's run
+      (12:40:05Z) started under launchd, its prompt naming a due tag (buildwarden/buildwarden v0.7.0-dev.5), which
+      native-tag.sh created and wf record recorded; no stale host, leftover, unfinished run or unrecorded sessions.
+      native/status/macbook.yaml still reads 2026-11-30T23:26:37Z worked (an unchanged outcome is not pushed). wf
+      next offered no step to any of the six hosts (four items blocked on human step f2-answer-q1 or PR #166's
+      merge, none led), so native-push.sh is still unexercised, and no run with the session remote unset.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1699,6 +1707,11 @@ gaps:
       (1) this prompt named no unfinished run or leftover; (2) program/componentization is still e2df460a and
       main is unchanged since the attended run at 06:18Z; (3) .scratch/ is empty and no local branch is a
       program item's. Kept open.
+      2026-12-01 (host:macos-any/macbook.20261201T124005Z, unattended, main 9795dbe7): (2) not isolated: main is
+      unchanged since 06:22Z and program/componentization moved (e2df460a to be23c399, sync #165, 11:14Z), but
+      feat/native-cleanup-done-items moved too (e646f2ad, 11:28Z) and a tag fell due, so the wake has other causes.
+      (1) this prompt named no unfinished run or leftover; (3) .scratch/ is empty and no local branch is a
+      program item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: done
@@ -1978,6 +1991,8 @@ gaps:
     note: >-
       Tracked, not blocking (design native_validation, Q2). Added at x1-design (cloud/20261201T105600Z,
       2026-12-01). Run on main after the merge.
+      2026-12-01 (host:macos-any/macbook.20261201T124005Z, unattended, main 9795dbe7): not run. PR #166
+      (feat/native-cleanup-done-items, e646f2ad) waits on the human's merge, so main does not carry it yet.
   - id: native-cleanup-done-items-windows
     host: windows-any
     status: open
