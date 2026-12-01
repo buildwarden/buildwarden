@@ -1188,3 +1188,202 @@ func TestNoXtraceNoKeyInPlist(t *testing.T) {
 		}
 	}
 }
+
+// nativeTickFunc returns shell function name's definition from
+// native-tick.sh, failing the test when the script has none.
+func nativeTickFunc(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile("native-tick.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := regexp.MustCompile(`(?ms)^` + regexp.QuoteMeta(name) + `\(\) \{\n.*?^\}\n`).Find(raw)
+	if fn == nil {
+		t.Fatalf("native-tick.sh has no %s", name)
+	}
+	return string(fn)
+}
+
+// writeFile writes body to path under dir, making its directories.
+func writeFile(t *testing.T, dir, path, body string) {
+	t.Helper()
+	p := filepath.Join(dir, path)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNativeTickItemDone runs native-tick.sh's item_done against queue
+// files: an item is done when its file in queue/ or queue/done/ has the
+// top-level line status: done, and only then
+// (docs/design/native-cleanup-done-items.md, D1).
+func TestNativeTickItemDone(t *testing.T) {
+	bash := posixBash(t)
+	run := "set -euo pipefail\n" + nativeTickFunc(t, "item_done") +
+		`if item_done "$ITEM"; then echo done; else echo open; fi`
+	for _, c := range []struct {
+		name, path, body, want string
+	}{
+		{"done under queue/done/", "queue/done/x.yaml",
+			"feature: x\nstatus: done\n", "done"},
+		{"done under queue/", "queue/x.yaml", "feature: x\nstatus: done\n", "done"},
+		{"open", "queue/x.yaml", "feature: x\nstatus: in_progress\n", "open"},
+		{"no file", "", "", "open"},
+		{"comment", "queue/done/x.yaml",
+			"feature: x\nstatus: in_progress # not status: done\n", "open"},
+		{"step's status", "queue/x.yaml",
+			"feature: x\nstatus: in_progress\nsteps:\n  - id: a\n" +
+				"    status: done\n", "open"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if c.path != "" {
+				writeFile(t, dir, filepath.Join(".dev/workflow", c.path), c.body)
+			}
+			cmd := exec.Command(bash, "-c", run)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "ITEM=x")
+			out, code := runCode(t, cmd)
+			if code != 0 || strings.TrimSpace(out) != c.want {
+				t.Errorf("exit %d, printed %q, want %q", code, out, c.want)
+			}
+		})
+	}
+}
+
+// TestNativeTickCleanDoneItem runs native-tick.sh's clean_worktrees in a
+// checkout whose origin keeps both item branches: feat/x merged into main,
+// feat/y not. A done item's clean worktree goes and its branch is deleted
+// only when merged, an open item's stays, and a dirty one is named and
+// fails the run (docs/design/native-cleanup-done-items.md, FLOW-16).
+func TestNativeTickCleanDoneItem(t *testing.T) {
+	bash := posixBash(t)
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found")
+	}
+	// note_leftover is the wrapper's; item_trunk stands in for wf trunk.
+	run := "set -euo pipefail\n" +
+		`note_leftover() { leftover="${leftover:+$leftover; }$1"; }` + "\n" +
+		`clean_scratch_dir() { note_leftover "scratch $1"; }` + "\n" +
+		`item_trunk() { echo main; }` + "\n" +
+		nativeTickFunc(t, "item_done") + nativeTickFunc(t, "clean_worktrees") +
+		`repo=$PWD clones="" leftover="" dirty_worktree=""` + "\n" +
+		`clean_worktrees >/dev/null 2>&1` + "\n" +
+		`printf 'leftover=[%s] dirty=[%s]\n' "$leftover" "$dirty_worktree"`
+	for _, c := range []struct {
+		name        string
+		queue       map[string]string // queue file -> status
+		dirty       string            // worktree left with a change
+		gone, kept  []string          // worktrees after the run
+		deleted     []string          // local branches after the run
+		leftover    string
+		dirtyMarker string
+	}{
+		{name: "done, origin branch kept",
+			queue: map[string]string{"done/x": "done", "y": "in_progress"},
+			gone:  []string{"x"}, kept: []string{"y"}, deleted: []string{"x"}},
+		{name: "open",
+			queue: map[string]string{"x": "in_progress", "y": "in_progress"},
+			kept:  []string{"x", "y"}},
+		{name: "done, not merged",
+			queue: map[string]string{"x": "in_progress", "done/y": "done"},
+			gone:  []string{"y"}, kept: []string{"x"},
+			leftover: "branch feat/y not deleted (not merged into main; FLOW-16)"},
+		{name: "done, dirty",
+			queue: map[string]string{"done/x": "done", "y": "in_progress"},
+			dirty: "x", kept: []string{"x", "y"},
+			leftover:    "leftover worktree .scratch/x has changes",
+			dirtyMarker: "1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			co := cleanupCheckout(t, dir)
+			for f, status := range c.queue {
+				writeFile(t, co, ".dev/workflow/queue/"+f+".yaml",
+					"feature: "+filepath.Base(f)+"\nstatus: "+status+"\n")
+			}
+			if c.dirty != "" {
+				writeFile(t, co, ".scratch/"+c.dirty+"/wip.txt", "wip\n")
+			}
+			cmd := exec.Command(bash, "-c", run)
+			cmd.Dir = co
+			out, code := runCode(t, cmd)
+			want := "leftover=[" + c.leftover + "] dirty=[" + c.dirtyMarker + "]"
+			if code != 0 || strings.TrimSpace(out) != want {
+				t.Errorf("exit %d, printed %q, want %q", code, out, want)
+			}
+			for _, w := range c.gone {
+				_, err := os.Stat(filepath.Join(co, ".scratch", w))
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Errorf(".scratch/%s not removed (%v)", w, err)
+				}
+			}
+			for _, w := range c.kept {
+				_, err := os.Stat(filepath.Join(co, ".scratch", w))
+				if err != nil {
+					t.Errorf(".scratch/%s removed: %v", w, err)
+				}
+			}
+			for _, b := range []string{"x", "y"} {
+				err := exec.Command("git", "-C", co, "rev-parse", "-q", "--verify",
+					"refs/heads/feat/"+b).Run()
+				gone := err != nil
+				if want := contains(c.deleted, b); gone != want {
+					t.Errorf("feat/%s deleted %v, want %v", b, gone, want)
+				}
+			}
+		})
+	}
+}
+
+// contains reports whether s holds v.
+func contains(s []string, v string) bool {
+	for _, e := range s {
+		if e == v {
+			return true
+		}
+	}
+	return false
+}
+
+// cleanupCheckout makes, under dir, a bare origin and a checkout of it on
+// main with feat/x pushed and merged into main, feat/y pushed and not
+// merged, and worktrees .scratch/x and .scratch/y on them. It returns the
+// checkout.
+func cleanupCheckout(t *testing.T, dir string) string {
+	t.Helper()
+	origin, co := filepath.Join(dir, "origin.git"), filepath.Join(dir, "co")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t",
+			"GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t",
+			"GIT_COMMITTER_EMAIL=t@example.com",
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q", "--bare", "-b", "main", origin)
+	git("clone", "-q", origin, co)
+	writeFile(t, co, ".gitignore", ".dev/\n.scratch/\n")
+	git("-C", co, "checkout", "-q", "-b", "main")
+	git("-C", co, "add", ".gitignore")
+	git("-C", co, "commit", "-q", "-m", "main")
+	for _, b := range []string{"x", "y"} {
+		git("-C", co, "checkout", "-q", "-b", "feat/"+b, "main")
+		writeFile(t, co, b+".txt", b+"\n")
+		git("-C", co, "add", b+".txt")
+		git("-C", co, "commit", "-q", "-m", b)
+	}
+	git("-C", co, "checkout", "-q", "main")
+	git("-C", co, "merge", "-q", "--ff-only", "feat/x")
+	git("-C", co, "push", "-q", "origin", "main", "feat/x", "feat/y")
+	for _, b := range []string{"x", "y"} {
+		git("-C", co, "worktree", "add", "-q", ".scratch/"+b, "feat/"+b)
+	}
+	return co
+}
