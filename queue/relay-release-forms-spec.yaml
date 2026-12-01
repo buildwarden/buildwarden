@@ -5,7 +5,7 @@ program: true
 trunk: program/componentization
 status: in_progress
 round: feature
-phase: 5
+phase: 6
 design: docs/design/relay-release-forms-spec.md
 branch: feat/relay-release-forms-spec
 repos:
@@ -134,10 +134,42 @@ steps:
   - id: f5-guide
     phase: 5
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f6-merge-main
+    phase: 6
+    affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261130T234626Z-3
-      expires: 2026-12-01T02:15:39.576994753Z
+      claimed_by: ""
+      expires: null
+  - id: f6-consolidate
+    phase: 6
+    affinity: cloud
+    status: pending
+    needs:
+      - f6-merge-main
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f6-open-pr
+    phase: 6
+    affinity: cloud
+    status: pending
+    needs:
+      - f6-consolidate
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f6-merged-1
+    phase: 6
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 3
@@ -525,3 +557,9 @@ history:
   - at: 2026-12-01T00:15:39Z
     by: cloud/20261130T234626Z-3
     event: claimed f5-guide until 2026-12-01T02:15:39Z
+  - at: 2026-12-01T00:16:16Z
+    by: cloud/20261130T234626Z-3
+    event: done f5-guide
+  - at: 2026-12-01T00:16:16Z
+    by: cloud/20261130T234626Z-3
+    event: entered phase 6 (publish)
