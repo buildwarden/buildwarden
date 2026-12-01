@@ -1,6 +1,6 @@
 ---
 feature: loop-merged-pr-progress
-status: draft
+status: archived
 drivers: []              # loop machinery and rule text only; no driver tree is reached
 seams: []                # no GLOBAL-08 seam changes; which pre-release tags wf names changes, not a seam
 surfaces: []             # wf and the skills are the loop's tools, not a product surface (UX-01)
@@ -647,4 +647,52 @@ The replay on `buildwarden/buildwarden-specs` (wf built from this branch,
 
 ## Rollback notes
 
+Revert the PR. The rule text of FLOW-03, FLOW-08, FLOW-16 and FLOW-20 goes
+back with the code, and the loop is again strict on a merged repository
+(the merge gate and `Refresh` run in it and fail on its deleted branch) and
+`wf tag-next` again reads only the latest merge. The queue's new `pr.merged`
+key is optional: a reverted `wf` reads queue files leniently, ignores it and
+drops it on its next write, and Close re-proves the home's merge as before.
+No tag moves; tags named by the new `tag-next` and created stay.
+
 ## Archive summary
+
+Approved at r1 (2026-12-01, `719057d`, Jeff, attended), with rule changes
+FLOW-03, FLOW-08, FLOW-16 and FLOW-20; q1 to q6 confirmed as recommended. A
+process item: no tier-2 report; an independent review and an adversarial
+re-review ran instead (**Consolidation** 1 to 7).
+
+- **Built.** One "merged" predicate, `mergedAt` in `check/repos.go`: a
+  repository's pull request is merged when the queue records it (a work
+  entry's `merged`, or the home's new `pr.merged`) or, until then, when the
+  merge step's proofs show it *and* GitHub's `merged` field for that pull
+  request is true (`confirmedMerge`; open or a failed read is not merged).
+  `check.each`, `Refresh`, the merge gate (`MergeReady`, `wf check -step`),
+  `MergeWaitsOnHuman` and `next`/`claim`'s gate wait skip a merged
+  repository and report `merged at <sha> (recorded | detected)`;
+  `queue.Unmerged` is the one list they iterate. `HomeMerge` and
+  `WorkMerges` record a merge only once GitHub confirms it; `recordMerges`
+  in `cmd/wf/main.go` is the only writer. Close reads the recorded merge.
+  `wf tag-next` names, per tag prefix, a pre-release for each consumable
+  changed since its nearest reachable tag (a `tag-due` record counting),
+  on a green head, so a merge that landed while CI ran is not lost
+  (`tagBase`, `--no-renames`). Guide passes on `Guide: no change: <path>
+  covers <surface>.` lines checked under the profile's guide prefixes. The
+  tick's Close deletes a branch with the item's trunk as its upstream.
+- **Decided.** Recorded or detected (q1), the detection narrowed to need
+  GitHub's `merged` field: the proofs alone pass for a stale local branch
+  the trunk contains, so they never skip a gate or write a record on their
+  own. Point 5 stays keyed to the exact PR head (q3). Close's remote-branch
+  escalation stays (q2). A consumable's base is its nearest reachable tag,
+  not its highest version, since `-dev.N` counts on after an `-rc`.
+- **Rejected.** Recorded only (a merge Jeff makes between runs would be
+  re-gated); fixing `wf check -step` alone (`Refresh` has the same shape);
+  dropping merged entries from `MergeRepos` (it feeds `LoopMerges`);
+  walking every merge since the last tag record; tagging a head whose CI
+  is still running; an unchecked Guide no-change note.
+- **For a future design** touching `merge-detection`, `merge-gate` or
+  `tag-next`: every skip after a merge rests on `mergedAt`; widen it only
+  with a GitHub read or a queue record behind it, and keep its failure
+  mode the full gate. Anything that writes `pr.merged` or `work[].merged`
+  goes through `confirmedMerge`. `tagBase` must stay the nearest tag, not
+  the highest, while `-dev` keeps counting past `-rc`.
