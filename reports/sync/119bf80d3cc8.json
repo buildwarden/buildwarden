@@ -1,0 +1,72 @@
+{
+  "kind": "sync-resolution",
+  "repository": "buildwarden/buildwarden-specs",
+  "pr": 12,
+  "branch": "sync/program-7fc7e532395c",
+  "head": "119bf80d3cc8",
+  "heads": {
+    "buildwarden/buildwarden-specs": "119bf80d3cc8"
+  },
+  "parents": {
+    "first": "61d41e6fa87f",
+    "first_ref": "origin/program/componentization",
+    "second": "7fc7e532395c",
+    "second_ref": "origin/main"
+  },
+  "worker": "cloud/20261201T002405Z",
+  "attended": true,
+  "previous_report": null,
+  "model_note": "claude-opus-5-5, tier 2 report-only (LINT-07); findings are advisory and never block on their own (LINT-03). No approval, merge or review action was taken; wf done and wf commit not run.",
+  "scope": "The resolution only (FLOW-20): git diff 61d41e6..119bf80 (3 files, +15/-5: Makefile, .github/workflows/release.yml, .github/workflows/implementations.yml) compared with git merge-tree --write-tree 61d41e6 7fc7e53 (tree c57cfea, one conflict, Makefile). The head differs from git's own merge in Makefile alone: the conflict hunk above SPECS. release.yml and implementations.yml are main's changes, merged cleanly; they are read here only for whether they compute all seven specifications on the merged tree.",
+  "resolution": {
+    "paths": ["Makefile"],
+    "conflict": "Makefile lines 3-6: ours (program trunk) 'The seven specifications ... goes through these.' with SPECS incl. relay-release-forms; theirs (main) 'The six specifications ... goes through these, and the release and implementations workflows read SPECS from here, so a new specification is added to this line alone.' with six SPECS",
+    "resolved_to": "'The seven specifications' (ours), main's sentence on the workflows reading SPECS (theirs), SPECS line with all seven directories (ours)",
+    "keeps_both_intents": true
+  },
+  "verification": {
+    "specs_seven": "make -s --no-print-directory --eval='workflow-specs: ; @echo $(SPECS)' workflow-specs on 119bf80 prints 7: bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api relay-release-forms; each has a go.mod; they are exactly the top-level directories besides conformance, and match go.work's use list",
+    "release_yml": "the speccheck tag step's read -ra of the same make call yields a 7-element array on the merged tree (run in bash); before the merge the program trunk's release.yml hard-coded six, omitting relay-release-forms, so the merge also lets a relay-release-forms pre-release tag on the program trunk reach speccheck with its directory listed",
+    "implementations_yml": "the hard-coded env SPECS (six) is removed and the loop reads the Makefile's SPECS: 7 on the merged tree",
+    "stale_lists": "no other hard-coded six-directory list in .github/, Makefile or scripts on the merged tree; 'seven' agrees in Makefile, conformance/doc.go, conformance/CHANGELOG.md",
+    "shellcheck": "shellcheck -S warning of every run block in both workflows: one SC2024 (sudo with a redirect) in implementations.yml's run step, present on main and not in the resolution; the two SC2016 disables are main's and correct"
+  },
+  "rule_index": {
+    "source": "docs/development/*.md on buildwarden/buildwarden at 04ece241b50e (LINT-01); the sync changes no rule",
+    "rules": 101,
+    "agent_judgment": 44,
+    "hybrid": 43,
+    "automated": 14
+  },
+  "tier1": {
+    "result": "green",
+    "buildwarden/buildwarden-specs": {
+      "make_check": "pass (PROGRAM=1 make check at 119bf80, exit 0): docs, vet, test, coverage (all seven covered; relay-release-forms v0.1.0: 43 requirements, 5 cases, 30 not machine-checked), modules ok, tidy changes nothing, speccheck release ok (from origin/main, a program trunk's change)",
+      "make_enforcement": "not required: no tools/tier1/ or tools/workflow/check/ change (FLOW-14); this repository has none",
+      "dist_wf_check_sync": "dist/wf check -sync -repository buildwarden/buildwarden-specs -pr 12: gates 1, 2, 2, 3 (2 runs on 119bf80, required check), 4, 4 and 10 ok; gate 5 FAIL only because this report did not exist yet when run",
+      "trial_merge_flow10": "the sync head is itself the merge of origin/program/componentization 61d41e6 and origin/main 7fc7e53; both are its ancestors (sync gate 4)",
+      "area_edges": "not applicable: tools/tier1/area-edges.sh reads buildwarden/buildwarden, which the sync does not touch; buildwarden-specs declares no areas"
+    }
+  },
+  "counts": {
+    "MUST": 0,
+    "SHOULD": 0,
+    "MAY": 0,
+    "open": 0,
+    "fixed": 0,
+    "resolved": 0,
+    "suppressed": 0
+  },
+  "findings": [],
+  "suppressions": [],
+  "follow_ups": [],
+  "records": [
+    {
+      "kind": "sync-resolution",
+      "repository": "buildwarden/buildwarden-specs",
+      "head": "119bf80d3cc8",
+      "ref": "reports/sync/119bf80d3cc8.json",
+      "note": "Makefile conflict above SPECS resolved keeping both sides; SPECS lists all seven; release and implementations workflows compute seven on the merged tree; 0 findings"
+    }
+  ]
+}

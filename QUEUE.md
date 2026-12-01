@@ -68,6 +68,9 @@ None.
 - tag buildwarden/buildwarden v0.7.0-dev.3 at `77cd2c2`: created by native-tag.sh (host:windows-hyperv/windows-desktop.20261129T171002Z, 2026-11-29)
 - merge **relay-release-forms-spec** buildwarden/buildwarden-specs #11 at `61d41e6`: Loop merge (f6-merged-1): specs#11 into program/componentization (286ca6e -> 61d41e6), gate passed, REST merge pinned to 4c1bd65: relay-release-forms v1 (FORM-1 to FORM-43), relay-claim v0.2.0 (CLAIM-39), harness v0.3.0. (cloud/20261201T002405Z-3, 2026-12-01)
 - merge **relay-release-forms-spec** buildwarden/buildwarden #160 at `9807f1f`: Loop merge (f7-merge): #160 into program/componentization (77cd2c2 -> 9807f1f), gate passed (scoped with -repository to buildwarden; the specs entry merged at f6-merged-1, whose deleted branch fails wf check -step's gate 2, a wf defect), REST merge pinned to 02a975f: seam 8's driver-contract keys, environment relay member, kit. (cloud/20261201T002405Z-3, 2026-12-01)
+- sync buildwarden/buildwarden-specs sync/program-7fc7e532395c at `119bf80`: sync/program-7fc7e532395c pushed at 119bf80d3cc8: a conflict resolution, whose tier-2 report the gate reads at reports/sync/119bf80d3cc8.json (cloud/20261201T002405Z, 2026-12-01)
+- sync buildwarden/buildwarden sync/program-265d0b91b09e at `04ece24`: sync/program-265d0b91b09e pushed at 04ece241b50e: a clean merge (cloud/20261201T002405Z, 2026-12-01)
+- sync-resolution buildwarden/buildwarden-specs reports/sync/119bf80d3cc8.json at `119bf80`: Makefile conflict above SPECS resolved keeping both sides; SPECS lists all seven; release and implementations workflows compute seven on the merged tree; 0 findings (cloud/20261201T002405Z, 2026-12-01)
 
 ## Active
 

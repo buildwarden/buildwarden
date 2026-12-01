@@ -239,3 +239,24 @@
   head: 9807f1f0f81a53f6bf7a45bed18559cbf6a0060c
   ref: '#160'
   note: 'Loop merge (f7-merge): #160 into program/componentization (77cd2c2 -> 9807f1f), gate passed (scoped with -repository to buildwarden; the specs entry merged at f6-merged-1, whose deleted branch fails wf check -step''s gate 2, a wf defect), REST merge pinned to 02a975f: seam 8''s driver-contract keys, environment relay member, kit.'
+- at: 2026-12-01T00:58:16Z
+  by: cloud/20261201T002405Z
+  kind: sync
+  repo: buildwarden/buildwarden-specs
+  head: 119bf80d3cc8ad5faa13848668e972b60774df1d
+  ref: sync/program-7fc7e532395c
+  note: 'sync/program-7fc7e532395c pushed at 119bf80d3cc8: a conflict resolution, whose tier-2 report the gate reads at reports/sync/119bf80d3cc8.json'
+- at: 2026-12-01T01:01:00Z
+  by: cloud/20261201T002405Z
+  kind: sync
+  repo: buildwarden/buildwarden
+  head: 04ece241b50efe247d8319f4439d3aa1bd5d4c92
+  ref: sync/program-265d0b91b09e
+  note: 'sync/program-265d0b91b09e pushed at 04ece241b50e: a clean merge'
+- at: 2026-12-01T01:04:49Z
+  by: cloud/20261201T002405Z
+  kind: sync-resolution
+  repo: buildwarden/buildwarden-specs
+  head: 119bf80d3cc8
+  ref: reports/sync/119bf80d3cc8.json
+  note: Makefile conflict above SPECS resolved keeping both sides; SPECS lists all seven; release and implementations workflows compute seven on the merged tree; 0 findings
