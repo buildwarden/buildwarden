@@ -267,3 +267,10 @@
   head: efe65d0fb3c1fa251fb39fcb32401a1ea6900510
   ref: '#12'
   note: 'Program sync merged: main 7fc7e53 (b14: workflows read SPECS) into program/componentization (61d41e6 -> efe65d0), conflict resolved and reviewed (0 findings), wf check -sync passed, REST merge pinned to 119bf80.'
+- at: 2026-12-01T01:11:15Z
+  by: cloud/20261201T002405Z
+  kind: merge
+  repo: buildwarden/buildwarden
+  head: e2df460ab44d0c9dcd1fcc0acf4afb1050b55917
+  ref: '#161'
+  note: 'Program sync merged: main 265d0b9 (#158 keychain, #159 subnet race) into program/componentization (9807f1f -> e2df460), clean, wf check -sync passed, REST merge pinned to 04ece24.'
