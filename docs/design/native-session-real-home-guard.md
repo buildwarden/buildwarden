@@ -509,6 +509,80 @@ Written after the process test (FLOW-20). Outline, in order:
 
 ## Design review
 
+- r1, 2026-12-01: process test passed at 4053471 (FLOW-20). Judged by a
+  wf-review session that did not write the design (worker
+  cloud/20261201T024602Z-1's x2-process-test).
+  - **P1, payoff shown.** Checked on the `workflow` branch, not taken on
+    the design's word: `digest/2026-11-15` to `digest/2026-11-30` hold 41
+    per-run native digests (12 `host-macbook`, 29 `host-windows-desktop`);
+    `HOME=`/`USERPROFILE` second-HOME harnesses appear on 5 run dates
+    (windows-desktop 11-15 `project-config-trust/cases/env.ps1`; macbook
+    11-20 and 11-22 `driver-contract`, 11-28 `driver-contract-case6`,
+    11-30 `container-subnet-cross-home-race`), and one of them (11-30) ran
+    the bare `go clean -modcache` the queue's `source` and that run's
+    digest Notes record. About 0.4 such incidents a week, each a digest
+    note and an attended look by Jeff whose only answer is "put it back":
+    interactions that decide nothing, counted per week, with how the
+    figure was reached. Cost: one process item, four steps, ~60 lines of
+    JSON, ~150 of test, ~30 of skill text. Met, modestly; the uncounted
+    `warden clean --cache` case (a privileged `sudo warden image prepare`
+    only Jeff runs) is real (the macbook's `warden clean` prints "Kept the
+    cache (85411 MB ...); --cache removes it") but rightly not counted.
+  - **P2, no reserved rule touched.** Read by effect. Paths reached:
+    `tools/workflow/native/settings.native.json` (`deny` only; `allow`
+    unchanged), `native_test.go`, and two passages of
+    `.claude/skills/workflow-native/SKILL.md`. No `.claude/settings*.json`,
+    `config.yaml` limit, budget or `runaway_factor`, `hosts.yaml`, check,
+    gate or wrapper script is reached; `rule_changes: []`. Every added
+    rule is a deny, so the unattended session may do strictly less: no
+    step, merge, push, tag, filing or decision becomes the loop's, no gate
+    of Jeff's narrows, no check that stops the loop is relaxed, no
+    permission rises. No security, merge, push or tag rule is changed: the
+    existing denies (push, `gh`, `sudo`, `curl`, `security`, `printenv`,
+    `env`) are kept untouched, and the skill's Never passage changes only
+    its machine-change sentence. Decision 5 adds no allow (`chmod` stays
+    refused; `Bash(chmod -R u+w .scratch/*)` is rejected as reserved) and
+    uses the scratch-Makefile route Jeff sanctioned in
+    native-allowlist-scratch-tools r1 a4, whose digest disclosure (target,
+    recipe, **Blocked on Jeff**) the Work section keeps. No doubt found.
+  - **Routine commands and queued native steps.** Every Decision 1-3
+    pattern was run under `matches`' reading against the routine forms
+    and the pending native steps (prebuilt-artifacts' four
+    `f6-validate-*` notes: `dist/warden clean` without `--cache`, `finch
+    rmi`, `mv` and `cp` inside `.scratch`, `make`, scripts through
+    `native-run.sh`): none is refused. `.scratch/x/dist/warden clean`,
+    `dist/warden clean --driver vz`, `finch vm status`, `finch image rm`,
+    `podman machine list|start`, `mise exec|install|where|trust|ls`, `go
+    env`, `go env -json`, `go env GOWORK`, `go -C .scratch/hyperv-clean
+    test ./...` pass. No record under `native/` or `digest/` uses a denied
+    form outside a scratch script (`go env -w`, prunes, `podman machine
+    rm|reset`, mise's denied verbs and `find -delete`: none; `go clean`:
+    only the incident). The skill names none.
+  - **a2's assumption confirmed.** The checkouts the records name are
+    `/Users/jeff/src/buildwarden-native` (and `/Users/jeff/buildwarden-native`)
+    on the macbook and `C:\Users\jeff\buildwarden-native` on
+    windows-desktop; none lies under a denied `Edit` path.
+  - **For x2-implement (not findings against the test):** (1) `Bash(go -C *
+    clean*)` and its `mise`/`wsl` pairs also refuse `go -C .scratch/x run
+    ./cmd/warden clean` (no `--cache`), against Cross-driver impact's
+    "`warden clean` without `--cache` stays allowed"; no record uses that
+    form, so add it to the refused side of the table and say so, or
+    narrow the rule. (2) `rm */.cache/*`, `rm */go/pkg/mod*` and `rm
+    */go-build*` also refuse removing a scratch HOME's subtree
+    (`.scratch/x/home2/.cache/...`) and a `.scratch/go-build-*` name, and
+    `find*-delete*` a `find .scratch/x ... -delete`; consistent with
+    Decision 5 (remove the whole home), worth one table row each. (3) `cp
+    *~*` refuses copying evidence out of the home directory (`cp
+    ~/.finch/finch.yaml .scratch/...`), a read; `cat` still serves. (4) The
+    skill text's "`~/.cache/warden`": the macbook's run prints
+    `/Users/jeff/Library/Caches/warden` and windows-desktop's
+    `C:\Users\jeff\AppData\Local\warden`; word it as "warden's cache
+    directory (the path `warden clean` prints)". (5) The new sentence
+    forbids writing the real `~/.config/warden/config.toml`, which
+    `native/macos-vz/2026-11-16/project-config-trust-vz/pct-vz.sh` did;
+    such a case now takes a second HOME, as the Work paragraph says.
+  - **P3, agreed** on P1 and P2, point by point.
+
 ## Consolidation
 
 ## Rollback notes
