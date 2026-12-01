@@ -300,9 +300,9 @@ keys and fields are read past):
 
 For Jeff, in the environment and on GitHub:
 
-- the cloud environment's setup script installs `golangci-lint` v2.6.2
+- the cloud environment's setup script installs `golangci-lint` v2.15.0
   built with the module's Go (`GOTOOLCHAIN=go1.26.3 go install
-  github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.6.2`); the
+  github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0`); the
   installed 2.5.0, built with go1.25, refuses the module, and `make fmt`
   now needs it;
 - delete the `no-design` label from the repository, and `auto-tidy` from
