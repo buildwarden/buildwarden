@@ -177,6 +177,32 @@ precedence, the commands that check the value and the error.
   network rules
 - Network isolation is enforced via iptables in a one-shot init container
 
+### Concurrent builds on one runtime
+
+Each build gets its own network on the runtime, a /29 block of
+`100.64.87.0/24` (32 blocks in all). Builds of one HOME take blocks in turn.
+Builds that share a runtime from different HOMEs or users (another HOME or
+user on the same finch VM, Docker daemon or rootful podman) can create a
+network on the same block at the same moment. Each build checks the runtime's
+networks after creating its own. If it finds another build on its block, it
+gives that block up and tries the next:
+
+```text
+[warden] network 100.64.87.0/29 was also created by warden-abc12345 at the same time; trying the next /29
+```
+
+If that check cannot read the runtime's networks at first, the build reads
+them again, up to 5 times in all:
+
+```text
+[warden] reading the runtime's networks failed (<error>); reading them again (2 of 5)
+```
+
+Neither line needs any action: the build goes on. If all 32 blocks are taken,
+the build fails with `no available /29 subnet in 100.64.87.0/24` and the fix:
+run `warden clean` to remove leftover networks of builds that are no longer
+running.
+
 ### Examples
 
 Build the current directory (auto-detects Dockerfile):

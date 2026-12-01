@@ -76,7 +76,9 @@ containers this session creates. And:
   and is committed with `git -C .scratch/<name> commit -F ../<name>.msg`,
   never `-m`, and never `git -C ... log --grep push`, because the deny
   `Bash(git -C * push*)` refuses any `git -C` command whose text contains
-  ` push`.
+  ` push`;
+- never print the environment or a credential: the wrapper's API key is in
+  it (FLOW-18).
 
 ## Git on the workflow checkout (unattended)
 
