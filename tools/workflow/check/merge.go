@@ -18,11 +18,13 @@ import (
 )
 
 // GitHub is what the merge gate reads from GitHub: a pull request's base,
-// head and mergeability, the check runs on a commit, and the checks a
-// branch's ruleset requires. Env.GitHub nil reads them with the gh command,
-// each over REST, because GraphQL is refused in Claude Code sessions.
+// head and mergeability, whether it has merged, the check runs on a commit,
+// and the checks a branch's ruleset requires. Env.GitHub nil reads them with
+// the gh command, each over REST, because GraphQL is refused in Claude Code
+// sessions.
 type GitHub interface {
 	PR(repo string, number int) (PRView, error)
+	Merged(repo string, number int) (bool, error)
 	CheckRuns(repo, sha string) ([]CheckRun, error)
 	Required(repo, branch string) ([]string, error)
 }
@@ -74,6 +76,23 @@ func (g ghCLI) PR(repo string, number int) (PRView, error) {
 		return PRView{}, fmt.Errorf("gh api %s: %q", path, out)
 	}
 	return PRView{Base: f[0], Head: f[1], Branch: f[2], Mergeable: f[3]}, nil
+}
+
+// Merged reads the pull request's merged field: true only once GitHub has
+// merged it.
+func (g ghCLI) Merged(repo string, number int) (bool, error) {
+	path := "repos/" + repo + "/pulls/" + strconv.Itoa(number)
+	out, err := g.run("api", path, "--jq", ".merged")
+	if err != nil {
+		return false, err
+	}
+	switch out {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("gh api %s: merged is %q", path, out)
 }
 
 func (g ghCLI) CheckRuns(repo, sha string) ([]CheckRun, error) {
@@ -140,7 +159,10 @@ var protectedRe = regexp.MustCompile(`^(GLOBAL-06|SEC-[0-9]+|RELAY-0[1235]|FLOW-
 // every point holds, on the head point 2 read, with the merge's sha, at
 // once after the gate passes under its claim: point 4 fetches the program
 // trunk and reads its head as origin has it then, and point 10 reads
-// GitHub's mergeable_state.
+// GitHub's mergeable_state. A pull request already merged, as the queue
+// records it or the merge step's proofs show it and GitHub's merged field
+// confirms it (mergedAt), is not gated again: the gate reports the merge
+// and passes, and nothing is merged there (FLOW-03, FLOW-08).
 func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -156,6 +178,12 @@ func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 		return c.out
 	}
 	c.at = r
+	if sha, how := c.mergedAt(); sha != "" {
+		c.add("merge gate (FLOW-08)", true, "merged at %s (%s), not checked again "+
+			"(FLOW-03): nothing is merged there", short(sha), how)
+		c.at = c.home
+		return c.out
+	}
 	view, ok := c.gateHead()
 	if !ok {
 		return c.out
@@ -178,7 +206,8 @@ func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 // has not acknowledged (no security-ack, and not the relay clause's two
 // security-note records), or at point 5 on a protected finding recorded on
 // that head, which only he may dismiss (FLOW-05, FLOW-20, Decision 10). Such a
-// merge counts toward the waiting limit and shows under Needs Jeff.
+// merge counts toward the waiting limit and shows under Needs Jeff. A pull
+// request already merged waits on no one (FLOW-03, mergedAt).
 func MergeWaitsOnHuman(env Env, f *queue.Feature, repo string) bool {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -189,6 +218,9 @@ func MergeWaitsOnHuman(env Env, f *queue.Feature, repo string) bool {
 		return false
 	}
 	c.at = r
+	if sha, _ := c.mergedAt(); sha != "" {
+		return false
+	}
 	head, ok := c.recordedHead()
 	if !ok {
 		return false

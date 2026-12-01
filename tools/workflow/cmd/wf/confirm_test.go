@@ -2,9 +2,11 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/buildwarden/buildwarden/tools/workflow/check"
 	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
@@ -28,11 +30,32 @@ func atProcessMerge(t *testing.T, dir, work, name string, pr int) {
 	})
 }
 
+// githubMerged is a GitHub on which every pull request has merged.
+type githubMerged struct{}
+
+func (githubMerged) PR(string, int) (check.PRView, error) { return check.PRView{}, nil }
+
+func (githubMerged) Merged(string, int) (bool, error) { return true, nil }
+
+func (githubMerged) CheckRuns(string, string) ([]check.CheckRun, error) { return nil, nil }
+
+func (githubMerged) Required(string, string) ([]string, error) { return nil, nil }
+
+// mergedOnGitHub makes wf read GitHub as githubMerged for the rest of the
+// test: the merge confirmation records a merge only once GitHub's merged
+// field confirms it (D3 of docs/design/loop-merged-pr-progress.md).
+func mergedOnGitHub(t *testing.T) {
+	t.Helper()
+	gitHub = githubMerged{}
+	t.Cleanup(func() { gitHub = nil })
+}
+
 // TestAttendedConfirmsAMerge: a human or host worker completes a merge step
 // with wf done, which runs the merge's own check, once the human has merged;
 // it may not claim one, and a step already done is not completed again
 // (FLOW-04, FLOW-08; merge-confirm-attended, Decisions 2 and 3).
 func TestAttendedConfirmsAMerge(t *testing.T) {
+	mergedOnGitHub(t)
 	work := codeRepo(t, "px", "ph", "fx")
 	dir := stateDir(t, here)
 	atProcessMerge(t, dir, work, "px", 61)
@@ -75,6 +98,14 @@ func TestAttendedConfirmsAMerge(t *testing.T) {
 		f := item(t, dir, c.name)
 		if st, _ := f.Step(c.step); st.Status != "done" || f.Phase != c.phase {
 			t.Fatalf("%s: %s %s, phase %d", c.name, c.step, st.Status, f.Phase)
+		}
+		// The confirmation records the home's merge as pr.merged (D3 of
+		// docs/design/loop-merged-pr-progress.md).
+		merge := gitT(t, work, "log", "-1", "--format=%H", "origin/main",
+			"--grep=Merge pull request #"+strconv.Itoa(f.PR.Number)+" ")
+		if f.PR.Merged == "" || f.PR.Merged != merge {
+			t.Fatalf("%s: pr.merged %q, want the PR's merge %s", c.name, f.PR.Merged,
+				merge)
 		}
 		before := len(events(f))
 		refused(t, dir, c.step+" is already done; nothing to confirm", "done", step...)

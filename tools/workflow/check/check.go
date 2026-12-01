@@ -108,7 +108,7 @@ func Phase(env Env, f *queue.Feature) []Result {
 		c.archivedOn(c.f.Branch)
 		c.each(c.prGreen)
 	case 7:
-		c.each(c.merged)
+		c.eachRepo(c.merged)
 	case 8:
 		c.closed()
 	}
@@ -169,8 +169,11 @@ func MergedFirst(env Env, f *queue.Feature, n int) []Result {
 // the areas. The archive and the PR's CI are
 // checked only when a PR is recorded: a feature refreshed in Publish opens
 // its PR afterwards, at f6-open-pr. A process item has no consolidation pass
-// to record. It does not pass on a merge the human made meanwhile: the
-// refresh then pushes nothing, and the merge confirmation drops the step.
+// to record. A repository whose pull request has merged meanwhile is not
+// checked again: it reports the merge and passes there, and the refresh
+// pushes nothing to it (FLOW-03). At a merged home that holds for the
+// home-only checks too, the declaration and the archive, which read the
+// branch GitHub may have deleted.
 func Refresh(env Env, f *queue.Feature) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -178,15 +181,20 @@ func Refresh(env Env, f *queue.Feature) []Result {
 	}
 	c.each(c.mainMerged)
 	c.each(c.pushed)
+	homeMerged, _ := c.mergedAt()
 	hasPR := f.PR != nil && f.PR.Number > 0
 	if f.Round != "process" {
 		c.each(c.consolidationNamesMain)
 		c.each(c.ruleClearance)
-		c.declaredStill()
+		if homeMerged == "" {
+			c.declaredStill()
+		}
 		c.each(c.insideAreas)
 	}
 	if hasPR || f.Round == "process" {
-		c.archivedOn(f.Branch)
+		if homeMerged == "" {
+			c.archivedOn(f.Branch)
+		}
 		c.each(c.prGreen)
 	}
 	return c.out
@@ -409,8 +417,10 @@ func (c *checker) onBranchHead() {
 }
 
 // docsTouched passes when the design declares no surfaces, or the branch
-// changes a file under one of the prefixes.
-func (c *checker) docsTouched(name string, prefixes ...string) {
+// changes a file under one of the prefixes. For the guides (Guide's
+// done-when), it also passes when the design names, for each surface, the
+// guide page that already covers it (coveringPages, FLOW-03).
+func (c *checker) docsTouched(name string, guides bool, prefixes ...string) {
 	at := c.at
 	c.at = c.home
 	d, err := c.loadDesign(c.f.Branch)
@@ -436,7 +446,72 @@ func (c *checker) docsTouched(name string, prefixes ...string) {
 			}
 		}
 	}
-	c.add(name, false, "surfaces %v but nothing under %v changed", d.Front.Surfaces, prefixes)
+	if !guides {
+		c.add(name, false, "surfaces %v but nothing under %v changed", d.Front.Surfaces,
+			prefixes)
+		return
+	}
+	lines, missing := c.coveringPages(d, prefixes)
+	if len(missing) == 0 {
+		c.add(name, true, "surfaces %v; no guide changed, and the design names the "+
+			"page that covers each: %s", d.Front.Surfaces, strings.Join(lines, " "))
+		return
+	}
+	c.add(name, false, "surfaces %v but nothing under %v changed, and %s", d.Front.Surfaces,
+		prefixes, strings.Join(missing, "; "))
+}
+
+// guideNoChangeRe is a design's line naming the guide page that already
+// covers a surface: Guide: no change: <path> covers <surface>. (FLOW-03
+// phase 5), the path and the surface optionally in backticks.
+var guideNoChangeRe = regexp.MustCompile("(?m)^[ \t]*(?:[-*][ \t]+)?Guide: no change: " +
+	"`?([^`\\s]+)`? covers `?([^`\\s.]+)`?\\.")
+
+// coveringPages reads the design's Guide: no change lines: for each surface
+// it declares, a line whose path exists at the branch head of the repository
+// being checked under one of the guide prefixes. It returns the lines that
+// count, and what is missing for each surface that has none (D6 of
+// docs/design/loop-merged-pr-progress.md).
+func (c *checker) coveringPages(d *Design, prefixes []string) (lines, missing []string) {
+	var body strings.Builder
+	for _, text := range d.Sections {
+		body.WriteString(text + "\n")
+	}
+	found := guideNoChangeRe.FindAllStringSubmatch(body.String(), -1)
+	for _, surface := range d.Front.Surfaces {
+		var why []string
+		ok := false
+		for _, m := range found {
+			p, sf := m[1], m[2]
+			if sf != surface {
+				continue
+			}
+			under := slices.ContainsFunc(prefixes, func(pre string) bool {
+				return strings.HasPrefix(p, pre)
+			})
+			_, err := c.git("cat-file", "-e", "refs/heads/"+c.f.Branch+":"+p)
+			switch {
+			case !under:
+				why = append(why, p+" is not under "+strings.Join(prefixes, ", "))
+			case err != nil:
+				why = append(why, p+" is not on "+c.f.Branch)
+			default:
+				ok = true
+				lines = append(lines, fmt.Sprintf("%q", strings.TrimSpace(m[0])))
+			}
+			if ok {
+				break
+			}
+		}
+		if !ok {
+			if len(why) == 0 {
+				why = []string{"no line names it"}
+			}
+			missing = append(missing, fmt.Sprintf("Guide: no change for %s: %s",
+				surface, strings.Join(why, ", ")))
+		}
+	}
+	return lines, missing
 }
 
 // tier2Report checks that the tier-2 report for the home's branch head is
@@ -543,11 +618,7 @@ func (c *checker) merged() {
 		}
 	}
 	if pr != nil && pr.Number > 0 {
-		out, _ := c.git("log", c.trunk(), "--format=%h %s", "-E",
-			fmt.Sprintf("--grep=(Merge pull request |\\()#%d([^0-9]|$)", pr.Number))
-		if out != "" {
-			prCommits = strings.Split(out, "\n")
-		}
+		prCommits = c.prCommits(pr.Number)
 	}
 	var infos []string
 	for _, ref := range []string{"refs/heads/" + c.f.Branch,
@@ -578,6 +649,28 @@ func (c *checker) merged() {
 	}
 }
 
+// prCommits are the trunk's commits whose subject names pull request
+// number as GitHub writes it, "%h %s" each: a merge commit's subject starts
+// "Merge pull request #N ", a squash's ends "(#N)". A mention in a
+// message's body, or elsewhere in a subject, does not count: git log --grep
+// matches any line, so it only narrows what the subject is read from.
+func (c *checker) prCommits(number int) []string {
+	out, _ := c.git("log", c.trunk(), "--format=%h %s", "-E",
+		fmt.Sprintf("--grep=(Merge pull request |\\()#%d([^0-9]|$)", number))
+	if out == "" {
+		return nil
+	}
+	subject := regexp.MustCompile(fmt.Sprintf(`^(Merge pull request #%d( |$)|.*\(#%d\)$)`,
+		number, number))
+	var commits []string
+	for _, l := range strings.Split(out, "\n") {
+		if _, s, _ := strings.Cut(l, " "); subject.MatchString(s) {
+			commits = append(commits, l)
+		}
+	}
+	return commits
+}
+
 // mergeCommit is the commit a confirmed merge is recorded by: the PR's
 // commit on the trunk, or else the trunk's head, which contains the branch.
 func (c *checker) mergeCommit(prCommits []string) string {
@@ -590,9 +683,9 @@ func (c *checker) mergeCommit(prCommits []string) string {
 }
 
 // WorkMerges returns, for each of the item's work entries in order, the
-// merge commit the merge step's proofs confirm in that repository, or ""
-// where they do not hold: what the merge confirmation records as the
-// entry's merged (FLOW-08).
+// merge commit to record as the entry's merged (FLOW-08): the one the queue
+// records, else the one confirmedMerge confirms in that repository, else ""
+// (D3 of docs/design/loop-merged-pr-progress.md).
 func WorkMerges(env Env, f *queue.Feature) []string {
 	c := newChecker(env, f)
 	out := make([]string, len(f.Work))
@@ -604,10 +697,53 @@ func WorkMerges(env Env, f *queue.Feature) []string {
 			continue
 		}
 		c.at = r
-		c.merged()
-		out[i] = r.merge
+		if out[i] = c.recordedMerge(); out[i] == "" {
+			out[i] = c.confirmedMerge()
+		}
 	}
 	return out
+}
+
+// HomeMerge returns the merge commit to record as the item's pr.merged
+// (FLOW-08): the one the queue records, else the one confirmedMerge confirms
+// in its home repository, a rebase or fast-forward merge included, else ""
+// (D3 of docs/design/loop-merged-pr-progress.md).
+func HomeMerge(env Env, f *queue.Feature) string {
+	c := newChecker(env, f)
+	if f.PR == nil || f.PR.Number == 0 || !c.ready() {
+		return ""
+	}
+	if f.PR.Merged != "" {
+		return f.PR.Merged
+	}
+	return c.confirmedMerge()
+}
+
+// confirmedMerge is the merge commit of the item's pull request in the
+// repository being checked once both the merge step's proofs hold (merged)
+// and GitHub's merged field for that pull request is true; else "". The
+// local refs alone never confirm one: a stale branch ref the trunk contains
+// passes the proofs while its pull request is still open. A repository with
+// no pull request, or a read of GitHub that fails, confirms nothing (fail
+// closed). It leaves the repository's merge unset when it confirms nothing.
+func (c *checker) confirmedMerge() string {
+	r := c.at
+	pr := c.pr()
+	if pr == nil || pr.Number == 0 {
+		return ""
+	}
+	probe := &checker{env: c.env, f: c.f, home: c.home, at: r, others: c.others}
+	probe.merged()
+	merge := r.merge
+	r.merge = ""
+	if !OK(probe.out) || merge == "" {
+		return ""
+	}
+	if ok, err := c.env.github().Merged(r.name, pr.Number); err != nil || !ok {
+		return ""
+	}
+	r.merge = merge
+	return merge
 }
 
 // refMerged reports whether ref is on the trunk, by the first of three
@@ -788,11 +924,20 @@ func (c *checker) archivedOn(rev string) {
 
 // closed is Close's done-when: merged, archived on the home's trunk, and the
 // branch gone from the remote (the host deletes it on merge) and from the
-// checkout, in each repository the item has a branch in (FLOW-16).
+// checkout, in each repository the item has a branch in (FLOW-16). The
+// home's merge the queue records (pr.merged) is read, not proved again: it
+// passes when that commit is on the trunk; an unrecorded one is proved by
+// merged (D3 of docs/design/loop-merged-pr-progress.md).
 func (c *checker) closed() {
-	c.merged()
+	if sha := c.recordedMerge(); sha != "" {
+		_, err := c.git("merge-base", "--is-ancestor", sha, c.trunk())
+		c.add("merged (FLOW-08)", err == nil, "recorded merge %s is on %s", short(sha),
+			c.trunk())
+	} else {
+		c.merged()
+	}
 	c.archivedOn(c.trunk())
-	c.each(c.branchGone)
+	c.eachRepo(c.branchGone)
 }
 
 // branchGone checks that the item's branch is deleted on the remote and in

@@ -231,6 +231,7 @@ func mergeIn(t *testing.T, work string, pr string) {
 // of its entry (Validation plan tests 4 and 5, FLOW-08).
 func TestMergedPerRepository(t *testing.T) {
 	env, f, clone := twoRepos(t, 7, specsProfile)
+	env.GitHub = &fakeGitHub{merged: true}
 	branchIn(t, clone, "spec.md")
 	f.PR, f.Work[0].PR = &queue.PR{Number: 5}, &queue.PR{Number: 7}
 	got := failures(Phase(env, f))
@@ -345,5 +346,65 @@ func TestInsideAreasPerRepository(t *testing.T) {
 	f.Areas = &[]string{"o/specs:schema", "o/specs:guide"}
 	if r := result(t, Phase(env, f), name); !r.OK {
 		t.Errorf("every path inside: %+v", r)
+	}
+}
+
+// mergedLine is the result a repository whose pull request has merged
+// reports in place of its checks (FLOW-03).
+const mergedLine = "merged, not checked again (FLOW-03) in o/specs"
+
+// TestRefreshSkipsMergedEntry: a refresh of a two-repository item whose
+// specs pull request has merged, its branch gone, reports the merge there
+// and checks nothing else in it, once GitHub's merged field confirms it;
+// before the merge the same entry's branch fails the refresh's checks
+// (FLOW-03, FLOW-10).
+func TestRefreshSkipsMergedEntry(t *testing.T) {
+	env, f, clone := twoRepos(t, 7, specsProfile)
+	env.GitHub = &fakeGitHub{merged: true}
+	branchIn(t, clone, "spec.md")
+	f.Work[0].PR = &queue.PR{Number: 7}
+	if rs := named(Refresh(env, f)); OK(rs) {
+		t.Fatalf("refresh before the merge in o/specs: %+v", rs)
+	}
+	mergeIn(t, clone, "7")
+	git(t, clone, "push", "-q", "origin", ":feat/demo")
+	git(t, clone, "checkout", "-q", "main")
+	git(t, clone, "branch", "-q", "-D", "feat/demo")
+	git(t, clone, "fetch", "-q", "--prune", "origin")
+	rs := named(Refresh(env, f))
+	if len(rs) != 1 || !rs[0].OK || rs[0].Name != mergedLine ||
+		!strings.Contains(rs[0].Info, "(detected)") {
+		t.Fatalf("refresh after the merge in o/specs: %+v", rs)
+	}
+}
+
+// TestPhaseSkipsMergedEntry: Implement's and Publish's per-repository checks
+// report a recorded merge in place of their checks, once, while the merge
+// step's own check still runs there (FLOW-03).
+func TestPhaseSkipsMergedEntry(t *testing.T) {
+	env, f, clone := twoRepos(t, 6, specsProfile)
+	branchIn(t, clone, "spec.md")
+	f.Work[0].PR = &queue.PR{Number: 7}
+	mergeIn(t, clone, "7")
+	git(t, clone, "push", "-q", "origin", ":feat/demo")
+	git(t, clone, "fetch", "-q", "--prune", "origin")
+	merge := fullHead(t, clone, "origin/main")
+	f.Work[0].Merged = merge
+	for _, phase := range []int{3, 6} {
+		f.Phase = phase
+		rs := named(Phase(env, f))
+		if len(rs) != 1 || !rs[0].OK || rs[0].Name != mergedLine ||
+			!strings.Contains(rs[0].Info, merge[:7]+" (recorded)") {
+			t.Errorf("phase %d: %+v", phase, rs)
+		}
+	}
+	f.Phase = 7
+	if r := result(t, Phase(env, f), "merged (FLOW-08) in o/specs"); !r.OK {
+		t.Errorf("phase 7's own check in o/specs: %+v", r)
+	}
+	f.Phase = 8
+	if got := failures(named(Phase(env, f))); !strings.Contains(got,
+		"local branch deleted (FLOW-16) in o/specs") {
+		t.Errorf("Close with the local branch left in o/specs: failures %q", got)
 	}
 }

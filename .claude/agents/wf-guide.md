@@ -13,7 +13,17 @@ user reads to learn the change. Follow the UX rules the design cites
    and example that shows it (`rg` the book and `examples/`) and bring each one
    in line with the new behavior.
 2. A design with no surfaces needs no guide change; return `no-surfaces`.
-3. Commit and push the branch (FLOW-17). Return the pages changed.
+   When the pages you found already show the new behavior for a surface,
+   change nothing there: add to the design, for each such surface, a line
+   `Guide: no change: <path> covers <surface>.`, `<path>` the page under one
+   of the profile's guide prefixes (`reference_docs.guides` in
+   `docs/development/loop-profile.yaml`) that covers it. Guide's done-when
+   reads those lines from the design on the pushed branch (FLOW-03), so
+   they go through step 3 like any page.
+3. Commit and push the branch (FLOW-17), the design's `Guide: no change`
+   lines included. Then return the pages changed or, when every surface
+   has a `Guide: no change` line and no page changed, `no-change` with
+   those lines: only after the commit and push.
 
 On a native machine (a led step, FLOW-04), a branch is pushed only with
 `tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>

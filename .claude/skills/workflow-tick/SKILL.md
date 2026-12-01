@@ -249,10 +249,14 @@ spent:
    | `f8-close`, `x4-close` | none: do it inline, below |
 
    Close (FLOW-16) takes no PR and no human step, and is done in each
-   repository the item has a branch in, in this checkout and each clone:
-   confirm the branch head is in that repository's trunk, remove any worktree
-   on the branch, `git branch -d` it (a squash-merged branch: `git branch -D`,
-   only once `dist/wf check` has passed on it; never `-D` otherwise), clear
+   repository the item has a branch in, in this checkout and each clone,
+   against the trunk the item merged into there, which `dist/wf trunk -state
+   .dev/workflow -feature F [-repository R]` prints (a program trunk for an
+   item that works against one, FLOW-20): confirm the branch head is in that
+   trunk, remove any worktree on the branch, set that trunk as the branch's
+   upstream (`git branch -u origin/<trunk> <branch>`) and `git branch -d` it,
+   as `native-tick.sh` does (a squash-merged branch: `git branch -D`, only
+   once `dist/wf check` has passed on it; never `-D` otherwise), clear
    the feature's validation leftovers outside the documented caches, then go
    to 5. If a remote branch is still there, release the step and add a
    `human` step `f8-escalate-branch` whose note gives the exact `git push

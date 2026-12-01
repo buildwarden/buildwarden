@@ -331,10 +331,7 @@ func (s *State) MergeRepos(f *Feature, st *Step) []string {
 // all of them. With no MergeGate set it waits: the gate is never assumed.
 func (s *State) gateWait(f *Feature, st *Step) string {
 	var waits []string
-	for _, r := range s.MergeRepos(f, st) {
-		if w := s.workEntry(f, r); w != nil && w.Merged != "" {
-			continue
-		}
+	for _, r := range s.Unmerged(f, st) {
 		if s.MergeGate == nil || !s.MergeGate(f, r) {
 			waits = append(waits, r)
 		}
@@ -346,16 +343,31 @@ func (s *State) gateWait(f *Feature, st *Step) string {
 		strings.Join(waits, ", "), st.ID)
 }
 
-// unmerged are the repositories a merge step or f6-merged-<n> covers that
-// it has not merged in yet.
-func (s *State) unmerged(f *Feature, st *Step) []string {
+// Unmerged are the repositories a merge step or f6-merged-<n> covers whose
+// merge the queue has not recorded: a work entry's merged, or the home's
+// pr.merged. It is the list the merge gate, its wait and the human's hold
+// iterate; a merge detected but not recorded yet reaches them through
+// MergeGate, which passes for it (FLOW-03, FLOW-08).
+func (s *State) Unmerged(f *Feature, st *Step) []string {
 	var out []string
 	for _, r := range s.MergeRepos(f, st) {
-		if w := s.workEntry(f, r); w == nil || w.Merged == "" {
+		if s.recordedMerge(f, r) == "" {
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// recordedMerge is the merge commit the queue records for the item's pull
+// request in repo, "" when it records none.
+func (s *State) recordedMerge(f *Feature, repo string) string {
+	if w := s.workEntry(f, repo); w != nil {
+		return w.Merged
+	}
+	if repo == s.ReposOf(f)[0] && f.PR != nil {
+		return f.PR.Merged
+	}
+	return ""
 }
 
 // mergeBusy returns why a loop merge waits for another, or "": the loop
@@ -365,13 +377,13 @@ func (s *State) unmerged(f *Feature, st *Step) []string {
 // (FLOW-08). The claim is a state commit on the workflow branch, so two
 // workers that race for it are serialized by its push.
 func (s *State) mergeBusy(f *Feature, st *Step, now time.Time) string {
-	mine := s.unmerged(f, st)
+	mine := s.Unmerged(f, st)
 	for _, o := range s.Features {
 		for _, other := range s.leasedLoopMerges(o, now) {
 			if other == st {
 				continue
 			}
-			for _, r := range s.unmerged(o, other) {
+			for _, r := range s.Unmerged(o, other) {
 				if !slices.Contains(mine, r) {
 					continue
 				}

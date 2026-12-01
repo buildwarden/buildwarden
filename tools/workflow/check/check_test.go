@@ -1,6 +1,7 @@
 package check
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1136,5 +1137,218 @@ func TestRefreshDoneWhen(t *testing.T) {
 	wantFails("a process item")
 	if Merged(env, x) {
 		t.Error("Merged reports an open PR as merged")
+	}
+}
+
+// TestCloseReadsRecordedMerge: Close passes on the home's recorded merge
+// commit once it is on the trunk, and fails on one that is not; with none
+// recorded it proves the merge as before (D3, FLOW-16).
+func TestCloseReadsRecordedMerge(t *testing.T) {
+	work := repo(t, design)
+	commit(t, work, archived)
+	env := here(work)
+	p := demo(4)
+	p.Kind, p.Round, p.PR = "process", "process", &queue.PR{Number: 9}
+	mergeIn(t, work, "9")
+	merge := fullHead(t, work, "origin/main")
+	git(t, work, "push", "-q", "origin", ":feat/demo")
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "branch", "-q", "-D", "feat/demo")
+	git(t, work, "fetch", "-q", "--prune", "origin")
+	if rs := Phase(env, p); !OK(rs) {
+		t.Fatalf("x4 proved: %s", failures(rs))
+	}
+	p.PR.Merged = merge
+	r := result(t, Phase(env, p), "merged (FLOW-08)")
+	if !r.OK || !strings.Contains(r.Info, "recorded merge "+merge[:7]) {
+		t.Errorf("x4 on the recorded merge: %+v", r)
+	}
+	p.PR.Merged = strings.Repeat("e", 40)
+	if r := result(t, Phase(env, p), "merged (FLOW-08)"); r.OK {
+		t.Errorf("x4 on a recorded merge not on the trunk: %+v", r)
+	}
+}
+
+// TestGuideNoChangeLine: Guide's done-when passes with no guide changed when
+// the design names, for its surface, a page under a guide prefix that exists
+// on the branch; a missing path, a path outside the guide prefixes, or a
+// surface with no line fails (D6, FLOW-03).
+func TestGuideNoChangeLine(t *testing.T) {
+	const name = "guides or examples updated"
+	work := repo(t, design)
+	page := filepath.Join(work, "docs", "book", "src", "guide", "output.md")
+	_ = os.MkdirAll(filepath.Dir(page), 0o755)
+	if err := os.WriteFile(page, []byte("# Output\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "add", ".")
+	git(t, work, "commit", "-q", "-m", "guide page")
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "checkout", "-q", "feat/demo")
+	git(t, work, "merge", "-q", "--no-edit", "main")
+	env, f := here(work), demo(5)
+	if r := result(t, Phase(env, f), name); r.OK || !strings.Contains(r.Info,
+		"no line names it") {
+		t.Fatalf("no line: %+v", r)
+	}
+	for line, ok := range map[string]bool{
+		"Guide: no change: `docs/book/src/guide/output.md` covers `output`.": true,
+		"- Guide: no change: docs/book/src/guide/output.md covers output.":   true,
+		"Guide: no change: docs/book/src/guide/missing.md covers output.":    false,
+		"Guide: no change: docs/design/TEMPLATE.md covers output.":           false,
+		"Guide: no change: docs/book/src/guide/output.md covers config.":     false,
+	} {
+		commit(t, work, strings.Replace(design, "Write inputs/.", "Write inputs/.\n\n"+
+			line, 1))
+		if r := result(t, Phase(env, f), name); r.OK != ok {
+			t.Errorf("%s: %+v, want ok %v", line, r, ok)
+		}
+	}
+}
+
+// TestPRCommitsSubjectOnly: a trunk commit names pull request 7 only by its
+// subject as GitHub writes a merge ("Merge pull request #7 ...") or a squash
+// ("... (#7)"); a mention in the body, elsewhere in the subject, or of #70
+// does not count (FLOW-08).
+func TestPRCommitsSubjectOnly(t *testing.T) {
+	work := repo(t, design)
+	git(t, work, "checkout", "-q", "main")
+	for _, msg := range []string{
+		"Fix a thing\n\nFollows (#7) and Merge pull request #7 from o/x",
+		"Revert (#7) partly",
+		"Merge pull request #70 from o/x",
+		"Squashed (#70)",
+		"Merge pull request #7 from o/feat/demo",
+		"Squashed demo (#7)",
+	} {
+		git(t, work, "commit", "-q", "--allow-empty", "-m", msg)
+	}
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "fetch", "-q", "origin")
+	c := newChecker(here(work), demo(7))
+	var subjects []string
+	for _, l := range c.prCommits(7) {
+		_, s, _ := strings.Cut(l, " ")
+		subjects = append(subjects, s)
+	}
+	if got := strings.Join(subjects, "|"); got !=
+		"Squashed demo (#7)|Merge pull request #7 from o/feat/demo" {
+		t.Errorf("prCommits(7) subjects %q", got)
+	}
+}
+
+// TestHomeMergeFastForward: the merge confirmation records the home's merge
+// by the merge step's proofs, as for a work entry: a fast-forward merge,
+// whose trunk names no pull request, is recorded at the trunk's head; an
+// unmerged branch records nothing (D3, FLOW-08).
+func TestHomeMergeFastForward(t *testing.T) {
+	work := repo(t, design)
+	env := here(work)
+	env.GitHub = &fakeGitHub{merged: true}
+	f := demo(7)
+	f.PR = &queue.PR{Number: 9}
+	if sha := HomeMerge(env, f); sha != "" {
+		t.Fatalf("an unmerged branch: %s", sha)
+	}
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "merge", "-q", "--ff-only", "feat/demo")
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "fetch", "-q", "origin")
+	if sha, want := HomeMerge(env, f), fullHead(t, work, "origin/main"); sha != want {
+		t.Errorf("a fast-forward merge GitHub confirms: %q, want %s", sha, want)
+	}
+}
+
+// staleOpen moves the checkout's main one commit past feat/demo's base,
+// points the local feat/demo at main's parent and drops origin/feat/demo:
+// a stale branch ref the trunk contains, whose pull request may still be
+// open.
+func staleOpen(t *testing.T, work string) {
+	t.Helper()
+	git(t, work, "checkout", "-q", "main")
+	if err := os.WriteFile(filepath.Join(work, "later.md"), []byte("later\n"),
+		0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "add", ".")
+	git(t, work, "commit", "-q", "-m", "later")
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "fetch", "-q", "origin")
+	git(t, work, "branch", "-q", "-f", "feat/demo", "main~1")
+	git(t, work, "update-ref", "-d", "refs/remotes/origin/feat/demo")
+}
+
+// TestMergeRecordedOnlyOnGitHub: the merge confirmation records a pull
+// request's merge, the home's pr.merged and each work entry's merged, only
+// once GitHub's merged field confirms it for that pull request. A stale
+// branch ref the trunk contains, with no remote ref, passes the merge step's
+// proofs, but with the pull request open, or GitHub unreadable, nothing is
+// recorded (fail closed); confirmed, the trunk's head is (D3 of
+// docs/design/loop-merged-pr-progress.md, FLOW-08).
+func TestMergeRecordedOnlyOnGitHub(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		gh     fakeGitHub
+		record bool
+	}{
+		{"open", fakeGitHub{merged: false}, false},
+		{"unreadable", fakeGitHub{merged: true, mergedErr: errors.New("gh: 502")}, false},
+		{"merged", fakeGitHub{merged: true}, true},
+	} {
+		env, f, clone := twoRepos(t, 7, specsProfile)
+		f.PR, f.Work[0].PR = &queue.PR{Number: 9}, &queue.PR{Number: 7}
+		branchIn(t, clone, "spec.md")
+		staleOpen(t, env.Repo)
+		staleOpen(t, clone)
+		gh := c.gh
+		env.GitHub = &gh
+		home, works := HomeMerge(env, f), WorkMerges(env, f)
+		if gh.mergedReads != 2 {
+			t.Errorf("%s: %d reads of GitHub's merged field, want 2", c.name,
+				gh.mergedReads)
+		}
+		wantHome, wantWork := "", ""
+		if c.record {
+			wantHome = fullHead(t, env.Repo, "origin/main")
+			wantWork = fullHead(t, clone, "origin/main")
+		}
+		if home != wantHome {
+			t.Errorf("%s: HomeMerge = %q, want %q", c.name, home, wantHome)
+		}
+		if works[0] != wantWork {
+			t.Errorf("%s: WorkMerges = %q, want %q", c.name, works[0], wantWork)
+		}
+	}
+}
+
+// TestRefreshSkipsMergedHome: a refresh whose home pull request has merged,
+// its branch deleted locally and on the remote, reports the merge and
+// passes, a feature or a process item, whether the queue records the merge
+// or GitHub's merged field confirms the detected one; the declaration and
+// the archive, which read the deleted branch, are not checked (D2, FLOW-03).
+func TestRefreshSkipsMergedHome(t *testing.T) {
+	work := repo(t, archived)
+	mergeIn(t, work, "9")
+	merge := fullHead(t, work, "origin/main")
+	git(t, work, "push", "-q", "origin", ":feat/demo")
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "branch", "-q", "-D", "feat/demo")
+	git(t, work, "fetch", "-q", "--prune", "origin")
+	for _, round := range []string{"feature", "process"} {
+		for _, how := range []string{"recorded", "detected"} {
+			env, f := here(work), demo(7)
+			f.Round, f.PR = round, &queue.PR{Number: 9}
+			if how == "recorded" {
+				f.PR.Merged = merge
+			} else {
+				env.GitHub = &fakeGitHub{merged: true}
+			}
+			rs := Refresh(env, f)
+			if !OK(rs) || len(rs) != 1 || !strings.Contains(rs[0].Info,
+				"merged at "+merge[:7]+" ("+how+")") {
+				t.Errorf("%s, %s: %+v", round, how, rs)
+			}
+		}
 	}
 }

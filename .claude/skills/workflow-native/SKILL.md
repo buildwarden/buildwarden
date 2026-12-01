@@ -54,7 +54,19 @@ rule and the rulesets that apply to it, FLOW-08); no urgent mark on an item
 Also: never take `human` or `cloud` steps, never ask a question and wait (record
 it in the queue and the digest instead), and never change anything on the
 machine outside the checkout, the documented caches, and the VMs, images and
-containers this session creates. And:
+containers this session creates. The documented caches are warden's cache
+directory (the path `warden clean` prints, its prepared images included),
+Go's module and build caches, mise's tool installs, and the container
+runtimes' images and VMs that builds reuse (FLOW-16): a session may add to
+them, as a build or a prepare does, and never clears, prunes or removes from
+them, or changes the machine's configuration (`go env -w`, `mise use`, `mise
+settings`, the runtimes' and finch's own settings, the dot files under the
+home directory). `settings.native.json` denies the common forms (`go clean`
+in any form, `go env -w`, `warden clean --cache`, the runtimes' `prune`,
+`finch vm remove`, mise's `cache`, `prune`, `uninstall` and `use`, `rm`,
+`cp`, `mv` and `tee` through `~` or `$HOME`, edits of the home directory's
+dot directories); the denies filter command text, so the rule binds just the
+same in a Makefile recipe, a script or a `go run`. And:
 
 - never end the run while a command this session started in the
   background is still running: a command that fits the Bash tool's
@@ -226,6 +238,19 @@ its scripts run as `tools/workflow/native/native-run.sh --
 .scratch/<owner>/<repo>/<item>/tools/<path> ...`, as for this repository's.
 No other git command runs in the clone, which the wrapper resets to its
 trunk at its next run.
+
+A case that runs a command with another HOME (or `USERPROFILE`) keeps
+that home under `.scratch/<name>/`, and its scratch script sets, beside
+`HOME`, `GOPATH`, `GOMODCACHE` and `GOCACHE` under it (a second HOME
+alone does not move `GOCACHE` on Windows, where it follows
+`LOCALAPPDATA`), and puts the toolchain's own `bin` first on `PATH`
+(`mise where go`; mise's shims do not resolve under another HOME). Its
+scratch Makefile has a `clean` target that runs `chmod -R u+w <home>`
+then `rm -rf <home>`, relative to the Makefile, run as `make -C
+.scratch/<name> clean`: the module cache Go writes is read-only. Never
+`go clean`, under either HOME. A case that writes a file under the home
+directory, such as warden's `~/.config/warden/config.toml`, now takes a
+second HOME this way, never the real one.
 
 Keep the lease while working: before each phase-agent dispatch, and at each
 checkpoint push, when less than half the lease is left, renew it with
