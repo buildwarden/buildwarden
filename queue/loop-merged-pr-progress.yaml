@@ -26,7 +26,7 @@ steps:
   - id: x2-design-review
     phase: 2
     affinity: human
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -45,58 +45,64 @@ budget:
     steps: 8
   spent:
     runs: 1
-    steps: 1
+    steps: 2
 questions:
   - id: q1
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: touches FLOW-08''s merge gate (which pull requests it runs on). Proceeding with: a merged repository is skipped by every check but the merge confirmation and Close, merged meaning recorded or detected by the merge proofs (D1, D2); confirm.'
     options:
       - (a) recorded or detected
       - (b) recorded only
       - (c) fix wf check -step alone
     recommended: (a) recorded or detected
+    answer: (a), confirmed by Jeff at the design review, 2026-12-01
   - id: q2
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Proceeding with: Close''s remote-branch check and its f8-escalate-branch step stay as they are (D7); confirm.'
     options:
       - (a) no change
       - (b) Close passes on merge and archive; a leftover remote branch is listed under Blocked on Jeff
     recommended: (a) no change
+    answer: (a), confirmed by Jeff at the design review, 2026-12-01
   - id: q3
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: (b) would narrow merge gate point 5. Proceeding with: point 5 keeps reading the tier-2 report of the exact PR head, so an archive-only commit still needs a delta review (D7); confirm.'
     options:
       - (a) no change
       - (b) accept a report whose head differs only by commits to the item's own design
     recommended: (a) no change
+    answer: (a), confirmed by Jeff at the design review, 2026-12-01
   - id: q4
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Flagged: amends FLOW-20''s pre-release clause. Proceeding with: a consumable''s base is its highest-version tag reachable from the head, a tag-due record counting at its head, an untagged module directory getting its first -dev.1 (D4); confirm.'
     options:
       - (a) as stated
       - (b) untagged directory based at the program trunk's fork point
     recommended: (a) as stated
+    answer: (a), confirmed by Jeff at the design review, 2026-12-01
   - id: q5
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Proceeding with: Guide passes on a ''Guide: no change: <path> covers <surface>.'' line per declared surface, the path checked under a guide prefix (D6); confirm.'
     options:
       - (a) as stated
       - (b) an unchecked no-change note
       - (c) no change to Guide
     recommended: (a) as stated
+    answer: (a), confirmed by Jeff at the design review, 2026-12-01
   - id: q6
     kind: assumed
-    status: open
+    status: confirmed
     question: 'Proceeding with: the home''s merge is recorded as pr.merged and Close reads it (D3); confirm.'
     options:
       - (a) as stated
       - (b) no new key; Close re-proves
     recommended: (a) as stated
+    answer: (a), confirmed by Jeff at the design review, 2026-12-01
 history:
   - at: 2026-12-01T02:45:55Z
     by: human/jeff
@@ -116,3 +122,27 @@ history:
   - at: 2026-12-01T02:55:07Z
     by: cloud/20261201T024602Z-2
     event: entered phase 2 (implement)
+  - at: 2026-12-01T04:58:49Z
+    by: human/jeff
+    event: 'assumed question q1 confirmed: (a), confirmed by Jeff at the design review, 2026-12-01'
+  - at: 2026-12-01T04:58:49Z
+    by: human/jeff
+    event: 'assumed question q2 confirmed: (a), confirmed by Jeff at the design review, 2026-12-01'
+  - at: 2026-12-01T04:58:49Z
+    by: human/jeff
+    event: 'assumed question q3 confirmed: (a), confirmed by Jeff at the design review, 2026-12-01'
+  - at: 2026-12-01T04:58:49Z
+    by: human/jeff
+    event: 'assumed question q4 confirmed: (a), confirmed by Jeff at the design review, 2026-12-01'
+  - at: 2026-12-01T04:58:49Z
+    by: human/jeff
+    event: 'assumed question q5 confirmed: (a), confirmed by Jeff at the design review, 2026-12-01'
+  - at: 2026-12-01T04:58:49Z
+    by: human/jeff
+    event: 'assumed question q6 confirmed: (a), confirmed by Jeff at the design review, 2026-12-01'
+  - at: 2026-12-01T04:59:04Z
+    by: human/jeff
+    event: claimed x2-design-review until 2026-12-01T06:59:04Z
+  - at: 2026-12-01T04:59:04Z
+    by: human/jeff
+    event: done x2-design-review
