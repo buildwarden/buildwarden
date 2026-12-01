@@ -31,6 +31,10 @@ type repoAt struct {
 	err error
 	// merge is the merge commit merged confirmed, "" until it does.
 	merge string
+	// mergedSha and mergedHow are the item's merge here as mergedAt found it,
+	// once read (mergedRead); mergedShown is set once each has reported it.
+	mergedSha, mergedHow    string
+	mergedRead, mergedShown bool
 
 	profile       *Profile
 	profileErr    error
@@ -99,8 +103,27 @@ func (c *checker) ready() bool {
 }
 
 // each runs check once in each repository the item has a branch in, the
-// home first. A repository that cannot be checked fails, naming why.
+// home first. A repository that cannot be checked fails, naming why. One
+// whose pull request has merged is not checked again: it reports the merge
+// once and passes there (FLOW-03, mergedAt).
 func (c *checker) each(check func()) {
+	c.eachRepo(func() {
+		sha, how := c.mergedAt()
+		if sha == "" {
+			check()
+			return
+		}
+		if !c.at.mergedShown {
+			c.at.mergedShown = true
+			c.add("merged, not checked again (FLOW-03)", true,
+				"merged at %s (%s), not checked again (FLOW-03)", short(sha), how)
+		}
+	})
+}
+
+// eachRepo is each, merged repositories included: for the merge step's own
+// check and Close's, which are what still runs after a merge (FLOW-03).
+func (c *checker) eachRepo(check func()) {
 	for _, r := range c.repos() {
 		c.at = r
 		if r.err != nil {
@@ -110,6 +133,48 @@ func (c *checker) each(check func()) {
 		check()
 	}
 	c.at = c.home
+}
+
+// mergedAt returns the merge of the item's pull request in the repository
+// being checked and how it is known: "recorded" when the queue records it
+// (the work entry's merged, or the home's pr.merged), else "detected" when
+// the trunk carries a commit naming the pull request and the merge step's
+// proofs hold for it (merged), else "" while it has not merged (D1 of
+// docs/design/loop-merged-pr-progress.md). A branch that adds nothing to its
+// trunk, or one with no pull request recorded, is never detected as merged:
+// only a pull request the trunk names is.
+func (c *checker) mergedAt() (sha, how string) {
+	r := c.at
+	if r.mergedRead {
+		return r.mergedSha, r.mergedHow
+	}
+	r.mergedRead = true
+	if rec := c.recordedMerge(); rec != "" {
+		r.mergedSha, r.mergedHow = rec, "recorded"
+		return r.mergedSha, r.mergedHow
+	}
+	pr := c.pr()
+	if pr == nil || pr.Number == 0 || len(c.prCommits(pr.Number)) == 0 {
+		return "", ""
+	}
+	probe := &checker{env: c.env, f: c.f, home: c.home, at: r, others: c.others}
+	probe.merged()
+	if OK(probe.out) && r.merge != "" {
+		r.mergedSha, r.mergedHow = r.merge, "detected"
+	}
+	return r.mergedSha, r.mergedHow
+}
+
+// recordedMerge is the merge commit the queue records for the item's pull
+// request in the repository being checked, "" when it records none.
+func (c *checker) recordedMerge() string {
+	if c.at != nil && c.at.work != nil {
+		return c.at.work.Merged
+	}
+	if c.f.PR != nil {
+		return c.f.PR.Merged
+	}
+	return ""
 }
 
 // Clone returns the checkout of repo in the environment: Env.Repo for the

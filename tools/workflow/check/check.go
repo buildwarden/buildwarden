@@ -108,7 +108,7 @@ func Phase(env Env, f *queue.Feature) []Result {
 		c.archivedOn(c.f.Branch)
 		c.each(c.prGreen)
 	case 7:
-		c.each(c.merged)
+		c.eachRepo(c.merged)
 	case 8:
 		c.closed()
 	}
@@ -169,8 +169,9 @@ func MergedFirst(env Env, f *queue.Feature, n int) []Result {
 // the areas. The archive and the PR's CI are
 // checked only when a PR is recorded: a feature refreshed in Publish opens
 // its PR afterwards, at f6-open-pr. A process item has no consolidation pass
-// to record. It does not pass on a merge the human made meanwhile: the
-// refresh then pushes nothing, and the merge confirmation drops the step.
+// to record. A repository whose pull request has merged meanwhile is not
+// checked again: it reports the merge and passes there, and the refresh
+// pushes nothing to it (FLOW-03).
 func Refresh(env Env, f *queue.Feature) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -543,11 +544,7 @@ func (c *checker) merged() {
 		}
 	}
 	if pr != nil && pr.Number > 0 {
-		out, _ := c.git("log", c.trunk(), "--format=%h %s", "-E",
-			fmt.Sprintf("--grep=(Merge pull request |\\()#%d([^0-9]|$)", pr.Number))
-		if out != "" {
-			prCommits = strings.Split(out, "\n")
-		}
+		prCommits = c.prCommits(pr.Number)
 	}
 	var infos []string
 	for _, ref := range []string{"refs/heads/" + c.f.Branch,
@@ -576,6 +573,17 @@ func (c *checker) merged() {
 	if len(prCommits) > 0 {
 		c.at.merge = c.mergeCommit(prCommits)
 	}
+}
+
+// prCommits are the trunk's commits whose subject names pull request
+// number, as a merge commit or a squash writes it: "%h %s" each.
+func (c *checker) prCommits(number int) []string {
+	out, _ := c.git("log", c.trunk(), "--format=%h %s", "-E",
+		fmt.Sprintf("--grep=(Merge pull request |\\()#%d([^0-9]|$)", number))
+	if out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
 }
 
 // mergeCommit is the commit a confirmed merge is recorded by: the PR's
@@ -788,11 +796,20 @@ func (c *checker) archivedOn(rev string) {
 
 // closed is Close's done-when: merged, archived on the home's trunk, and the
 // branch gone from the remote (the host deletes it on merge) and from the
-// checkout, in each repository the item has a branch in (FLOW-16).
+// checkout, in each repository the item has a branch in (FLOW-16). The
+// home's merge the queue records (pr.merged) is read, not proved again: it
+// passes when that commit is on the trunk; an unrecorded one is proved by
+// merged (D3 of docs/design/loop-merged-pr-progress.md).
 func (c *checker) closed() {
-	c.merged()
+	if sha := c.recordedMerge(); sha != "" {
+		_, err := c.git("merge-base", "--is-ancestor", sha, c.trunk())
+		c.add("merged (FLOW-08)", err == nil, "recorded merge %s is on %s", short(sha),
+			c.trunk())
+	} else {
+		c.merged()
+	}
 	c.archivedOn(c.trunk())
-	c.each(c.branchGone)
+	c.eachRepo(c.branchGone)
 }
 
 // branchGone checks that the item's branch is deleted on the remote and in

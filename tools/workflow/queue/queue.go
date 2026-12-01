@@ -250,6 +250,10 @@ type PR struct {
 	// Head is the commit CI was read for. Empty, on a PR recorded before
 	// the field existed, that commit is not known.
 	Head string `yaml:"head,omitempty"`
+	// Merged is the commit the pull request merged as, which the merge
+	// confirmation records as it does a work entry's merged (FLOW-03,
+	// FLOW-08). Empty, the queue has not recorded the merge.
+	Merged string `yaml:"merged,omitempty"`
 }
 
 // HeadIs reports whether pr.head records the commit: its full id, or an
