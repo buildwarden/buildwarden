@@ -1,0 +1,5 @@
+Repeating power events:
+  wakepoweron at 4:35AM every day
+Scheduled power events:
+ [0]  wake at 11/30/2026 22:09:04 by 'com.apple.alarm.user-invisible-com.apple.calaccessd.travelEngine.periodicRefreshTimer'
+ [1]  wake at 12/01/2026 15:56:19 by 'com.apple.alarm.user-invisible-com.apple.osanalytics.hardhighengagementtimer'

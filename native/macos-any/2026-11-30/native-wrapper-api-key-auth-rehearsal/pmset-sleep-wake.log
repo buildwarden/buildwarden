@@ -1,0 +1,49 @@
+2026-11-30 17:23:01 -0800 Sleep               	Entering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using AC (Charge:95%) 11 secs   
+2026-11-30 17:23:02 -0800 Wake Requests       	[process=dasd request=SleepService deltaSecs=946 wakeAt=2026-11-30 17:38:49 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemAp
+2026-11-30 17:23:02 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.bluetooth.sleep is slow(1523 ms)]           
+2026-11-30 17:23:12 -0800 DarkWake            	DarkWake from Deep Idle [CDNP] : due to smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty centauri-alpha E_RX_IP_PACKET ARPT/ Using AC (Charge:95%)
+2026-11-30 17:23:12 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(67 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 17:23:12 -0800 Kernel Client Acks  	Delays to Wake notifications: [Codec Output driver is slow(msg: SetState to 1)(78 ms)] [AppleT6050PCIe driver is slow(msg: SetState to 2)(183 ms)] [RTBud
+2026-11-30 17:23:22 -0800 Sleep               	Entering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using AC (Charge:95%) 573 secs  
+2026-11-30 17:23:24 -0800 Wake Requests       	[process=dasd request=SleepService deltaSecs=1035 wakeAt=2026-11-30 17:40:39 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemA
+2026-11-30 17:23:24 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.audio.MacAudio is slow(416 ms)] [com.apple.bluetooth.sleep is slow(1542 ms)]           
+2026-11-30 17:32:55 -0800 DarkWake            	DarkWake from Deep Idle [CDNP] : due to NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/Maintenance Using AC (Charge:95%) 10 secs   
+2026-11-30 17:32:55 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(67 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 17:32:55 -0800 Kernel Client Acks  	Delays to Wake notifications: [Codec Output driver is slow(msg: SetState to 1)(78 ms)] [AppleT6050PCIe driver is slow(msg: SetState to 2)(183 ms)] [RTBud
+2026-11-30 17:33:05 -0800 Sleep               	Entering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using AC (Charge:95%) 415 secs  
+2026-11-30 17:33:07 -0800 Wake Requests       	[process=dasd request=SleepService deltaSecs=1031 wakeAt=2026-11-30 17:50:18 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemA
+2026-11-30 17:33:07 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.audio.MacAudio is slow(618 ms)] [com.apple.bluetooth.sleep is slow(1519 ms)]           
+2026-11-30 17:40:00 -0800 Wake                	Wake from Deep Idle [CDNVA] : due to NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/HID Activity Using AC (Charge:95%) 10 secs   
+2026-11-30 17:40:00 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(67 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 17:40:00 -0800 Kernel Client Acks  	Delays to Wake notifications: [Codec Output driver is slow(msg: SetState to 1)(78 ms)] [AppleT6050PCIe driver is slow(msg: SetState to 2)(183 ms)] [RTBud
+2026-11-30 17:40:10 -0800 Sleep               	Entering DarkWake state due to 'Clamshell Sleep':TCPKeepAlive=active Using AC (Charge:95%)           
+2026-11-30 17:40:15 -0800 Sleep               	Entering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using AC (Charge:95%) 5 secs    
+2026-11-30 17:40:17 -0800 Wake Requests       	[*process=dasd request=SleepService deltaSecs=928 wakeAt=2026-11-30 17:55:44 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemA
+2026-11-30 17:40:17 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.audio.MacAudio is slow(618 ms)] [com.apple.bluetooth.sleep is slow(1526 ms)]           
+2026-11-30 17:40:20 -0800 DarkWake            	DarkWake from Deep Idle [CDNP] : due to smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty centauri-beta/ Using AC (Charge:95%) 10 secs   
+2026-11-30 17:40:20 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(80 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 17:40:20 -0800 Kernel Client Acks  	Delays to Wake notifications: [AppleCS42L84Audio driver is slow(msg: DidChangeState to 1)(76 ms)] [Codec Output driver is slow(msg: WillChangeState to 1)
+2026-11-30 17:40:30 -0800 Sleep               	Entering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using AC (Charge:95%) 931 secs  
+2026-11-30 17:40:31 -0800 Wake Requests       	[*process=dasd request=SleepService deltaSecs=929 wakeAt=2026-11-30 17:56:01 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemA
+2026-11-30 17:40:31 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.audio.MacAudio is slow(620 ms)] [com.apple.bluetooth.sleep is slow(1534 ms)]           
+2026-11-30 17:56:01 -0800 DarkWake            	DarkWake from Deep Idle [CDNPB] : due to NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/SleepService Using AC (Charge:95%) 31 secs   
+2026-11-30 17:56:01 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(80 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 17:56:01 -0800 Kernel Client Acks  	Delays to Wake notifications: [AppleCS42L84Audio driver is slow(msg: DidChangeState to 1)(76 ms)] [Codec Output driver is slow(msg: WillChangeState to 1)
+2026-11-30 17:56:32 -0800 Sleep               	Entering Sleep state due to 'Sleep Service Back to Sleep':TCPKeepAlive=active Using AC (Charge:95%) 948 secs  
+2026-11-30 17:56:34 -0800 Wake Requests       	[*process=dasd request=SleepService deltaSecs=946 wakeAt=2026-11-30 18:12:20 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemA
+2026-11-30 17:56:34 -0800 PM Client Acks      	Delays to Sleep notifications: [AirPort configd plug-in is slow(380 ms)] [com.apple.audio.MacAudio is slow(618 ms)] [com.apple.bluetooth.sleep is slow(15
+2026-11-30 18:12:20 -0800 DarkWake            	DarkWake from Deep Idle [CDNPB] : due to NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/SleepService Using AC (Charge:95%) 12 secs   
+2026-11-30 18:12:20 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(80 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 18:12:20 -0800 Kernel Client Acks  	Delays to Wake notifications: [AppleCS42L84Audio driver is slow(msg: DidChangeState to 1)(76 ms)] [Codec Output driver is slow(msg: WillChangeState to 1)
+2026-11-30 18:12:32 -0800 Sleep               	Entering Sleep state due to 'Sleep Service Back to Sleep':TCPKeepAlive=active Using AC (Charge:94%) 623 secs  
+2026-11-30 18:12:33 -0800 Wake Requests       	[process=dasd request=SleepService deltaSecs=1026 wakeAt=2026-11-30 18:29:40 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemA
+2026-11-30 18:12:33 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.audio.MacAudio is slow(619 ms)] [com.apple.bluetooth.sleep is slow(1533 ms)]           
+2026-11-30 18:22:55 -0800 DarkWake            	DarkWake from Deep Idle [CDNPB] : due to NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/Maintenance Using AC (Charge:94%) 10 secs   
+2026-11-30 18:22:55 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(80 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 18:22:55 -0800 Kernel Client Acks  	Delays to Wake notifications: [AppleCS42L84Audio driver is slow(msg: DidChangeState to 1)(76 ms)] [Codec Output driver is slow(msg: WillChangeState to 1)
+2026-11-30 18:23:05 -0800 Sleep               	Entering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using AC (Charge:94%) 494 secs  
+2026-11-30 18:23:07 -0800 Wake Requests       	[process=dasd request=SleepService deltaSecs=953 wakeAt=2026-11-30 18:39:00 info="com.apple.dasd:501:com.apple.GenerativeFunctions.PeriodicTasks.SystemAp
+2026-11-30 18:23:07 -0800 PM Client Acks      	Delays to Sleep notifications: [com.apple.audio.MacAudio is slow(619 ms)] [com.apple.bluetooth.sleep is slow(1522 ms)]           
+2026-11-30 18:31:19 -0800 Wake                	Wake from Deep Idle [CDNVA] : due to smc.sysState.Wake(0x70070000) lid SMC.OutboxNotEmpty RTP.multi-touch/UserActivity Assertion Using AC (Charge:94%)   
+2026-11-30 18:31:19 -0800 Kernel Client Acks  	Delays to Sleep notifications: [AppleWLANInterfaceSTA driver is slow(msg: SetState to 0)(80 ms)] [IOUserResources driver is slow(msg: WillChangeState to 
+2026-11-30 18:31:19 -0800 Kernel Client Acks  	Delays to Wake notifications: [AppleCS42L84Audio driver is slow(msg: DidChangeState to 1)(76 ms)] [Codec Output driver is slow(msg: WillChangeState to 1)
