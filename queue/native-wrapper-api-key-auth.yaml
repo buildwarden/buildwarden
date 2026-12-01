@@ -61,14 +61,14 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261201T023452Z
+      expires: 2026-12-01T04:34:52.751677014Z
 budget:
   estimate:
     runs: 1
     steps: 5
   spent:
-    runs: 4
+    runs: 5
     steps: 3
 questions:
   - id: a1
@@ -228,3 +228,6 @@ history:
   - at: 2026-11-30T23:45:05Z
     by: host:macos-any/macbook.attended-20261130T234429Z
     event: 'x3-validate-macos-any evidence (attended, Jeff present, machine macbook, main 6942cc7c with #158): PASS. (1) Jeff added the keychain item; install-macos.sh check prints ok API key in the login keychain, no FAIL (the missing-item warn is case 2). (2) PASS in the unattended partial. (3) a one-shot launchctl submit job, api_key from main''s native-tick.sh with ANTHROPIC_API_KEY unset, then claude -p with an empty CLAUDE_CONFIG_DIR: auth: API key from the login keychain, ok, claude exit 0, no dialog. (4) the same with BW_KEYCHAIN_ACCOUNT=bw-test-missing: stop with the a2 reason (security exit 44), claude not started. (5) the value on a pipe into grep -rFl: 0 files in the job logs, the wrapper state dir, .dev/workflow, tools, docs, .scratch, the plist and the session transcripts; positive control 1. The kickstarted wrapper run 20261130T232637Z also logged the keychain auth line and ended worked. Log: native/macos-any/2026-11-30/native-wrapper-api-key-auth-x3-attended/'
+  - at: 2026-12-01T02:34:52Z
+    by: cloud/20261201T023452Z
+    event: claimed x4-close until 2026-12-01T04:34:52Z
