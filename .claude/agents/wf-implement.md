@@ -27,7 +27,7 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
    `rule_changes` entry the Design review approved, and only to the approved
    wording. Never edit `.claude/` or the rest of `tools/workflow/` there. A
    rule change the work needs that was not approved is a finding for Design
-   (step 5). A process item's branch is the other route.
+   (step 6). A process item's branch is the other route.
 5. A mismatch with the approved design that changes no decision is amended
    in place, never returned (FLOW-06). Each amendment is one bullet in the
    design's Design review section, committed with the change.
