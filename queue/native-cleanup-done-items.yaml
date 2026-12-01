@@ -5,13 +5,17 @@ kind: process
 follows: loop-native-lead
 status: in_progress
 round: process
-phase: 2
+phase: 3
 design: docs/design/native-cleanup-done-items.md
 branch: feat/native-cleanup-done-items
 declared: f7e38f8
 alters_relationships: null
 design_review: process-test
 source: 'windows-desktop attended native session 20261201T062253Z, reading native-tick.sh while staging native-loop-fixes-windows'' gone-program-branch case (main 9795dbe7): clean_worktrees (tools/workflow/native/native-tick.sh:317) tests ''status: done'' in .dev/workflow/queue/<item>.yaml, but wf commit moves a done item to queue/done/<item>.yaml (queue-positions, #126, the same day loop-native-lead #129 added the test), so the test never matches: a .scratch worktree of a done item is removed only when its branch is also gone from origin. A done item whose remote branch survives (the case f8-escalate-branch exists for, or a repository that does not delete a branch on merge) keeps its worktree and local branch on the native machine for good, against FLOW-16. Fix: read queue/done/<item>.yaml too (or ask wf), with a native_test case for a done item whose origin branch remains.'
+pr:
+  number: 166
+  ci: green
+  head: e646f2adfbff55b3e17bf7dd088f435c4c3c15ee
 steps:
   - id: x1-design
     phase: 1
@@ -30,12 +34,19 @@ steps:
   - id: x2-implement
     phase: 2
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - x2-process-test
     lease:
-      claimed_by: cloud/20261201T105600Z
-      expires: 2026-12-01T13:17:09.389106619Z
+      claimed_by: ""
+      expires: null
+  - id: x3-merge
+    phase: 3
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -99,3 +110,9 @@ history:
   - at: 2026-12-01T11:17:09Z
     by: cloud/20261201T105600Z
     event: claimed x2-implement until 2026-12-01T13:17:09Z
+  - at: 2026-12-01T11:32:10Z
+    by: cloud/20261201T105600Z
+    event: done x2-implement
+  - at: 2026-12-01T11:32:10Z
+    by: cloud/20261201T105600Z
+    event: entered phase 3 (merge)
