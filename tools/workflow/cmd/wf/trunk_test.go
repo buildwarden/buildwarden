@@ -147,27 +147,6 @@ func TestRecordCommands(t *testing.T) {
 	}
 }
 
-// TestReestimateCommand: wf reestimate answers a program item's first
-// runaway for the cloud and records it; a second is refused to the cloud
-// (FLOW-13, FLOW-20).
-func TestReestimateCommand(t *testing.T) {
-	dir := stateDir(t, programHere)
-	queued(t, dir, "p", "1", "-program")
-	refused(t, dir, "only a program item's first runaway", "reestimate", "-worker",
-		"cloud/run", "-feature", "p")
-	edit(t, dir, "p", func(f *queue.Feature) { f.Budget.Spent.Steps = 18 })
-	if got := must(t, dir, "reestimate", "-worker", "cloud/run", "-feature", "p"); got !=
-		"reestimated\tp\t18 steps\n" {
-		t.Fatalf("wf reestimate = %q", got)
-	}
-	if got := must(t, dir, "record", "-list"); !strings.Contains(got, "re-estimate **p**") {
-		t.Fatalf("records = %q", got)
-	}
-	edit(t, dir, "p", func(f *queue.Feature) { f.Budget.Spent.Steps = 36 })
-	refused(t, dir, "only a program item's first runaway", "reestimate", "-worker",
-		"cloud/run", "-feature", "p")
-}
-
 // TestTagNextRCFlags: tag-next -rc names the program item of the component's
 // last phase, which must work in the repository, and -feature without -rc
 // is refused (FLOW-20, a17 (a)).

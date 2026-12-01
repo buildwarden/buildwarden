@@ -14,9 +14,9 @@ import (
 var update = flag.Bool("update", false, "rewrite testdata/queue.md")
 
 // summaryState covers every section: a blocking question, a design review,
-// a PR waiting, a runaway, a host step and a human step of a later phase, and
-// the backlog with a fix. Its done items, one closed recently, one long ago and one spent
-// past the runaway factor, must appear in none of them (FLOW-13).
+// a PR waiting, a host step and a human step of a later phase, and the
+// backlog with a fix. Its done items, one closed recently, one long ago and
+// one with a large spend, must appear in none of them.
 func summaryState() *State {
 	at := func(d int) time.Time { return now.Add(time.Duration(d) * 24 * time.Hour) }
 	ev := func(d int) []Event { return []Event{{At: at(d), By: "test", Event: "e"}} }
@@ -40,8 +40,7 @@ func summaryState() *State {
 		{ID: "f6-provision-windows-hyperv", Phase: 6, Affinity: "human",
 			Status: "pending"}}
 	review.History = ev(0)
-	// A runaway before Merge waits on the human; the same spend at the merge
-	// step does not (FLOW-13).
+	// A spend past an estimate the file still carries is only a number.
 	review.Budget = Budget{Estimate: Count{Steps: 5}, Spent: Count{Steps: 11}}
 
 	merging := feature("merging", 3, "in_progress")

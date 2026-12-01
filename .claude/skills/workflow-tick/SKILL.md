@@ -115,11 +115,7 @@ While FLOW-20 stands (a `config.yaml` repositories entry has
 `program_trunk`), a program item works against its repository's program
 trunk: `dist/wf trunk -state .dev/workflow -feature F [-repository R]`
 prints the branch an item forks from, merges, refreshes against and opens
-its PR to. Before anything else in the run, each program item `wf status`
-marks `first runaway: wf reestimate` gets `dist/wf reestimate -state
-.dev/workflow -worker $W -feature F`, which raises its estimate to its spend
-so far and records it (FLOW-13, FLOW-20); `wf status` marks one only while
-a step before its Merge is pending, since nothing from Merge on is held; a second runaway, a fifth return
+its PR to. A fifth return
 to Design, CI repair exhausted and an unresolved sync conflict are
 escalations, `human` steps, named as escalations in the digest.
 
@@ -289,6 +285,8 @@ spent:
      `dist/wf done -state .dev/workflow -repo . -checkouts .dev/checkouts -worker $W -feature F -step S -run`.
      It runs the phase's done-when check (FLOW-03). If it fails, run
      `dist/wf release ... -why "<failed checks>"`; the next run retries.
+     When either prints `stalled`, the step ended twice with the branch head
+     unchanged and `wf` raised a blocking question (step 6).
    - `dist/wf validate -state .dev/workflow` must pass; fix what the agent
      wrote into the queue file if it does not. A `limit:` line that step 1
      already printed does not fail the step: it goes under **Blocked on
@@ -363,7 +361,7 @@ order:
   a held item is never listed under **Blocked on Jeff**.
 - **Decided for you**: the run's records (`dist/wf record -state
   .dev/workflow -list -since <run start>`, which lists a departure from his
-  decisions, a return past the second and a re-estimate first), so Jeff
+  decisions and a return past the second first), so Jeff
   can call any back (FLOW-20).
 - **Blocked on Jeff**: each step named with its kind, setup, design or
   privileged, or as an escalation (FLOW-20): open blocking questions
@@ -375,9 +373,7 @@ order:
   is,
   `escalate` steps, an item sent back with its PR open, a red `main`
   (FLOW-09), the `limit:` lines and holders over a limit (FLOW-05), the
-  lines of `wf areas -check`, runaway budgets, priority confirmation. List a runaway budget only as `QUEUE.md`'s **Needs Jeff**
-  does, one line per open item it names (FLOW-13); do not judge budgets
-  yourself, and never call a run overrun a runaway.
+  lines of `wf areas -check`, priority confirmation.
 - **Follow-ups filed**: each follow-up a step filed this run (FLOW-09), as
   "<slug> (follows <item>)", so Jeff can say otherwise; "none" when none. A
   follow-up does not wait on him, so it is not listed under **Blocked on
@@ -390,9 +386,9 @@ order:
   `lead:` line; `wf next` reports a queued one as waiting on its lead's
   step), and any native run already in today's digest.
 - **Spent**: budgeted steps this run against `run_budget.steps` (from Merge
-  on, nothing counts, FLOW-13), and each open item
-  the run touched with its steps and runs spent against estimate, nothing
-  flagged as over budget. An item this run closed (`f8-close`, `x4-close`)
+  on, nothing counts, FLOW-13), and one line naming each open item the run
+  touched with its steps spent (`wf status`), which stops nothing. An item
+  this run closed (`f8-close`, `x4-close`)
   is in **Moved**, not here (FLOW-13).
 - **Notes**: FLOW-18 check result, whether Entire recorded the session,
   and each tag due for longer than a day (`dist/wf tags-due -state

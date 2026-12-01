@@ -76,9 +76,8 @@ same in a Makefile recipe, a script or a `go run`. And:
   before the digest is written. The wrapper counts a run whose digest it
   cannot find, or that left a background process, as unfinished;
 
-- no step of an item with an open blocking question or a spent runaway
-  budget, which `wf next` now enforces for every worker but a human (FLOW-07,
-  FLOW-13);
+- no step of an item with an open blocking question, which `wf next`
+  enforces for every worker but a human (FLOW-07);
 - no push but by `dist/wf commit` (the workflow branch) and
   `tools/workflow/native/native-push.sh <name>` (a feature branch, FLOW-17),
   or `native-push.sh <name> <owner>/<repo>` for a branch in a second
@@ -257,7 +256,7 @@ checkpoint push, when less than half the lease is left, renew it with
 `dist/wf renew -state .dev/workflow -worker $W -feature F -step S` and push
 the renewal with
 `dist/wf commit -state .dev/workflow -worker $W -m "F: renew S" -renewed F/S`.
-A renewal counts nothing against the item's budget. Exit 4: the step was
+A renewal counts nothing against the budget. Exit 4: the step was
 released or taken on the moved branch; stop working on it and ask `wf next`
 again. A step this session stops working on without finishing it is
 released with `dist/wf release` and the reason, and pushed with

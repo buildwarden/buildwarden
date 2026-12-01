@@ -340,13 +340,10 @@ func TestGuardPRSlotTieBreak(t *testing.T) {
 		"the PR slot, held by hi (near: driver/vz reaches driver-core) (FLOW-05)")
 
 	// An item that cannot take the slot for a reason of its own (a blocking
-	// question, a spent budget) does not wait for it, and holds nobody back.
+	// question) does not wait for it, and holds nobody back.
 	hi, lo = publishing("hi", 1, "driver-core"), publishing("lo", 3, "driver/vz")
 	s = mapped(t, hi, lo)
 	hi.Questions = []Question{{ID: "q1", Kind: "blocking", Status: "open"}}
-	wantOffer(t, s, "lo", "f6-merge-main")
-	hi.Questions = nil
-	hi.Budget.Spent.Steps = 2 * hi.Budget.Estimate.Steps
 	wantOffer(t, s, "lo", "f6-merge-main")
 
 	tieBreakArrivals(t)
@@ -894,12 +891,11 @@ func waitingCounts(t *testing.T) {
 		{ID: "q2", Kind: "blocking", Status: "open"}}
 	w.Steps = append(w.Steps, Step{ID: "f2-escalate-3", Phase: 2, Affinity: "human",
 		Status: "pending"})
-	w.Budget.Spent.Steps = 2 * w.Budget.Estimate.Steps
 	wantWaiting(t, s, 7)
 	wantStarts(t, s, q)
 	wantNext(t, s, "cloud/run", "q f0-branch-setup")
 
-	// Each of the four alone makes an item wait.
+	// Each of the three alone makes an item wait.
 	for name, set := range map[string]func(f *Feature){
 		"a due human step": func(f *Feature) {
 			f.Steps[len(f.Steps)-1].Affinity = "human"
@@ -908,9 +904,10 @@ func waitingCounts(t *testing.T) {
 			f.Questions = []Question{{ID: "q1", Kind: "blocking", Status: "open"}}
 		},
 		"a PR at its merge step": func(f *Feature) { mergeWaiting(f, 9) },
-		"a spent budget":         func(f *Feature) { f.Budget.Spent.Steps = 14 },
 	} {
 		f := withAreas(toPhase("f", 1, 3), "book")
+		// A spend past the estimate is not a wait.
+		f.Budget.Spent.Steps = 10 * f.Budget.Estimate.Steps
 		s := mapped(t, f)
 		wantWaiting(t, s, 0)
 		set(f)

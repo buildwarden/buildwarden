@@ -160,11 +160,10 @@ Read the latest file in `.dev/workflow/digest/`.
 4. **Escalations** (`escalate` steps, `f8-escalate-returned` (a PR Jeff
    merged while its item was sent back; file its finding as a follow-up or
    drop it, on his word), a red `main` (FLOW-09), holders over a limit
-   (FLOW-05), a runaway budget on an open item
-   (FLOW-13), CI repair exhausted, a branch that did not delete on merge),
+   (FLOW-05), CI repair exhausted, a branch that did not delete on merge),
    and a tracked item's steps (FLOW-03, FLOW-04):
    show the decision or the command needed; record the outcome in the queue
-   history; raise an estimate only on Jeff's word.
+   history.
 5. **Open PRs** to a trunk; a PR to a program trunk is not offered (the
    loop merges it), except one held at `f7-merge` on a security note with a
    posture change, which Jeff acknowledges here with `dist/wf record -state

@@ -174,7 +174,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   escalation's text for Jeff to run. File the item with
   `dist/wf new -state <workflow checkout> -worker <W> -feature
   program-sync-<main sha> -program -repos R -escalate "<the conflicting
-  paths and both sides' commits>"` (and the title, priority and estimate
+  paths and both sides' commits>"` (and the title and priority
   `wf new` asks), and return both for the tick to record.
 
 Approve or enable auto-merge on no PR (FLOW-08, LINT-03). Merge one only at

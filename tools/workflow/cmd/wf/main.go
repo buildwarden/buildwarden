@@ -21,7 +21,7 @@
 //	wf answer   -state DIR -worker W -feature F -question Q -answer TEXT
 //	wf back     -state DIR -worker W -feature F -why FINDING [-to 1|3]
 //	wf new      -state DIR -worker W -feature F -title T -priority P
-//	            -estimate-steps N -estimate-runs N [-source S] [-follows ITEM]
+//	            [-source S] [-follows ITEM]
 //	            [-kind process -holds PATTERN,...] [-hold WHY -resumes WHEN]
 //	            [-repos OWNER/NAME,...] [-areas AREA,...] [-seams SEAM,...]
 //	            [-adopts CONSUMABLE@VERSION] [-urgent] [-lead host:NAME] [-program]
@@ -32,7 +32,6 @@
 //	            [-repository OWNER/NAME] [-head SHA] [-ref REF]
 //	wf record   -state DIR -list [-since TIME]
 //	wf program-body -state DIR [-repository OWNER/NAME]
-//	wf reestimate -state DIR -worker W -feature F
 //	wf tag-next -state DIR -repo DIR [-checkouts DIR] [-repository OWNER/NAME]
 //	            [-rc -feature F] [-due -worker W]
 //	wf tags-due -state DIR [-machine M]
@@ -144,7 +143,7 @@
 // FLOW-20 lets the loop take in the human's place (a loop merge, a deferred
 // or protected finding, an umbrella test, a process test, a security note
 // read, an assumed question, a departure from a strategy decision, a return
-// past the second, a re-estimate, a sync and its conflict resolution, a filed
+// past the second, a sync and its conflict resolution, a filed
 // item or relation, an area-map change, a tag, a hold resumed, an
 // escalation), and the human's security-ack of a security note at a program
 // merge; QUEUE.md lists the last week's under Decided for you, and record
@@ -160,9 +159,7 @@
 // requires the approval line: "approved at", "umbrella test passed at" or,
 // on a process item, "process test passed at". review-human sends a pending
 // umbrella test or process test to the human's design review. A program
-// item escalates at its fifth return to Design, and its first runaway is
-// answered by reestimate, which raises its estimate to its spend so far and
-// is the cloud's only then; status names an item that needs it.
+// item escalates at its fifth return to Design.
 //
 // tag-next prints the pre-release tags the loop may create on a program
 // trunk's head, vX.Y.Z-dev.N after the latest release without a suffix
@@ -400,13 +397,13 @@ type opts struct {
 	escalate, ref, since                                      string
 	// given holds the names of the flags the command line set, for a flag
 	// whose empty value means something.
-	given                                      map[string]bool
-	base, head, mainReport, branchReport       string
-	priority, estSteps, estRuns, sweepDays, to int
-	run, record, native, md, all, held, done   bool
-	stale, line                                bool
-	top                                        int
-	now                                        time.Time
+	given                                    map[string]bool
+	base, head, mainReport, branchReport     string
+	priority, sweepDays, to                  int
+	run, record, native, md, all, held, done bool
+	stale, line                              bool
+	top                                      int
+	now                                      time.Time
 	// trunkRev is the trunk the command compares with, origin/<trunk>; empty,
 	// the queue repository's origin/main.
 	trunkRev string
@@ -530,8 +527,6 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.StringVar(&o.with, "with", "", "relate: the item the feature collides with")
 	fs.IntVar(&o.priority, "priority", 0,
 		"new: the position asked for, 1 first, kept as nearly as the item's class allows")
-	fs.IntVar(&o.estSteps, "estimate-steps", 0, "new: estimated steps")
-	fs.IntVar(&o.estRuns, "estimate-runs", 0, "new: estimated runs")
 	fs.StringVar(&o.machine, "machine", "", "gate, tags-due: the machine's name in hosts.yaml")
 	fs.StringVar(&o.stamp, "stamp", "", "gate: file recording the last finished session")
 	fs.IntVar(&o.sweepDays, "sweep-days", 7, "gate: re-sweep open gaps after this many days")
@@ -582,7 +577,7 @@ func run(cmd string, args []string, now time.Time) error {
 		"answer": answer, "back": back, "new": newFeature, "move": move, "urgent": urgent,
 		"lead": lead, "state-step": stateStep, "hold": hold, "trunk": trunkCmd,
 		"sync-program": syncProgram, "record": record, "program-body": programBody,
-		"reestimate": reestimate, "review-human": reviewHuman, "tag-next": tagNext,
+		"review-human": reviewHuman, "tag-next": tagNext,
 		"tags-due": tagsDue, "gate": gate, "budget": budget, "migrate": migrate,
 		"stale": stale, "declare": declareItem, "relate": relate, "relations": relations,
 		"digest": digest, "areas": areasCmd, "native": native, "rounds": rounds,
@@ -747,14 +742,13 @@ func status(s *queue.State, o opts) error {
 	// The positions as the order has them now, whatever a hand edit wrote.
 	s.Renumber()
 	for _, f := range s.Listed(o.all) {
-		b := f.Budget
 		pos := "-"
 		if f.Priority > 0 {
 			pos = fmt.Sprint(f.Priority)
 		}
-		fmt.Printf("%s\t%s\t%s\t%s/%d %s\tsteps %d/%d\truns %d/%d\n",
+		fmt.Printf("%s\t%s\t%s\t%s/%d %s\tsteps %d\truns %d\n",
 			pos, f.Feature, f.Status, f.Round, f.Phase, queue.PhaseName(f),
-			b.Spent.Steps, b.Estimate.Steps, b.Spent.Runs, b.Estimate.Runs)
+			f.Budget.Spent.Steps, f.Budget.Spent.Runs)
 		if f.IsProcess() {
 			fmt.Printf("\t  process item, holds: %s\n", holdList(f.Holds))
 		}
@@ -778,9 +772,6 @@ func status(s *queue.State, o opts) error {
 		}
 		if f.Lead != "" {
 			fmt.Printf("\t  lead: %s\n", f.Lead)
-		}
-		if s.NeedsReestimate(f) {
-			fmt.Printf("\t  first runaway: wf reestimate (FLOW-13, FLOW-20)\n")
 		}
 		for _, q := range f.Questions {
 			if q.Status == "open" {
@@ -1059,22 +1050,101 @@ func stepCmd(cmd string, s *queue.State, o opts) error {
 			fmt.Println(line)
 		}
 	case "release":
-		s.Release(f, st, o.worker, o.now, o.why)
+		if s.ReleaseAt(f, st, o.worker, itemHead(s, f, o), o.why, o.now) {
+			fmt.Printf("stalled\t%s\t%s\n", f.Feature, o.step)
+		}
 	case "renew":
 		if err := s.Renew(f, st, o.worker, o.now); err != nil {
 			return err
 		}
 	case "done":
-		// The tick and an attended session may both confirm a merge: the
-		// second is refused, not logged twice (FLOW-04).
-		if st.Status == "done" {
-			return fmt.Errorf("%s is already done; nothing to confirm", st.ID)
-		}
 		if err := finish(s, f, st, o); err != nil {
-			return err
+			return failed(s, f, o, err)
 		}
 	}
 	return s.Save(f)
+}
+
+// unmet is a done-when that did not pass, with the checks that failed.
+type unmet struct {
+	error
+	checks []string
+}
+
+// notMet prints the results and, when one failed, returns the error that
+// names the failed checks.
+func notMet(rs []check.Result, format string, a ...any) error {
+	if printResults(rs) {
+		return nil
+	}
+	u := unmet{error: fmt.Errorf(format, a...)}
+	for _, r := range rs {
+		if !r.OK {
+			u.checks = append(u.checks, r.Name)
+		}
+	}
+	return u
+}
+
+// failed is wf done refused: a done-when that failed under the worker's
+// lease is recorded with the head of the item's branch, and the second in a
+// row at one head stalls the step (queue.FailedAt). It returns err.
+func failed(s *queue.State, f *queue.Feature, o opts, err error) error {
+	var u unmet
+	st, serr := f.Step(o.step)
+	if !errors.As(err, &u) || serr != nil {
+		return err
+	}
+	recorded, stalled := s.FailedAt(f, st, o.worker, itemHead(s, f, o),
+		strings.Join(u.checks, "; "), o.now)
+	if stalled {
+		fmt.Printf("stalled\t%s\t%s\n", f.Feature, o.step)
+	}
+	if recorded {
+		return errors.Join(err, s.Save(f))
+	}
+	return err
+}
+
+// itemHead is the head of the item's branch in the code checkout and in
+// each other repository it works in, 12 digits each. It is "" when the
+// item has no branch there yet or a checkout is missing: a release or
+// failure at a head wf cannot read counts toward no stall.
+func itemHead(s *queue.State, f *queue.Feature, o opts) string {
+	head := branchHead(o.repo, f.Branch)
+	if head == "" {
+		return ""
+	}
+	for _, w := range f.Work {
+		dir, err := check.Clone(env(s, o), w.Repo)
+		if err != nil {
+			return ""
+		}
+		h := branchHead(dir, w.Branch)
+		if h == "" {
+			h = "none"
+		}
+		head += "+" + h
+	}
+	return head
+}
+
+// branchHead is the branch's commit in the checkout: HEAD when the branch
+// is checked out, else origin's as last fetched, or "".
+func branchHead(repo, branch string) string {
+	if branch == "" {
+		return ""
+	}
+	ref := "refs/remotes/origin/" + branch
+	if cur, err := git(repo, "symbolic-ref", "-q", "--short", "HEAD"); err == nil &&
+		cur == branch {
+		ref = "HEAD"
+	}
+	sha, err := git(repo, "rev-parse", "-q", "--verify", ref+"^{commit}")
+	if err != nil {
+		return ""
+	}
+	return short12(sha)
 }
 
 // releaseLeases is release -session and release -machine -stale: it releases
@@ -1113,23 +1183,38 @@ func releaseLeases(s *queue.State, o opts) error {
 // which no phase seeds, the refresh's (FLOW-10), and an f6-merged-<n>, the
 // merge of its work entry's pull request (FLOW-08).
 func finish(s *queue.State, f *queue.Feature, st *queue.Step, o opts) error {
+	// The tick and an attended session may both confirm a merge: the second
+	// is refused, not logged twice (FLOW-04).
+	if st.Status == "done" {
+		return fmt.Errorf("%s is already done; nothing to confirm", st.ID)
+	}
 	if err := queue.Early(f, st); err != nil {
 		return err
 	}
-	if queue.IsReviewGate(st) && !printResults(check.Review(env(s, o), f)) {
-		return fmt.Errorf("%s has no recorded approval (FLOW-19, FLOW-20)", st.ID)
+	if queue.IsReviewGate(st) {
+		if err := notMet(check.Review(env(s, o), f),
+			"%s has no recorded approval (FLOW-19, FLOW-20)", st.ID); err != nil {
+			return err
+		}
 	}
-	if queue.IsGate(f, st) && !runChecks(s, o, f) {
-		return fmt.Errorf("%s done-when not met; phase stays %d (FLOW-03)", st.ID,
-			f.Phase)
+	if queue.IsGate(f, st) {
+		err := notMet(check.Phase(env(s, o), f),
+			"%s done-when not met; phase stays %d (FLOW-03)", st.ID, f.Phase)
+		if err != nil {
+			return err
+		}
 	}
-	if queue.IsRefresh(st) && !printResults(check.Refresh(env(s, o), f)) {
-		return fmt.Errorf("%s done-when not met (FLOW-10)", st.ID)
+	if queue.IsRefresh(st) {
+		if err := notMet(check.Refresh(env(s, o), f),
+			"%s done-when not met (FLOW-10)", st.ID); err != nil {
+			return err
+		}
 	}
-	if n, ok := queue.MergedFirst(st); ok && !printResults(check.MergedFirst(env(s, o), f,
-		n)) {
-		return fmt.Errorf("%s done-when not met: the work entry's PR is not merged "+
-			"(FLOW-08)", st.ID)
+	if n, ok := queue.MergedFirst(st); ok {
+		if err := notMet(check.MergedFirst(env(s, o), f, n), "%s done-when not met: "+
+			"the work entry's PR is not merged (FLOW-08)", st.ID); err != nil {
+			return err
+		}
 	}
 	if _, ok := queue.MergedFirst(st); ok || queue.IsMerge(st) {
 		recordMerges(s, f, o)
@@ -1239,8 +1324,8 @@ func migrate(s *queue.State, o opts) error {
 
 // newFeature queues a feature (the workflow-intake entry point).
 func newFeature(s *queue.State, o opts) error {
-	if o.feature == "" || o.title == "" || o.priority < 1 || o.estSteps < 1 {
-		return fmt.Errorf("new needs -feature, -title, -priority and -estimate-steps")
+	if o.feature == "" || o.title == "" || o.priority < 1 {
+		return fmt.Errorf("new needs -feature, -title and -priority")
 	}
 	kind, holds, err := kindFlags(o)
 	if err != nil {
@@ -1253,7 +1338,6 @@ func newFeature(s *queue.State, o opts) error {
 		Feature: o.feature, Title: o.title, Priority: o.priority, Source: o.source,
 		Kind: kind, Holds: holds, Follows: o.follows, Lead: o.lead, Program: o.program,
 		Design: "docs/design/" + o.feature + ".md", Branch: "feat/" + o.feature,
-		Budget: queue.Budget{Estimate: queue.Count{Runs: o.estRuns, Steps: o.estSteps}},
 	}
 	taken, err := declare(s, f, o)
 	if err != nil {
@@ -1349,34 +1433,6 @@ func record(s *queue.State, o opts) error {
 		return err
 	}
 	fmt.Printf("recorded\t%s\t%s\n", r.Kind, orDash(r.Feature))
-	return nil
-}
-
-// reestimate is wf reestimate: a program item's first runaway raises its
-// estimate to its spend so far, recorded; any other re-estimate is the
-// human's (FLOW-13, FLOW-20).
-func reestimate(s *queue.State, o opts) error {
-	f, err := s.Find(o.feature)
-	if err != nil {
-		return err
-	}
-	if o.worker == "" {
-		return errors.New("reestimate needs -worker")
-	}
-	if err := s.Reestimate(f, o.worker, o.now); err != nil {
-		return err
-	}
-	if err := s.Save(f); err != nil {
-		return err
-	}
-	if f.Program {
-		if err := queue.AppendRecord(o.state, queue.Record{At: o.now, By: o.worker,
-			Kind: "re-estimate", Feature: f.Feature,
-			Note: f.History[len(f.History)-1].Event}); err != nil {
-			return err
-		}
-	}
-	fmt.Printf("reestimated\t%s\t%d steps\n", f.Feature, f.Budget.Estimate.Steps)
 	return nil
 }
 

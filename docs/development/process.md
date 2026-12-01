@@ -243,8 +243,7 @@ Every pending step carries an affinity:
   unattended loop.
 - `human` — answering blocking questions, the design review (FLOW-19),
   except one FLOW-20's umbrella test or process test takes, which is
-  `cloud`, and escalations: a runaway budget (FLOW-13; a program item's
-  second), CI repair exhausted (FLOW-11), a third return to Design
+  `cloud`, and escalations: CI repair exhausted (FLOW-11), a third return to Design
   (FLOW-06; a program item's fifth), a program sync whose conflict the
   loop cannot resolve (FLOW-20), a branch that did not delete on merge
   (FLOW-16).
@@ -295,7 +294,7 @@ again on the new state: it stands if the step may still be claimed
 there, and otherwise it is lost and the worker re-reads state. A
 machine's lease lasts 20 hours, or what the human sets in `config.yaml`;
 its session renews it while it is actively working on the step, and a
-renewal counts nothing against the item's budget. A `cloud` or `human`
+renewal counts nothing against the run's budget. A `cloud` or `human`
 lease lasts what the human sets, 120 minutes when he sets none. When a
 machine's scheduled session ends, the machine releases every lease that
 session still holds, and a machine releases at its next run any lease an
@@ -426,8 +425,7 @@ waits on the human when it is in progress and has a `human` step of a
 phase it has reached that could be taken now, an open blocking
 question, a pull request waiting for
 the human's merge, or held at a program trunk's merge on a security note
-or a finding only the human may clear (FLOW-08), or a spent budget
-(FLOW-13), which a program item's first is not (FLOW-20); it counts once, and
+or a finding only the human may clear (FLOW-08); it counts once, and
 neither a tracked item nor an item on hold (`resumes`) counts. This limit
 counts by no relation and stops only a
 start: work in progress goes on, so the count can pass it. A fix that
@@ -737,27 +735,21 @@ budget in FLOW-05 order, so the first item in FLOW-05's order can use all of it.
 The cloud run spends `run_budget`. A scheduled native session spends its own
 budget, `native_budget`, which falls back to `run_budget` when unset, so
 native and integration testing never compete with the cloud loop; a step it
-takes for an item a machine leads counts against it like any other. Each
-feature also has a work budget, which is a runaway check rather than a share of
-the run: an open (queued or in-progress) item that spends `runaway_factor` times
-its estimated steps escalates to a `human` step (a program item's first
-time, its estimate is raised to its spend so far instead, and recorded; its
-second escalates, FLOW-20), and no unattended run takes
-more of its steps before Merge, nor any step of an item with an open
-blocking question (FLOW-07). Only a step that changes the item's
-repositories counts: every claim of a step before the item's Merge phase
-counts against the work budget and the run's, whichever worker makes it,
-except the first claim of a refresh (FLOW-10); renewing a lease does not
-(FLOW-04). From Merge on (a merge or its confirmation, an
-`f6-merged-<n>`, Close and its state step), and the records and digest a
-run writes, nothing counts against either budget, and the runaway check
-holds none of it. Runs are counted but never trip it. The
-loop posts a periodic
+takes for an item a machine leads counts against it like any other. Only a
+step that changes the item's repositories counts against the run's budget:
+every claim of a step before the item's Merge phase, whichever worker makes
+it, except the first claim of a refresh (FLOW-10); renewing a lease does not
+(FLOW-04). From Merge on (a merge or its confirmation, an `f6-merged-<n>`,
+Close and its state step), and the records and digest a run writes, nothing
+counts. No unattended run takes a step of an item with an open blocking
+question (FLOW-07). A step that two claims in a row release, or fail the
+done-when of, with the item's branch head unchanged is stalled: `wf` raises a
+blocking question that names what failed. The steps an item has spent are
+reported and stop nothing. The loop posts a periodic
 digest (what moved, what is blocked on a human, what is waiting on a native host,
 what open items spent), and notifies when a new blocking question appears. Done
-items are left out of the runaway check, of the digest's blocked and spent lines,
-of `wf status` and of `QUEUE.md`; their budgets are looked at again only in a
-retrospective the human asks for. Reading archived designs (FLOW-01, FLOW-12) and
+items are left out of the digest's blocked and spent lines, of `wf status` and
+of `QUEUE.md`. Reading archived designs (FLOW-01, FLOW-12) and
 open native gaps from merged designs (FLOW-09) are not affected.
 
 ---
@@ -1201,8 +1193,7 @@ rule stands:
     departs from a decision on strategy records the departure.
   - A program item that does not converge escalates later than other
     items: it escalates when it returns to Design more than four times
-    (FLOW-06), and its first runaway budget raises its estimate to its
-    spend so far, recorded, so that only its second escalates (FLOW-13).
+    (FLOW-06).
     A CI failure Publish cannot repair escalates as FLOW-11 says. A program
     sync whose conflict the loop cannot resolve leaves the program trunk
     as it is, and escalates: the loop files a program item that resolves
@@ -1231,7 +1222,7 @@ rule stands:
   sent back to Design, an umbrella test, a process test, a security note
   read under the umbrella test, a question settled as assumed, a departure
   from a decision on strategy, a return to Design past the second, a
-  re-estimate, a program sync's conflict resolution, a filed item or
+  program sync's conflict resolution, a filed item or
   relation, an area-map change, a pre-release or final tag, a hold resumed at the program's
   end) is recorded in the
   workflow branch's program records, named in the run's digest, and listed

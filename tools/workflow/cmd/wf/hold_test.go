@@ -11,10 +11,10 @@ import (
 func TestHoldCommands(t *testing.T) {
 	dir := stateDir(t, "")
 	refused(t, dir, "a hold names when it resumes", "new", "-worker", "human/jeff",
-		"-feature", "a", "-title", "A", "-priority", "1", "-estimate-steps", "4",
+		"-feature", "a", "-title", "A", "-priority", "1",
 		"-hold", "not a program item")
 	refused(t, dir, "-resumes needs -hold", "new", "-worker", "human/jeff",
-		"-feature", "a", "-title", "A", "-priority", "1", "-estimate-steps", "4",
+		"-feature", "a", "-title", "A", "-priority", "1",
 		"-resumes", "program-end")
 	queued(t, dir, "a", "1", "-hold", "not a program item", "-resumes", "program-end")
 	if q := item(t, dir, "a").Hold(); q == nil || q.ID != "q1" || q.Resumes != "program-end" {

@@ -153,7 +153,7 @@ You did not write the design; if you did, stop and say so. Judge:
   filing or decision it could not before; removes or narrows a gate of his;
   loosens the umbrella test or the process test; relaxes or removes a check
   that stops the loop; raises a limit, budget or permission (`config.yaml`'s
-  limits, budgets and `runaway_factor`, the allow lists of
+  limits and budgets, the allow lists of
   `.claude/settings*.json`); and any change to a rule about security
   (GLOBAL-06, the SEC rules, RELAY-01 to RELAY-03, RELAY-05, RELAY-08, the
   BOOT rules), merging to a trunk (FLOW-08, LINT-03), pushing (FLOW-16,

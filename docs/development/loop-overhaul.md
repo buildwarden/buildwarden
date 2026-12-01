@@ -50,3 +50,44 @@ The ten most repeated items (`wf rounds -top 10`), all done:
 | firecracker-driver | feature | 21 | 6 | 0 | 1 |
 | relay-conformance-timeout | feature | 16 | 6 | 0 | 1 |
 | program-autonomy | process | 10 | 5 | 2 | 0 |
+
+## Stage 1: the per-item runaway check (C12)
+
+Removed:
+
+- `runaway_factor`, and the escalation and hold it drove in `wf next`, the
+  waiting count and `QUEUE.md`'s Needs Jeff;
+- `wf reestimate`, and the program item's first-runaway exception;
+- the step estimate at intake (`wf new -estimate-steps`, `-estimate-runs`),
+  its size guide, and the estimate columns of `wf status` and `QUEUE.md`;
+- FLOW-13's work budget and its counting exceptions, the digest's runaway
+  entry, and "raise an estimate only on Jeff's word".
+
+Kept: the per-run step caps (`run_budget`, `native_budget`), the escalation
+on a third return to Design, and `budget.spent`, which the digest reports in
+one line and nothing compares. A queue file that carries an estimate and a
+`config.yaml` that carries `runaway_factor` still load.
+
+Evidence, from the queue files and digests of 2026-10-28 to 2026-11-30:
+
+- No firing caught a runaway. Eight items were flagged; all were at or near
+  done (four waited only on human steps, under a runs trigger since removed;
+  the other four had only `f6-open-pr`, a merge confirmation or Close left).
+- Every firing, and about six raises made ahead of one, ended with the
+  number raised and no work stopped or re-scoped.
+- The intake guide said 7 to 9 steps for a small feature, below the step
+  template's own 11 to 12: all 13 features first estimated at 9 or fewer
+  overspent.
+- The one loop the record holds, jks-test-skip-without-jdk's
+  `f3-implement-r2` released twice at head `216ce36` on the same failing
+  check, was not caught by the estimate (the flag came later, with only the
+  merge confirmation left). An agent noticed it and raised a question.
+
+Replaced by a stall detector: when two claims of a step in a row end in a
+release by an unattended worker, or a failed done-when under its lease, with
+the item's branch head unchanged, `wf release` or `wf done` raises a blocking
+question naming what failed, and the step waits for its answer. The only
+state is the head each `released` or `failed` history line now names. A
+release or failure at a head `wf` cannot read (no branch yet, a missing
+checkout) is not counted, and neither is a session's bulk release
+(`wf release -session`, `-stale`).

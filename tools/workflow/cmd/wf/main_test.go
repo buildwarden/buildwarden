@@ -89,7 +89,7 @@ func refused(t *testing.T, dir, want, cmd string, args ...string) {
 func queued(t *testing.T, dir, name string, priority string, more ...string) string {
 	t.Helper()
 	must(t, dir, "new", append([]string{"-worker", "human/jeff", "-feature", name,
-		"-title", "The item " + name, "-priority", priority, "-estimate-steps", "9"},
+		"-title", "The item " + name, "-priority", priority},
 		more...)...)
 	return name
 }
@@ -244,7 +244,7 @@ func newRefuses(t *testing.T) {
 			[]string{"-kind", "process", "-repos", away}},
 	} {
 		args := append([]string{"-worker", "human/jeff", "-feature", "bad", "-title", "x",
-			"-priority", "9", "-estimate-steps", "9"}, c.args...)
+			"-priority", "9"}, c.args...)
 		refused(t, dir, c.want, "new", args...)
 		if _, err := load(t, dir).Find("bad"); err == nil {
 			t.Fatalf("new %v: the refused item was written", c.args)
@@ -257,8 +257,7 @@ func newRefuses(t *testing.T) {
 	// config.yaml's repository has no default: -repos needs it.
 	bare := stateDir(t, "")
 	refused(t, bare, "config: repository is not set, and x names repos", "new", "-worker",
-		"human/jeff", "-feature", "x", "-title", "x", "-priority", "1", "-estimate-steps",
-		"9", "-repos", "o/here")
+		"human/jeff", "-feature", "x", "-title", "x", "-priority", "1", "-repos", "o/here")
 }
 
 // TestNewFollowsCopiesAreas: a fix filed with -follows and no -areas takes
@@ -292,7 +291,7 @@ func TestNewFollowsCopiesAreas(t *testing.T) {
 			"cloud/tick-1: repos and areas taken from plain: it has none"},
 	} {
 		args := append([]string{"-worker", "cloud/tick-1", "-feature", c.name, "-title",
-			"x", "-priority", "9", "-estimate-steps", "9", "-follows", c.follows},
+			"x", "-priority", "9", "-follows", c.follows},
 			c.args...)
 		must(t, dir, "new", args...)
 		if got := declared(c.name); got != c.want {
@@ -321,8 +320,7 @@ func TestUrgentCommands(t *testing.T) {
 		t.Fatalf("wf new -urgent: urgent %q, history %q", f.Urgent, events(f))
 	}
 	base := func(name string, more ...string) []string {
-		return append([]string{"-feature", name, "-title", "x", "-priority", "9",
-			"-estimate-steps", "9"}, more...)
+		return append([]string{"-feature", name, "-title", "x", "-priority", "9"}, more...)
 	}
 	queued(t, dir, "parent", "8")
 	for _, c := range []struct {

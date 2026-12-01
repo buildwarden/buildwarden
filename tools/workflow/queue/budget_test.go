@@ -36,49 +36,29 @@ func TestBudgeted(t *testing.T) {
 	}
 }
 
-// TestRunawayHoldsNothingFromMerge: an item past its runaway budget whose
-// only pending step is Close is no runaway: Close is offered, its claim
-// counts nothing, and the item does not wait on the human; before Merge the
-// same spend holds it (FLOW-13).
-func TestRunawayHoldsNothingFromMerge(t *testing.T) {
-	f := toPhase("f", 1, 8)
-	f.Budget.Spent.Steps = 16
-	s := state(f)
-	if s.Runaway(f) || len(s.WaitsOnHuman()) != 0 {
-		t.Fatalf("runaway %v, waiting %d: Close is held", s.Runaway(f),
-			len(s.WaitsOnHuman()))
-	}
-	if got := next(t, s, "cloud/run"); got != "f f8-close" {
-		t.Fatalf("next = %s, want the runaway item's Close", got)
-	}
-	st, _ := f.Step("f8-close")
-	s.Claim(f, st, "cloud/run", now)
-	if f.Budget.Spent.Steps != 16 {
-		t.Fatalf("Close counted: %d steps spent", f.Budget.Spent.Steps)
-	}
-
+// TestSpendStopsNothing: an item's spend is a number wf reports. Whatever it
+// is against an estimate its file still carries, the item's next step is
+// offered and a claim of a counted step adds to it (FLOW-13).
+func TestSpendStopsNothing(t *testing.T) {
 	g := toPhase("g", 2, 3)
-	g.Budget.Spent.Steps = 16
-	s = state(g)
-	if !s.Runaway(g) || next(t, s, "cloud/run") != "none" {
-		t.Fatal("a runaway before Merge is not held")
+	g.Budget = Budget{Estimate: Count{Steps: 7}, Spent: Count{Steps: 70}}
+	s := state(g)
+	if got := next(t, s, "cloud/run"); got != "g f3-implement" {
+		t.Fatalf("next = %s, want the step offered whatever was spent", got)
 	}
-	st, _ = g.Step("f3-implement")
-	s.Claim(g, st, "human/jeff", now)
-	if g.Budget.Spent.Steps != 17 {
+	if n := len(s.WaitsOnHuman()); n != 0 {
+		t.Fatalf("%d items wait on the human for a spend", n)
+	}
+	st, _ := g.Step("f3-implement")
+	s.Claim(g, st, "cloud/run", now)
+	if g.Budget.Spent.Steps != 71 {
 		t.Fatalf("Implement not counted: %d steps spent", g.Budget.Spent.Steps)
 	}
-}
-
-// TestProgramRunawayAtMerge: a program item past its budget with only its
-// merge pending needs no re-estimate (FLOW-13, FLOW-20).
-func TestProgramRunawayAtMerge(t *testing.T) {
-	p := toPhase("p", 1, 7)
-	p.Program = true
-	p.Budget.Spent.Steps = 16
-	s := programState(t, p)
-	if s.NeedsReestimate(p) || s.Runaway(p) {
-		t.Fatalf("needs %v, runaway %v at the merge step", s.NeedsReestimate(p),
-			s.Runaway(p))
+	f := toPhase("f", 1, 8)
+	f.Budget.Spent.Steps = 16
+	st, _ = f.Step("f8-close")
+	state(f).Claim(f, st, "cloud/run", now)
+	if f.Budget.Spent.Steps != 16 {
+		t.Fatalf("Close counted: %d steps spent", f.Budget.Spent.Steps)
 	}
 }

@@ -295,8 +295,7 @@ func (s *State) alerts() []string {
 
 // waitKinds are the ways an item waits on the human, in the order the count
 // names them.
-var waitKinds = []string{"merge", "design review", "question", "escalation", "step",
-	"runaway budget"}
+var waitKinds = []string{"merge", "design review", "question", "escalation", "step"}
 
 // waitKind is what the counted item waits on the human for, the first that
 // applies.
@@ -319,7 +318,7 @@ func (s *State) waitKind(f *Feature) string {
 		}
 		return "step"
 	}
-	return "runaway budget"
+	return "step"
 }
 
 // waitingLine is the count Needs Jeff opens with: the number Guard compares
@@ -411,7 +410,7 @@ func (s *State) designLink(f *Feature) string {
 
 // reviews lists, for the items the waiting limit counts, their questions,
 // the human steps that are due, a pull request at its merge step that is not
-// ready, and a spent budget; and every item sent back with its PR open.
+// ready; and every item sent back with its PR open.
 func (s *State) reviews() []string {
 	counted := map[*Feature]bool{}
 	for _, f := range s.WaitsOnHuman() {
@@ -452,11 +451,6 @@ func (s *State) waitLines(f *Feature, add func(format string, a ...any)) {
 	if f.AtMerge() && f.hasPR() && !f.ReadyToMerge() && f.PendingRefresh() == nil {
 		add("%s at its merge step, CI %s: not ready (FLOW-08)",
 			s.prLink(f, fmt.Sprintf("PR #%d", f.PR.Number)), f.PR.CI)
-	}
-	if s.Runaway(f) {
-		bu := f.Budget
-		add("runaway budget, %d of %d estimated steps spent (FLOW-13)",
-			bu.Spent.Steps, bu.Estimate.Steps)
 	}
 }
 
@@ -520,19 +514,18 @@ func (s *State) writeActive(b *strings.Builder) {
 			}
 			next = append(next, n+")")
 		}
-		bu := f.Budget
 		rows = append(rows, fmt.Sprintf("| %d | %s | %s | %s | %s | %s | %d %s | %s | "+
-			"%s | %s | %d / %d |", f.Priority, f.Feature, s.kindLabel(f),
+			"%s | %s | %d |", f.Priority, f.Feature, s.kindLabel(f),
 			orDash(f.Lead), s.reposLabel(f), s.areasLabel(f), f.Phase, PhaseName(f),
 			orDash(strings.Join(next, ", ")),
-			s.waitsFor(f), s.prColumn(f), bu.Spent.Steps, bu.Estimate.Steps))
+			s.waitsFor(f), s.prColumn(f), f.Budget.Spent.Steps))
 	}
 	if len(rows) == 0 {
 		fmt.Fprintf(b, "Nothing in progress.\n")
 		return
 	}
 	fmt.Fprintf(b, "| Pri | Item | Kind | Lead | Repositories | Areas | Phase | "+
-		"Next steps | Waits for | PR | Steps |\n")
+		"Next steps | Waits for | PR | Steps spent |\n")
 	fmt.Fprintf(b, "|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range rows {
 		fmt.Fprintf(b, "%s\n", r)
@@ -699,9 +692,9 @@ func (s *State) writeBacklog(b *strings.Builder) {
 	var rows []string
 	for _, f := range s.Ordered() {
 		if f.Status == "queued" {
-			rows = append(rows, fmt.Sprintf("| %d | %s | %s | %s | %s | %d |",
+			rows = append(rows, fmt.Sprintf("| %d | %s | %s | %s | %s |",
 				f.Priority, f.Feature, s.kindLabel(f), s.reposLabel(f),
-				s.areasLabel(f), f.Budget.Estimate.Steps))
+				s.areasLabel(f)))
 		}
 	}
 	if len(rows) == 0 {
@@ -714,8 +707,8 @@ func (s *State) writeBacklog(b *strings.Builder) {
 			"start.\n\n",
 			len(waiting), limit)
 	}
-	fmt.Fprintf(b, "| Pri | Item | Kind | Repositories | Areas | Est. steps |\n"+
-		"|---|---|---|---|---|---|\n")
+	fmt.Fprintf(b, "| Pri | Item | Kind | Repositories | Areas |\n"+
+		"|---|---|---|---|---|\n")
 	for _, r := range rows {
 		fmt.Fprintf(b, "%s\n", r)
 	}

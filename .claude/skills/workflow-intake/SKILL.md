@@ -1,6 +1,6 @@
 ---
 name: workflow-intake
-description: Adds a feature to the workflow queue - checks archived designs for overlap, picks a slug, priority and budget estimate with Jeff, and writes queue/<feature>.yaml. Use when Jeff has a new feature idea, or a session finds a regression main already has and files it as the item's follow-up (attended or not).
+description: Adds a feature to the workflow queue - checks archived designs for overlap, picks a slug and priority with Jeff, and writes queue/<feature>.yaml. Use when Jeff has a new feature idea, or a session finds a regression main already has and files it as the item's follow-up (attended or not).
 ---
 
 # Feature intake
@@ -59,7 +59,7 @@ FLOW-20.
    position: the class order decides where an item can go, `wf new` places
    it as near the asked position as its class and status allow and prints
    where it went, and a new item never goes ahead of an in-progress item of
-   its own class), and an estimate in steps and runs. A fix or follow-up of another item sets
+   its own class). A fix or follow-up of another item sets
    `-follows <item>`: it is then a fix (FLOW-05 class 3) and starts only once
    that item is done.
    When the waiting limit is reached (`dist/wf next` prints it), say so: a
@@ -72,16 +72,11 @@ FLOW-20.
    offer it for anything else, and decline it when asked for anything
    else, saying that the mark is for a security fix and that the limit is
    his to raise (FLOW-05). The mark does not release a hold (FLOW-20).
-   Size guide: small 7 to 9 steps, one run; medium 12 to 18; large 25 or more;
-   a process item 4 steps, one run, plus 1 step for each expected state step
-   (`x4-state`).
-   The runaway check escalates at `runaway_factor` (2) times the step
-   estimate, while the item is open (FLOW-13).
 4. Write it:
 
    ```bash
    dist/wf new -state .dev/workflow -worker human/<name> -feature <slug> \
-     -title "<title>" -priority <n> -estimate-steps <n> -estimate-runs <n> \
+     -title "<title>" -priority <n> \
      -source "<where it came from>" [-follows <item>] \
      [-repos <home>,<other>] [-areas <a>,<b>] [-seams <s>] \
      [-adopts <consumable>@<version>] [-urgent] [-lead host:<name>] \
@@ -167,8 +162,7 @@ apply, with these defaults in place of step 3's agreement:
   `-areas`: `wf new -follows` takes the followed item's repositories and
   areas, for the fix's design to confirm (FLOW-09);
 
-- a feature, `-follows <item>`, a small estimate (7 to 9 steps, one run), and
-  the evidence in `-source` (the failing command or case, and where on `main`
+- a feature, `-follows <item>`, and the evidence in `-source` (the failing command or case, and where on `main`
   it also fails); logs go under `native/` as today;
 - `-priority`: the top of the fixes: the position of the first open class-3
   item (a feature with `follows` set, not yet in implementation); with none,

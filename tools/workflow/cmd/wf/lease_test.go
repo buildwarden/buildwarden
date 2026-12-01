@@ -153,14 +153,12 @@ func openQuestion(f *queue.Feature) {
 }
 
 // TestHostClaimAskedAgain: a machine's claim whose push is rejected because
-// another session pushed an open blocking question, or spent the item's
-// runaway budget, is refused on the new state (exit 4) with the reason; a
-// human's claim in the same situation is claimed again (FLOW-07, FLOW-13).
+// another session pushed an open blocking question is refused on the new
+// state (exit 4) with the reason; a human's claim in the same situation is
+// claimed again (FLOW-07).
 func TestHostClaimAskedAgain(t *testing.T) {
-	spent := func(f *queue.Feature) { f.Budget.Spent.Steps = 18 }
 	for _, c := range []hostClaim{
 		{machineWorker, "host:macos-vz", "blocking question q1", openQuestion},
-		{machineWorker, "host:macos-vz", "runaway budget", spent},
 		{"human/jeff", "human", "", openQuestion},
 	} {
 		t.Run(c.worker+" "+c.want, c.run)

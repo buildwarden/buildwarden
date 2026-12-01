@@ -37,13 +37,13 @@ None.
 
 ## Active
 
-| Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
+| Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps spent |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 68 | detached-prepare-windows-exe | fix (follows project-config-trust) | - | buildwarden/buildwarden | driver-core, driver/hyperv, driver/qemu, book, designs | 2 plan | f2-plan (cloud) | - | - | 3 / 7 |
-| 69 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
-| 70 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
-| 73 | driver-contract | feature | - | buildwarden/buildwarden | undeclared | 1 design | f1-design-r3 (cloud) | - | - | 9 / 30 |
-| 79 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-design-review (human) | - | - | 2 / 9 |
+| 68 | detached-prepare-windows-exe | fix (follows project-config-trust) | - | buildwarden/buildwarden | driver-core, driver/hyperv, driver/qemu, book, designs | 2 plan | f2-plan (cloud) | - | - | 3 |
+| 69 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 |
+| 70 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 |
+| 73 | driver-contract | feature | - | buildwarden/buildwarden | undeclared | 1 design | f1-design-r3 (cloud) | - | - | 9 |
+| 79 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-design-review (human) | - | - | 2 |
 
 ## Workers
 
@@ -119,13 +119,13 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 ## Backlog
 
-| Pri | Item | Kind | Repositories | Areas | Est. steps |
-|---|---|---|---|---|---|
-| 62 | loop-parallel-rule-wording | process | buildwarden/buildwarden | - | 9 |
-| 63 | loop-native-lead | process | buildwarden/buildwarden | - | 12 |
-| 64 | loop-repository | process | buildwarden/buildwarden | - | 10 |
-| 71 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared | 18 |
-| 76 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared | 9 |
-| 77 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared | 7 |
-| 78 | auto-tidy-pull-request | feature | buildwarden/buildwarden | undeclared | 8 |
-| 80 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay | 7 |
+| Pri | Item | Kind | Repositories | Areas |
+|---|---|---|---|---|
+| 62 | loop-parallel-rule-wording | process | buildwarden/buildwarden | - |
+| 63 | loop-native-lead | process | buildwarden/buildwarden | - |
+| 64 | loop-repository | process | buildwarden/buildwarden | - |
+| 71 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared |
+| 76 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared |
+| 77 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared |
+| 78 | auto-tidy-pull-request | feature | buildwarden/buildwarden | undeclared |
+| 80 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay |

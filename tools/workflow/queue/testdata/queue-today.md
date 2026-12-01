@@ -34,12 +34,12 @@ None.
 
 ## Active
 
-| Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
+| Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps spent |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 60 | loop-contract | process | - | buildwarden/buildwarden | - | 3 merge | x3-merge (cloud) | your merge | [#119](https://github.com/buildwarden/buildwarden/pull/119) | 2 / 8 |
-| 61 | loop-parallel | process | - | buildwarden/buildwarden | - | 1 design | x1-design (human, leased to human/jeff) | - | - | 1 / 12 |
-| 64 | seam-specs | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-design-review (human) | - | - | 2 / 30 |
-| 65 | driver-contract | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-design-review (human, leased to human/jeff) | - | - | 5 / 30 |
+| 60 | loop-contract | process | - | buildwarden/buildwarden | - | 3 merge | x3-merge (cloud) | your merge | [#119](https://github.com/buildwarden/buildwarden/pull/119) | 2 |
+| 61 | loop-parallel | process | - | buildwarden/buildwarden | - | 1 design | x1-design (human, leased to human/jeff) | - | - | 1 |
+| 64 | seam-specs | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-design-review (human) | - | - | 2 |
+| 65 | driver-contract | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-design-review (human, leased to human/jeff) | - | - | 5 |
 
 ## Relations
 
@@ -55,7 +55,7 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 ## Backlog
 
-| Pri | Item | Kind | Repositories | Areas | Est. steps |
-|---|---|---|---|---|---|
-| 62 | loop-native-lead | process | buildwarden/buildwarden | - | 4 |
-| 63 | loop-repository | process | buildwarden/buildwarden | - | 10 |
+| Pri | Item | Kind | Repositories | Areas |
+|---|---|---|---|---|
+| 62 | loop-native-lead | process | buildwarden/buildwarden | - |
+| 63 | loop-repository | process | buildwarden/buildwarden | - |
