@@ -4,7 +4,7 @@ priority: 1
 kind: process
 status: in_progress
 round: process
-phase: 3
+phase: 4
 design: docs/design/loop-merged-pr-progress.md
 branch: feat/loop-merged-pr-progress
 areas:
@@ -19,6 +19,7 @@ pr:
   number: 163
   ci: green
   head: 87d7a8a3b2f227e432a539663bd0591efbaf19eb
+  merged: 9795dbe7e31f92702c81df043a9898f452e836a1
 steps:
   - id: x1-design
     phase: 1
@@ -45,6 +46,13 @@ steps:
       expires: null
   - id: x3-merge
     phase: 3
+    affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x4-close
+    phase: 4
     affinity: cloud
     status: pending
     lease:
@@ -166,3 +174,12 @@ history:
   - at: 2026-12-01T06:05:59Z
     by: cloud/20261201T051500Z
     event: entered phase 3 (merge)
+  - at: 2026-12-01T06:16:17Z
+    by: cloud/20261201T061700Z
+    event: buildwarden/buildwarden merged as 9795dbe (FLOW-08)
+  - at: 2026-12-01T06:16:17Z
+    by: cloud/20261201T061700Z
+    event: done x3-merge
+  - at: 2026-12-01T06:16:17Z
+    by: cloud/20261201T061700Z
+    event: entered phase 4 (close)
