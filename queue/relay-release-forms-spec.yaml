@@ -184,8 +184,8 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261201T002405Z-3
-      expires: 2026-12-01T02:55:36.473230343Z
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 3
@@ -612,3 +612,6 @@ history:
   - at: 2026-12-01T00:55:36Z
     by: cloud/20261201T002405Z-3
     event: claimed f7-merge until 2026-12-01T02:55:36Z
+  - at: 2026-12-01T00:56:04Z
+    by: cloud/20261201T002405Z-3
+    event: 'released f7-merge: merge gate 2 fails on the already-merged specs work entry (merged 61d41e6 at f6-merged-1; GitHub deleted feat/relay-release-forms-spec on the merge, so origin/... is none): wf check -step f7-merge re-checks merged work entries; a loop-machinery defect, reported to Jeff'
