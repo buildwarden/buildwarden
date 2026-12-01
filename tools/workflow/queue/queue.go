@@ -1294,6 +1294,9 @@ func (s *State) Problems(f *Feature) []error {
 	if f.PR != nil && f.PR.Head != "" && !commitRe.MatchString(f.PR.Head) {
 		bad("pr.head %q is not a commit id", f.PR.Head)
 	}
+	if f.PR != nil && f.PR.Merged != "" && !commitRe.MatchString(f.PR.Merged) {
+		bad("pr.merged %q is not a commit id", f.PR.Merged)
+	}
 	validateWork(f, bad)
 	s.validateReview(f, bad)
 	if f.Program && f.IsProcess() {

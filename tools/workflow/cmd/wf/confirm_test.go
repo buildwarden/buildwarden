@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,6 +76,14 @@ func TestAttendedConfirmsAMerge(t *testing.T) {
 		f := item(t, dir, c.name)
 		if st, _ := f.Step(c.step); st.Status != "done" || f.Phase != c.phase {
 			t.Fatalf("%s: %s %s, phase %d", c.name, c.step, st.Status, f.Phase)
+		}
+		// The confirmation records the home's merge as pr.merged (D3 of
+		// docs/design/loop-merged-pr-progress.md).
+		merge := gitT(t, work, "log", "-1", "--format=%H", "origin/main",
+			"--grep=Merge pull request #"+strconv.Itoa(f.PR.Number)+" ")
+		if f.PR.Merged == "" || f.PR.Merged != merge {
+			t.Fatalf("%s: pr.merged %q, want the PR's merge %s", c.name, f.PR.Merged,
+				merge)
 		}
 		before := len(events(f))
 		refused(t, dir, c.step+" is already done; nothing to confirm", "done", step...)
