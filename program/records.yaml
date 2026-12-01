@@ -357,3 +357,11 @@
   head: be23c399fe05ca87e321a4bb0b9b50493f1ff838
   ref: '#165'
   note: 'program sync: origin/main 9795dbe merged into program/componentization, clean (no conflict), gate passed, merge commit be23c39'
+- at: 2026-12-01T11:17:02Z
+  by: cloud/20261201T105600Z
+  kind: process-test
+  feature: native-cleanup-done-items
+  repo: buildwarden/buildwarden
+  head: 86ba31f7785d
+  ref: f7e38f8
+  note: 'process test passed at f7e38f8 (FLOW-20): P1 payoff shown, modestly (72 done items, 3 branch escalations, 11 with host steps; each leak is a hand cleanup that decides nothing); P2 no reserved rule touched (native-tick.sh item_done and native_test.go only; the cleanup FLOW-16 already requires); P3 agreed'
