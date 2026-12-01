@@ -79,6 +79,9 @@ None.
 - tag-due buildwarden/buildwarden-specs conformance/v0.3.0-dev.1 at `efe65d0`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T061700Z, 2026-12-01)
 - tag-due buildwarden/buildwarden-specs relay-claim/v0.2.0-dev.1 at `efe65d0`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T061700Z, 2026-12-01)
 - tag-due buildwarden/buildwarden-specs relay-release-forms/v0.1.0-dev.1 at `efe65d0`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T061700Z, 2026-12-01)
+- tag buildwarden/buildwarden-specs conformance/v0.3.0-dev.1 at `efe65d0`: created by native-tag.sh (host:windows-any/windows-desktop.attended-20261201T062253Z, 2026-12-01)
+- tag buildwarden/buildwarden-specs relay-claim/v0.2.0-dev.1 at `efe65d0`: created by native-tag.sh (host:windows-any/windows-desktop.attended-20261201T062253Z, 2026-12-01)
+- tag buildwarden/buildwarden-specs relay-release-forms/v0.1.0-dev.1 at `efe65d0`: created by native-tag.sh (host:windows-any/windows-desktop.attended-20261201T062253Z, 2026-12-01)
 
 ## Active
 
