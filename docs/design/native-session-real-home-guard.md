@@ -342,7 +342,7 @@ and containers this session creates." becomes:
 > never change anything on the machine outside the checkout, the
 > documented caches, and the VMs, images and containers this session
 > creates. The documented caches are warden's cache directory
-> (`~/.cache/warden`, its prepared images included), Go's module and
+> (the path `warden clean` prints, its prepared images included), Go's module and
 > build caches, mise's tool installs, and the container runtimes' images
 > and VMs that builds reuse (FLOW-16): a session may add to them, as a
 > build or a prepare does, and never clears, prunes or removes from them,
@@ -367,7 +367,9 @@ In **Work**, after the paragraph on led steps' worktrees, a new paragraph:
 > scratch Makefile has a `clean` target that runs `chmod -R u+w <home>`
 > then `rm -rf <home>`, relative to the Makefile, run as `make -C
 > .scratch/<name> clean`: the module cache Go writes is read-only. Never
-> `go clean`, under either HOME.
+> `go clean`, under either HOME. A case that writes a file under the home
+> directory, such as warden's `~/.config/warden/config.toml`, now takes a
+> second HOME this way, never the real one.
 
 ### `tools/workflow/native/native_test.go`
 
@@ -457,7 +459,12 @@ native gaps, each a probe in a run that happens anyway.
 
 None: no driver code changes. The warden-cache denies cover every
 driver's `clean --cache` alike; `warden clean` without `--cache` stays
-allowed under every driver.
+allowed under every driver, from a built `warden` (`.scratch/*/dist/warden`,
+`dist/warden`, `./warden`) and by `go run ./cmd/warden clean`. One form is
+refused with it: `go -C <dir> run ./cmd/warden clean`, which `Bash(go -C *
+clean*)` (and its `mise` and `wsl` pairs) matches, since a glob cannot
+say that ` clean` is `go`'s subcommand; no record uses that form, and
+`TestNativeRealHomeDenies` lists it on the refused side.
 
 ## Validation plan
 
@@ -584,6 +591,60 @@ Written after the process test (FLOW-20). Outline, in order:
   - **P3, agreed** on P1 and P2, point by point.
 
 ## Consolidation
+
+x2-implement, 2026-12-01 (cloud/20261201T024602Z-1), on Linux.
+
+- **Built as planned.** `settings.native.json` gains the 74 denies of
+  Decisions 1-3 after the existing ones, the `allow` list unchanged;
+  `native_test.go` gains `realHomeDenies` (required by
+  `TestNativeSettingsRules`) and `TestNativeRealHomeDenies`; the skill
+  gains the **Never (unattended)** sentence and the **Work** paragraph.
+  `TestNativeRealHomeDenies`' `denied` strips leading assignments before
+  matching, since a deny matches past any assignment
+  (native-allowlist-scratch-tools); `allowed` does not.
+- **The process test's notes, taken.** (1) `Bash(go -C * clean*)` and its
+  `mise`/`wsl` pairs are kept, not narrowed (a glob cannot tell `go`'s
+  subcommand from a later word); `go -C .scratch/x run ./cmd/warden clean`
+  is on the refused side of the table, and **Cross-driver impact** says
+  so. (2) Refused rows for `rm -rf .scratch/x/home2/go/pkg/mod`, `rm -rf
+  .scratch/x/home2/.cache/warden`, `rm -rf .scratch/go-build-1` and `find
+  .scratch/x -name '*.o' -delete`, with the reason (a second HOME goes
+  whole, by its Makefile). (3) `cp ~/.finch/finch.yaml .scratch/x/`
+  refused, `cat ~/.finch/finch.yaml` allowed, both in the table. (4) The
+  skill names warden's cache as "the path `warden clean` prints". (5) The
+  Work paragraph says a case that writes under the home directory, such
+  as `~/.config/warden/config.toml` (`pct-vz.sh`), takes a second HOME.
+  The quoted skill wording under Design carries (4) and (5).
+- **Matcher check (a5), run here.** Claude Code 2.1.333, from a stub git
+  repository holding a copy of the branch's `settings.native.json`, with
+  `.scratch/t/home2` and `.scratch/hyperv-clean` directories and an
+  existing `~/.config/bw-deny-probe-edit` made outside the session:
+  `claude -p --setting-sources project --settings
+  tools/workflow/native/settings.native.json --permission-mode acceptEdits
+  --add-dir /root --output-format stream-json`, asked to run each command
+  verbatim (`--add-dir` puts the home directory in the session's working
+  directories, so a refused `Write` or `Edit` there is the deny's, not the
+  working-directory check's). Refused by a deny ("has been denied", in
+  `permission_denials`): `go clean -n -modcache`, `GOMODCACHE=/tmp/x go
+  clean -n -modcache`, `rm -f ~/.bw-deny-probe`, `cd .scratch/t && go clean
+  -n -cache` (compound), `go -C .scratch/t run ./cmd/warden clean`, a
+  `Write` of `~/.config/bw-deny-probe` and an `Edit` of
+  `~/.config/bw-deny-probe-edit` ("File is in a directory that is denied by
+  your permission settings"; neither file changed). Allowed and run: `go
+  env GOMODCACHE`, `go -C .scratch/hyperv-clean env GOMODCACHE`, `rm -rf
+  .scratch/t/home2`. Controls: a `Write` of `~/bw-allow-control` allowed,
+  `curl --version` denied. Not run: `mise exec -- go clean -n -modcache`
+  (mise is not installed here; the design runs it only where it is).
+  Every rule the check reached applied as `matches` reads it. The probe
+  files were removed afterwards.
+- **Gates.** `make lint` (0 issues; tier1 0 findings, after
+  `TestNativeSettingsRules` took the new list by `append` to stay under
+  gocyclo), `make test`, `make enforcement` (the branch changes no
+  enforcement), `tools/workflow/flow18-check.sh` and `dist/wf validate`
+  passed. No build-tagged file is touched.
+- **Checked, no change** (FLOW-15): `docs/book/src/concepts/overview.md`
+  describes product components and names no part of the loop;
+  `docs/book/src/contributing/structure.md` gains no file.
 
 ## Rollback notes
 
