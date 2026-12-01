@@ -1,11 +1,10 @@
 feature: container-subnet-cross-home-race
 title: Container builds under two HOMEs sharing one runtime can get the same subnet
-priority: 6
 follows: driver-contract
 trunk: main
-status: in_progress
+status: done
 round: feature
-phase: 7
+phase: 8
 design: docs/design/container-subnet-cross-home-race.md
 branch: feat/container-subnet-cross-home-race
 areas:
@@ -146,7 +145,14 @@ steps:
   - id: f7-merge
     phase: 7
     affinity: cloud
-    status: pending
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: f8-close
+    phase: 8
+    affinity: cloud
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -155,7 +161,7 @@ budget:
     runs: 1
     steps: 24
   spent:
-    runs: 6
+    runs: 7
     steps: 17
 questions:
   - id: a1
@@ -434,3 +440,18 @@ history:
   - at: 2026-12-01T00:04:12Z
     by: cloud/20261130T234626Z-2
     event: entered phase 7 (merge)
+  - at: 2026-12-01T00:24:15Z
+    by: cloud/20261201T002405Z-2
+    event: done f7-merge
+  - at: 2026-12-01T00:24:15Z
+    by: cloud/20261201T002405Z-2
+    event: entered phase 8 (close)
+  - at: 2026-12-01T00:24:15Z
+    by: cloud/20261201T002405Z-2
+    event: claimed f8-close until 2026-12-01T02:24:15Z
+  - at: 2026-12-01T00:24:16Z
+    by: cloud/20261201T002405Z-2
+    event: done f8-close
+  - at: 2026-12-01T00:24:16Z
+    by: cloud/20261201T002405Z-2
+    event: closed; feature done
