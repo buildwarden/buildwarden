@@ -90,6 +90,7 @@ None.
 - process-test **native-cleanup-done-items** buildwarden/buildwarden f7e38f8 at `86ba31f`: process test passed at f7e38f8 (FLOW-20): P1 payoff shown, modestly (72 done items, 3 branch escalations, 11 with host steps; each leak is a hand cleanup that decides nothing); P2 no reserved rule touched (native-tick.sh item_done and native_test.go only; the cleanup FLOW-16 already requires); P3 agreed (cloud/20261201T105600Z, 2026-12-01)
 - assumed **native-cleanup-done-items** q1,q2,q3: q1 read both queue paths in the shell; q2 native validation tracked (macbook, windows backlog); q3 process test, not Jeff's review: the recommended answers, supported by the process test at f7e38f8 (cloud/20261201T105600Z, 2026-12-01)
 - tag-due buildwarden/buildwarden v0.7.0-dev.5 at `be23c39`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T105600Z, 2026-12-01)
+- tag buildwarden/buildwarden v0.7.0-dev.5 at `be23c39`: created by native-tag.sh (host:macos-vz/macbook.20261201T124005Z, 2026-12-01)
 
 ## Active
 

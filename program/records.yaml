@@ -378,3 +378,10 @@
   head: be23c399fe05ca87e321a4bb0b9b50493f1ff838
   ref: v0.7.0-dev.5
   note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-12-01T12:40:27Z
+  by: host:macos-vz/macbook.20261201T124005Z
+  kind: tag
+  repo: buildwarden/buildwarden
+  head: be23c399fe05ca87e321a4bb0b9b50493f1ff838
+  ref: v0.7.0-dev.5
+  note: created by native-tag.sh
