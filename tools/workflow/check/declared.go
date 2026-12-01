@@ -59,21 +59,13 @@ func (fm *Front) ruleIDs() []string {
 	return out
 }
 
-// rulePaths are the paths of the design's rule_changes.
-func (fm *Front) rulePaths() []string {
-	var out []string
-	for _, rc := range fm.RuleChanges {
-		out = append(out, rc.Paths...)
-	}
-	return out
-}
-
 // Declarations reads what the item's design declares on its branch, for wf
 // declare to copy into the queue (FLOW-02), with the commit it was read at.
-// It also reads what an agent's widening is judged in: the design at the
-// commit its last approval names, since the branch is what the agent edits.
-// A design whose review was skipped has no approved commit and is read on the
-// branch. With neither an approval nor a skip, Within is empty.
+// It also reads what an agent's added driver's area is judged in: the
+// design at the commit its last approval or approved amendment names, since
+// the branch is what the agent edits. A design whose review was skipped has
+// no approved commit and is read on the branch. With neither an approval nor
+// a skip, Within is empty.
 func Declarations(env Env, f *queue.Feature) (queue.Declaration, error) {
 	c := newChecker(env, f)
 	commit, err := c.git("rev-parse", "--short", "refs/heads/"+f.Branch)
@@ -103,10 +95,9 @@ func Declarations(env Env, f *queue.Feature) (queue.Declaration, error) {
 		}
 	}
 	within := func(fm *Front) queue.Within {
-		return queue.Within{Areas: fm.Areas, Drivers: fm.Drivers, Surfaces: fm.Surfaces,
-			RulePaths: fm.rulePaths()}
+		return queue.Within{Areas: fm.Areas, Drivers: fm.Drivers}
 	}
-	switch base, ok := lastApproval(d, f.IsProcess()); {
+	switch base, ok := baseline(d, f); {
 	case ok:
 		prev, err := c.loadDesign(base)
 		if err != nil {
@@ -302,8 +293,8 @@ func (c *checker) declaredStill() {
 	}
 	diffs := c.queueDiffers(&d.Front, true)
 	if len(diffs) > 0 {
-		c.add(queueMatches, false, "%s: widen with wf declare inside the approved "+
-			"design, or back to Design (FLOW-06)", strings.Join(diffs, "; "))
+		c.add(queueMatches, false, "%s: run wf declare, which copies an added area "+
+			"and names what is Jeff's to change (FLOW-06)", strings.Join(diffs, "; "))
 		return
 	}
 	c.add(queueMatches, true, "as declared at %s", c.f.Declared)

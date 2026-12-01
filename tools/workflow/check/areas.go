@@ -55,9 +55,9 @@ func (c *checker) insideAreas() {
 		}
 	}
 	if len(outside) > 0 {
-		c.add(name, false, "outside the declared areas %v: %s: widen with wf "+
-			"declare when the approved design covers the area, otherwise back to "+
-			"Design (FLOW-06)", areas, strings.Join(outside, ", "))
+		c.add(name, false, "outside the declared areas %v: %s: add the area "+
+			"to the design and run wf declare (FLOW-06)", areas,
+			strings.Join(outside, ", "))
 		return
 	}
 	c.add(name, true, "every changed path is in %v", areas)

@@ -64,10 +64,10 @@ func TestApprovalsAreEntryScoped(t *testing.T) {
 		if got := approvals(d, false); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: approvals = %v, want %v", tc.name, got, tc.want)
 		}
-		last, ok := lastApproval(d, false)
+		last, ok := baseline(d, &queue.Feature{})
 		if want := len(tc.want) > 0; ok != want ||
 			(ok && last != tc.want[len(tc.want)-1]) {
-			t.Errorf("%s: lastApproval = %q, %v", tc.name, last, ok)
+			t.Errorf("%s: baseline = %q, %v", tc.name, last, ok)
 		}
 	}
 }
@@ -120,5 +120,112 @@ func TestLatestApprovalIsTheLastEntrys(t *testing.T) {
 	if d.Within.Commit != second {
 		t.Errorf("the declaration's approved design: %q, want r2's %q", d.Within.Commit,
 			second)
+	}
+}
+
+// TestAmendmentMovesTheBaseline: an Amendment bullet of Jeff's that carries
+// `approved at <sha>` moves the commit the design is compared with, only
+// after the newest approving review, and is not an approval a seeded review
+// counts (FLOW-06, FLOW-19).
+func TestAmendmentMovesTheBaseline(t *testing.T) {
+	for _, tc := range []struct {
+		name, review, want string
+		approvals          int
+	}{
+		{"an agent's amendment names no commit",
+			"- r1: approved at `aaa1111`.\n- Amendment, 2026-12-01: areas +cli.\n",
+			"aaa1111", 1},
+		{"Jeff's amendment",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: seams +relay-claim (q3), approved at\n" +
+				"  `bbb2222`.\n", "bbb2222", 1},
+		{"the last amendment",
+			"- r1: approved at `aaa1111`.\n" +
+				"- **Amendment, 2026-12-01:** q3, approved at `bbb2222`.\n" +
+				"- Amendment, 2026-12-02: q4, approved at `ccc3333`.\n", "ccc3333", 1},
+		{"a later review",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n" +
+				"- r2: approved at `ccc3333`.\n", "ccc3333", 2},
+		{"a later review that approves nothing",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n" +
+				"- r2: changes requested.\n", "bbb2222", 1},
+		{"no review", "- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n", "", 0},
+		{"an agent's amendment that cites the approval moves nothing back",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n" +
+				"- Amendment, 2026-12-02: areas +relay (q3), which the design\n" +
+				"  approved at `aaa1111` did not declare.\n", "bbb2222", 1},
+		{"an amendment that names no question is not Jeff's",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: approved at `bbb2222`.\n", "aaa1111", 1},
+		{"nor is one whose question is open, or is not blocking",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: q5, approved at `bbb2222`.\n" +
+				"- Amendment, 2026-12-01: q6, approved at `ccc3333`.\n" +
+				"- Amendment, 2026-12-01: q7, approved at `ddd4444`.\n", "aaa1111", 1},
+		{"a process test's line is not Jeff's",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment: process test passed at `bbb2222`.\n", "aaa1111", 1},
+	} {
+		d, err := ParseDesign(design+"\n## Design review\n\n"+tc.review, tmpl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := baseline(d, &queue.Feature{Questions: []queue.Question{
+			{ID: "q3", Kind: "blocking", Status: "answered"},
+			{ID: "q4", Kind: "blocking", Status: "answered"},
+			{ID: "q5", Kind: "blocking", Status: "open"},
+			{ID: "q6", Kind: "assumed", Status: "confirmed"},
+		}})
+		if got != tc.want || ok != (tc.want != "") {
+			t.Errorf("%s: baseline = %q, %v, want %q", tc.name, got, ok, tc.want)
+		}
+		if n := len(approvals(d, false)); n != tc.approvals {
+			t.Errorf("%s: %d approvals, want %d", tc.name, n, tc.approvals)
+		}
+	}
+}
+
+// TestPlanGateAfterJeffsAmendment: the Plan gate compares the design with
+// the commit Jeff's amendment names, so a seam his answer added in place
+// passes it, and a seam added after it does not (FLOW-06, FLOW-19).
+func TestPlanGateAfterJeffsAmendment(t *testing.T) {
+	work := repo(t, ruled)
+	env := here(work)
+	f := demo(2)
+	f.DesignReview = "required"
+	f.Steps = []queue.Step{{ID: "f2-design-review", Phase: 2, Status: "done"},
+		{ID: "f2-plan", Phase: 2, Needs: []string{"f2-design-review"}}}
+	first := commit(t, work, ruled+"\n<!-- as approved -->\n")
+	review := "\n## Design review\n\n- r1: approved at `" + first + "`.\n"
+	seams := strings.Replace(ruled, "seams: []", "seams: [relay-claim]", 1)
+	amended := commit(t, work, seams+review)
+	f.RulesChanged, f.Seams = []string{"TEST-09"}, []string{"relay-claim"}
+	if got := failures(Phase(env, f)); !strings.Contains(got, "seams [] -> [relay-claim]") {
+		t.Fatalf("a seam added with no amendment: %q", got)
+	}
+	review += "- Amendment, 2026-12-01: seams +relay-claim (q1), approved at `" + amended +
+		"`.\n"
+	commit(t, work, seams+review)
+	if got := failures(Phase(env, f)); !strings.Contains(got, "seams [] -> [relay-claim]") {
+		t.Fatalf("an amendment whose question the queue does not hold as answered: %q", got)
+	}
+	f.Questions = []queue.Question{{ID: "q1", Kind: "blocking", Status: "answered",
+		Question: "seams +relay-claim?", Options: []string{"yes", "no"}, Recommended: "yes",
+		Answer: "yes"}}
+	if rs := Phase(env, f); !OK(rs) {
+		t.Fatalf("the Plan gate after Jeff's amendment: %s", failures(rs))
+	}
+	d, err := Declarations(env, f)
+	if err != nil || d.Within.Commit != amended {
+		t.Fatalf("the declaration's approved design: %+v, %v", d.Within, err)
+	}
+	commit(t, work, strings.Replace(seams, "[relay-claim]", "[relay-claim, collector]", 1)+
+		review)
+	if got := failures(Phase(env, f)); !strings.Contains(got,
+		"changed since the approval at "+amended) {
+		t.Fatalf("a seam added after the amendment: %q", got)
 	}
 }

@@ -273,8 +273,8 @@ command writes the history line, and the digest lists it under **Moved**.
   queue history.
 - A failure: attach the logs under `native/<host>/<date>/` on the workflow
   branch. If the feature's branch causes it, release the step with the
-  failure as the reason and return the feature with `dist/wf back`, to
-  Design for a design gap or Implement for a bug (FLOW-06, FLOW-09).
+  failure as the reason and return the feature to Implement with
+  `dist/wf back -to 3`, where FLOW-06 sorts what the fix needs (FLOW-09).
 - A regression `main` already has (it fails on `main` too, side findings
   included): file it at once as the feature's follow-up by the
   `workflow-intake` skill's follow-up path, attended or not, and name it in

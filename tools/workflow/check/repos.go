@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -240,11 +241,13 @@ func (c *checker) fastGate() {
 	for _, argv := range p.FastGate {
 		c.command(argv)
 	}
+	c.platformGate(p.PlatformGate)
 }
 
-// command runs one fast-gate command in the checkout.
-func (c *checker) command(argv []string) {
-	name := strings.Join(argv, " ")
+// command runs one fast-gate command in the checkout, with env added to
+// the environment and to the result's name.
+func (c *checker) command(argv []string, env ...string) {
+	name := strings.Join(append(slices.Clone(env), argv...), " ")
 	if len(argv) == 0 {
 		c.add("fast gate (LOOP-01)", false, "an empty command in fast_gate")
 		return
@@ -255,6 +258,7 @@ func (c *checker) command(argv []string) {
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = c.dir()
+	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	tail := string(out)
 	if len(tail) > 2000 {

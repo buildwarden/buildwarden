@@ -32,7 +32,10 @@ type Profile struct {
 	// FastGate is the commands run in the checkout, each an argv that must
 	// exit 0 (FLOW-03, FLOW-17).
 	FastGate [][]string `yaml:"fast_gate"`
-	Impact   struct {
+	// PlatformGate is the command the fast gate also runs for another
+	// platform's build-tagged files; absent, none.
+	PlatformGate PlatformGate `yaml:"platform_gate"`
+	Impact       struct {
 		// Keys are the front-matter keys the component adds to the loop's.
 		Keys []string `yaml:"keys"`
 		// Values restricts a key to the values listed for it.

@@ -25,6 +25,11 @@ func TestProfileFileHere(t *testing.T) {
 	if !reflect.DeepEqual(p.FastGate, [][]string{{"make", "lint"}, {"make", "test"}}) {
 		t.Errorf("fast_gate %v", p.FastGate)
 	}
+	if !reflect.DeepEqual(p.PlatformGate, PlatformGate{
+		GOOS: []string{"linux", "windows", "darwin"}, Command: []string{"make", "lint"},
+	}) {
+		t.Errorf("platform_gate %+v", p.PlatformGate)
+	}
 	if !reflect.DeepEqual(p.Impact.Values["security_boundary"],
 		[]string{"none", "host-env", "env-relay", "env-beyond"}) {
 		t.Errorf("security_boundary values %v", p.Impact.Values)

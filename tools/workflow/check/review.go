@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
 // approvedRe finds an approval in the design's Design review section: each
@@ -35,8 +37,14 @@ var entryHeadRe = regexp.MustCompile(`^(?:Re-review\s+)?r\d+\b`)
 // not one, and a process test's line is one only for a process item
 // (FLOW-20).
 func approvals(d *Design, process bool) []string {
-	var out []string
-	for _, b := range reviewBullets(d.Sections["Design review"]) {
+	out, _ := approvalEntries(d, process)
+	return out
+}
+
+// approvalEntries returns approvals' commits and, with them, the index of
+// the last approving entry among the section's top-level bullets.
+func approvalEntries(d *Design, process bool) (out []string, last int) {
+	for i, b := range reviewBullets(d.Sections["Design review"]) {
 		b = ruleApprovedRe.ReplaceAllString(b, "")
 		if !entryHeadRe.MatchString(bulletHead(b)) {
 			continue
@@ -46,12 +54,12 @@ func approvals(d *Design, process bool) []string {
 				continue
 			}
 			if !citedEarlier(out, m[2]) {
-				out = append(out, m[2])
+				out, last = append(out, m[2]), i
 				break
 			}
 		}
 	}
-	return out
+	return out, last
 }
 
 // citedEarlier reports whether an earlier entry recorded sha, a citation and not
@@ -65,13 +73,53 @@ func citedEarlier(earlier []string, sha string) bool {
 	return false
 }
 
-// lastApproval returns the newest review entry's approval.
-func lastApproval(d *Design, process bool) (string, bool) {
-	a := approvals(d, process)
+// amendmentHeadRe matches the head of an amendment's bullet in the Design
+// review section (FLOW-06).
+var amendmentHeadRe = regexp.MustCompile(`(?i)^amendment\b`)
+
+// questionRe finds the question ids a bullet names.
+var questionRe = regexp.MustCompile(`\bq\d+\b`)
+
+// baseline returns the commit the design is compared with since its
+// approval (FLOW-19): the newest review entry's approval, or the commit a
+// later amendment of Jeff's names, an `Amendment` bullet of the Design
+// review section that carries `approved at <sha>` (FLOW-06). An amendment
+// is not a review: it moves the baseline only once a review has approved
+// the design, and it is no approval that a seeded review counts. It is
+// Jeff's only when it names a blocking question the queue file holds as
+// answered, since agents write Amendment bullets too; and a commit a
+// review entry already recorded is a citation, which moves nothing.
+func baseline(d *Design, f *queue.Feature) (string, bool) {
+	a, last := approvalEntries(d, f.IsProcess())
 	if len(a) == 0 {
 		return "", false
 	}
-	return a[len(a)-1], true
+	base := a[len(a)-1]
+	for i, b := range reviewBullets(d.Sections["Design review"]) {
+		if i <= last || !amendmentHeadRe.MatchString(bulletHead(b)) ||
+			!answeredIn(f, questionRe.FindAllString(b, -1)) {
+			continue
+		}
+		for _, m := range approvedRe.FindAllStringSubmatch(b, -1) {
+			if strings.HasPrefix(strings.ToLower(m[1]), "approved") &&
+				!citedEarlier(a, m[2]) {
+				base = m[2]
+				break
+			}
+		}
+	}
+	return base, true
+}
+
+// answeredIn reports whether one of ids is a blocking question the item's
+// queue file holds as answered.
+func answeredIn(f *queue.Feature, ids []string) bool {
+	for _, q := range f.Questions {
+		if q.Kind == "blocking" && q.Status == "answered" && slices.Contains(ids, q.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 // reviewBullets splits a Design review section into its top-level bullets,
@@ -164,11 +212,14 @@ func (c *checker) reviewed() {
 		"%d approvals recorded in Design review, %d reviews seeded", got, want)
 }
 
-// approvalDelta is the Plan gate's guard (FLOW-19): planning leaves the
-// design's impact fields and rule_changes as its last approval left them, so
-// Plan cannot widen the design past its review. A skipped review has no
-// approval to compare;
-// skipValid rechecks it, and reviewed reports a missing approval.
+// approvalDelta is the Plan gate's guard (FLOW-19): planning leaves what the
+// review decided as its last approval, or Jeff's amendment since, left it:
+// seams, security_boundary, alters_relationships, the blocking hosts, repos
+// and which rules change. Areas, surfaces, drivers, rules and the paths of
+// a feature's rule change are amended in place (FLOW-06) and are not
+// compared. A
+// skipped review has no approval to compare; skipValid rechecks it, and
+// reviewed reports a missing approval.
 func (c *checker) approvalDelta() {
 	const name = "design unchanged since its approval (FLOW-19)"
 	if c.f.DesignReview == "skip" {
@@ -179,7 +230,7 @@ func (c *checker) approvalDelta() {
 		c.add(name, false, "%v", err)
 		return
 	}
-	base, ok := lastApproval(d, c.f.IsProcess())
+	base, ok := baseline(d, c.f)
 	if !ok {
 		return
 	}
@@ -192,18 +243,22 @@ func (c *checker) approvalDelta() {
 	if diff := impactDelta(&prev.Front, &d.Front); diff != "" {
 		diffs = append(diffs, diff)
 	}
-	diffs = append(diffs, ruleChangesDelta(prev, d)...)
+	diffs = append(diffs, ruleChangesDelta(prev, d, c.f.IsProcess())...)
 	if len(diffs) > 0 {
-		c.add(name, false, "changed since the approval at %s, a design change for Design "+
-			"(FLOW-06): %s", base, strings.Join(diffs, "; "))
+		c.add(name, false, "changed since the approval at %s: restore it; a repository "+
+			"or a rule change is a return to Design, and the rest is Jeff's, asked "+
+			"with wf declare -ask (FLOW-06): %s", base, strings.Join(diffs, "; "))
 		return
 	}
-	c.add(name, true, "impact fields and rule_changes as approved at %s", base)
+	c.add(name, true, "seams, security_boundary, alters_relationships, blocking "+
+		"hosts, repos and the rules changed as approved at %s", base)
 }
 
 // ruleChangesDelta lists how d's rule_changes differ from the approved
-// design's.
-func ruleChangesDelta(approved, d *Design) []string {
+// design's: the rule and the kind of change, which the review approved by
+// name. A feature's paths are amended in place (FLOW-06). With paths set,
+// for a process item, they are compared too: its process test read them.
+func ruleChangesDelta(approved, d *Design, paths bool) []string {
 	then := map[string]RuleChange{}
 	for _, rc := range approved.Front.RuleChanges {
 		then[rc.Rule] = rc
@@ -212,7 +267,8 @@ func ruleChangesDelta(approved, d *Design) []string {
 	now := map[string]bool{}
 	for _, rc := range d.Front.RuleChanges {
 		now[rc.Rule] = true
-		if was, ok := then[rc.Rule]; !ok || !sameRuleChange(was, rc) {
+		if was, ok := then[rc.Rule]; !ok || was.Change != rc.Change ||
+			(paths && !sameSet(was.Paths, rc.Paths)) {
 			out = append(out, fmt.Sprintf("rule_changes %s added or changed", rc.Rule))
 		}
 	}
@@ -222,10 +278,6 @@ func ruleChangesDelta(approved, d *Design) []string {
 		}
 	}
 	return out
-}
-
-func sameRuleChange(a, b RuleChange) bool {
-	return a.Rule == b.Rule && a.Change == b.Change && sameSet(a.Paths, b.Paths)
 }
 
 // skipValid applies the FLOW-19 criteria for skipping a design review. A
@@ -256,7 +308,7 @@ func (c *checker) skipValid(d *Design) {
 		}
 	}
 	base := c.trunk()
-	if last, ok := lastApproval(d, c.f.IsProcess()); ok {
+	if last, ok := baseline(d, c.f); ok {
 		base = last
 		prev, err := c.loadDesign(base)
 		if err != nil {
@@ -304,10 +356,10 @@ func impactOf(fm *Front) string {
 	return ""
 }
 
-// impactDelta returns how the impact fields, and repos and areas, changed
-// between two versions of a design, or "". The review is where the human
-// confirms what an item may run beside, so a change to its repositories or
-// areas since the approval is a design change like a changed seam (FLOW-19).
+// impactDelta returns how the impact fields and repos changed between two
+// versions of a design, or "": what only Jeff changes after an approval
+// (FLOW-06, FLOW-19). Areas are not compared: an agent may add one, and wf
+// declare refuses one removed.
 func impactDelta(was, now *Front) string {
 	var out []string
 	if ptr(was.Alters) != ptr(now.Alters) {
@@ -328,10 +380,6 @@ func impactDelta(was, now *Front) string {
 	// The first repository is the item's home, so the order counts.
 	if !slices.Equal(was.Repos, now.Repos) {
 		out = append(out, fmt.Sprintf("repos %v -> %v", was.Repos, now.Repos))
-	}
-	if !sameAreas(was.Areas, now.Areas) {
-		out = append(out, fmt.Sprintf("areas %s -> %s", areasText(was.Areas),
-			areasText(now.Areas)))
 	}
 	return strings.Join(out, "; ")
 }
