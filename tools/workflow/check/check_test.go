@@ -1205,3 +1205,34 @@ func TestGuideNoChangeLine(t *testing.T) {
 		}
 	}
 }
+
+// TestPRCommitsSubjectOnly: a trunk commit names pull request 7 only by its
+// subject as GitHub writes a merge ("Merge pull request #7 ...") or a squash
+// ("... (#7)"); a mention in the body, elsewhere in the subject, or of #70
+// does not count (FLOW-08).
+func TestPRCommitsSubjectOnly(t *testing.T) {
+	work := repo(t, design)
+	git(t, work, "checkout", "-q", "main")
+	for _, msg := range []string{
+		"Fix a thing\n\nFollows (#7) and Merge pull request #7 from o/x",
+		"Revert (#7) partly",
+		"Merge pull request #70 from o/x",
+		"Squashed (#70)",
+		"Merge pull request #7 from o/feat/demo",
+		"Squashed demo (#7)",
+	} {
+		git(t, work, "commit", "-q", "--allow-empty", "-m", msg)
+	}
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "fetch", "-q", "origin")
+	c := newChecker(here(work), demo(7))
+	var subjects []string
+	for _, l := range c.prCommits(7) {
+		_, s, _ := strings.Cut(l, " ")
+		subjects = append(subjects, s)
+	}
+	if got := strings.Join(subjects, "|"); got !=
+		"Squashed demo (#7)|Merge pull request #7 from o/feat/demo" {
+		t.Errorf("prCommits(7) subjects %q", got)
+	}
+}

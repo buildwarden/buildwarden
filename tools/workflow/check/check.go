@@ -643,14 +643,25 @@ func (c *checker) merged() {
 }
 
 // prCommits are the trunk's commits whose subject names pull request
-// number, as a merge commit or a squash writes it: "%h %s" each.
+// number as GitHub writes it, "%h %s" each: a merge commit's subject starts
+// "Merge pull request #N ", a squash's ends "(#N)". A mention in a
+// message's body, or elsewhere in a subject, does not count: git log --grep
+// matches any line, so it only narrows what the subject is read from.
 func (c *checker) prCommits(number int) []string {
 	out, _ := c.git("log", c.trunk(), "--format=%h %s", "-E",
 		fmt.Sprintf("--grep=(Merge pull request |\\()#%d([^0-9]|$)", number))
 	if out == "" {
 		return nil
 	}
-	return strings.Split(out, "\n")
+	subject := regexp.MustCompile(fmt.Sprintf(`^(Merge pull request #%d( |$)|.*\(#%d\)$)`,
+		number, number))
+	var commits []string
+	for _, l := range strings.Split(out, "\n") {
+		if _, s, _ := strings.Cut(l, " "); subject.MatchString(s) {
+			commits = append(commits, l)
+		}
+	}
+	return commits
 }
 
 // mergeCommit is the commit a confirmed merge is recorded by: the PR's
