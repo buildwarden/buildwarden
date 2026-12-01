@@ -130,3 +130,6 @@ history:
   - at: 2026-12-01T14:31:29Z
     by: cloud/20261201T143100Z
     event: claimed x2-refresh until 2026-12-01T16:31:29Z
+  - at: 2026-12-01T14:37:36Z
+    by: cloud/20261201T143100Z
+    event: 'failed x2-refresh at 5fb486e15eb2: done-when PR open with CI green (FLOW-11)'
