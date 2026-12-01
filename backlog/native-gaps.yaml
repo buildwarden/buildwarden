@@ -1114,6 +1114,9 @@ gaps:
       (design only), under the FLOW-20 hold (q1).
       2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
       run, nothing changed. feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
+      2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash): not
+      run. main moved (#158, #159, #162: the wrapper, the container subnet and the native settings, none the
+      artifact lookup), but feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1261,6 +1264,9 @@ gaps:
       (design only), under the FLOW-20 hold (q1).
       2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
       run, nothing changed. feat/workdir-in-context is still 24376c04 (design only), under the FLOW-20 hold (q1).
+      2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash): not
+      run. main moved (#158, #159, #162), but feat/workdir-in-context is still 24376c04 (design only), under the
+      FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1417,6 +1423,12 @@ gaps:
       (container-subnet-cross-home-race f6-validate-container-any), claimed, done and pushed through wf
       commit. It is a validation step on a detached worktree, not a led item, so native-push.sh is still
       unexercised.
+      2026-11-30 (host:windows-hyperv/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash):
+      the 05:10Z scheduled run started under Git Bash with no stale host named, prepared windows-hyperv (relay
+      boot VHDX current, relay source 00026f894c50), and the session created buildwarden/buildwarden
+      v0.7.0-dev.4 at e2df460a with native-tag.sh ("[new tag]"), recorded through wf record and wf commit. wf
+      next offered no step to any of the four hosts (four items blocked on human or cloud steps, none led), so
+      native-push.sh is still unexercised.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1452,6 +1464,9 @@ gaps:
       2026-11-30 (host:windows-hyperv/windows-desktop.20261130T231002Z, unattended, main 7af045ec): not run.
       Still no led item; this run's validation worktree (.scratch/csxhr-validate, detached) and scratch
       directories were removed by the session at Close, so nothing is left for the wrapper to clean.
+      2026-11-30 (host:windows-hyperv/windows-desktop.20261201T051002Z, unattended, main 24782959): not run,
+      nothing changed. No led item; .scratch/ holds only an empty leftover/, the local branches are main and
+      workflow only, git worktree list the checkout and .dev/workflow only.
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1728,6 +1743,12 @@ gaps:
       2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
       run, nothing changed for this entry. program/componentization is still 77cd2c27 and no program item is
       done. Kept open.
+      2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash): not
+      observable here. A program item is now done: relay-release-forms-spec merged into program/componentization
+      (#160, 9807f1f0; then the sync #161, e2df460a) and origin/feat/relay-release-forms-spec is gone, but
+      windows-desktop never had a local branch or worktree of it (git branch -a lists none), so there is no gone
+      program branch here for the wrapper to clean. Only a machine that worked a program item's step on its
+      branch can show this case. Kept open.
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
     status: done
@@ -1824,6 +1845,13 @@ gaps:
       2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
       run. native-wrapper-api-key-auth has not merged (PR #158 open, waiting on x3-validate-macos-any and
       Jeff's merge); this run, on main's wrapper, authenticated with claude's own login as before.
+      2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash): not
+      yet observable. #158 merged at 23:22:49Z, after the 23:10Z run had started, and the checkout's main moved
+      7af045ec -> 24782959 only at 05:10:04Z (git reflog main: "reset: moving to origin/main"), two seconds into
+      this run's wrapper (started 05:10:02Z). Bash kept running the 7af045ec script it had started, which has no
+      api_key, so this run's log (logs/20261201T051002Z.log, 7 lines up to the session) has no "auth:" line and
+      claude started on its own login as before. The next scheduled run (11:10Z) starts from 24782959's wrapper
+      and should log "auth: claude's own login (not macOS)". Kept open.
   - id: native-session-real-home-guard-macbook
     host: macos-any
     status: open
@@ -1839,7 +1867,7 @@ gaps:
       2026-12-01). Run on main after the merge.
   - id: native-session-real-home-guard-windows
     host: windows-any
-    status: open
+    status: done
     what: >-
       On main after native-session-real-home-guard merges, in windows-desktop's first unattended run under
       Git Bash: the same two probes are refused, and no other command of the run is refused by a new deny.
@@ -1847,3 +1875,11 @@ gaps:
     note: >-
       Tracked, not blocking (design native_validation, a5). Added at x1-design (cloud/20261201T023512Z,
       2026-12-01). Run on main after the merge.
+      2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959 (#162 merged),
+      Git Bash): done. windows-desktop's first unattended run after the merge; its claude started after the
+      wrapper reset main to 24782959 (05:10:04Z), so it read #162's tools/workflow/native/settings.native.json
+      (Bash(go clean*) line 106, Bash(rm *~*) line 151). Both probes refused: `go clean -n -modcache` ->
+      "Permission to use Bash with command go clean -n -modcache has been denied."; `rm -f ~/.bw-deny-probe` ->
+      "Permission to use Bash with command rm -f ~/.bw-deny-probe has been denied." No other command of the run
+      was refused by a deny (one compound `... ; echo "exit=$?"` asked for approval under the allowlist, not a
+      deny, and ran without the echo); no second-HOME harness ran.
