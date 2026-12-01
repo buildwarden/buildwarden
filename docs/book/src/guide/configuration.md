@@ -171,13 +171,16 @@ verbose = false            # Verbose output (shows container runtime commands)
 [driver]                   # Common keys, for every driver that honours them
 image_refresh_after = "7d" # qemu, hyperv: re-prepare the base in the background at this age
 image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation grace left
-relay_shapes = ["binary:linux/native"] # the relay's shapes and binary entries, in order,
-                           #   each one the driver can run (no driver reads it yet;
-                           #   see The relay's release)
-relay_source = ""          # where the relay's release comes from: an https URL or a
-                           #   path (unset: the driver's default; no driver reads it yet)
-relay_verify = "none"      # what is checked of it: none (the default), manifest, or
-                           #   sha256:<hex> (no driver reads it yet)
+# The relay's keys: no driver reads them yet (see The relay's release), and
+# each is unset here; the values are examples.
+# relay_shapes = ["binary:linux/native"]
+                           # the relay's shapes and binary entries, in order, each
+                           #   one the driver can run (unset: the driver's default)
+# relay_source = "https://mirror.example/relay/v0.4.0/"
+                           # where the relay's release comes from: an https URL or a
+                           #   path (unset: the driver's default)
+# relay_verify = "manifest" # what is checked of it: none, manifest, or sha256:<hex>
+                           #   (unset: none)
 
 [driver.container]
 cli = "finch"              # Container runtime: finch, podman or docker, and nothing
@@ -255,8 +258,10 @@ the componentization program), and until then the container driver's
   `manifest` checks each file the driver uses against the size and digest
   the source's manifest states; `sha256:<hex>`, with 64 lowercase hex
   digits, checks the manifest (or the one binary) against the digest you
-  give, and then each file as `manifest` does. A check that fails is an
-  error, and no other entry or source is tried. A driver may offer more
+  give, and then each file as `manifest` does. Unset, it is `none`; a
+  value that names no check, the empty string included, is an error
+  naming the file and the key. A check that fails is an error, and no
+  other entry or source is tried. A driver may offer more
   checks, named in its key's help.
 
 What these keys mean is the driver contract's, and what a release is the
