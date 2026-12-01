@@ -281,3 +281,11 @@
   head: e2df460ab44d0c9dcd1fcc0acf4afb1050b55917
   ref: v0.7.0-dev.4
   note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-12-01T02:50:32Z
+  by: cloud/20261201T024602Z-1
+  kind: process-test
+  feature: native-session-real-home-guard
+  repo: buildwarden/buildwarden
+  head: d4fd087
+  ref: design
+  note: 'process test passed at 4053471 (r1): P1 ~0.4 cache-clearing incidents/week from 41 native digests 2026-11-15..30, P2 deny-only narrowing, no reserved rule, P3 agreed'
