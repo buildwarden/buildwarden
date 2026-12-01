@@ -39,6 +39,35 @@ served_hosts() {
 		}'
 }
 
+# finch_vm sets finch_state to the trimmed stdout of finch vm status, or
+# failed, asking finch once per run. It is the only finch command the check
+# runs: finch info and finch version start a stopped VM (finch v1.19.0), and
+# a check that starts it reports a state it made itself
+# (docs/design/install-check-finch-vm-stopped.md).
+finch_state=""
+finch_vm() {
+	[ -n "$finch_state" ] && return 0
+	local out
+	if out=$(finch vm status 2>/dev/null); then
+		out="${out#"${out%%[![:space:]]*}"}"
+		finch_state="${out%"${out##*[![:space:]]}"}"
+	else
+		finch_state=failed
+	fi
+	return 0
+}
+
+# finch_hint warns, for host $1, that finch's VM is not running and names
+# the command that fixes it; the check itself never runs that command.
+finch_hint() {
+	case "$finch_state" in
+	Stopped) warn "finch's VM is Stopped (finch vm status; this check does not start it): finch vm start ($1)" ;;
+	Nonexistent) warn "finch has no VM (finch vm status: Nonexistent): finch vm init ($1)" ;;
+	failed) warn "finch vm status failed: run it to see why ($1)" ;;
+	*) warn "finch's VM is '$finch_state' (finch vm status) ($1)" ;;
+	esac
+}
+
 check_host() {
 	case "$1" in
 	macos-vz)
@@ -50,15 +79,30 @@ check_host() {
 			warn "no qemu-system-aarch64: $1 work will fail"
 		;;
 	macos-finch)
-		command -v finch >/dev/null && ok "finch (macos-finch)" || warn "no finch: macos-finch work will fail"
+		if ! command -v finch >/dev/null; then
+			warn "no finch: macos-finch work will fail"
+		elif finch_vm && [ "$finch_state" = Running ]; then
+			ok "finch, VM Running (macos-finch)"
+		else
+			finch_hint macos-finch
+		fi
 		;;
 	container-any)
 		local r rt=""
-		for r in docker podman finch; do
+		for r in docker podman; do
 			command -v "$r" >/dev/null && "$r" info >/dev/null 2>&1 && { rt=$r; break; }
 		done
-		[ -n "$rt" ] && ok "container runtime: $rt (container-any)" ||
+		if [ -z "$rt" ] && command -v finch >/dev/null; then
+			finch_vm
+			[ "$finch_state" = Running ] && rt=finch
+		fi
+		if [ -n "$rt" ]; then
+			ok "container runtime: $rt (container-any)"
+		elif command -v finch >/dev/null; then
+			finch_hint container-any
+		else
 			warn "no working docker/podman/finch: container-any work will fail"
+		fi
 		;;
 	*) warn "no check for host $1 on macOS" ;;
 	esac
@@ -189,13 +233,16 @@ PLIST
 	echo "  or, ignoring the gate: BW_FORCE=1 $repo/tools/workflow/native/native-tick.sh $machine"
 }
 
-case "$cmd" in
-check) check; [ $problems -eq 0 ] ;;
-install) install ;;
-uninstall)
-	launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
-	rm -f "$plist"
-	echo "Removed $label. Logs and the gate stamp stay in $state; any pmset repeat stays until 'sudo pmset repeat cancel'."
-	;;
-*) echo "usage: install-macos.sh check|install|uninstall [machine] [HH:MM]"; exit 2 ;;
-esac
+# Sourced, as native_test.go does, the script runs no subcommand.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	case "$cmd" in
+	check) check; [ $problems -eq 0 ] ;;
+	install) install ;;
+	uninstall)
+		launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+		rm -f "$plist"
+		echo "Removed $label. Logs and the gate stamp stay in $state; any pmset repeat stays until 'sudo pmset repeat cancel'."
+		;;
+	*) echo "usage: install-macos.sh check|install|uninstall [machine] [HH:MM]"; exit 2 ;;
+	esac
+fi
