@@ -5,7 +5,7 @@ kind: process
 follows: loop-native-lead
 status: in_progress
 round: process
-phase: 3
+phase: 4
 design: docs/design/native-cleanup-done-items.md
 branch: feat/native-cleanup-done-items
 declared: f7e38f8
@@ -16,6 +16,7 @@ pr:
   number: 166
   ci: green
   head: 5fb486e15eb2a02d8242b9b79e1a4a6ec53dba51
+  merged: f4712e12d858ebe819fd060877a90e0e71b31a7d
 steps:
   - id: x1-design
     phase: 1
@@ -43,7 +44,7 @@ steps:
   - id: x3-merge
     phase: 3
     affinity: cloud
-    status: pending
+    status: done
     lease:
       claimed_by: ""
       expires: null
@@ -55,6 +56,13 @@ steps:
       claimed_by: ""
       expires: null
     note: 'main at 268cfd1: 9 commits since the branch merged it; no file changed by both'
+  - id: x4-close
+    phase: 4
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -136,3 +144,12 @@ history:
   - at: 2026-12-01T14:55:49Z
     by: cloud/20261201T143100Z
     event: done x2-refresh
+  - at: 2026-12-01T18:54:01Z
+    by: cloud/20261201T185400Z
+    event: buildwarden/buildwarden merged as f4712e1 (FLOW-08)
+  - at: 2026-12-01T18:54:01Z
+    by: cloud/20261201T185400Z
+    event: done x3-merge
+  - at: 2026-12-01T18:54:01Z
+    by: cloud/20261201T185400Z
+    event: entered phase 4 (close)
