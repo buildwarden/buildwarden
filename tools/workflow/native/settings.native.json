@@ -96,6 +96,11 @@
       "Bash(curl:*)",
       "Bash(wget:*)",
       "Bash(wsl --unregister*)",
+      "Bash(security find-generic-password:*)",
+      "Bash(security find-internet-password:*)",
+      "Bash(security dump-keychain:*)",
+      "Bash(printenv:*)",
+      "Bash(env)",
       "WebFetch",
       "WebSearch"
     ]
