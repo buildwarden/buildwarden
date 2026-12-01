@@ -274,3 +274,10 @@
   head: e2df460ab44d0c9dcd1fcc0acf4afb1050b55917
   ref: '#161'
   note: 'Program sync merged: main 265d0b9 (#158 keychain, #159 subnet race) into program/componentization (9807f1f -> e2df460), clean, wf check -sync passed, REST merge pinned to 04ece24.'
+- at: 2026-12-01T02:34:44Z
+  by: cloud/20261201T023444Z
+  kind: tag-due
+  repo: buildwarden/buildwarden
+  head: e2df460ab44d0c9dcd1fcc0acf4afb1050b55917
+  ref: v0.7.0-dev.4
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)

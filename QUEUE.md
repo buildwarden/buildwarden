@@ -73,6 +73,7 @@ None.
 - sync-resolution buildwarden/buildwarden-specs reports/sync/119bf80d3cc8.json at `119bf80`: Makefile conflict above SPECS resolved keeping both sides; SPECS lists all seven; release and implementations workflows compute seven on the merged tree; 0 findings (cloud/20261201T002405Z, 2026-12-01)
 - merge buildwarden/buildwarden-specs #12 at `efe65d0`: Program sync merged: main 7fc7e53 (b14: workflows read SPECS) into program/componentization (61d41e6 -> efe65d0), conflict resolved and reviewed (0 findings), wf check -sync passed, REST merge pinned to 119bf80. (cloud/20261201T002405Z, 2026-12-01)
 - merge buildwarden/buildwarden #161 at `e2df460`: Program sync merged: main 265d0b9 (#158 keychain, #159 subnet race) into program/componentization (9807f1f -> e2df460), clean, wf check -sync passed, REST merge pinned to 04ece24. (cloud/20261201T002405Z, 2026-12-01)
+- tag-due buildwarden/buildwarden v0.7.0-dev.4 at `e2df460`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T023444Z, 2026-12-01)
 
 ## Active
 
