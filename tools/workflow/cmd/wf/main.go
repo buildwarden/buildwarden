@@ -40,7 +40,7 @@
 //	wf urgent   -state DIR -worker human/NAME -feature F [-clear]
 //	wf state-step -state DIR -worker human/NAME -feature F (-note TEXT | -clear)
 //	wf lead     -state DIR -worker W -feature F (-host NAME | -clear)
-//	wf declare  -state DIR -repo DIR -worker W -feature F
+//	wf declare  -state DIR -repo DIR -worker W -feature F [-ask TEXT [-option A]...]
 //	wf relate   -state DIR -worker human/NAME -feature A -with B [-clear]
 //	wf relations -state DIR [-feature F]
 //	wf stale    -state DIR -repo DIR -worker W
@@ -233,13 +233,18 @@
 // declared (FLOW-02). Until Design is done any worker may declare any value,
 // except that a design with design_review: skip may not narrow: remove a
 // repository or an area the queue has, or declare areas where it has none
-// (FLOW-19). In Plan an agent's declare is refused. From Implement on an
-// agent may only add areas, each one the area map has and the design implies
-// as it stood at the commit its last approval names: the area of a path of a
-// rule change, of a surface, or of a driver when the design declares no
-// shared area. A design whose review was skipped is read on the branch.
-// Every other difference is a design change, for a return to Design
-// (FLOW-06). A human may declare any value after Design. No declaration is
+// (FLOW-19). After Design an agent may only add areas, each one the area map
+// has; a driver's area only where the design lists the driver and declares
+// no shared area, as it stood at the commit its last approval or approved
+// amendment names. A design whose review was skipped is read on the branch.
+// A changed repository, rule change or merge order is a design change, for
+// a return to Design. Every other difference is Jeff's (FLOW-06): with
+// -ask, declare copies nothing and raises TEXT as one blocking question on
+// the item, which stays in its phase, with each -option as an answer it
+// offers, the recommended one first (none: yes or no); the session that
+// records his yes to a front-matter change applies it with a human's
+// declare. A human may declare any value after
+// Design. No declaration is
 // accepted that would put a limit over. For a process item only repos are
 // recorded. relate records the human's word that two items collide whatever
 // the areas say, and -clear removes it; relations prints each pair of open
@@ -366,7 +371,8 @@ var errIdle = errors.New("idle")
 
 type opts struct {
 	state, repo, checkouts, worker, feature, step, why        string
-	question, answer, note                                    string
+	question, answer, note, ask                               string
+	options                                                   []string
 	title, source, machine, stamp, kind, holds, follows, hold string
 	resumes                                                   string
 	lead, host, session, current, renewed                     string
@@ -502,6 +508,14 @@ func run(cmd string, args []string, now time.Time) error {
 		"release: with -machine, release the leases earlier sessions of it left")
 	fs.StringVar(&o.current, "current", "", "release -stale: the session to spare")
 	fs.StringVar(&o.with, "with", "", "relate: the item the feature collides with")
+	fs.StringVar(&o.ask, "ask", "", "declare: raise this as one blocking question for "+
+		"Jeff, a finding that is his, and copy nothing (FLOW-06)")
+	fs.Func("option", "declare -ask: an answer the question offers, the recommended "+
+		"one first; repeat it. With none the question is a yes or no",
+		func(v string) error {
+			o.options = append(o.options, v)
+			return nil
+		})
 	fs.IntVar(&o.priority, "priority", 0,
 		"new: the position asked for, 1 first, kept as nearly as the item's class allows")
 	fs.StringVar(&o.machine, "machine", "", "gate, tags-due: the machine's name in hosts.yaml")
@@ -1798,11 +1812,20 @@ var gitHub check.GitHub
 
 // declareItem is wf declare: it copies what the item's design declares on
 // its branch into the queue file, by the rule for where the item is and who
-// asks (FLOW-02), and prints the history line.
+// asks (FLOW-02), and prints the history line. With -ask it copies nothing
+// and raises the blocking question (FLOW-06).
 func declareItem(s *queue.State, o opts) error {
 	f, err := s.Find(o.feature)
 	if err != nil {
 		return err
+	}
+	if o.ask != "" {
+		id, err := f.Ask(o.ask, o.options, o.worker, o.now)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s\tasked\t%s\n", f.Feature, id)
+		return s.Save(f)
 	}
 	if err := s.MayDeclare(f, o.worker); err != nil {
 		return err

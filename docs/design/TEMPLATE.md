@@ -1,6 +1,9 @@
 ---
 # Copy this file to docs/design/<feature>.md. See FLOW-01, FLOW-02 and FLOW-12 in
 # docs/development/process.md. Delete comments once filled in.
+# With no seams, security_boundary none and alters_relationships false, aim at one
+# page: Problem, Decisions and Validation plan carry it, and every other section
+# that applies is a line or "None".
 feature: <feature-slug>
 status: draft            # draft | active | archived
 drivers: []              # container, qemu, vz, hyperv, firecracker; or [interface]
@@ -41,7 +44,12 @@ Archived designs and rules this reuses or departs from (FLOW-01), and why.
 
 ## Decisions
 
-Each decision with the alternatives considered and why they lost.
+Each decision, numbered and stated once: other sections cite it by number
+and do not restate it. With each, the alternatives considered and why they
+lost. A decision says what holds, as a user, another component or a test
+can observe it. A call sequence, a syscall, or a byte or retry count is not
+one, unless the number is itself the decision: a security bound, a retry a
+user sees.
 
 ## Questions
 
@@ -58,7 +66,9 @@ departs from prior art or an earlier decision of the human's.
 
 ## Design
 
-The behavior and structure of the change. For each repository in `repos`
+The behavior and structure of the change. Structure and mechanism here are
+a proposal: the implementer may build it another way and record a deviation
+(FLOW-06). For each repository in `repos`
 other than this one, say what is done there and which invariants apply
 (LOOP-04, LOOP-08).
 
@@ -108,12 +118,19 @@ posture changes, and what the TEST-08 suite should exercise.
 ## Validation plan
 
 Tier 0 / 1 / 2 coverage (TEST-02), which native hosts validate the change and
-whether each blocks merge (FLOW-09), and any deferred gaps.
+whether each blocks merge (FLOW-09), and any deferred gaps. Each case names
+what it expects to observe.
 
 ## Implementation plan
 
 Ordered tasks, each citing the rules it must satisfy. Rework of already-implemented
 code is listed as explicit tasks (FLOW-06).
+
+## Deviations
+
+Added by the phases after Design; leave out until there is one. One entry
+for each place the code does not do what this design says (FLOW-06):
+`- <date>, <decision or section>: the design said <X>; built <Y>; <why>`.
 
 ## Design review
 
@@ -126,11 +143,18 @@ last approval. Each review is one top-level bullet led by `r<N>, <date>:
 earlier approval cited in the entry comes after it: `wf` reads an entry's
 first `approved at <sha>` as its approval.
 
+After the entries, one bullet per amendment made in place since the approval
+(FLOW-06): `Amendment, <date>: <what, and why>`, ending `per q<N>` for an
+answer applied or `(q<N>), approved at <sha>` for a front-matter change the
+human made, or `As built, <date>: <the behaviour, its file, why it is
+kept>`.
+
 ## Consolidation
 
 Filled in at Publish (FLOW-10, FLOW-15): features landed since the fork,
-terminology aligned, abstractions shared, seams reconciled, rules proposed, and
-the dead-code, duplication and overview sweep.
+terminology aligned, abstractions shared, seams reconciled, rules proposed, the
+dead-code, duplication and overview sweep, and one line per fix made here:
+`Fixed in consolidation: <what>, <commit>`.
 
 ## Rollback notes
 

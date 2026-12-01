@@ -31,9 +31,16 @@ too.
   (`make deadcode`, duplication, `docs/book/src/concepts/overview.md`). A
   design that declares `seams` and has no **Specification changes** section
   gets it here, from what the branch changed (LOOP-02). Fix
-  wording and terminology here. Work beyond that goes back: `wf back -to 3`
-  when the plan already covers it, `wf back -to 1` with the finding
-  when the design must change (FLOW-06, which seeds a new design review). A
+  here what the pass finds that meets none of FLOW-06's test (what does
+  is a question, `wf-implement.md` step 5): wording and terminology, a
+  duplicated helper, a planned test that is missing, a test's timing.
+  Run `make lint` and `make test` again and add `Fixed in consolidation:
+  <what>, <commit>` to the Consolidation section for each fix. Make no
+  fix that takes `git diff --shortstat <the head the step started
+  on>..HEAD -- . ':(exclude)docs/design'` past 150 added plus removed
+  lines: return `back-to-implement` with the findings left. When `git
+  diff --name-only <that head>..HEAD` names any file but the item's
+  design document, return `review-delta` with the head (FLOW-10). A
   convention that should bind future work lands in this PR only as a rule
   change the design review approved; otherwise `wf back -to 1` for a review
   of it, or a follow-up item (FLOW-10, FLOW-14). Record the trial merge's
@@ -56,8 +63,13 @@ too.
   requests (FLOW-08). A work entry marked `first` is listed ready like any
   other; the tick's confirmation of its merge completes `f6-merged-<n>`.
   The body links the design
-  (FLOW-01), the tier-2 report, and lists its MUST findings for the human to
-  acknowledge at merge. A design with `rule_changes` gets a **Rule changes**
+  (FLOW-01), the tier-2 report (the newest; a finding it carries in one
+  line has its text in the report its `found` names), and lists its open
+  MUST findings for the human to acknowledge at merge and, once, one line
+  each, its open SHOULD findings. It copies, under **Amendments since the design
+  review**, each entry of the design's Deviations section and each
+  `Amendment` and `As built` bullet of its Design review section, one line
+  each (FLOW-06). A design with `rule_changes` gets a **Rule changes**
   section in the body: each rule, its change and paths (FLOW-14). A design with a **Specification changes**
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**
@@ -93,8 +105,9 @@ too.
   <merged trunk commit> -ci red -gates`,
   file the fix as the item's follow-up (FLOW-09) unless `main.yaml` already
   names one, record it with `-followup`, and return the step released.
-  Work beyond conflict fixes and wording goes back as in `f6-consolidate`;
-  before returning, convert the PR to a draft (`gh api -X POST
+  A feature's fixes, their cap and `review-delta` are as in
+  `f6-consolidate`, the merge commit not counted; before returning
+  `back-to-implement`, convert the PR to a draft (`gh api -X POST
   repos/<owner>/<name>/pulls/<n>/ccr/convert_to_draft`), which keeps it from being taken as ready
   (FLOW-10). Before the push, with a PR recorded: check that the PR is still
   open and unmerged (`gh api repos/<repo>/pulls/<n>`) and that

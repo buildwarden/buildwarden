@@ -143,9 +143,9 @@ An item that changes behaviour a specification defines is also
 - An item that implements behaviour already specified changes no
   specification; its design cites the requirements it implements.
 - A specification an implementation cannot meet is not worked around in
-  code. The item returns to Design with the finding (FLOW-06), the
-  question is recorded in the queue (FLOW-07), and the answer is a change
-  to the specification or to the design.
+  code. The finding goes to the human as a question recorded in the queue
+  (FLOW-06, FLOW-07), and the answer is a change to the design or, by a
+  return to Design, to the specification.
 - A run that changes a specification reports that change apart from the
   code (LOOP-06).
 

@@ -164,3 +164,30 @@ func TestStallOnFailedDoneWhen(t *testing.T) {
 		t.Fatal("the second failure after the answer did not stall the step")
 	}
 }
+
+// TestNoStallWhileAQuestionIsOpen: a release that waits on Jeff's answer to
+// an open blocking question is no bad end. Two of them at one head raise no
+// stall beside the question, and neither counts toward a later one
+// (FLOW-06).
+func TestNoStallWhileAQuestionIsOpen(t *testing.T) {
+	f := working("a", 1, 3)
+	s := state(f)
+	for _, worker := range []string{"cloud/r1", "cloud/r2"} {
+		if _, err := f.Ask("keep the fallback?", nil, worker, now); err != nil {
+			t.Fatal(err)
+		}
+		if released(t, s, f, worker, "216ce36") {
+			t.Fatalf("%s: a release that waits on a question stalled the step", worker)
+		}
+		answerStall(t, f)
+	}
+	if n := len(f.Questions); n != 2 {
+		t.Fatalf("%d questions, want the two asked", n)
+	}
+	if released(t, s, f, "cloud/r3", "216ce36") {
+		t.Fatal("the first release with no question open stalled the step")
+	}
+	if !released(t, s, f, "cloud/r4", "216ce36") {
+		t.Fatal("the second release with no question open did not stall the step")
+	}
+}

@@ -394,8 +394,10 @@ func TestDesignReviewRequired(t *testing.T) {
 	}
 }
 
-// TestPlanGateGuardsTheApprovedDesign: Plan may not change the design's
-// impact fields or rule_changes past its approval (FLOW-19).
+// TestPlanGateGuardsTheApprovedDesign: Plan may not change what the review
+// decided past its approval: seams, security_boundary, alters_relationships,
+// the blocking hosts and which rules change (FLOW-19). The paths of a rule
+// change are amended in place (FLOW-06).
 func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 	work := repo(t, ruled)
 	env := here(work)
@@ -422,7 +424,7 @@ func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 			"native_validation:\n  - {host: macos-vz, blocking: true, reason: r}",
 			"blocking hosts [] -> [macos-vz]"},
 		{"  - {rule: TEST-09, change: add, paths: [docs/development/testing.md]}",
-			"  - {rule: TEST-09, change: add, paths: [docs/development/global.md]}",
+			"  - {rule: TEST-09, change: amend, paths: [docs/development/testing.md]}",
 			"rule_changes TEST-09 added or changed"},
 		{"rule_changes:\n  - {rule: TEST-09, change: add, paths: " +
 			"[docs/development/testing.md]}\n", "", "rule_changes TEST-09 dropped"},
@@ -431,6 +433,12 @@ func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 		if got := failures(Phase(env, f)); !strings.Contains(got, c.want) {
 			t.Errorf("%s: failures %q lack %q", c.to, got, c.want)
 		}
+	}
+	paths := strings.Replace(ruled, "paths: [docs/development/testing.md]",
+		"paths: [docs/development/testing.md, tools/tier1/rules.yaml]", 1)
+	commit(t, work, paths+review)
+	if rs := Phase(env, f); !OK(rs) {
+		t.Errorf("a rule change's paths amended in place: %s", failures(rs))
 	}
 	late := strings.Replace(ruled, "rule_changes:\n", "rule_changes:\n"+
 		"  - {rule: TEST-10, change: add, paths: [docs/development/global.md]}\n", 1)

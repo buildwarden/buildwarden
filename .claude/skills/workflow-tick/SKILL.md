@@ -260,10 +260,45 @@ spent:
    .dev/checkouts/<owner>/<name> ...` for another), and make `f8-close` need
    it.
 
-   Steps may carry an `-r<n>` suffix after a return to an earlier phase. Give the agent
-   the feature name, step id, the queue file path, the code checkout path, and
-   the workflow checkout path. In Review, a red tier 1 goes to `wf-implement`
-   for the fix and back to `wf-review`, inside the same step.
+   Steps may carry an `-r<n>` suffix after a return to an earlier phase.
+   Give the agent the feature name, the step id, the worker, the code and
+   workflow checkout paths, and the path of each thing it must read: the
+   queue file; the design (the queue file's `design`); the newest review
+   report when the item has one (`git -C .dev/workflow log -1 --format=
+   --name-only -- reports/F/` prints its `.json` and `.md`); and the newest
+   `back to ...` entry of the queue file's `history`, quoted whole. Add no
+   summary of your own, and give `wf-review` nothing an implementer
+   returned.
+
+   An answer of Jeff's comes first. When the item's `history` has `asked
+   q<N>`, the question is answered and the design's Design review section
+   on the branch names no `q<N>`, and the step is not a `*-plan` or an
+   implement step (whose own agent applies it): dispatch `wf-implement`
+   with the question id before the step's own agent, in Review
+   `wf-review` on the delta. This is not the one fix round a MUST gets.
+
+   When `wf-publish` returns `review-delta` from `f6-consolidate` or a
+   refresh, dispatch a fresh `wf-review` on the delta before the step ends
+   (FLOW-10). After every `wf-review` report a fix round starts, inside
+   the same step, on a red tier 1, an open MUST (severity `MUST`, not
+   `MUST-review`, status `open`) or, in a `pass: full` report, an open
+   SHOULD of `class: defect`. Nothing else starts one, and no SHOULD
+   starts a `wf back`. A round:
+   1. Continue the `wf-implement` subagent this run last dispatched for
+      the item (SendMessage, with the report's path); when there is none
+      or it cannot be continued, dispatch a fresh one with the path.
+   2. If it returns `waiting on q<N>`, stop: step 5 releases the step.
+   3. Run `dist/wf check -state .dev/workflow -repo . -checkouts
+      .dev/checkouts -feature F -run`. A failing line of the fast gate (a
+      command's own name, or `GOOS=<os> ...`) goes back to the same
+      subagent; the other lines wait for the step's end.
+   4. Dispatch `wf-review` on the delta, always fresh. Its report is of
+      the branch head, which moves when it fixes text itself.
+
+   Tier 1 gets rounds until it is green. An open MUST gets one, which also
+   fixes the open `defect` SHOULDs of its report; what is still open after
+   it goes to the PR body (FLOW-06), on a program item as `wf-review.md`
+   step 5 says.
    At a loop merge (`f7-merge`, or an `f6-merged-<n>` on a program trunk)
    the agent runs the gate under the claim (`wf check -step` fetches the
    program trunk and checks the branch against its head), merges at once,
@@ -279,8 +314,11 @@ spent:
      refresh, which the confirmation drops.
    - The agent returned `back-to-design`:
      `dist/wf back -state .dev/workflow -worker $W -feature F -why "<finding>"`.
-     Consolidation returning work the plan already covers adds `-to 3`
-     (back to Implement, FLOW-10).
+     `back-to-implement` (consolidation or a refresh past its cap,
+     FLOW-10) adds `-to 3`.
+   - An agent returned `waiting on q<N>`, the step's own or a fix round's:
+     `dist/wf release ... -why "waits on q<N>: <the tasks left>"`, never
+     `wf done`.
    - Otherwise:
      `dist/wf done -state .dev/workflow -repo . -checkouts .dev/checkouts -worker $W -feature F -step S -run`.
      It runs the phase's done-when check (FLOW-03). If it fails, run

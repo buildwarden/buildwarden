@@ -232,9 +232,9 @@ an operation fails, it stops and says what failed and how to fix it (UX-04). A
 path, source or value that runs only on failure is allowed only when it is named
 as a fallback under GLOBAL-10; one the design's **Defaults and overrides**
 section does not name is a finding under this rule. A bounded retry of the same
-operation with the same inputs, reported as it happens, is not another path. A
-contingency for a failure found in validation that is not named as a run-time
-fallback is chosen by a return to Design (FLOW-06).
+operation with the same inputs, reported as it happens, is not another path. Any
+other contingency for a failure found in validation that is not named as a
+run-time fallback is the human's to choose, by a question (FLOW-06).
 
 ---
 

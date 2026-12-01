@@ -28,6 +28,24 @@ tamper-evident ledger and streams all of its outputs to a host-side
 | Setup, commands, tests, releases | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | User-facing behavior (CLI, config, output) | [`docs/book/src/guide/`](docs/book/src/guide/) |
 
+## Principles
+
+The Zen of Python (`python -m this`) is the standard for everything here,
+whatever the language: BuildWarden's code and interfaces first, and the code
+and rules that drive its development as well. Where a choice is open, three
+readings of it decide most cases:
+
+- **Simple, flat and explicit.** One obvious way to do a thing; a special
+  case is not a reason for a new rule or a new path; if it is hard to
+  explain, it is the wrong design.
+- **Componentization is namespacing.** Each component, repository and rule
+  owns one scope, and unrelated scopes do not leak into one another. How
+  BuildWarden is developed is a separate scope from what BuildWarden does.
+- **Explicit configuration, with reasonable defaults.** Behaviour comes from
+  what is configured or from a documented default. Nothing compensates
+  silently for what was not configured: report or refuse instead, so the
+  outcome is predictable.
+
 ## Working here
 
 - Start a feature with a design (FLOW-01); check `docs/design/` for archived

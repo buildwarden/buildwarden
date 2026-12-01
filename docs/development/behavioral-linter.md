@@ -43,8 +43,10 @@ that lets the docs double as the linter's ruleset.
   outside `loop()` (RELAY-01); a surface change with no docs diff (UX-01, ORCH-03);
   a schema change with no doc change (RELAY-05); an input mutation not landing under
   `inputs/` (ORCH-02).
-- **Tier 2, judgment:** the agent evaluates the `agent-judgment` rules against the
-  change.
+- **Tier 2, judgment:** the agent evaluates the `agent-judgment` rules against
+  what the change ships. Whether a change followed the development loop is
+  tier 1's and the loop's own tooling's, and is no tier-2 finding;
+  `wf-review.md` names the process rules tier 2 still judges.
 
 Hybrid rules split: the mechanical half runs in tier 1, the judgment half in tier 2.
 Implementing the tier-1 checks is Deep-dive #2.
@@ -58,11 +60,17 @@ Implementing the tier-1 checks is Deep-dive #2.
 
 Tier 1 red blocks the release outright. Tier 2 MUST-severity findings require
 explicit human sign-off (acknowledge, or dismiss with a recorded reason) before the
-release proceeds; SHOULD findings are informational. The agent never auto-blocks,
-never auto-approves trunk, and never dismisses a MUST finding.
+release proceeds. A MUST names the trigger that reaches the defect; a finding
+the agent can name no trigger for is a SHOULD, except under GLOBAL-06, a SEC
+rule, RELAY-01 to RELAY-03 or RELAY-05, and one with a trigger keeps its
+rule's severity however unlikely. SHOULD findings are informational and are
+listed for the human once; the agent marks each a `defect` (wrong behaviour
+a user can reach) or a `note`, and FLOW-06 says which get a fix round. The
+agent never auto-blocks, never auto-approves
+trunk, and never dismisses a MUST finding.
 
 Per PR, the sign-off is the human's merge (FLOW-08): the PR body lists the
-MUST findings, and a dismissal is recorded as a PR comment. A pull request the
+open findings, and a dismissal is recorded as a PR comment. A pull request the
 loop merges into a program trunk carries its findings, any MUST finding it
 deferred among them, into the program's records, and the human's merge of the
 program trunk into its trunk signs them off (FLOW-08, FLOW-20). A pre-release a
@@ -90,6 +98,12 @@ first at a tag. This keeps it from re-flagging pre-existing debt and keeps
 it cheap and focused, the same spirit as gofmt-on-touched-lines
 (GLOBAL-02).
 
+Tier 2 judges a feature's whole diff once. A later review judges, in full
+and as new code, only what the branch gained since the last reviewed head,
+whoever committed it. The whole diff is judged a second time only after a
+return to Design, or once when the first diff had over 100 files or 10,000
+changed lines. Tier 1 runs on the whole diff every time.
+
 ---
 
 ### LINT-05 — Reproducible, auditable output
@@ -101,6 +115,9 @@ Pinned model and low temperature. A stable, diffable structured report (machine 
 plus human markdown, per UX-02) keyed by rule ID and `file:line`, with counts by
 severity. Findings are suppressible with a recorded reason so a re-run does not nag on
 an already-adjudicated item.
+
+A report holds findings only: no entry for a rule the change keeps. A later
+review of the same feature adds to its report (`wf-review.md` step 5).
 
 ---
 

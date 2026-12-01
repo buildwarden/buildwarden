@@ -142,26 +142,35 @@ func declareInDesign(t *testing.T) {
 	wantDeclared(t, mapped(t, g), g, skip, "cloud/run")
 }
 
+// declareInPlan: Plan is held to the rule of every phase after Design. An
+// agent adds an area; what is Jeff's is refused; a human declares any value.
 func declareInPlan(t *testing.T) {
 	f := working("a", 1, 2, "relay")
-	f.Declared = "0a1b2c3"
+	f.Declared, f.DesignReview = "0a1b2c3", "required"
+	no := false
+	f.AltersRelationships = &no
 	s := mapped(t, f)
-	for _, w := range []string{"cloud/run", "host:macos-vz/run"} {
-		wantUndeclared(t, s, f, declaration("relay", "book"), w,
-			"a is in Plan: the Plan gate compares the design with its approval, and "+
-				"wf declare changes nothing there (FLOW-19)")
+	wantDeclared(t, s, f, declaration("relay", "book"), "cloud/run")
+	if got := lastLog(f); got != "declared at 4c1d9e2: areas +book" {
+		t.Fatalf("history %q", got)
 	}
-	wantDeclared(t, s, f, declaration("relay", "book"), "human/jeff")
+	seam := declaration("relay", "book")
+	seam.Seams = []string{"relay-claim"}
+	for _, w := range []string{"cloud/run", "host:macos-vz/run"} {
+		wantUndeclared(t, s, f, seam, w, "seams +relay-claim: Jeff's to change")
+	}
+	wantDeclared(t, s, f, seam, "human/jeff")
 }
 
-// within is the approved design a widening is judged in.
-func within(areas []string, drivers, surfaces, rulePaths []string) Within {
-	return Within{Commit: "9f8e7d6", Areas: &areas, Drivers: drivers, Surfaces: surfaces,
-		RulePaths: rulePaths}
+// within is the approved design an added driver's area is judged in.
+func within(areas []string, drivers []string) Within {
+	return Within{Commit: "9f8e7d6", Areas: &areas, Drivers: drivers}
 }
 
 func declareWidening(t *testing.T) {
-	const change = "a design change: back to Design (FLOW-06)"
+	const change = "Jeff's to change: ask with wf declare -ask, and the item stays " +
+		"in its phase (FLOW-06)"
+	const back = "a design change: back to Design (FLOW-06)"
 	implementing := func(areas ...string) (*State, *Feature) {
 		f := working("a", 1, 3, areas...)
 		f.Declared, f.DesignReview = "0a1b2c3", "required"
@@ -178,19 +187,17 @@ func declareWidening(t *testing.T) {
 	// A driver in the approved design's drivers, with no shared area
 	// declared.
 	s, f := implementing("driver/hyperv")
-	hv := within([]string{"driver/hyperv"}, []string{"hyperv", "vz"}, []string{"cli"},
-		[]string{"docs/development/process.md"})
+	hv := within([]string{"driver/hyperv"}, []string{"hyperv", "vz"})
 	wantDeclared(t, s, f, widen(hv, "driver/hyperv", "driver/vz"), "cloud/run")
 	if got := lastLog(f); got !=
 		"declared at 4c1d9e2: areas +driver/vz (within drivers: vz)" {
 		t.Fatalf("history %q", got)
 	}
-	// An area the map gives one of its surfaces, and one that holds a path
-	// of a rule change.
+	// Any other area of the map is added in place, whatever the approved
+	// design's surfaces and rule_changes imply.
 	wantDeclared(t, s, f, widen(hv, "driver/hyperv", "driver/vz", "cli", "rules"),
 		"host:windows-hyperv/run")
-	if got := lastLog(f); got != "declared at 4c1d9e2: areas +cli (within surfaces: cli) "+
-		"+rules (within rule_changes: docs/development/process.md)" {
+	if got := lastLog(f); got != "declared at 4c1d9e2: areas +cli +rules" {
 		t.Fatalf("history %q", got)
 	}
 
@@ -198,53 +205,74 @@ func declareWidening(t *testing.T) {
 	// does not have it.
 	s, f = implementing("driver/hyperv")
 	wantUndeclared(t, s, f, widen(hv, "driver/hyperv", "driver/qemu"), "cloud/run",
-		"area driver/qemu is outside the approved design (at 9f8e7d6)")
+		"area driver/qemu is outside the approved design (at 9f8e7d6): it is the "+
+			"tree of the driver qemu, which that design does not list")
 	wantUndeclared(t, s, f, widen(hv, "driver/hyperv", "driver/qemu"), "cloud/run", change)
 	// A design that declares a shared area lists every driver and edits
 	// none of their trees.
 	s, f = implementing("relay", "book")
 	shared := within([]string{"relay", "book"},
-		[]string{"container", "qemu", "vz", "hyperv", "firecracker"}, nil, nil)
+		[]string{"container", "qemu", "vz", "hyperv", "firecracker"})
 	wantUndeclared(t, s, f, widen(shared, "relay", "book", "driver/hyperv"), "cloud/run",
 		"area driver/hyperv is outside the approved design (at 9f8e7d6): it declares "+
 			"the shared area relay")
 	// An area the map lacks.
 	wantUndeclared(t, s, f, widen(shared, "relay", "book", "telemetry"), "cloud/run",
-		"area telemetry is not in the area map")
+		"area telemetry is not in the area map: use an area of the map (wf areas -list)")
+	if err := s.Declare(f, widen(shared, "relay", "book", "telemetry"), "cloud/run",
+		now); err == nil || strings.Contains(err.Error(), "-ask") {
+		t.Fatalf("an area the map lacks is no question for Jeff: %v", err)
+	}
 
-	// Every other difference is a design change.
+	// A shared area is added in place: the diff reached a shared package.
+	wantDeclared(t, s, f, widen(shared, "relay", "book", "ledger"), "cloud/run")
+
+	// A new rule change or repository is a design change, for a return to
+	// Design; every other difference is Jeff's, for one question.
 	s, f = implementing("driver/hyperv", "book")
-	for name, d := range map[string]Declaration{
-		"an area removed": widen(hv, "driver/hyperv"),
-		"undeclared":      widen(hv),
-		"a seam": func() Declaration {
+	type refusal struct {
+		d    Declaration
+		then string
+	}
+	for name, tc := range map[string]refusal{
+		"an area removed": {widen(hv, "driver/hyperv"), change},
+		"undeclared":      {widen(hv), change},
+		"a seam": func() refusal {
 			d := widen(hv, "driver/hyperv", "book")
 			d.Seams = []string{"relay-claim"}
-			return d
+			return refusal{d, change}
 		}(),
-		"a rule change": func() Declaration {
+		"a rule change": func() refusal {
 			d := widen(hv, "driver/hyperv", "book")
 			d.RulesChanged = []string{"GLOBAL-08"}
-			return d
+			return refusal{d, back}
 		}(),
-		"a repository": func() Declaration {
+		"a repository": func() refusal {
 			d := widen(hv, "driver/hyperv", "book")
 			d.Repos = []string{"buildwarden/buildwarden", "o/specs"}
-			return d
+			return refusal{d, back}
 		}(),
-		"alters_relationships": func() Declaration {
+		"a seam and a repository": func() refusal {
+			d := widen(hv, "driver/hyperv", "book")
+			d.Seams = []string{"relay-claim"}
+			d.Repos = []string{"buildwarden/buildwarden", "o/specs"}
+			return refusal{d, back}
+		}(),
+		"alters_relationships": func() refusal {
 			d := widen(hv, "driver/hyperv", "book")
 			yes := true
 			d.Alters = &yes
-			return d
+			return refusal{d, change}
 		}(),
-		"design_review": func() Declaration {
+		"design_review": func() refusal {
 			d := widen(hv, "driver/hyperv", "book")
 			d.DesignReview = "skip"
-			return d
+			return refusal{d, change}
 		}(),
 	} {
-		t.Run(name, func(t *testing.T) { wantUndeclared(t, s, f, d, "cloud/run", change) })
+		t.Run(name, func(t *testing.T) {
+			wantUndeclared(t, s, f, tc.d, "cloud/run", tc.then)
+		})
 	}
 	// No difference: the commit is recorded.
 	wantDeclared(t, s, f, widen(hv, "driver/hyperv", "book"), "cloud/run")
@@ -254,25 +282,81 @@ func declareWidening(t *testing.T) {
 	s, f = implementing("driver/hyperv")
 	f.DesignReview = "skip"
 	branch := Within{OnBranch: true, Areas: &[]string{"driver/hyperv"},
-		Drivers: []string{"hyperv"}, Surfaces: []string{"cli"}}
-	d := widen(branch, "driver/hyperv", "cli")
+		Drivers: []string{"hyperv", "vz"}}
+	d := widen(branch, "driver/hyperv", "driver/vz")
 	d.DesignReview = "skip"
 	wantDeclared(t, s, f, d, "cloud/run")
-	if got := lastLog(f); got != "declared at 4c1d9e2: areas +cli (within surfaces: cli) "+
-		"(design on the branch: review skipped)" {
+	if got := lastLog(f); got != "declared at 4c1d9e2: areas +driver/vz (within "+
+		"drivers: vz) (design on the branch: review skipped)" {
 		t.Fatalf("history %q", got)
 	}
-	// With neither an approval nor a skip there is nothing to judge in.
+	// With neither an approval nor a skip there is nothing to judge a
+	// driver's area in; any other area needs no approved design.
 	s, f = implementing("driver/hyperv")
-	wantUndeclared(t, s, f, widen(Within{}, "driver/hyperv", "cli"), "cloud/run",
-		"no approved design to judge a widening in")
+	wantUndeclared(t, s, f, widen(Within{}, "driver/hyperv", "driver/vz"), "cloud/run",
+		"there is no approved design to judge it in")
+	wantDeclared(t, s, f, widen(Within{}, "driver/hyperv", "cli"), "cloud/run")
+}
+
+// TestAsk: wf declare -ask raises one blocking question for an amendment
+// that is Jeff's, with its answer step, and the item stays in its phase
+// (FLOW-06).
+func TestAsk(t *testing.T) {
+	f := working("a", 1, 3, "relay")
+	s := mapped(t, f)
+	phase, steps := f.Phase, len(f.Steps)
+	id, err := f.Ask("drivers +vz adds the host macos-vz: validate there?", nil, "cloud/run", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := f.OpenBlocking()
+	if id != "q1" || len(q) != 1 || q[0].ID != id || q[0].Recommended != "yes" ||
+		q[0].Resumes != "" {
+		t.Fatalf("question %q, open %+v", id, q)
+	}
+	if f.Phase != phase || len(f.Steps) != steps+1 || f.Steps[0].ID != "f3-answer-q1" ||
+		f.Steps[0].Affinity != "human" || f.Held() {
+		t.Fatalf("after wf declare -ask: phase %d, steps %+v", f.Phase, f.Steps)
+	}
+	if got := lastLog(f); got != "asked q1 (f3-answer-q1), no phase change: drivers +vz "+
+		"adds the host macos-vz: validate there?" {
+		t.Fatalf("history %q", got)
+	}
+	wantValidate(t, s)
+	// A second question is its own.
+	// A second question is its own, with the options it offers, the first
+	// recommended.
+	id, err = f.Ask("the oversize project file: cap or refuse?",
+		[]string{"cap at 1 MiB", "refuse", "redesign"}, "cloud/run", now)
+	if q := f.OpenBlocking(); err != nil || id != "q2" || len(q) != 2 ||
+		q[1].Recommended != "cap at 1 MiB" || len(q[1].Options) != 3 {
+		t.Fatalf("second question %q: %v, %+v", id, err, q)
+	}
+	wantValidate(t, s)
+	if _, err := f.Ask("x", []string{"a", " "}, "cloud/run", now); err == nil {
+		t.Fatal("an empty option was accepted")
+	}
+
+	for name, tc := range map[string]struct {
+		f            *Feature
+		text, worker string
+	}{
+		"no worker":   {working("b", 1, 3), "x", ""},
+		"no question": {working("b", 1, 3), " ", "cloud/run"},
+		"queued":      {queuedItem("b", 1), "x", "cloud/run"},
+	} {
+		if _, err := tc.f.Ask(tc.text, nil, tc.worker, now); err == nil ||
+			len(tc.f.Questions) != 0 {
+			t.Errorf("%s: err %v, questions %v", name, err, tc.f.Questions)
+		}
+	}
 }
 
 // declareOverLimit is cases 14 and 15: a widening that relates the item to a
 // holder is accepted while the item holds nothing, and refused, changing
 // nothing, when two colliding items would then hold the PR slot.
 func declareOverLimit(t *testing.T) {
-	hv := within([]string{"driver/hyperv"}, []string{"hyperv", "vz"}, []string{"cli"}, nil)
+	hv := within([]string{"driver/hyperv"}, []string{"hyperv", "vz"})
 	widened := declaration("driver/hyperv", "driver/vz")
 	widened.Within = hv
 	holder := openPR("vz", 2, 8, "driver/vz")
@@ -292,7 +376,7 @@ func declareOverLimit(t *testing.T) {
 	s = mapped(t, b, holder)
 	wantUndeclared(t, s, b, widened, "cloud/run", "limit: b holds the PR slot with vz "+
 		"(colliding: area driver/vz), limit 1 (FLOW-05)")
-	wantUndeclared(t, s, b, widened, "cloud/run", "back to Design (FLOW-06)")
+	wantUndeclared(t, s, b, widened, "cloud/run", "wf declare changed nothing: "+jeffs)
 	wantValidate(t, s)
 	// A human's declaration is held to the limits too.
 	wantUndeclared(t, s, b, widened, "human/jeff", "limit: b holds the PR slot with vz")

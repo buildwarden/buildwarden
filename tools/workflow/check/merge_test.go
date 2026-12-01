@@ -868,3 +868,37 @@ func TestMergeGateSkipsMergedEntry(t *testing.T) {
 		t.Fatalf("the home's gate: %+v", rs)
 	}
 }
+
+// TestDeltaReport: a delta pass's report, which carries an earlier finding as
+// one line and adds its own, is read as any report: a carried MUST still
+// open fails point 5, and one the delta closed, a SHOULD of either class and
+// the pass's own fields do not (FLOW-08, LINT-05).
+func TestDeltaReport(t *testing.T) {
+	g := gateFixture(t, design, nil)
+	write := func(carried string) {
+		data, _ := json.Marshal(map[string]any{
+			"head": g.head[:12], "pass": "delta", "previous": "0123456789ab",
+			"findings": []map[string]any{
+				{"id": 1, "rule": "ORCH-02", "severity": "MUST", "status": carried,
+					"found": "0123456789ab", "title": "carried in one line"},
+				{"id": 2, "rule": "TEST-04", "severity": "SHOULD", "class": "defect",
+					"status": "open", "found": g.head[:12]},
+				{"id": 3, "rule": "UX-01", "severity": "SHOULD", "class": "note",
+					"status": "open", "found": g.head[:12]},
+				{"id": 4, "rule": "UX-01", "severity": "MUST", "status": "fixed",
+					"fixed_by": "review 89abcdef0123"}}})
+		p := filepath.Join(g.env.Workflow, "reports", "demo", g.head[:12]+".json")
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("open")
+	got := failures(MergeReady(g.env, g.f, hereRepo))
+	if !strings.Contains(got, "merge gate 5") || !strings.Contains(got, "1 (ORCH-02)") {
+		t.Fatalf("a carried open MUST: %q", got)
+	}
+	write("fixed")
+	if rs := MergeReady(g.env, g.f, hereRepo); !OK(rs) {
+		t.Fatalf("a delta report with no open MUST: %s", failures(rs))
+	}
+}

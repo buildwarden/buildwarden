@@ -8,11 +8,14 @@ designs:
   dir: docs/design
   template: docs/design/TEMPLATE.md
 # Run in the checkout on the host platform, each must exit 0 (FLOW-03, FLOW-17).
-# wf runs these on the host platform; the per-platform GOOS=<os> make lint of
-# PROFILE-01 stays the agent's (FLOW-17) and is not in the file.
 fast_gate:
   - [make, lint]
   - [make, test]
+# Run with GOOS=<os> as well, for each os listed, the host's apart, whose
+# build-tagged Go files the branch changes (FLOW-17).
+platform_gate:
+  goos: [linux, windows, darwin]
+  command: [make, lint]
 impact:                       # keys this component adds to the loop's, and their values
   keys: [drivers, surfaces, security_boundary, tier2_gaps]
   values:
