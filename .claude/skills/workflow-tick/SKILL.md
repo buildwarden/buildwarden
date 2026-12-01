@@ -248,11 +248,11 @@ spent:
    repository the item has a branch in, in this checkout and each clone,
    against the trunk the item merged into there, which `dist/wf trunk -state
    .dev/workflow -feature F [-repository R]` prints (a program trunk for an
-   item that works against one, FLOW-20): confirm the branch head is in that
-   trunk, remove any worktree on the branch, set that trunk as the branch's
-   upstream (`git branch -u origin/<trunk> <branch>`) and `git branch -d` it,
-   as `native-tick.sh` does (a squash-merged branch: `git branch -D`, only
-   once `dist/wf check` has passed on it; never `-D` otherwise), clear
+   item that works against one, FLOW-20): remove any worktree on the branch,
+   set that trunk as the branch's upstream (`git branch -u origin/<trunk>
+   <branch>`) and `git branch -d` it, as `native-tick.sh` does (a
+   squash-merged branch: `git branch -D`, only once the merge step's
+   `dist/wf check` has passed on it; never `-D` otherwise), clear
    the feature's validation leftovers outside the documented caches, then go
    to 5. If a remote branch is still there, release the step and add a
    `human` step `f8-escalate-branch` whose note gives the exact `git push
@@ -268,8 +268,8 @@ spent:
    the agent runs the gate under the claim (`wf check -step` fetches the
    program trunk and checks the branch against its head), merges at once,
    and runs `git fetch origin <program trunk>` in each repository it
-   merged in, between the merge's `PUT` and `dist/wf done`, so the merge proof
-   reads the merged program trunk and not the ref from before the merge.
+   merged in, between the merge's `PUT` and `dist/wf done`, so later steps
+   read the merged program trunk and not the ref from before the merge.
    It never names the branch: GitHub deleted it on the merge, and a fetch
    of a missing ref fails whole.
 5. Finish the step on the workflow checkout:

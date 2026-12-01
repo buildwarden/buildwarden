@@ -189,8 +189,7 @@ design and its review are the home's. "`main`" in the tables above reads
 as each repository's trunk.
 
 Once an item's pull request in a repository has merged, as the queue
-records it or, until it does, as the merge confirmation's proofs show it
-(FLOW-08), no check reads that repository's branch, pull request or
+records it or, until it does, as GitHub reports it (FLOW-08), no check reads that repository's branch, pull request or
 report again: a done-when, a refresh and a merge gate report the merge
 there and pass, and only the merge confirmation and Close run in it. The
 queue records each pull request an item opens and the commit it merged
@@ -505,7 +504,7 @@ its program trunk, which is not a trunk, and nothing else, except the
 program sync below. It merges a program item's pull request, in each
 repository the item has one that has not merged yet, only while the
 *merge gate* passes on its head; a pull request already merged, as the
-queue records it or the merge confirmation's proofs show it (FLOW-03), is
+queue records it or GitHub reports it (FLOW-03), is
 not gated again, and nothing is merged there:
 
 1. the base is the program trunk;
@@ -860,20 +859,14 @@ else (a
 deviation, a deferred question, a validation left for another host) is not a
 reason to keep a branch; it starts from trunk on a new one.
 
-Deleting a branch loses any commit not on trunk, so a branch is deleted only
-after it is shown to be contained in the trunk it merged into, the program
-trunk for an item that works against one (FLOW-20): `git branch -d` with
-that trunk as the branch's upstream, `git branch --merged` against it, the
-PR's merge commit, or, for a squash merge, a commit on trunk naming the PR whose
-tree equals the branch head's tree, or a one-parent such commit C whose
-tree is exactly what merging the branch head onto C's parent writes, from
-the single merge base B of the two:
-`git merge-tree --write-tree --merge-base=B C^ <head>`, with git's safe forms
-(`git branch -d`) and never by force-pushing. `git branch -d` refuses a
-squash-merged branch, so that case alone deletes the local branch with
-`git branch -D`, and only after `wf check` has shown the equal tree or
-that merge; otherwise the escalation gives the human these commands, and
-an agent never runs them. Caches a later build reuses (prepared images,
+Deleting a branch loses any commit its pull request did not merge. A pull
+request is merged when GitHub reports it merged, and its branch is deleted
+only after the merge step's `wf check` has compared each head of the branch
+still around, on the remote and in the checkout, with the head the pull
+request merged: `git branch -d` with the item's trunk as the branch's
+upstream, or, where that refuses a squash-merged branch, `git branch -D`. A
+head that differs goes to the human with the commits it holds, and an agent
+deletes nothing there. Caches a later build reuses (prepared images,
 support images) stay. An agent without permission to delete lists the
 exact commands for the human instead of skipping the step.
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/buildwarden/buildwarden/tools/workflow/check"
 	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
@@ -71,9 +72,15 @@ func moveMain(t *testing.T, work, msg string, files ...string) {
 
 // mergePR merges feat/<name> into main as GitHub merges a pull request, and
 // deletes the branch on the remote and in the checkout, as GitHub and Close
-// do.
+// do. From then on the test's GitHub reports the pull request merged.
 func mergePR(t *testing.T, work, name string, pr int) {
 	t.Helper()
+	head := gitT(t, work, "rev-parse", "feat/"+name)
+	t.Cleanup(func() { clear(merges) })
+	defer func() {
+		merges[pr] = check.MergeView{Merged: true, Head: head,
+			Commit: gitT(t, work, "rev-parse", "origin/main")}
+	}()
 	gitT(t, work, "checkout", "-q", "main")
 	gitT(t, work, "merge", "-q", "--no-ff", "-X", "theirs", "-m",
 		"Merge pull request #"+strconv.Itoa(pr)+" from o/feat/"+name, "feat/"+name)

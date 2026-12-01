@@ -24,7 +24,7 @@ import (
 // sessions.
 type GitHub interface {
 	PR(repo string, number int) (PRView, error)
-	Merged(repo string, number int) (bool, error)
+	Merged(repo string, number int) (MergeView, error)
 	CheckRuns(repo, sha string) ([]CheckRun, error)
 	Required(repo, branch string) ([]string, error)
 }
@@ -34,6 +34,13 @@ type GitHub interface {
 // has not computed it.
 type PRView struct {
 	Base, Head, Branch, Mergeable string
+}
+
+// MergeView is whether GitHub has merged a pull request: its merged field,
+// its head commit and, once merged, the commit it merged as.
+type MergeView struct {
+	Merged       bool
+	Head, Commit string
 }
 
 // CheckRun is one check run on a commit.
@@ -78,21 +85,24 @@ func (g ghCLI) PR(repo string, number int) (PRView, error) {
 	return PRView{Base: f[0], Head: f[1], Branch: f[2], Mergeable: f[3]}, nil
 }
 
-// Merged reads the pull request's merged field: true only once GitHub has
-// merged it.
-func (g ghCLI) Merged(repo string, number int) (bool, error) {
+// Merged reads whether GitHub has merged the pull request, the head it had
+// then and, once merged, its commit on the base branch.
+func (g ghCLI) Merged(repo string, number int) (MergeView, error) {
 	path := "repos/" + repo + "/pulls/" + strconv.Itoa(number)
-	out, err := g.run("api", path, "--jq", ".merged")
+	out, err := g.run("api", path, "--jq",
+		`[(.merged | tostring), .head.sha, (.merge_commit_sha // "")] | join(" ")`)
 	if err != nil {
-		return false, err
+		return MergeView{}, err
 	}
-	switch out {
-	case "true":
-		return true, nil
-	case "false":
-		return false, nil
+	f := strings.Fields(out)
+	switch {
+	case len(f) >= 2 && f[0] == "false":
+		return MergeView{Head: f[1]}, nil
+	case len(f) == 3 && f[0] == "true":
+		return MergeView{Merged: true, Head: f[1], Commit: f[2]}, nil
 	}
-	return false, fmt.Errorf("gh api %s: merged is %q", path, out)
+	return MergeView{}, fmt.Errorf("gh api %s: merged, head and merge commit are %q", path,
+		out)
 }
 
 func (g ghCLI) CheckRuns(repo, sha string) ([]CheckRun, error) {
@@ -160,9 +170,9 @@ var protectedRe = regexp.MustCompile(`^(GLOBAL-06|SEC-[0-9]+|RELAY-0[1235]|FLOW-
 // once after the gate passes under its claim: point 4 fetches the program
 // trunk and reads its head as origin has it then, and point 10 reads
 // GitHub's mergeable_state. A pull request already merged, as the queue
-// records it or the merge step's proofs show it and GitHub's merged field
-// confirms it (mergedAt), is not gated again: the gate reports the merge
-// and passes, and nothing is merged there (FLOW-03, FLOW-08).
+// records it or GitHub reports it (mergedAt), is not gated again: the gate
+// reports the merge and passes, and nothing is merged there (FLOW-03,
+// FLOW-08).
 func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {

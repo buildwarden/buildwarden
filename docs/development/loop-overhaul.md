@@ -142,3 +142,40 @@ Evidence, from both verifiers of the audit:
 - The diff review stays because it is what caught the two recorded tooling
   defects that failed open (program-north-star: merge gate point 5, and a
   skill that allowed deleting a remote branch).
+
+## Stage 1: a merged pull request is GitHub's answer (C14 b)
+
+Removed: every proof of a merge from git history. `wf` no longer looks for a
+commit on the trunk whose subject names the pull request, compares trees, or
+replays a squash with `git merge-tree --merge-base`; FLOW-16's paragraph
+describing those proofs went with them, and the note that `wf` needs git
+2.40 for them.
+
+Now: a pull request is merged when `GET repos/{owner}/{repo}/pulls/{N}`
+reports `merged: true`, and its `merge_commit_sha` is what the queue records.
+A read that fails is not merged, and every check runs as before. Once the
+pull request is merged, the item's earlier done-when checks in that
+repository report the merge and pass, as #163 arranged; #163 asked GitHub
+only after the git proofs held, and this asks GitHub alone.
+
+Kept, as both verifiers required: at the merge step, each head of the branch
+still around, on the remote (one `git ls-remote`) and in the checkout, is
+compared with the head the pull request merged, from the same response. A
+head that is that commit or an older one of it is reported safe to delete;
+any other fails the step and names the commits a deletion would lose.
+
+Also kept: the trial merges of the program sync and of the area check, which
+use `git merge-tree` to answer a different question.
+
+Evidence, from the audit's verifiers and `wf rounds`:
+
+- Five process items patched merged-proof edge cases, each after a merge
+  Jeff had already made: wf-merged-counts-as-pushed (4 steps),
+  wf-squash-merged-pr (4), wf-squash-after-base-moved (5),
+  release-gate-squash-trailers (5) and loop-merged-pr-progress (in flight).
+  The first three record hand-advances for #78, #79, #90 and #104. The audit
+  notes that release-gate-squash-trailers also fixed a real defect, release
+  trailers lost in a squash.
+- The proofs' one real catch: 13 seconds after #107 merged, a publish agent
+  pushed `82cc0ef` and re-created the branch with a commit not on `main`.
+  The head comparison still catches that case.

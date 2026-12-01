@@ -129,7 +129,7 @@ too.
   sha=<pr.head>`, then `git
   fetch origin <program trunk>` in that repository's checkout (never
   naming the branch, which GitHub deleted on the merge: a fetch of a
-  missing ref fails whole), so the merge proof reads the merged program
+  missing ref fails whole), so later steps read the merged program
   trunk and not the ref from before the merge. `wf check -step` refuses a
   `-repository` the step does not cover. Return to the tick, which runs
   `dist/wf done` and `dist/wf record -kind merge` for each merge. On a refusal from GitHub,

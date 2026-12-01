@@ -29,8 +29,6 @@ type repoAt struct {
 	// err says why the repository cannot be checked at all: no entry, no
 	// trunk, or no clone.
 	err error
-	// merge is the merge commit merged confirmed, "" until it does.
-	merge string
 	// mergedSha and mergedHow are the item's merge here as mergedAt found it,
 	// once read (mergedRead); mergedShown is set once each has reported it.
 	mergedSha, mergedHow    string
@@ -138,15 +136,9 @@ func (c *checker) eachRepo(check func()) {
 // mergedAt returns the merge of the item's pull request in the repository
 // being checked and how it is known: "recorded" when the queue records it
 // (the work entry's merged, or the home's pr.merged), else "detected" when
-// the trunk carries a commit whose subject names the pull request, the merge
-// step's proofs hold for it (merged), and GitHub's own state says it merged
-// (its merged field), else "" while it has not merged (D1 of
-// docs/design/loop-merged-pr-progress.md). The local refs and the trunk's
-// history alone never skip a check: a pull request still open, its branch
-// refs deleted or stale and a commit on the trunk naming it, passes the
-// proofs, so GitHub is read, and a read that fails is not merged, and every
-// check runs (fail closed). A branch that adds nothing to its trunk, or one
-// with no pull request recorded, is never detected as merged.
+// GitHub reports the pull request merged, else "" while it has not merged.
+// A read of GitHub that fails is not merged, and every check runs (fail
+// closed). A repository with no pull request recorded is never merged.
 func (c *checker) mergedAt() (sha, how string) {
 	r := c.at
 	if r.mergedRead {
@@ -155,17 +147,9 @@ func (c *checker) mergedAt() (sha, how string) {
 	r.mergedRead = true
 	if rec := c.recordedMerge(); rec != "" {
 		r.mergedSha, r.mergedHow = rec, "recorded"
-		return r.mergedSha, r.mergedHow
+	} else if merge := c.prMerge(); merge != "" {
+		r.mergedSha, r.mergedHow = merge, "detected"
 	}
-	pr := c.pr()
-	if pr == nil || pr.Number == 0 || len(c.prCommits(pr.Number)) == 0 {
-		return "", ""
-	}
-	merge := c.confirmedMerge()
-	if merge == "" {
-		return "", ""
-	}
-	r.mergedSha, r.mergedHow = merge, "detected"
 	return r.mergedSha, r.mergedHow
 }
 

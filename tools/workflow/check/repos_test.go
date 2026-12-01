@@ -231,7 +231,8 @@ func mergeIn(t *testing.T, work string, pr string) {
 // of its entry (Validation plan tests 4 and 5, FLOW-08).
 func TestMergedPerRepository(t *testing.T) {
 	env, f, clone := twoRepos(t, 7, specsProfile)
-	env.GitHub = &fakeGitHub{merged: true}
+	gh := &fakeGitHub{prs: map[int]MergeView{}}
+	env.GitHub = gh
 	branchIn(t, clone, "spec.md")
 	f.PR, f.Work[0].PR = &queue.PR{Number: 5}, &queue.PR{Number: 7}
 	got := failures(Phase(env, f))
@@ -246,6 +247,11 @@ func TestMergedPerRepository(t *testing.T) {
 		t.Fatalf("WorkMerges before the merge: %q", got)
 	}
 	mergeIn(t, clone, "7")
+	if OK(MergedFirst(env, f, 1)) {
+		t.Fatal("f6-merged-1 passed on the trunk's history, GitHub reporting it open")
+	}
+	gh.prs[7] = MergeView{Merged: true, Head: fullHead(t, clone, "feat/demo"),
+		Commit: fullHead(t, clone, "origin/main")}
 	if rs := MergedFirst(env, f, 1); !OK(rs) {
 		t.Fatalf("f6-merged-1 after the merge: %+v", rs)
 	}
@@ -257,6 +263,8 @@ func TestMergedPerRepository(t *testing.T) {
 		t.Fatal("phase 7 passed with the home's PR not merged")
 	}
 	mergeIn(t, env.Repo, "5")
+	gh.prs[5] = MergeView{Merged: true, Head: fullHead(t, env.Repo, "feat/demo"),
+		Commit: fullHead(t, env.Repo, "origin/main")}
 	if rs := Phase(env, f); !OK(rs) {
 		t.Fatalf("phase 7 with both merged: %+v", rs)
 	}
@@ -355,12 +363,13 @@ const mergedLine = "merged, not checked again (FLOW-03) in o/specs"
 
 // TestRefreshSkipsMergedEntry: a refresh of a two-repository item whose
 // specs pull request has merged, its branch gone, reports the merge there
-// and checks nothing else in it, once GitHub's merged field confirms it;
-// before the merge the same entry's branch fails the refresh's checks
-// (FLOW-03, FLOW-10).
+// and checks nothing else in it, once GitHub reports it merged; before the
+// merge the same entry's branch fails the refresh's checks (FLOW-03,
+// FLOW-10).
 func TestRefreshSkipsMergedEntry(t *testing.T) {
 	env, f, clone := twoRepos(t, 7, specsProfile)
-	env.GitHub = &fakeGitHub{merged: true}
+	gh := &fakeGitHub{}
+	env.GitHub = gh
 	branchIn(t, clone, "spec.md")
 	f.Work[0].PR = &queue.PR{Number: 7}
 	if rs := named(Refresh(env, f)); OK(rs) {
@@ -371,6 +380,7 @@ func TestRefreshSkipsMergedEntry(t *testing.T) {
 	git(t, clone, "checkout", "-q", "main")
 	git(t, clone, "branch", "-q", "-D", "feat/demo")
 	git(t, clone, "fetch", "-q", "--prune", "origin")
+	gh.merged = true
 	rs := named(Refresh(env, f))
 	if len(rs) != 1 || !rs[0].OK || rs[0].Name != mergedLine ||
 		!strings.Contains(rs[0].Info, "(detected)") {
@@ -399,6 +409,8 @@ func TestPhaseSkipsMergedEntry(t *testing.T) {
 		}
 	}
 	f.Phase = 7
+	env.GitHub = &fakeGitHub{prs: map[int]MergeView{7: {Merged: true, Commit: merge,
+		Head: fullHead(t, clone, "feat/demo")}}}
 	if r := result(t, Phase(env, f), "merged (FLOW-08) in o/specs"); !r.OK {
 		t.Errorf("phase 7's own check in o/specs: %+v", r)
 	}
