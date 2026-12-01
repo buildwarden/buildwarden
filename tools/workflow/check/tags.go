@@ -68,7 +68,9 @@ func TagNext(env Env, repo string) (tags []string, head, why string, err error) 
 		case ok && base == head:
 			continue
 		case ok:
-			changed, err = c.lines("diff", "--name-only", base, head)
+			// --no-renames: a file moved out of a module lists its old
+			// path too, which changes that module.
+			changed, err = c.lines("diff", "--no-renames", "--name-only", base, head)
 		default:
 			changed, err = c.lines("ls-tree", "-r", "--name-only", head)
 		}
@@ -119,8 +121,13 @@ func (c *checker) tagPrefixes(repo, head string, isModule func(string) bool) ([]
 
 // tagBase is the commit of the prefix's last tag reachable from the head:
 // of the tags under the prefix in repo's clone, and the tags the records
-// hold as due at their recorded head, the highest version whose commit is
-// an ancestor of the head, a release or a pre-release. ok is false when the
+// hold as due at their recorded head, a release or a pre-release, those
+// whose commit is an ancestor of the head, and of them the one nearest the
+// head: no other candidate's commit descends from it (git merge-base
+// --independent), the highest version among those left. Nearest, not
+// highest: an -rc ranks above the later -dev tags its next version keeps
+// counting (nextPre), so the highest version can sit on an older commit. A
+// candidate at the head makes the head the base. ok is false when the
 // prefix has none.
 func (c *checker) tagBase(repo, prefix, head string) (base string, ok bool, err error) {
 	names, err := c.lines("tag", "-l", prefix+"v*")
@@ -130,32 +137,54 @@ func (c *checker) tagBase(repo, prefix, head string) (base string, ok bool, err 
 	type tagAt struct{ name, commit string }
 	var cands []tagAt
 	for _, t := range names {
-		commit, err := c.git("rev-parse", t+"^{commit}")
-		if err != nil {
-			return "", false, err
-		}
-		cands = append(cands, tagAt{t, commit})
+		cands = append(cands, tagAt{t, t})
 	}
 	for _, r := range queue.Due(c.state().Records, repo) {
 		if strings.HasPrefix(r.Ref, prefix) {
 			cands = append(cands, tagAt{r.Ref, r.Head})
 		}
 	}
-	var best version
+	type reached struct {
+		commit string
+		v      version
+	}
+	var in []reached
+	var commits []string
 	for _, t := range cands {
 		v, vok := parseVersion(strings.TrimPrefix(t.name, prefix))
-		if !vok || (ok && v.compare(best) <= 0) {
+		if !vok {
 			continue
 		}
-		if _, err := c.git("merge-base", "--is-ancestor", t.commit, head); err != nil {
+		commit, err := c.git("rev-parse", "--verify", "--quiet", t.commit+"^{commit}")
+		if err != nil {
 			continue
 		}
-		base, best, ok = t.commit, v, true
+		if _, err := c.git("merge-base", "--is-ancestor", commit, head); err != nil {
+			continue
+		}
+		in = append(in, reached{commit, v})
+		if !slices.Contains(commits, commit) {
+			commits = append(commits, commit)
+		}
 	}
-	if ok {
-		base, err = c.git("rev-parse", base+"^{commit}")
+	if len(in) == 0 {
+		return "", false, nil
 	}
-	return base, ok, err
+	nearest, err := c.lines(append([]string{"merge-base", "--independent"}, commits...)...)
+	if err != nil {
+		return "", false, err
+	}
+	var best version
+	for _, r := range in {
+		if slices.Contains(nearest, r.commit) && (!ok || r.v.compare(best) > 0) {
+			base, best, ok = r.commit, r.v, true
+		}
+	}
+	if !ok {
+		return "", false, fmt.Errorf("git merge-base --independent named none of %v",
+			commits)
+	}
+	return base, true, nil
 }
 
 // lines runs git in the checkout and splits its output into lines, none for

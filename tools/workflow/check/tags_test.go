@@ -348,3 +348,59 @@ func TestTagNextSinceLastTag(t *testing.T) {
 		t.Fatalf("a later collector merge: %v", tags)
 	}
 }
+
+// TestTagNextNearestBase: once an -rc is tagged, the -dev tags its next
+// version keeps counting rank below it, yet the base is the tag nearest the
+// head: a merge after both names the next -dev, and with that one due, or
+// tagged, at the head nothing more is named (D4 of loop-merged-pr-progress,
+// FLOW-17).
+func TestTagNextNearestBase(t *testing.T) {
+	g := gateFixture(t, design, nil)
+	git(t, g.work, "tag", "v0.6.0", "origin/main")
+	loopMerge(t, g.work, "relay-a", "relay/a.go")
+	git(t, g.work, "tag", "v0.7.0-dev.1", "origin/"+programTrunk)
+	git(t, g.work, "tag", "v0.7.0-rc.1", "origin/"+programTrunk)
+	if tags, _, why, _ := TagNext(g.env, hereRepo); len(tags) != 0 {
+		t.Fatalf("a head tagged -dev and -rc: %v, %q", tags, why)
+	}
+	loopMerge(t, g.work, "relay-b", "relay/b.go")
+	tags, head, why, err := TagNext(g.env, hereRepo)
+	if err != nil || strings.Join(tags, " ") != "v0.7.0-dev.2" {
+		t.Fatalf("a merge after the -rc: %v, %q, %v; want v0.7.0-dev.2", tags, why, err)
+	}
+	s := g.env.State
+	s.Records = append(s.Records, queue.Record{Kind: "tag-due", Repo: hereRepo,
+		Head: head, Ref: tags[0]})
+	if tags, _, why, _ := TagNext(g.env, hereRepo); len(tags) != 0 ||
+		!strings.Contains(why, "changed since its last tag") {
+		t.Fatalf("-dev.2 due at the head: %v, %q", tags, why)
+	}
+	s.Records = nil
+	git(t, g.work, "tag", "v0.7.0-dev.2", head)
+	if tags, _, why, _ := TagNext(g.env, hereRepo); len(tags) != 0 ||
+		!strings.Contains(why, "changed since its last tag") {
+		t.Fatalf("-dev.2 tagged at the head: %v, %q", tags, why)
+	}
+}
+
+// TestTagNextMovedOut: a file moved out of a specification's directory
+// changes that specification, though git's rename detection would list only
+// its new path (D4 of loop-merged-pr-progress).
+func TestTagNextMovedOut(t *testing.T) {
+	g := specsFixture(t)
+	git(t, g.work, "tag", "relay-claim/v0.2.0-dev.1", "origin/"+programTrunk)
+	git(t, g.work, "tag", "conformance/v0.3.0-dev.1", "origin/"+programTrunk)
+	git(t, g.work, "tag", "collector/v0.2.0-dev.1", "origin/"+programTrunk)
+	git(t, g.work, "checkout", "-q", "-b", "move", "origin/"+programTrunk)
+	_ = os.MkdirAll(filepath.Join(g.work, "tools"), 0o755)
+	git(t, g.work, "mv", "relay-claim/cases/a.go", "tools/a.go")
+	git(t, g.work, "commit", "-q", "-m", "move")
+	git(t, g.work, "checkout", "-q", "-B", "pt", "origin/"+programTrunk)
+	git(t, g.work, "merge", "-q", "--no-ff", "-m", "Merge pull request #2 from o/move", "move")
+	git(t, g.work, "push", "-q", "origin", "pt:"+programTrunk)
+	git(t, g.work, "fetch", "-q", "origin")
+	if tags, _, why, err := TagNext(g.env, specsRepo); err != nil ||
+		strings.Join(tags, " ") != "relay-claim/v0.2.0-dev.2" {
+		t.Fatalf("a file moved out of relay-claim: %v, %q, %v", tags, why, err)
+	}
+}
