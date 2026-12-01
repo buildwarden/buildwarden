@@ -97,7 +97,7 @@ func TestHeldStart(t *testing.T) {
 "container exec") test -e "$(dirname "$0")/setup-done" || exit 1 ;;
 "container inspect") echo true ;;`)
 	b := &build{buildID: "k3v9x2ab", baseImage: "alpine", holderContainer: "holder",
-		subnet: driver.Subnet{RelayIP: "10.89.0.2"}}
+		subnet: subnet{RelayIP: "10.89.0.2"}}
 	if err := b.createBuildContainer(true); err != nil {
 		t.Fatal(err)
 	}
