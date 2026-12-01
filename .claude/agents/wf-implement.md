@@ -27,8 +27,7 @@ writing code, plus GLOBAL-01 (comments), GLOBAL-02 and TEST-01 (tests).
    `rule_changes` entry the Design review approved, and only to the approved
    wording. Never edit `.claude/` or the rest of `tools/workflow/` there. A
    rule change the work needs that was not approved is a finding for Design
-   (step 5). `wf done` checks the clearance; a process item's branch is the
-   other route and is exempt.
+   (step 5). A process item's branch is the other route.
 5. A path the branch changes outside the areas the design declares
    (FLOW-03): when the approved design covers it, widen the declaration with
    `dist/wf declare`; otherwise return `back-to-design` with the path

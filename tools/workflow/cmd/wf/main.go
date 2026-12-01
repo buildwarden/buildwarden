@@ -56,8 +56,6 @@
 //	wf budget   -state DIR [-native]
 //	wf rounds   -state DIR [-top N] [-line]
 //	wf migrate  -state DIR -worker W [-done]
-//	wf drops    -repo DIR [-base REV | -state DIR] -main FILE -branch FILE [-head REV]
-//	wf sync-shape -repo DIR -base SHA -branch REF -head SHA -trunk REF -profile FILE
 //
 // An open item's priority is its position in FLOW-05's order, 1 for the
 // first; a done item has none once queue/done/ exists (FLOW-05). Every
@@ -123,8 +121,8 @@
 // security boundary is none, or its only trip is GLOBAL-06's relay clause,
 // accepted at its review (a security-note -ref design record) and found by
 // Review to hold on the head (a security-note -ref diff record on it), or the
-// human acknowledged its note (a security-ack record on the head); the
-// merged-first PRs merged; and the rule changes are cleared. Every other
+// human acknowledged its note (a security-ack record on the head); and the
+// merged-first PRs merged. Every other
 // merge step is the human's, as before. sync-program prints whether the
 // trunk is ahead of the program trunk and, when it is, the sync branch
 // sync/program-<trunk sha>; it waits while a program-sync-<sha> item that
@@ -339,23 +337,6 @@
 // budget prints the steps one run may take: run_budget, or with -native the
 // native_budget a scheduled native session spends (FLOW-13), falling back to
 // run_budget.
-//
-// drops reads no queue: it is FLOW-14's check of an enforcement change by
-// main's enforcement, run by tools/workflow/enforcement-check.sh. -main is
-// the tier1 -json report of tier1 built from the merge base, -branch the
-// branch's own, both over the diff from REV to -head (default HEAD). It
-// fails when the branch's report drops a finding on a rule no approved
-// rule_changes entry names.
-//
-// sync-shape reads no queue either: it is CI's recognition of a program
-// sync's pull request (FLOW-01, FLOW-14, FLOW-20), run by main.yml's program
-// sync step. -head on -branch must be a merge of two parents, the first an
-// ancestor of -base (the PR's base commit) and the second of -trunk, whose
-// hash the branch, sync/program-<sha>, names, and its resolution (where its
-// tree differs from git's own merge of the two) may edit no path FLOW-14
-// guards under -profile at either parent. Exit 0 prints "sync <head>
-// merges <second> into <first>"; 1 prints each failed condition, and the PR
-// is judged as any PR; 2 is a usage or git error, judged the same.
 package main
 
 import (
@@ -378,7 +359,7 @@ const usage = "usage: wf " +
 	"lead|trunk|" +
 	"state-step|declare|" +
 	"relate|relations|stale|commit|main|digest|areas|gate|tags-due|budget|rounds|" +
-	"migrate|drops|sync-shape [flags]"
+	"migrate [flags]"
 
 // errIdle is gate's "nothing to do", exit status 3.
 var errIdle = errors.New("idle")
@@ -398,7 +379,7 @@ type opts struct {
 	// given holds the names of the flags the command line set, for a flag
 	// whose empty value means something.
 	given                                    map[string]bool
-	base, head, mainReport, branchReport     string
+	head                                     string
 	priority, sweepDays, to                  int
 	run, record, native, md, all, held, done bool
 	stale, line                              bool
@@ -419,10 +400,6 @@ func main() {
 			os.Exit(3)
 		}
 		fmt.Fprintln(os.Stderr, "wf:", err)
-		var xe *exitError
-		if errors.As(err, &xe) {
-			os.Exit(xe.code)
-		}
 		var ce *queue.CommitError
 		if errors.As(err, &ce) {
 			os.Exit(ce.Code)
@@ -434,7 +411,7 @@ func main() {
 func run(cmd string, args []string, now time.Time) error {
 	// These read no queue and parse their own flags.
 	if own, ok := map[string]func([]string) error{
-		"main": mainCmd, "rules": rulesCmd, "sync-shape": syncShapeCmd,
+		"main": mainCmd, "rules": rulesCmd,
 	}[cmd]; ok {
 		return own(args)
 	}
@@ -538,31 +515,13 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.BoolVar(&o.all, "all", false, "status: add done items, for a retrospective (FLOW-13)")
 	fs.BoolVar(&o.done, "done", false,
 		"migrate: move the done items to queue/done/, once (queue-positions)")
-	fs.StringVar(&o.base, "base", "origin/main", "drops: the diff's base; given -state "+
-		"and not -base, origin/<program trunk> while a program item is in flight")
-	fs.StringVar(&o.head, "head", "HEAD", "drops: the diff's head; sync-program: the "+
-		"sync head to record")
-	fs.StringVar(&o.mainReport, "main", "", "drops: the merge base's tier1 -json report")
-	fs.StringVar(&o.branchReport, "branch", "", "drops: the branch's tier1 -json report")
+	fs.StringVar(&o.head, "head", "HEAD", "sync-program: the sync head to record")
 	_ = fs.Parse(args)
 	o.given = map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { o.given[fl.Name] = true })
 	// -hold given with an empty reason is refused by new, never read as no hold.
 	o.held = o.given["hold"]
 	switch cmd {
-	case "drops":
-		if !o.given["base"] && o.given["state"] {
-			// While a program item is in flight the diff's base is its
-			// program trunk, as for wf areas -rev (FLOW-20).
-			s, err := queue.Load(o.state)
-			if err != nil {
-				return err
-			}
-			if pt := programInFlight(s, s.Config.Repository); pt != "" {
-				o.base = pt
-			}
-		}
-		return drops(o)
 	case "commit":
 		return commitCmd(o, fs.Args())
 	}
@@ -1679,8 +1638,8 @@ func itemTrunk(s *queue.State, f *queue.Feature, repo string) (string, error) {
 }
 
 // programInFlight returns origin/<program trunk> of repo while an open
-// program item works against it there, or "": wf areas -rev and wf drops
-// -base default to it then (FLOW-20).
+// program item works against it there, or "": wf areas -rev
+// defaults to it then (FLOW-20).
 func programInFlight(s *queue.State, repo string) string {
 	pt := s.Config.ProgramTrunkOf(repo)
 	if pt == "" {
@@ -2161,26 +2120,6 @@ func printResults(rs []check.Result) bool {
 	return check.OK(rs)
 }
 
-// drops compares main's tier 1 report with the branch's (FLOW-14).
-func drops(o opts) error {
-	if o.mainReport == "" || o.branchReport == "" {
-		return fmt.Errorf("drops needs -main and -branch")
-	}
-	was, err := os.ReadFile(o.mainReport)
-	if err != nil {
-		return err
-	}
-	now, err := os.ReadFile(o.branchReport)
-	if err != nil {
-		return err
-	}
-	if !printResults(check.Drops(o.repo, o.base, o.head, was, now)) {
-		return fmt.Errorf(
-			"the branch drops main's tier 1 findings without an approved rule change")
-	}
-	return nil
-}
-
 func lastLines(s string, n int) string {
 	lines := strings.Split(s, "\n")
 	if len(lines) > n {
@@ -2428,4 +2367,12 @@ func checkAreas(s *queue.State, o opts) error {
 		return nil
 	}
 	return s.RecordAreas(sha, c)
+}
+
+// short12 is a commit's 12-character short hash.
+func short12(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
 }

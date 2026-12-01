@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -225,51 +224,5 @@ func TestSyncProgramRefusesGuarded(t *testing.T) {
 	got := must(t, dir, "sync-program", "-repo", work, "-worker", "cloud/run", "-head", sync)
 	if !strings.HasPrefix(got, "recorded\tsync\to/here\t"+branch+"\t"+sync[:12]+"\n") {
 		t.Fatalf("wf sync-program -head of an ordinary resolution = %q", got)
-	}
-}
-
-// TestSyncShapeCommand: wf sync-shape exits 0 on a sync, 1 on a head that is
-// not one or whose resolution is guarded, each condition printed, and 2 on a
-// usage or git error (FLOW-01, UX-04, Decision 2 of sync-pr-tier1).
-func TestSyncShapeCommand(t *testing.T) {
-	args := func(work, branch, head string) []string {
-		return []string{"-repo", work, "-base", "origin/program/componentization",
-			"-branch", branch, "-head", head, "-trunk", "origin/main",
-			"-profile", "docs/development/loop-profile.yaml"}
-	}
-	code := func(err error) int {
-		var xe *exitError
-		switch {
-		case err == nil:
-			return 0
-		case errors.As(err, &xe):
-			return xe.code
-		}
-		return 1
-	}
-	work, branch, sync := syncRepo(t, "shared.txt", "shared.txt", "mp\n")
-	out, err := wf(t, ".", "sync-shape", args(work, branch, sync)...)
-	if code(err) != 0 || !strings.HasPrefix(out, "sync "+sync[:12]+" merges ") ||
-		!strings.Contains(out, "resolves shared.txt") {
-		t.Fatalf("a sync: %q, %v", out, err)
-	}
-	out, err = wf(t, ".", "sync-shape", args(work, "feat/x", sync)...)
-	if code(err) != 1 || !strings.Contains(out, "not a sync: the branch feat/x") ||
-		!strings.Contains(err.Error(), "judged as any PR") {
-		t.Fatalf("another branch: %q, %v", out, err)
-	}
-	if _, err = wf(t, ".", "sync-shape", args(work, branch,
-		strings.Repeat("d", 40))...); code(err) != 2 {
-		t.Fatalf("an unknown head: %v, want exit 2", err)
-	}
-	if _, err = wf(t, ".", "sync-shape", "-repo", work); code(err) != 2 {
-		t.Fatalf("no flags: %v, want exit 2", err)
-	}
-
-	work, branch, sync = syncRepo(t, ".claude/a.md", ".claude/a.md", "mp\n")
-	out, err = wf(t, ".", "sync-shape", args(work, branch, sync)...)
-	if code(err) != 1 || !strings.Contains(out,
-		"not a sync: the resolution edits .claude/a.md, which FLOW-14 guards") {
-		t.Fatalf("a guarded resolution: %q, %v", out, err)
 	}
 }

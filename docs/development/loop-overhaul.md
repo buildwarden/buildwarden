@@ -91,3 +91,54 @@ state is the head each `released` or `failed` history line now names. A
 release or failure at a head `wf` cannot read (no branch yet, a missing
 checkout) is not counted, and neither is a session's bulk release
 (`wf release -session`, `-stale`).
+
+## Stage 1: rule-change clearance, tooling fixes, the no-design check (C14 a, c, d)
+
+Removed:
+
+- the automated rule-change clearance: the "rule changes cleared (FLOW-14)"
+  check at the Implement, Review, Publish and refresh done-when and as merge
+  gate point 9, the `rule change <ID> approved at <sha>` lines and the code
+  that matched them, and the classification of a branch's paths at its merge
+  base;
+- the merge-base tier-1 comparison: `tools/workflow/enforcement-check.sh`,
+  `make enforcement`, `wf drops` and CI's "main's enforcement" step;
+- the `no-design` label, CI's `labeled` and `unlabeled` triggers, and
+  `wf sync-shape` with CI's program sync step.
+
+Changed:
+
+- tier 1's "code changed and no design is in the diff" (FLOW-01) is a hint and
+  fails nothing; `-no-design` still silences it;
+- FLOW-14 gains a route: a tested bug fix to `tools/workflow/`, `tools/tier1/`,
+  the native wrapper or a skill, one that makes a check more correct or more
+  lenient on an observed false block, is an ordinary PR with one fresh-context
+  review of its diff. A change to what the merge gate, the release gate or the
+  autonomous merge accepts keeps a design and a review;
+- a PR that touches a rule file says so in its body, and FLOW-14 carries the
+  brake on new self-policing text.
+
+Kept: `rule_changes` in a design's front-matter, its approval by name in the
+design review, the Plan gate's comparison with the approved design, and the
+refusal of a program sync whose resolution edits a rule or machinery path
+(`wf sync-program -head`). An older design's `rule change <ID> approved at
+<sha>` lines are read past.
+
+Evidence, from both verifiers of the audit:
+
+- The clearance never stopped an unapproved rule edit: no hit in 50 digests,
+  82 queue files or any review report, where every clearance line is `ok`.
+- Its false blocks: jks-test-skip-without-jdk, finished at `216ce36`, held
+  about 2.3 days on a `needs:` line; driver-contract's Review failed on a
+  `wf drops` defect of main's; and an attended session recorded a TEST-02
+  approval Jeff did not mean, to get past it. Its repairs were #105 (561
+  design lines), #133 and #145 (+1,361 lines).
+- Seven of the ten failed tier-1 CI runs outside tier 1's own branch were the
+  FLOW-01 no-design check, all on hand-made fix, chore, spike or sync PRs,
+  none on a loop feature branch. All seven PRs labelled `no-design` merged.
+- About 24 of the 47 process items were small tool or wording fixes of 4 to
+  5 steps, with designs of 100 to 700 lines (493 for +60/-13 of shell in
+  #155, 710 for +26 skill lines in #162).
+- The diff review stays because it is what caught the two recorded tooling
+  defects that failed open (program-north-star: merge gate point 5, and a
+  skill that allowed deleting a remote branch).

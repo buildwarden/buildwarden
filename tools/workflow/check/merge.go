@@ -194,7 +194,6 @@ func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 	c.gateHuman()
 	c.gateSecurity(view.Head)
 	c.gateMergedFirst()
-	c.ruleClearance()
 	c.gateMergeable("merge gate 10: GitHub reports the PR mergeable (FLOW-08)",
 		c.pr().Number, view)
 	c.at = c.home

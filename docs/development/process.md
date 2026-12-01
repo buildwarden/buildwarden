@@ -51,8 +51,7 @@ machine covers all three.
 Every feature has a design document under `docs/design/`, written from
 [`TEMPLATE.md`](../design/TEMPLATE.md), before implementation begins, and the PR
 that lands the feature links it. Changes that carry no design decisions
-(dependency bumps, typo fixes, CI-only changes) are exempt and are labelled
-`no-design` on the PR.
+(dependency bumps, typo fixes, CI-only changes) are exempt.
 
 A feature that changes behaviour a specification defines is also
 spec-first: the specification changes before the code that implements
@@ -61,14 +60,9 @@ it, and the design lists the change (LOOP-02).
 The design phase starts by searching archived designs (FLOW-12) and these standards
 for overlap, and cites what it reuses.
 
-The automated part checks that a non-exempt PR links a design document with valid
-front-matter; the agent part judges whether the design actually covers the change.
-Two kinds of change carry only changes already judged on their own PRs, and are
-not judged again: a push to a trunk or a program trunk, and a program sync's PR
-(FLOW-20), which CI recognizes by its shape: a merge of the program trunk and a
-commit of the trunk on its `sync/program-<sha>` branch, whose conflict
-resolution edits no path FLOW-14 guards. The sync's resolution is judged by its
-tier-2 review (FLOW-08, FLOW-20).
+The automated part validates the front-matter of each design a PR carries, and
+hints, without failing, when code changes with no design in the diff; the agent
+part judges whether the design actually covers the change.
 
 ---
 
@@ -157,10 +151,10 @@ branch, the repositories it works in and what its design declares
 | 0 | Branch setup | Branch exists on the remote. |
 | 1 | Design | Design doc complete per FLOW-02; the queue records what it declares, and its areas cover what its other fields imply (FLOW-02); no unanswered blocking question (FLOW-07); whether it needs a design review decided (FLOW-19). |
 | 2 | Plan | The design review recorded as approved, or validly skipped, before planning starts (FLOW-19). Implementation and testing tasks listed, each citing the rules it must satisfy; rework of existing code is listed as explicit tasks. The design's impact fields and `rule_changes` unchanged since its last approval, when there is one (FLOW-19); a skipped review is rechecked by its skip criteria. |
-| 3 | Implement | Tasks done; the fast gate green (LOOP-01; here `make lint` and `make test`); reference docs updated in the same change (UX-01); every edit to the rules or their enforcement cleared by an approved rule change (FLOW-14). |
-| 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04); the rule-change clearance still passes (FLOW-14). |
+| 3 | Implement | Tasks done; the fast gate green (LOOP-01; here `make lint` and `make test`); reference docs updated in the same change (UX-01). |
+| 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04). |
 | 5 | Guide | User-facing narrative docs (guides, examples) written or updated, or, for each surface the design declares, the guide page that already covers it named in the design (`Guide: no change: <path> covers <surface>.`). |
-| 6 | Publish | Once the PR slot is free (FLOW-05): current `main` merged; consolidation section filled (FLOW-10, FLOW-15); the rule-change clearance still passes (FLOW-14); design archived with its summary on the branch (FLOW-12); PR opened (no confirmation needed, FLOW-08) with CI green (FLOW-11); blocking native validation done (FLOW-09); each pull request its design names to merge first merged, and the loop has seen it (FLOW-08). |
+| 6 | Publish | Once the PR slot is free (FLOW-05): current `main` merged; consolidation section filled (FLOW-10, FLOW-15); design archived with its summary on the branch (FLOW-12); PR opened (no confirmation needed, FLOW-08) with CI green (FLOW-11); blocking native validation done (FLOW-09); each pull request its design names to merge first merged, and the loop has seen it (FLOW-08). |
 | 7 | Merge | The human merged the PR (FLOW-08), or, for a PR to a program trunk, the loop merged it once FLOW-08's merge gate passed (FLOW-20). The loop confirms it, in an unattended run or in an attended session (FLOW-04); there is no step for the human to claim. The PR is ready for the merge only while its branch contains its trunk, `main`, or, for a PR to a program trunk, that program trunk (FLOW-08); when that moves past it, a refresh step brings it up to date (FLOW-10). |
 | 8 | Close | Merged branches and validation leftovers cleaned up (FLOW-16); the design is archived on `main`. |
 
@@ -211,7 +205,8 @@ branch, and nothing it changes reaches the running loop until the human merges
 it (FLOW-14). A feature may also change the rules of a component it works in, and
 their enforcement, never a loop rule (LOOP-09), when its design review
 approves each change by name (FLOW-14); `.claude/` and the
-rest of `tools/workflow/` change only through a process item:
+rest of `tools/workflow/` change through a process item or, for a tested
+bug fix, an ordinary PR (FLOW-14):
 
 | # | Phase | Done when |
 |---|-------|-----------|
@@ -527,7 +522,6 @@ not gated again, and nothing is merged there:
    accepted; otherwise the human acknowledges its security note before
    the merge;
 8. each pull request its design names to merge first has merged;
-9. the rule-change clearance passes;
 10. GitHub reports the pull request mergeable by its base branch's
     protection for any caller, read before the merge (`mergeable_state`
     `clean`, `unstable` or `has_hooks`), never while it is still being
@@ -763,16 +757,23 @@ Agent definitions and skills (for example under `.claude/` or `.kiro/`) carry
 phase instructions and cite rule IDs; they do not restate rules. When a rule and an
 agent definition disagree, the rule wins and the definition is fixed. Agents do not
 change their own definitions or these standards on `main` without the human.
-There are two routes, and both reach the running loop only through the human's
-merge (FLOW-08):
+There are three routes, and each reaches the running loop only through the
+human's merge (FLOW-08):
 
+- **A tested bug fix** to `tools/workflow/`, `tools/tier1/`, the native
+  wrapper or a skill, one that makes a check more correct, or more lenient on
+  a false block already observed. It is an ordinary PR with no queue item, no
+  design document and no design review, and one fresh-context review of the
+  diff before the PR opens.
 - **A process item** (FLOW-03), whose design the human settles in a design
   review (FLOW-19), or, while FLOW-20 stands, whose design passes FLOW-20's
   process test because it touches none of the rules FLOW-20 reserves to
-  the human, before the loop implements it on its branch. It is the only
-  route for `.claude/` and for `tools/workflow/` outside `check/`, the loop's
-  own machinery, for a loop rule (LOOP-09), and the route for a rule change
-  no feature needs.
+  the human, before the loop implements it on its branch. It is the route
+  for every other change to `.claude/` and to `tools/workflow/` outside
+  `check/`, the loop's own machinery, for a loop rule (LOOP-09), and for a
+  rule change no feature needs. A change to what the merge gate, the release
+  gate or FLOW-20's autonomous merge accepts always takes it, with a short
+  design and a review.
 - **A rule change a feature's design declares.** A feature's design may
   declare a change to the invariants and profile of a component it works
   in and to their enforcement, and never to a loop rule (LOOP-\*,
@@ -787,24 +788,15 @@ merge (FLOW-08):
   section, with the current and proposed wording, severity and check, and what
   the enforcement change does. The design review approves each change by name
   (FLOW-19); Plan gives each approved change a task, and Implement makes it on
-  the feature branch. A rule change found after the review is not cleared: the
-  feature goes back to Design (FLOW-06) for a review of that change.
+  the feature branch. A rule change found after the review sends the
+  feature back to Design (FLOW-06) for a review of that change.
 
-The automated part runs at the Implement, Review and Publish done-when
-(FLOW-03): every file a feature branch changes under the rule-change paths
-above must be in the `paths` of a `rule_changes` entry that the Design review
-section records as `rule change <ID> approved at <sha>`, with that entry in the
-design's front-matter at that commit; a change to `.claude/` or to
-`tools/workflow/` outside `check/` fails outright. A process item's branch is
-exempt. When a branch changes `tools/tier1/` or `tools/workflow/check/`, Review
-and CI also run tier 1 built from the merge base's code with the branch's
-configuration (`tools/tier1/rules.yaml` and `golangci.yml`) against the branch,
-and every finding it reports that the branch's tier 1 no longer reports must be
-on a rule an approved `rule_changes` entry names; Review also runs the merge
-base's `wf check`. A program sync's PR (FLOW-01) is not compared so: each
-enforcement change it carries was compared on its own PR, and its resolution
-edits none of these paths. A configuration edit is an approved path that Review judges.
-The agent part judges whether each edit matches the approved wording.
+A PR that changes a file under the rule-change paths above says so in its
+body. The automated part is the Plan gate's comparison of `rule_changes` with
+the approved design (FLOW-19); the agent part judges whether each edit matches
+the approved wording. A self-policing check or rule paragraph added for an
+incident names the incident, and is deleted after two false blocks or when it
+has not fired on a real defect across the next ten items.
 
 ---
 
@@ -995,8 +987,7 @@ It ends approved, or with changes that send the feature back to Design with the
 human's notes as the finding. The design's **Design review** section records each
 review: its date, its outcome, the decisions taken, and for an approval, the
 commit of the design as approved, with any changes made in the sitting folded in
-(`approved at <sha>`). Each approved rule change gets its own line, `rule change
-<ID> approved at <sha>`; one "approved with a change" names that same commit. A
+(`approved at <sha>`). A
 rejected rule change sends the feature back to Design (FLOW-06), unless the
 review keeps the feature and the design drops the change.
 

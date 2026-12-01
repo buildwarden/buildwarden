@@ -18,9 +18,8 @@ restate).
    without one). Testing tasks name their tier (TEST-02) and follow TEST-01.
 3. List rework of already-implemented code as explicit tasks (FLOW-06),
    and the reference-doc and `overview.md` updates the change owes (UX-01,
-   FLOW-15). Each rule change the Design review approved (`rule change <ID>
-   approved at <sha>`) gets its own task citing the rule and naming its
-   `paths` (FLOW-14). A rule change the plan needs that the review did not
+   FLOW-15). Each rule change the Design review approved gets its own task
+   citing the rule and naming its `paths` (FLOW-14). A rule change the plan needs that the review did not
    approve sends the feature back to Design (FLOW-06, FLOW-14). You may
    refine the note of a later-phase step Design added (an `f6-validate-<host>`
    with the cases the plan assigns it), but do not add or remove such steps:
@@ -34,8 +33,8 @@ restate).
    check reads the design as committed. It fails when the design's impact
    fields or `rule_changes` differ from the design at its last approval
    (FLOW-19). That failure, or any other reason to change the
-   design (a decision that cannot work as written, a gap, a rule change
-   without its own `rule change <ID> approved at <sha>` line), is a design
+   design (a decision that cannot work as written, a gap, a rule change the
+   review did not approve), is a design
    change: do not plan around it or edit the design. Record the finding,
    with the delta the check names, in the queue history and return
    `back-to-design` (FLOW-06).

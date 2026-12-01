@@ -37,8 +37,8 @@ feature's cloud steps.
   `x2-implement` open theirs.
 - Edit `docs/development/`, `.claude/`, or `tools/workflow/` anywhere but on
   a process item's branch after its design review or, while FLOW-20
-  stands, its process test (FLOW-14, FLOW-20). The one
-  exception: a rule change a feature's design review approved by name, made
+  stands, its process test (FLOW-14, FLOW-20). The
+  exceptions: FLOW-14's tested bug fix, an ordinary PR; and a rule change a feature's design review approved by name, made
   on that feature's branch in its approved `paths` (never `.claude/` or
   `tools/workflow/` outside `check/`, and never a loop rule or its
   enforcement, LOOP-09). Otherwise, on a feature branch, propose the change

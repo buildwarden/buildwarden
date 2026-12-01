@@ -389,8 +389,7 @@ func TestDesignReviewRequired(t *testing.T) {
 }
 
 // TestPlanGateGuardsTheApprovedDesign: Plan may not change the design's
-// impact fields or rule_changes past its approval; a rule change approved on
-// its own line, at a commit that has it, passes (FLOW-19).
+// impact fields or rule_changes past its approval (FLOW-19).
 func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 	work := repo(t, ruled)
 	env := here(work)
@@ -433,18 +432,6 @@ func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 	if got := failures(Phase(env, f)); !strings.Contains(got,
 		"rule_changes TEST-10 added or changed") {
 		t.Errorf("a rule change added after the approval: %q", got)
-	}
-	commit(t, work, late+review+"- r1 addendum: rule change TEST-10 approved at `"+
-		approved+"`.\n")
-	if got := failures(Phase(env, f)); !strings.Contains(got, "TEST-10") {
-		t.Errorf("an own approval at a commit without the entry passed: %q", got)
-	}
-	added := commit(t, work, late+review)
-	commit(t, work, late+review+"- r1 addendum: rule change TEST-10 approved at `"+
-		added+"`.\n")
-	f.RulesChanged = []string{"TEST-10", "TEST-09"}
-	if rs := Phase(env, f); !OK(rs) {
-		t.Errorf("a rule change with its own approval: %s", failures(rs))
 	}
 	// A re-review approved a changed impact field: the guard compares
 	// against the last approval, not the first.

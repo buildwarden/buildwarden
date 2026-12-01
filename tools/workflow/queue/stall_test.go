@@ -111,7 +111,7 @@ func TestStallOnFailedDoneWhen(t *testing.T) {
 	f := working("a", 1, 3)
 	s := state(f)
 	st, _ := f.Step("f3-implement")
-	const check = "rule changes cleared (FLOW-14)"
+	const check = "the fast gate (LOOP-01)"
 	if rec, _ := s.FailedAt(f, st, "cloud/r1", "216ce36", check, now); rec {
 		t.Fatal("a failure with no lease was recorded")
 	}

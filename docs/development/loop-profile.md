@@ -54,7 +54,7 @@ the `wf-review` agent, report-only (LINT-07):
 | Safety | `make lint` (`golangci-lint`, and tier 1's analyzers as `rules.yaml` maps them) and `make test`; the `driver-contract` job of `.github/workflows/main.yml`, which runs the tests of the packages it lists on Linux, macOS and Windows; the `integration` workflow (TEST-02's tier 1) | 1 |
 | | Native validation on a host | 1; blocking or tracked per design (FLOW-09) |
 | | Every `agent-judgment` rule and the judgment half of every hybrid rule | 2 |
-| Process | Tier 1's `rule-index`, `design-front-matter`, `drivers-claim` and `suppression` checks; `wf`'s done-when checks and `wf validate`; `make enforcement`; `tools/workflow/flow18-check.sh` | 1 |
+| Process | Tier 1's `rule-index`, `design-front-matter`, `drivers-claim` and `suppression` checks; `wf`'s done-when checks and `wf validate`; `tools/workflow/flow18-check.sh` | 1 |
 
 Declared as not blocking: `tests-with-change` (GLOBAL-04), a hint; `make
 deadcode` (FLOW-15), a report that Publish judges; and the `firecracker`

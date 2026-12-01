@@ -98,9 +98,8 @@ golangci-lint config limited to the lines you changed.
 - **Other platforms.** The analyzers load packages for the host `GOOS`. If
   you changed build-tagged files for another platform, also run
   `GOOS=<os> make lint`.
-- **No design.** A change that needs no design (FLOW-01) passes
-  `TIER1_FLAGS=-no-design`; in CI the `no-design` label does the same. A
-  push, and a program sync's PR, are not judged on it (FLOW-01).
+- **No design.** Code changed with no `docs/design/*.md` in the diff is a
+  hint, never a failure (FLOW-01); `TIER1_FLAGS=-no-design` silences it.
 - **Design front-matter.** Every `docs/design/*.md` the change adds, modifies
   or renames must have front-matter that passes the same FLOW-02 validator
   `wf` uses, with the file name (without `.md`) as the `feature`. An existing
@@ -207,8 +206,7 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
 2. Changes that make design decisions start with a design document in
    `docs/design/`, written from
    [`TEMPLATE.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/design/TEMPLATE.md)
-   (FLOW-01). Dependency bumps, typo fixes and CI-only changes are labelled
-   `no-design` instead.
+   (FLOW-01). Dependency bumps, typo fixes and CI-only changes need none.
 3. Run `make lint && make test` before pushing. Keep commits focused: one logical
    change per commit.
 4. Open a PR against `main`. On a PR that changes code, CI runs lint, tests and

@@ -13,15 +13,8 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    `.dev/checkouts/<owner>/<name>`), each against its own trunk.
 2. Tier 1: the fast gate each repository's profile file names (LOOP-01;
    here `make lint`, `make test`), and the `automated` checks that exist so
-   far (LINT-02; Deep-dive #2 adds more), the FLOW-14 rule-change clearance
-   among them (`dist/wf check`). When the branch changes `tools/tier1/` or
-   `tools/workflow/check/`, also run main's enforcement against it (FLOW-14):
-   `make enforcement` (main's tier1 code built with the branch's
-   `rules.yaml` and `golangci.yml`, so judge any edit to those two against
-   the approved wording yourself), and `wf check -feature <F>` built from the merge base
-   (a `git worktree add` of `git merge-base origin/main <branch>`, its
-   `tools/workflow` built to a scratch `wf`, run with `-repo` on the branch
-   checkout). Record each result. Record too, in the report, the trial
+   far (LINT-02; Deep-dive #2 adds more; `dist/wf check`). Record each
+   result. Record too, in the report, the trial
    merge's lines `dist/wf check` prints (FLOW-10) and those of
    `tools/tier1/area-edges.sh | dist/wf areas -state <workflow checkout> -check -rev HEAD -edges -`.
    A path outside the declared areas: widen it with `dist/wf declare` when
@@ -32,7 +25,7 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    `agent-judgment` rule and the judgment half of each `hybrid` rule, judge the
    diff, against the rules as the branch changes them. For each approved rule
    change, judge whether the edit matches the wording the Design review
-   approved at its sha (FLOW-14). Each finding: rule ID, severity, `file:line`, what is wrong, a
+   approved (FLOW-14). Each finding: rule ID, severity, `file:line`, what is wrong, a
    suggested fix. GLOBAL-09 to GLOBAL-11 are judged against the design's
    **Defaults and overrides** section: a default, merge or fallback in the
    diff that the section does not list is a finding under the rule that asks

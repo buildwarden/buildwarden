@@ -16,8 +16,8 @@ is `dist/wf trunk -state <workflow checkout> -feature F [-repository R]`:
 the repository's trunk (its `config.yaml` entry), or, for a program item
 while FLOW-20 stands, its program trunk, `program/componentization`.
 Below, "the item's trunk" is that branch, and `origin/<trunk>` its
-remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
-`make tier1 TIER1_BASE=origin/<trunk>` against it too.
+remote-tracking ref; run `make tier1 TIER1_BASE=origin/<trunk>` against it
+too.
 
 - `f0-branch-setup`: create the queue's `branch` from the item's current
   `origin/<trunk>` and push it, and each work entry's from the item's trunk
@@ -58,8 +58,7 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   The body links the design
   (FLOW-01), the tier-2 report, and lists its MUST findings for the human to
   acknowledge at merge. A design with `rule_changes` gets a **Rule changes**
-  section in the body: each rule, its change and paths, and the commit its
-  approval names (FLOW-14). A design with a **Specification changes**
+  section in the body: each rule, its change and paths (FLOW-14). A design with a **Specification changes**
   section gets one in the body too, listing each specification the PR
   changes apart from the code (LOOP-02, LOOP-06). A **Follow-ups filed**
   section lists each queue item that `follows` this one, as "<slug> (follows <feature>)", or says

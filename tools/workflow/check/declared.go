@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +16,37 @@ func (c *checker) state() *queue.State {
 		return c.env.State
 	}
 	return &queue.State{}
+}
+
+// RuleChange is one rule_changes entry: a rule change the feature's design
+// declares, for its design review to approve by name (FLOW-14).
+type RuleChange struct {
+	Rule   string   `yaml:"rule"`
+	Change string   `yaml:"change"`
+	Paths  []string `yaml:"paths"`
+}
+
+var ruleIDRe = regexp.MustCompile(`^[A-Z]+-\d{2}$`)
+
+// ruleChangeProblems is the rule_changes part of Front.Problems.
+func ruleChangeProblems(rcs []RuleChange) []string {
+	var out []string
+	for i, rc := range rcs {
+		who := rc.Rule
+		if !ruleIDRe.MatchString(rc.Rule) {
+			who = fmt.Sprintf("entry %d", i+1)
+			out = append(out, fmt.Sprintf("rule_changes %s: rule %q is not a rule ID",
+				who, rc.Rule))
+		}
+		if !oneOf(rc.Change, "add", "amend", "retire") {
+			out = append(out, fmt.Sprintf("rule_changes %s: change %q is not "+
+				"add, amend or retire", who, rc.Change))
+		}
+		if len(rc.Paths) == 0 {
+			out = append(out, fmt.Sprintf("rule_changes %s: paths is empty", who))
+		}
+	}
+	return out
 }
 
 // ruleIDs are the rule IDs of the design's rule_changes, which the queue

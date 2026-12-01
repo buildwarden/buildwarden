@@ -17,7 +17,9 @@ FLOW-20.
 3. Agree with Jeff on the kind (FLOW-03): `process` when the change is to
    the rules the loops run under (`docs/development/`, `.claude/`,
    `tools/workflow/`) and no feature needs it, otherwise a feature; a
-   feature that needs a rule changed declares it in its design (FLOW-14).
+   feature that needs a rule changed declares it in its design, and a
+   tested bug fix to the loop's tools or a skill is an ordinary PR with no
+   item (FLOW-14).
    A change to a loop rule (LOOP-\*, FLOW-\*, LINT-\*) or to its enforcement
    is a process item, never a feature's rule change (LOOP-09). Agree with
    Jeff which repositories the item works in, its home first (`-repos`,

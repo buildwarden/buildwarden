@@ -123,9 +123,9 @@ Read the latest file in `.dev/workflow/digest/`.
       (GLOBAL-09 to GLOBAL-11).
       Ask the `rule_changes` entries (FLOW-14), each its own
       AskUserQuestion entry with its current and proposed wording, up to 4
-      entries per call: approve, approve with a change, or reject. Record
-      each approval in the Outcome entry as `rule change <ID> approved at
-      <sha>`; a rejection is a change unless the design drops it. Refuse a
+      entries per call: approve, approve with a change, or reject. Name
+      each approved rule in the Outcome entry; a rejection is a change
+      unless the design drops it. Refuse a
       feature's entry that names a LOOP, FLOW or LINT rule, whatever its
       paths: a loop rule changes only through a process item (LOOP-09).
    4. **Assumptions** (FLOW-07, FLOW-19). First show a table of every

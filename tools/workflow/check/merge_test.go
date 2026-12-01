@@ -183,14 +183,6 @@ func TestMergeReady(t *testing.T) {
 			g.f.Work = []queue.Work{{Repo: "o/specs", Branch: "feat/demo",
 				First: true}}
 		}},
-		"an uncleared rule change": {"rule changes cleared", func(t *testing.T, g *gated) {
-			*g = *gateFixture(t, design, func(work string) {
-				p := filepath.Join(work, "docs", "development", "process.md")
-				_ = os.WriteFile(p, []byte("# a rule\n"), 0o644)
-				git(t, work, "add", ".")
-				git(t, work, "commit", "-q", "-m", "a rule")
-			})
-		}},
 	}
 	for name, c := range cases {
 		g := gateFixture(t, design, nil)
@@ -201,7 +193,7 @@ func TestMergeReady(t *testing.T) {
 		}
 		for _, other := range []string{"merge gate 1", "merge gate 2", "merge gate 3",
 			"merge gate 4", "merge gate 5", "merge gate 6", "merge gate 7",
-			"merge gate 8", "rule changes cleared"} {
+			"merge gate 8"} {
 			if other != c.point && strings.Contains(got, other) {
 				t.Errorf("%s: %s fails too: %q", name, other, got)
 			}
@@ -875,7 +867,7 @@ func TestMergeGateSkipsMergedEntry(t *testing.T) {
 			t.Errorf("%s: a merged PR waits on the human", how)
 		}
 	}
-	if rs := MergeReady(g.env, g.f, hereRepo); !OK(rs) || len(rs) < 10 {
+	if rs := MergeReady(g.env, g.f, hereRepo); !OK(rs) || len(rs) < 9 {
 		t.Fatalf("the home's gate: %+v", rs)
 	}
 }

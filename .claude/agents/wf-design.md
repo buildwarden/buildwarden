@@ -114,7 +114,7 @@ LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
 Never edit `docs/development/`, `tools/tier1/`, `.claude/` or `tools/workflow/`
 here: a rule change is declared in the design and made in Implement once the
 review approves it; `.claude/` and `tools/workflow/` outside `check/` change
-only through a process item (FLOW-14).
+by FLOW-14's other routes.
 
 Commit on the feature branch. Return: what you wrote, the questions raised, the
 `design_review` decision with its reason, and which phase-1 done-when items you

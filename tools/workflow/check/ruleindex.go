@@ -32,6 +32,17 @@ type IndexedRule struct {
 	Line      int    `json:"line"`
 }
 
+// Finding is a tier 1 finding as tier1 -json reports it
+// (tools/tier1/report.schema.json).
+type Finding struct {
+	Rule     string `json:"rule"`
+	Severity string `json:"severity"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Check    string `json:"check"`
+	Message  string `json:"message"`
+}
+
 // RuleIndex is the rule index extracted from a component's rule directory,
 // the profile's rules.dir (LINT-01).
 type RuleIndex struct {

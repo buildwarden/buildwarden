@@ -77,14 +77,12 @@ func Phase(env Env, f *queue.Feature) []Result {
 		c.each(c.onBranchHead)
 		c.each(c.fastGate)
 		c.each(func() { c.referenceDocs("UX-01 reference docs updated", false) })
-		c.each(c.ruleClearance)
 		c.declaredStill()
 		c.each(c.insideAreas)
 	case 4:
 		c.each(c.onBranchHead)
 		c.each(c.fastGate)
 		c.tier2Report()
-		c.each(c.ruleClearance)
 		c.declaredStill()
 		c.each(c.insideAreas)
 		c.each(c.trialMerge)
@@ -101,7 +99,6 @@ func Phase(env Env, f *queue.Feature) []Result {
 			c.section(d, "Consolidation")
 		}
 		c.eachOther(c.consolidationNamesMain)
-		c.each(c.ruleClearance)
 		c.declaredStill()
 		c.each(c.insideAreas)
 		c.each(c.trialMerge)
@@ -164,9 +161,8 @@ func MergedFirst(env Env, f *queue.Feature, n int) []Result {
 
 // Refresh runs the done-when check of a refresh step (FLOW-10): the branch
 // contains current main and is pushed, and what Publish's gate checks holds
-// again on the branch with main merged: the consolidation entry, the
-// rule-change clearance, the queue equal to the design and the diff inside
-// the areas. The archive and the PR's CI are
+// again on the branch with main merged: the consolidation entry, the queue
+// equal to the design and the diff inside the areas. The archive and the PR's CI are
 // checked only when a PR is recorded: a feature refreshed in Publish opens
 // its PR afterwards, at f6-open-pr. A process item has no consolidation pass
 // to record. A repository whose pull request has merged meanwhile is not
@@ -185,7 +181,6 @@ func Refresh(env Env, f *queue.Feature) []Result {
 	hasPR := f.PR != nil && f.PR.Number > 0
 	if f.Round != "process" {
 		c.each(c.consolidationNamesMain)
-		c.each(c.ruleClearance)
 		if homeMerged == "" {
 			c.declaredStill()
 		}
@@ -232,8 +227,7 @@ func (c *checker) consolidationNamesMain() {
 }
 
 // process runs a process item's done-when checks: x1 design written and
-// reviewed, x2 archived on the pushed branch with its PR green (the FLOW-14
-// clearance reports it exempt), x3 merged by a human, x4 closed.
+// reviewed, x2 archived on the pushed branch with its PR green, x3 merged by a human, x4 closed.
 func (c *checker) process() {
 	flow20 := c.state().Config.HasProgramTrunk() || c.f.DesignReview == "process-test"
 	switch c.f.Phase {
@@ -256,7 +250,6 @@ func (c *checker) process() {
 			c.approvalDelta()
 		}
 		c.pushed()
-		c.each(c.ruleClearance)
 		c.archivedOn(c.f.Branch)
 		c.prGreen()
 	case 3:
@@ -1084,10 +1077,8 @@ var keyOrder = []string{"feature", "status", "drivers", "seams", "surfaces",
 func (fm *Front) Problems(feature string, p *Profile) []string {
 	var impact []string
 	var values map[string][]string
-	var k classifier
 	if p != nil {
 		impact, values = p.Impact.Keys, p.Impact.Values
-		k = classifier{paths: p.Rules.Paths, machinery: p.Rules.Machinery}
 	}
 	required := func(k string) bool {
 		return slices.Contains(loopKeys, k) || slices.Contains(impact, k)
@@ -1117,7 +1108,7 @@ func (fm *Front) Problems(feature string, p *Profile) []string {
 		}
 	}
 	out = append(out, fm.repoProblems()...)
-	return append(out, ruleChangeProblems(fm.RuleChanges, k)...)
+	return append(out, ruleChangeProblems(fm.RuleChanges)...)
 }
 
 // missing lists the required keys the front-matter lacks, in keyOrder and
@@ -1283,4 +1274,13 @@ func ptr(b *bool) string {
 		return "unset"
 	}
 	return fmt.Sprint(*b)
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }
