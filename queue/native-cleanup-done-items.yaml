@@ -14,7 +14,7 @@ design_review: process-test
 source: 'windows-desktop attended native session 20261201T062253Z, reading native-tick.sh while staging native-loop-fixes-windows'' gone-program-branch case (main 9795dbe7): clean_worktrees (tools/workflow/native/native-tick.sh:317) tests ''status: done'' in .dev/workflow/queue/<item>.yaml, but wf commit moves a done item to queue/done/<item>.yaml (queue-positions, #126, the same day loop-native-lead #129 added the test), so the test never matches: a .scratch worktree of a done item is removed only when its branch is also gone from origin. A done item whose remote branch survives (the case f8-escalate-branch exists for, or a repository that does not delete a branch on merge) keeps its worktree and local branch on the native machine for good, against FLOW-16. Fix: read queue/done/<item>.yaml too (or ask wf), with a native_test case for a done item whose origin branch remains.'
 pr:
   number: 166
-  ci: green
+  ci: pending
   head: e646f2adfbff55b3e17bf7dd088f435c4c3c15ee
 steps:
   - id: x1-design
@@ -47,6 +47,14 @@ steps:
     lease:
       claimed_by: ""
       expires: null
+  - id: x2-refresh
+    phase: 2
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+    note: 'main at 268cfd1: 9 commits since the branch merged it; no file changed by both'
 budget:
   estimate:
     runs: 1
@@ -116,3 +124,6 @@ history:
   - at: 2026-12-01T11:32:10Z
     by: cloud/20261201T105600Z
     event: entered phase 3 (merge)
+  - at: 2026-12-01T14:31:18Z
+    by: cloud/20261201T143100Z
+    event: 'seeded x2-refresh: main at 268cfd1: 9 commits since the branch merged it; no file changed by both'
