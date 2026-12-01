@@ -1309,11 +1309,16 @@ Shapes follow driver by driver.
   `tools/relay-vm/README.md`.
 - **`driver-contract` (seam 9): changed.** `specs/driver-contract/v1.md`
   and `v1.schema.json` here: `capabilities.relay_shapes`, the common keys
-  `relay_shapes`, `relay_source` and `relay_verify`, and new requirements
-  after `DRV-70` and `DRV-C12` (above); the seam 8 row of "What a driver
-  needs besides this contract"; the not-machine-checked rows. Its suite,
-  `conformance/driver/`, gains the cases. The contract version stays 1
-  (Versions: version 1 may change its common keys while unstable).
+  `relay_shapes`, `relay_source` and `relay_verify`, and the new
+  requirements `DRV-71` to `DRV-78` and `DRV-C13` to `DRV-C15` (above;
+  `DRV-C15`, that each of the three keys has its type, was added by
+  Implement and applies the types this section gives); the seam 8 row of
+  "What a driver needs besides this contract"; the not-machine-checked
+  rows. Its suite, `conformance/driver/`, gains the cases, and the
+  reference fake refuses what the kit refuses (an empty `relay_verify`
+  among them). `cmd/warden`'s copy of the schema follows it. The contract
+  version stays 1 (Versions: version 1 may change its common keys while
+  unstable).
 - **`ledger-format` (seam 4): changed additively.**
   `specs/metadata-environment/v1.md` and `v1.schema.json`: the optional,
   unsigned `relay` member (Decision 11). The ledger's wire format, the
@@ -1342,16 +1347,29 @@ Shapes follow driver by driver.
   segment without a `build_link`, expects the refusal, and then claims it
   with one (CLAIM-39, CLAIM-48). The harness's target format gains the
   segment, in the same unreleased version as seam 8's `release` role
-  (`conformance/v0.3.0`). This repository's `relay-claim` pin stays at
+  (`conformance/v0.3.0`). The Errors table's `claim refused:` row lists
+  CLAIM-39 beside CLAIM-32, CLAIM-36, CLAIM-38 and CLAIM-40, since the
+  amendment adds that refusal. This repository's `relay-claim` pin stays at
   `v0.1.0` until a reconciliation item moves it (LOOP-07).
 - **`relay-release-forms` (seam 8), from return r4:** FORM-28 says that a
   host-mode binary has no segment and refuses a claim without a
   `build_link` (`relay-claim` CLAIM-39). A new launcher requirement,
   FORM-43, says that a launcher that starts a binary in host mode MUST
-  claim it with a `build_link`. FORM-43 is listed in the Conformance
+  claim it with a `build_link`; it stands after FORM-32, at the end of the
+  Launch interface section, so that the binary's requirements and their
+  pre-claim values read together. FORM-43 is listed in the Conformance
   section's launcher requirements and in `not-machine-checked.txt`, since
   the suite sees no launcher. The manifest examples name `relay-claim/v0.2.0`
   for a binary that runs in host mode.
+- **The specs repository's harness, `conformance` (not a
+  specification): `v0.3.0`.** The `release` role of the target format, the
+  `release` model, `attach.Release`, the fixture releases and their binary
+  (`release/fixture`, `fixturerelay`), and the host-mode target's
+  `[relay.segment]` with `relay.DefaultSegment` removed (its
+  `CHANGELOG.md`). On the program trunk the two suites that need it,
+  `relay-release-forms` and `relay-claim`, require its pre-release
+  `v0.3.0-dev.1`, which `speccheck release -program` asks of a program
+  trunk; `go.work` replaces both versions with the tree.
 - **`bootstrap-model`: no change.** The boot channel stays BOOT-06's; a
   recipe or a shape is the launcher that reads it. No Bootstrap comparison
   is needed (BOOT-07).
@@ -2184,6 +2202,177 @@ area or repository the front-matter does not declare: `relay-claim` is in
   - sitting: 23:38-23:42 UTC, asks: 2
 
 ## Consolidation
+
+Publish, 2026-12-01 (FLOW-10, FLOW-15), on `buildwarden` at `a696c16`,
+which merged `origin/program/componentization` at `77cd2c2`, and on
+`buildwarden-specs` at `a6ba0d3`, whose `origin/program/componentization`
+is still `286ca6e`, the commit it forked from. This pass adds one commit in
+each: the design's sections here, and FORM-43's place in the specs
+repository (`4c1bd65`).
+
+- **What landed on each program trunk since the fork.**
+  - `buildwarden`: forked from `program/componentization` at `1e6a32d`;
+    merged into the branch at `7ab0585` (`5b0a000`), `c217f63` (`75306b5`)
+    and `a696c16` (`77cd2c2`), each without a conflict. What came in are
+    the program syncs #140, #142, #147, #148, #154 and #157, bringing
+    `main`'s #138 and #139, #141, #143 and #144, #146, #145, #149 to #153,
+    #155 and #156. Three files are on both sides, in different hunks:
+    `docs/book/src/guide/configuration.md` (#153's `start_finch_vm` and
+    finch's VM check), `driver/container/container.go` (#153's detection,
+    a runtime that is up before a stopped finch; this branch only renames
+    the relay image's shape to `goRelayOCI`) and
+    `docs/design/componentization.md` (#151, GLOBAL-12's principle, beside
+    b8's amendments to seam 8's row). #151 (`reference-implementation`,
+    GLOBAL-12) is the one that bears on this item's ground: the design
+    already held it (b15, **Security note**), and both reviews checked
+    each diff against it and found it held. #143 (`relay-conformance-timeout`)
+    changed `cmd/relay` here and the harness in the specs repository
+    (v0.2.1); the branch's `conformance/CHANGELOG.md` v0.3.0 stands above
+    it. The rest is loop machinery (#141, #144, #145, #146, #150, #152,
+    #155), CI and release (#138, #149, #156) or a test (#139), none on
+    this item's paths, so nothing here moved for it.
+  - `buildwarden-specs`: forked from `program/componentization` at
+    `286ca6e` (the sync of `main`'s `9ccdfd7`, #8, with harness v0.2.1); no
+    commit has landed there since.
+  - *Not yet on either program trunk.* `buildwarden` `main` has #158
+    (`native-wrapper-api-key-auth`, loop scripts) and #159
+    (`container-subnet-cross-home-race`: `driver/container/container.go`,
+    `network.go`, `driver/subnet.go`, `structure.md`); `git merge-tree` of
+    this branch and `origin/main` (`265d0b9`) is clean, so the next program
+    sync brings them without touching this item. `buildwarden-specs` `main`
+    has `7fc7e53` (#10, `ci/workflows-read-specs`): the `release` and
+    `implementations` workflows read `SPECS` from the Makefile. It meets
+    this branch only on the Makefile's comment above `SPECS` (here "six"
+    becomes "seven" specifications; there a sentence is added), which `git
+    merge-tree` reports as a conflict. That is resolved by the next specs
+    program sync, keeping both: "seven", and the sentence. Once it lands,
+    the workflows read `relay-release-forms` from this branch's `SPECS`
+    line, which Decision 16's first pre-release needs.
+- **Items in flight on the same ground.** Each branch was trial-merged
+  with this one (`git merge-tree`): `prebuilt-artifacts` (`49b513a`),
+  `relay-collector-failure-fails-open` (`9cdd32b`) and `workdir-in-context`
+  (`24376c0`) are clean, each with only its design and no file in common.
+  `prebuilt-artifacts`, in Design, names `relaysource.Bundled` and seam 8;
+  the kit now takes a `Shape` where it took a `RelayForm`
+  (`Bundled(shape, files...)`, `Path(shape, ...)`, `Image(shape, ...)`),
+  and `RelayForm` and its four constants are gone, which that design reads
+  when it next consolidates. `relay-collector-failure-fails-open` works in
+  `buildwarden-specs` (`relay-guest-api`, `bootstrap-config`), which has no
+  area map, so the two collide there (FLOW-05); it changes neither
+  `relay-claim` nor seam 8.
+- **Terminology.** The specification, the driver contract, the kit, the
+  book and this design use seam 8's terms alike: *release*, *source*,
+  *manifest*, *shape* (`<name>/v<N>`), *binary entry* (`binary:<os>/<arch>`,
+  `native`), *check* (`relay_verify`), *launcher*, *recipe*, *launch
+  interface*, *pre-claim values*. No code or reference document outside the
+  archived designs still names `RelayForm`, `RelayOCIImage` or "file
+  roles". The umbrella's "release forms" for the relay's products
+  (unikernel, appliance, OCI image, host-mode binaries) is seam 8's name and
+  stays, as b8 amended it.
+- **Review's findings and their fixes.** Tier 2 at `1f74f7d5676b`
+  (`reports/relay-release-forms-spec/1f74f7d5676b.md`): (1) MUST,
+  GLOBAL-10/DRV-C14, an empty `relay_verify` taken as `none`, fixed at
+  `505362b` (`ParseCheck` refuses `""`, the unset key is the zero `Check`;
+  the suite's `relayRefusals` gains it, so the kit and the reference fake
+  agree, and the book says so); (2) MUST,
+  RELAY-08, FORM-28/29 against CLAIM-39, back to Design as return r4 (b16
+  (b), approved at `326955c`) and implemented at `fcadfdf`, `13f5838` and
+  `a6ba0d3`; (3) SHOULD, an ELF file taken as Linux's, fixed at `709adfd`
+  (`EI_OSABI` NONE or LINUX only); (4) SHOULD, a shape entry without
+  `os`/`arch`, fixed at `fcadfdf` in FORM-14 and the schema's
+  description; (5) SHOULD,
+  the book's example setting the keys, fixed at `b4a7ec6`; and a line
+  wrapped at `d557809`. The re-review at `d55780988d90` has no open
+  finding. Its one readability note, that FORM-43 between FORM-31 and the
+  paragraph on the pre-claim values reads less plainly than after FORM-32,
+  is taken: FORM-43 moves to the end of **Launch interface** at `4c1bd65`,
+  its text unchanged (**Specification changes**). The flake probe of
+  `TestCaptureTakesAReusedSourcePort` did not reproduce, and no failing
+  log exists, so nothing is filed (FLOW-09, TEST-04).
+- **Implementers' departures, accepted.** Each is within the design and
+  was judged so by Review (`d55780988d90`, **Implementer's departures**);
+  they are recorded here as the item's:
+  - the harness is `conformance/v0.3.0`, required as its pre-release
+    `v0.3.0-dev.1` on the program trunk, as `speccheck release -program`
+    requires (**Specification changes**);
+  - `os` and `arch` are optional on a shape entry, and FORM-14 says that
+    such an entry is for the platform its shape's document states, and for
+    no other;
+  - the kit's new API, within Decision 13: `drivercmd.ResolveRelay`,
+    `RelayKeys`, `Describe.RelayChecks` and `StringList`, and
+    `relaysource`'s `Relay.Entry`, `Relay.CheckedBy` and `RelayFile.Stated`
+    (information `Verify` never reads); `Resolve` keeps its signature;
+  - `DRV-C15`, each relay key's type, which applies this design's key
+    types and has a suite case;
+  - the Linux sandbox refuses a `relay.segment` that overlaps another
+    range, by the same `checkRange` as `build_link`: a refusal, not a
+    default;
+  - the fixture binary builds its build side only when `--fd` is a socket;
+    a conforming fixture refuses any other descriptor, so the FORM-29
+    fault cases are unaffected;
+  - `relay-claim`'s Errors table lists CLAIM-39 under `claim refused:`,
+    and the `hostNoLink` case's name now says where it applies, a relay
+    started with a segment (its `CHANGELOG.md`).
+- **Shared abstractions.** One resolver, in the kit: no driver has its
+  own, and the container driver keeps its relay resolution, renamed only.
+  The kit's relay-key checks (`driver/drivercmd/settings.go`) and the
+  reference fake's (`conformance/driver/fake/config.go`) are two on
+  purpose: the fake is the contract's independent reference, and the
+  suite holds both to the same refusals. The harness's header reading
+  (`conformance/release/platform.go`) and the kit's
+  (`driver/relaysource/release.go`) are in different repositories, one
+  each side of the seam, and the harness imports nothing of
+  `buildwarden`'s by design; they agree on `EI_OSABI` since `709adfd`.
+- **Versioned seams more than one feature changed (GLOBAL-08).**
+  `relay-claim` is changed here (v0.2.0) and by no other item in flight;
+  `relay-collector-failure-fails-open` changes `relay-guest-api` and
+  `bootstrap-config`, not this one. `driver-contract` (version 1, still
+  unstable) is changed here only, since K1 merged. `ledger-format` gains
+  one optional, unsigned member here only.
+- **Conventions the rest must now follow.** No rule is proposed. A
+  driver's M6 item resolves its relay through `drivercmd.ResolveRelay` and
+  declares `capabilities.relay_shapes`, as Decision 13 says; until then no
+  driver reads the three keys.
+- **For the later adoption item (task 17, Decision 15).** Moving
+  `buildwarden`'s `relay-claim` pin to `v0.2.0` needs
+  `tools/conformance/targets/relay-host.toml` to state the Go relay's
+  segment, `[relay.segment]`, and `-subnet` in its `argv`, or
+  `hostNoSegment` fails against the Go relay, which keeps its default
+  segment (G2). The seam 8 links that point at
+  `blob/program/componentization` (`specs/driver-contract/v1.md`, seam 8's
+  row and its common keys; `specs/metadata-environment/v1.md`, the `relay`
+  member) already name the program trunk, not the feature branch (task
+  16), and are repointed to the release tag then, as the book's seams page
+  does for the other seams; the adoption item also adds seam 8 to
+  GLOBAL-08's list and pins it.
+- **FLOW-15 sweep.**
+  - *Dead code.* `make deadcode` on `a696c16` (linux, darwin, windows)
+    lists nothing under `driver/relaysource/`, `driver/drivercmd/`,
+    `conformance/driver/`, `cmd/warden/` or `driver/container/`; what it
+    lists predates the fork (`relay.Relay.CAFingerprint` and `Ledger`,
+    `driver/vz`'s cgo-only image preparation, firecracker's,
+    `driver/hyperv`'s and `cmd/relay`'s platform-only helpers, and
+    `cmd/warden`'s `fakeSession.close`). The kit's new functions are
+    called by the kit and its tests; no driver calls `ResolveRelay` before
+    its M6 item, which is the design (Cross-driver impact). In
+    `buildwarden-specs`, `make check` covers each module, and every new
+    function has a caller in its package or its suite.
+  - *Duplication.* None to merge (**Shared abstractions** above).
+  - *The overview.* `overview.md`'s `run` says "resolve the relay and the
+    environment's image (per driver)" and the container section "resolve
+    the relay image (driver/relaysource) and verify it"; both still hold,
+    since no driver's flow changes before M6 and `Verify` checks only a
+    configured digest. Unchanged. `contributing/structure.md`'s
+    `relaysource` rows were updated by Implement.
+- **Rules proposed:** none. **Follow-ups filed:** none. **Regressions a
+  trunk already has:** none found.
+- **`dist/wf check` on `a696c16`** printed no trial-merge line: no other
+  item has a branch this one's trial merge reports.
+- **Gates:** `make lint` and `make test` pass in `buildwarden` on the
+  consolidation commit; `PROGRAM=1 make check` passes in
+  `buildwarden-specs` on `4c1bd65` (relay-claim v0.2.0: 53 requirements,
+  covered; relay-release-forms v0.1.0: 43 requirements, 5 cases, 30 not
+  machine-checked, covered; `speccheck release`: ok).
 
 ## Rollback notes
 
