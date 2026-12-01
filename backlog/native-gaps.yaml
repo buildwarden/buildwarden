@@ -1291,6 +1291,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
       2026-11-30 (host:macos-finch/macbook.attended-20261201T011415Z, Jeff present, main 265d0b91): not run.
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-11-30 (host:macos-finch/macbook.20261201T015601Z, unattended, main 265d0b91): not run.
+      feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1358,6 +1360,11 @@ gaps:
       run at 23:26:37Z (outside the 04:40 slot) on the keychain API key; FLOW-18 ok, gate named two steps and four
       gaps. It worked two steps (a finch validation done, a macos-any step released) through wf commit. No led
       item, so native-push.sh is still unexercised, and no run with the session remote unset.
+      2026-11-30 (host:macos-vz/macbook.20261201T015601Z, unattended, main 265d0b91): a wrapper-started run at
+      01:56:01Z (outside the 04:40 slot; launchd.log is unreadable from the session) with the release stage,
+      FLOW-18 ok, the gate naming four gaps and no step. wf next offered no step to any of the six hosts (four
+      items blocked on human or cloud steps, none led), so native-push.sh is still unexercised, and no run with
+      the session remote unset.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1627,6 +1634,10 @@ gaps:
       (#161, e2df460a), so a program-trunk-only move needs a program PR merged with main still. (1) no
       unfinished run since the last note; (3) .scratch/ holds no worktree and no local branch is a program
       item's. Kept open.
+      2026-11-30 (host:macos-any/macbook.20261201T015601Z, unattended, main 265d0b91): (2) not isolated: the gate
+      stamp is 2026-11-30T23:26:42Z, and since then both main (265d0b91, 00:23Z) and program/componentization
+      (e2df460a, 01:10Z) moved. (1) this prompt named no unfinished run or leftover. (3) .scratch/ is empty and no
+      local branch is a program item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open
@@ -1784,6 +1795,9 @@ gaps:
       control 1); see x3-validate-macos-any's evidence, native/macos-any/2026-11-30/native-wrapper-api-key-auth-x3-attended/.
       Kept open only for the first 04:40 run (asleep, after the wake), whose log must show the same auth line
       and end worked or idle.
+      2026-11-30 (host:macos-any/macbook.20261201T015601Z, unattended, main 265d0b91): this 01:56:01Z run's wrapper
+      log (logs/20261201T015601Z.log line 5) reads the same auth line, and claude started on the key. It is not the
+      04:40 slot, so the entry stays open for that run.
   - id: native-wrapper-api-key-auth-windows
     host: windows-any
     status: open
