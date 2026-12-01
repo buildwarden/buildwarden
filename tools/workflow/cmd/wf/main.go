@@ -40,7 +40,7 @@
 //	wf urgent   -state DIR -worker human/NAME -feature F [-clear]
 //	wf state-step -state DIR -worker human/NAME -feature F (-note TEXT | -clear)
 //	wf lead     -state DIR -worker W -feature F (-host NAME | -clear)
-//	wf declare  -state DIR -repo DIR -worker W -feature F [-ask TEXT]
+//	wf declare  -state DIR -repo DIR -worker W -feature F [-ask TEXT [-option A]...]
 //	wf relate   -state DIR -worker human/NAME -feature A -with B [-clear]
 //	wf relations -state DIR [-feature F]
 //	wf stale    -state DIR -repo DIR -worker W
@@ -240,8 +240,10 @@
 // A changed repository, rule change or merge order is a design change, for
 // a return to Design. Every other difference is Jeff's (FLOW-06): with
 // -ask, declare copies nothing and raises TEXT as one blocking question on
-// the item, which stays in its phase; the session that records his yes
-// applies it with a human's declare. A human may declare any value after
+// the item, which stays in its phase, with each -option as an answer it
+// offers, the recommended one first (none: yes or no); the session that
+// records his yes to a front-matter change applies it with a human's
+// declare. A human may declare any value after
 // Design. No declaration is
 // accepted that would put a limit over. For a process item only repos are
 // recorded. relate records the human's word that two items collide whatever
@@ -370,6 +372,7 @@ var errIdle = errors.New("idle")
 type opts struct {
 	state, repo, checkouts, worker, feature, step, why        string
 	question, answer, note, ask                               string
+	options                                                   []string
 	title, source, machine, stamp, kind, holds, follows, hold string
 	resumes                                                   string
 	lead, host, session, current, renewed                     string
@@ -506,7 +509,13 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.StringVar(&o.current, "current", "", "release -stale: the session to spare")
 	fs.StringVar(&o.with, "with", "", "relate: the item the feature collides with")
 	fs.StringVar(&o.ask, "ask", "", "declare: raise this as one blocking question for "+
-		"Jeff, an amendment that is his, and copy nothing (FLOW-06)")
+		"Jeff, a finding that is his, and copy nothing (FLOW-06)")
+	fs.Func("option", "declare -ask: an answer the question offers, the recommended "+
+		"one first; repeat it. With none the question is a yes or no",
+		func(v string) error {
+			o.options = append(o.options, v)
+			return nil
+		})
 	fs.IntVar(&o.priority, "priority", 0,
 		"new: the position asked for, 1 first, kept as nearly as the item's class allows")
 	fs.StringVar(&o.machine, "machine", "", "gate, tags-due: the machine's name in hosts.yaml")
@@ -1811,7 +1820,7 @@ func declareItem(s *queue.State, o opts) error {
 		return err
 	}
 	if o.ask != "" {
-		id, err := f.Ask(o.ask, o.worker, o.now)
+		id, err := f.Ask(o.ask, o.options, o.worker, o.now)
 		if err != nil {
 			return err
 		}

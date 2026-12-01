@@ -121,6 +121,15 @@ func TestDeclareCommand(t *testing.T) {
 	if f := item(t, dir, "a"); len(f.OpenBlocking()) != 0 || f.Steps[0].Status != "done" {
 		t.Fatalf("after wf answer: %+v", f.Steps[0])
 	}
+	// A question with options of its own offers them, the first recommended.
+	must(t, dir, "declare", "-worker", "cloud/run", "-feature", "a", "-ask",
+		"the oversize file: cap or refuse?", "-option", "cap at 1 MiB", "-option", "refuse")
+	if q := item(t, dir, "a").OpenBlocking(); len(q) != 1 || len(q[0].Options) != 2 ||
+		q[0].Recommended != "cap at 1 MiB" {
+		t.Fatalf("after wf declare -ask -option: %+v", q)
+	}
+	must(t, dir, "answer", "-worker", "human/jeff", "-feature", "a", "-question", "q2",
+		"-answer", "refuse")
 	// A human may narrow after Design, and declare what an agent may not.
 	head = writeDesign(t, work, "a", designText("a", "[hyperv, vz]", "[driver/vz]", review))
 	out = must(t, dir, "declare", declare("human/jeff")...)

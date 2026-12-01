@@ -97,7 +97,7 @@ func Declarations(env Env, f *queue.Feature) (queue.Declaration, error) {
 	within := func(fm *Front) queue.Within {
 		return queue.Within{Areas: fm.Areas, Drivers: fm.Drivers}
 	}
-	switch base, ok := baseline(d, f.IsProcess()); {
+	switch base, ok := baseline(d, f); {
 	case ok:
 		prev, err := c.loadDesign(base)
 		if err != nil {

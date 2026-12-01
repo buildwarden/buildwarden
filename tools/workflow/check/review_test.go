@@ -64,7 +64,7 @@ func TestApprovalsAreEntryScoped(t *testing.T) {
 		if got := approvals(d, false); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: approvals = %v, want %v", tc.name, got, tc.want)
 		}
-		last, ok := baseline(d, false)
+		last, ok := baseline(d, &queue.Feature{})
 		if want := len(tc.want) > 0; ok != want ||
 			(ok && last != tc.want[len(tc.want)-1]) {
 			t.Errorf("%s: baseline = %q, %v", tc.name, last, ok)
@@ -152,6 +152,19 @@ func TestAmendmentMovesTheBaseline(t *testing.T) {
 				"- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n" +
 				"- r2: changes requested.\n", "bbb2222", 1},
 		{"no review", "- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n", "", 0},
+		{"an agent's amendment that cites the approval moves nothing back",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: q3, approved at `bbb2222`.\n" +
+				"- Amendment, 2026-12-02: areas +relay (q3), which the design\n" +
+				"  approved at `aaa1111` did not declare.\n", "bbb2222", 1},
+		{"an amendment that names no question is not Jeff's",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: approved at `bbb2222`.\n", "aaa1111", 1},
+		{"nor is one whose question is open, or is not blocking",
+			"- r1: approved at `aaa1111`.\n" +
+				"- Amendment, 2026-12-01: q5, approved at `bbb2222`.\n" +
+				"- Amendment, 2026-12-01: q6, approved at `ccc3333`.\n" +
+				"- Amendment, 2026-12-01: q7, approved at `ddd4444`.\n", "aaa1111", 1},
 		{"a process test's line is not Jeff's",
 			"- r1: approved at `aaa1111`.\n" +
 				"- Amendment: process test passed at `bbb2222`.\n", "aaa1111", 1},
@@ -160,7 +173,12 @@ func TestAmendmentMovesTheBaseline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, ok := baseline(d, false)
+		got, ok := baseline(d, &queue.Feature{Questions: []queue.Question{
+			{ID: "q3", Kind: "blocking", Status: "answered"},
+			{ID: "q4", Kind: "blocking", Status: "answered"},
+			{ID: "q5", Kind: "blocking", Status: "open"},
+			{ID: "q6", Kind: "assumed", Status: "confirmed"},
+		}})
 		if got != tc.want || ok != (tc.want != "") {
 			t.Errorf("%s: baseline = %q, %v, want %q", tc.name, got, ok, tc.want)
 		}
@@ -191,6 +209,12 @@ func TestPlanGateAfterJeffsAmendment(t *testing.T) {
 	review += "- Amendment, 2026-12-01: seams +relay-claim (q1), approved at `" + amended +
 		"`.\n"
 	commit(t, work, seams+review)
+	if got := failures(Phase(env, f)); !strings.Contains(got, "seams [] -> [relay-claim]") {
+		t.Fatalf("an amendment whose question the queue does not hold as answered: %q", got)
+	}
+	f.Questions = []queue.Question{{ID: "q1", Kind: "blocking", Status: "answered",
+		Question: "seams +relay-claim?", Options: []string{"yes", "no"}, Recommended: "yes",
+		Answer: "yes"}}
 	if rs := Phase(env, f); !OK(rs) {
 		t.Fatalf("the Plan gate after Jeff's amendment: %s", failures(rs))
 	}

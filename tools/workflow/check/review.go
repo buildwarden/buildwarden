@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/buildwarden/buildwarden/tools/workflow/queue"
 )
 
 // approvedRe finds an approval in the design's Design review section: each
@@ -75,30 +77,49 @@ func citedEarlier(earlier []string, sha string) bool {
 // review section (FLOW-06).
 var amendmentHeadRe = regexp.MustCompile(`(?i)^amendment\b`)
 
+// questionRe finds the question ids a bullet names.
+var questionRe = regexp.MustCompile(`\bq\d+\b`)
+
 // baseline returns the commit the design is compared with since its
 // approval (FLOW-19): the newest review entry's approval, or the commit a
 // later amendment of Jeff's names, an `Amendment` bullet of the Design
 // review section that carries `approved at <sha>` (FLOW-06). An amendment
 // is not a review: it moves the baseline only once a review has approved
-// the design, and it is no approval that a seeded review counts.
-func baseline(d *Design, process bool) (string, bool) {
-	a, last := approvalEntries(d, process)
+// the design, and it is no approval that a seeded review counts. It is
+// Jeff's only when it names a blocking question the queue file holds as
+// answered, since agents write Amendment bullets too; and a commit a
+// review entry already recorded is a citation, which moves nothing.
+func baseline(d *Design, f *queue.Feature) (string, bool) {
+	a, last := approvalEntries(d, f.IsProcess())
 	if len(a) == 0 {
 		return "", false
 	}
 	base := a[len(a)-1]
 	for i, b := range reviewBullets(d.Sections["Design review"]) {
-		if i <= last || !amendmentHeadRe.MatchString(bulletHead(b)) {
+		if i <= last || !amendmentHeadRe.MatchString(bulletHead(b)) ||
+			!answeredIn(f, questionRe.FindAllString(b, -1)) {
 			continue
 		}
 		for _, m := range approvedRe.FindAllStringSubmatch(b, -1) {
-			if strings.HasPrefix(strings.ToLower(m[1]), "approved") {
+			if strings.HasPrefix(strings.ToLower(m[1]), "approved") &&
+				!citedEarlier(a, m[2]) {
 				base = m[2]
 				break
 			}
 		}
 	}
 	return base, true
+}
+
+// answeredIn reports whether one of ids is a blocking question the item's
+// queue file holds as answered.
+func answeredIn(f *queue.Feature, ids []string) bool {
+	for _, q := range f.Questions {
+		if q.Kind == "blocking" && q.Status == "answered" && slices.Contains(ids, q.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 // reviewBullets splits a Design review section into its top-level bullets,
@@ -209,7 +230,7 @@ func (c *checker) approvalDelta() {
 		c.add(name, false, "%v", err)
 		return
 	}
-	base, ok := baseline(d, c.f.IsProcess())
+	base, ok := baseline(d, c.f)
 	if !ok {
 		return
 	}
@@ -287,7 +308,7 @@ func (c *checker) skipValid(d *Design) {
 		}
 	}
 	base := c.trunk()
-	if last, ok := baseline(d, c.f.IsProcess()); ok {
+	if last, ok := baseline(d, c.f); ok {
 		base = last
 		prev, err := c.loadDesign(base)
 		if err != nil {

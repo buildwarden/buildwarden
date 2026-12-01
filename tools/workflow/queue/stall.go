@@ -16,11 +16,13 @@ import (
 // stalled and those before it are not counted again.
 
 // ReleaseAt is Release by a worker that names the head of the item's branch.
-// It reports whether the release stalled the step.
+// It reports whether the release stalled the step. A release while the item
+// has an open blocking question names no head and stalls nothing: the step
+// already waits on Jeff (FLOW-06).
 func (s *State) ReleaseAt(
 	f *Feature, st *Step, worker, head, why string, now time.Time,
 ) bool {
-	if head == "" {
+	if head == "" || len(f.OpenBlocking()) > 0 {
 		s.Release(f, st, worker, now, why)
 		return false
 	}

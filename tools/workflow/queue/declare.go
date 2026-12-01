@@ -128,7 +128,7 @@ func (s *State) Declare(f *Feature, d Declaration, worker string, now time.Time)
 	}
 	if over := s.newLimitFindings(was); len(over) > 0 {
 		*f = before
-		then := "back to Design (FLOW-06)"
+		then := jeffs
 		if f.Phase <= 1 {
 			then = "raise a blocking question (FLOW-07)"
 		}
@@ -448,8 +448,20 @@ func (s *State) widening(f *Feature, to Declaration, w Within) (map[string]strin
 		return nil, fmt.Errorf("%s: %s: %s", f.Feature, strings.Join(differs, "; "),
 			then)
 	}
+	return s.addedWithin(f, added, w)
+}
+
+// addedWithin judges the areas an agent adds after Design. One the map
+// lacks is a wrong name, not a question; a driver's area outside the
+// approved design is Jeff's. It returns why each added driver's area is
+// within the design.
+func (s *State) addedWithin(f *Feature, added []string, w Within) (map[string]string, error) {
 	within := map[string]string{}
 	for _, area := range added {
+		if s.Areas == nil || !s.Areas.Has(area) {
+			return nil, fmt.Errorf("%s: area %s is not in the area map: use an "+
+				"area of the map (wf areas -list)", f.Feature, area)
+		}
 		why, err := s.within(f, area, w)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w: %s", f.Feature, err, jeffs)
@@ -461,7 +473,7 @@ func (s *State) widening(f *Feature, to Declaration, w Within) (map[string]strin
 	return within, nil
 }
 
-// within judges an added area. One the map lacks is refused. A driver's
+// within judges an added area of the map. A driver's
 // area, which holds that driver's tree, is the one kind an agent adds only
 // inside the approved design: the design lists the driver and declares no
 // shared area, since a change to a shared package lists every driver and
@@ -470,9 +482,6 @@ func (s *State) widening(f *Feature, to Declaration, w Within) (map[string]strin
 // an area is inside the design, and "" for any other area of the map.
 func (s *State) within(f *Feature, area string, w Within) (string, error) {
 	m := s.Areas
-	if m == nil || !m.Has(area) {
-		return "", fmt.Errorf("area %s is not in the area map (wf areas -list)", area)
-	}
 	driver := ""
 	for _, d := range sortedDrivers(m) {
 		if m.Implies.Drivers[d] == area {
@@ -517,9 +526,12 @@ func sortedDrivers(m *AreaMap) []string {
 // of its approved design that is Jeff's to make (FLOW-06): the next free
 // q<N>, with a human step <phase>-answer-q<N> that wf answer completes. The
 // item stays in its phase; the open question keeps unattended workers off
-// its steps until Jeff answers, and the session that records a yes applies
-// it with a human's wf declare. It returns the question's id.
-func (f *Feature) Ask(text, worker string, now time.Time) (string, error) {
+// its steps until Jeff answers. options are the answers the question
+// offers, the recommended one first; with none it is a yes or no, yes
+// recommended. It returns the question's id.
+func (f *Feature) Ask(
+	text string, options []string, worker string, now time.Time,
+) (string, error) {
 	switch {
 	case worker == "":
 		return "", errors.New("wf declare -ask needs -worker")
@@ -535,9 +547,16 @@ func (f *Feature) Ask(text, worker string, now time.Time) (string, error) {
 	if f.hasStep(answer.ID) {
 		return "", fmt.Errorf("%s already has a step %s", f.Feature, answer.ID)
 	}
-	const yes = "yes"
+	if len(options) == 0 {
+		options = []string{"yes", "no"}
+	}
+	if slices.ContainsFunc(options, func(o string) bool {
+		return strings.TrimSpace(o) == ""
+	}) {
+		return "", errors.New("wf declare -ask: an -option is empty")
+	}
 	f.Questions = append(f.Questions, Question{ID: id, Kind: "blocking", Status: "open",
-		Question: text, Options: []string{yes, "no"}, Recommended: yes})
+		Question: text, Options: options, Recommended: options[0]})
 	f.Steps = append([]Step{answer}, f.Steps...)
 	f.Log(now, worker, "asked %s (%s), no phase change: %s", id, answer.ID, text)
 	return id, nil

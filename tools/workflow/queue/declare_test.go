@@ -218,7 +218,11 @@ func declareWidening(t *testing.T) {
 			"the shared area relay")
 	// An area the map lacks.
 	wantUndeclared(t, s, f, widen(shared, "relay", "book", "telemetry"), "cloud/run",
-		"area telemetry is not in the area map")
+		"area telemetry is not in the area map: use an area of the map (wf areas -list)")
+	if err := s.Declare(f, widen(shared, "relay", "book", "telemetry"), "cloud/run",
+		now); err == nil || strings.Contains(err.Error(), "-ask") {
+		t.Fatalf("an area the map lacks is no question for Jeff: %v", err)
+	}
 
 	// A shared area is added in place: the diff reached a shared package.
 	wantDeclared(t, s, f, widen(shared, "relay", "book", "ledger"), "cloud/run")
@@ -301,7 +305,7 @@ func TestAsk(t *testing.T) {
 	f := working("a", 1, 3, "relay")
 	s := mapped(t, f)
 	phase, steps := f.Phase, len(f.Steps)
-	id, err := f.Ask("drivers +vz adds the host macos-vz: validate there?", "cloud/run", now)
+	id, err := f.Ask("drivers +vz adds the host macos-vz: validate there?", nil, "cloud/run", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,11 +324,18 @@ func TestAsk(t *testing.T) {
 	}
 	wantValidate(t, s)
 	// A second question is its own.
-	if id, err := f.Ask("security_boundary none -> env-relay?", "cloud/run", now); err != nil ||
-		id != "q2" {
-		t.Fatalf("second question %q: %v", id, err)
+	// A second question is its own, with the options it offers, the first
+	// recommended.
+	id, err = f.Ask("the oversize project file: cap or refuse?",
+		[]string{"cap at 1 MiB", "refuse", "redesign"}, "cloud/run", now)
+	if q := f.OpenBlocking(); err != nil || id != "q2" || len(q) != 2 ||
+		q[1].Recommended != "cap at 1 MiB" || len(q[1].Options) != 3 {
+		t.Fatalf("second question %q: %v, %+v", id, err, q)
 	}
 	wantValidate(t, s)
+	if _, err := f.Ask("x", []string{"a", " "}, "cloud/run", now); err == nil {
+		t.Fatal("an empty option was accepted")
+	}
 
 	for name, tc := range map[string]struct {
 		f            *Feature
@@ -334,7 +345,7 @@ func TestAsk(t *testing.T) {
 		"no question": {working("b", 1, 3), " ", "cloud/run"},
 		"queued":      {queuedItem("b", 1), "x", "cloud/run"},
 	} {
-		if _, err := tc.f.Ask(tc.text, tc.worker, now); err == nil ||
+		if _, err := tc.f.Ask(tc.text, nil, tc.worker, now); err == nil ||
 			len(tc.f.Questions) != 0 {
 			t.Errorf("%s: err %v, questions %v", name, err, tc.f.Questions)
 		}
@@ -365,7 +376,7 @@ func declareOverLimit(t *testing.T) {
 	s = mapped(t, b, holder)
 	wantUndeclared(t, s, b, widened, "cloud/run", "limit: b holds the PR slot with vz "+
 		"(colliding: area driver/vz), limit 1 (FLOW-05)")
-	wantUndeclared(t, s, b, widened, "cloud/run", "back to Design (FLOW-06)")
+	wantUndeclared(t, s, b, widened, "cloud/run", "wf declare changed nothing: "+jeffs)
 	wantValidate(t, s)
 	// A human's declaration is held to the limits too.
 	wantUndeclared(t, s, b, widened, "human/jeff", "limit: b holds the PR slot with vz")
