@@ -299,8 +299,10 @@ request has merged and the branch is gone":
 
 `check` gains `(c *checker) mergedAt() (sha, how string)`: the repository's
 recorded merge (`c.at.work.Merged`, or `c.f.PR.Merged` at the home), else
-`merged()`'s proofs run in a probe checker as `mergedEarly` does today, else
-`""`. `each(check)` runs `check` only where `mergedAt` is `""`, and adds one
+`merged()`'s proofs run in a probe checker as `mergedEarly` does today and
+confirmed by GitHub's own state (`gh api repos/R/pulls/N`, `.merged` true,
+read through the gate's `GitHub` interface; a failed read is not merged),
+else `""`. `each(check)` runs `check` only where `mergedAt` is `""`, and adds one
 passing result `merged at <sha> (<how>), not checked again (FLOW-03)`
 otherwise. `merged()`, `closed()` and `MergedFirst` do not go through it.
 `MergeReady` starts with it and returns that one result for a merged
@@ -321,7 +323,9 @@ refusal moves into `TagNextRC`, which still needs it. A new
 `(c *checker) tagBase(repo, prefix, head string) (base string, ok bool)`
 reads `c.taken(repo)` (tags and due records) for the prefix, keeps those
 whose commit (a due record's `head`) is an ancestor of the head, and returns
-the highest by `parseVersion`'s order. `consumables` is reused on the diff.
+the one nearest the head (`git merge-base --independent`), the highest by
+`parseVersion`'s order among those. `consumables` is reused on the diff,
+read with `--no-renames`.
 `wf tag-next` and `tag-next -due` print and record as before, one line per
 tag, all at the head checked.
 
@@ -577,6 +581,47 @@ changes in `tools/workflow/native/`.
     starting at `-dev.1`; q2, q5 and q6 (a) as stated. All confirmed.
 
 ## Consolidation
+
+**2026-12-01, review of a41d04c (on `main` at 2478295).** Each finding was
+reproduced by an independent verifier; each fix has a test that fails on
+a41d04c.
+
+1. *MUST, `tags.go` `tagBase`.* The base was the highest version reachable
+   from the head, but `-dev < -rc < release` and `nextPre` keeps counting
+   `-dev.N` after an `-rc`, so the base stayed on the `-rc`'s older commit
+   and a tagged or due head was named again on every tick. Fixed: the base
+   is the reachable candidate nearest the head (`git merge-base
+   --independent`), ties by version, a candidate at the head making it the
+   base. `TestTagNextNearestBase`. Commit 4a886b7.
+2. *MUST, `repos.go` `mergedAt`.* A detected merge rested on local refs and
+   a trunk commit naming the pull request, and skipped the whole merge gate
+   for one that might still be open with its refs deleted or stale. Fixed:
+   a detected merge also needs GitHub's `merged` field true (`GitHub.Merged`,
+   REST); a failed read is not merged and every check runs. Recorded merges
+   are unchanged. This is narrower than FLOW-03's "as the merge
+   confirmation's proofs show it", never wider: it adds a condition before
+   anything is skipped, and its fallback is the pre-change behavior, the
+   full gate. `wf-publish` PUTs no merge in a repository the check reports
+   merged. `TestMergeGateOpenPRNamedOnTrunk`, `TestMergeGateSkipsMergedEntry`,
+   `TestGhCLIMerged`. Commit cac1a3f. `HomeMerge` now records the home's
+   merge from the merge step's proofs as `WorkMerges` does, so a rebase or
+   fast-forward home merge is recorded too (`TestHomeMergeFastForward`).
+3. *SHOULD, `check.go` `prCommits`.* `git log --grep` matched any line of a
+   message. Fixed: only a subject GitHub writes counts, `Merge pull request
+   #N ` at its start or `(#N)` at its end. `TestPRCommitsSubjectOnly`.
+   Commit 5cf3357.
+4. *SHOULD, `check.go` `Refresh`.* `declaredStill` and `archivedOn(branch)`
+   ran at a merged home and failed once the branch was deleted. Fixed: not
+   run at a merged home. `TestRefreshSkipsMergedHome`. Commit 1b9818b.
+5. *SHOULD, `tags.go`.* The diff since the base used rename detection, so a
+   file moved out of a module listed only its new path. Fixed:
+   `--no-renames`. `TestTagNextMovedOut`. Commit 4a886b7.
+6. *SHOULD, `wf-guide.md`.* The `no-change` return preceded step 3's commit
+   and push. Fixed: it follows them. Commit dab760d.
+
+The replay on `buildwarden/buildwarden-specs` (wf built from this branch,
+`tag-next` without `-due`) still names exactly `conformance/v0.3.0-dev.1`,
+`relay-claim/v0.2.0-dev.1` and `relay-release-forms/v0.1.0-dev.1`.
 
 ## Rollback notes
 
