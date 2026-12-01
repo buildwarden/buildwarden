@@ -230,7 +230,7 @@ const decidedDays = 7
 
 // writeDecided is Decided for you: the program records of the last
 // decidedDays days before the queue's last change, a departure from the
-// human's decisions, a return past the second and a re-estimate first
+// human's decisions and a return past the second first
 // (FLOW-20). With no records file it is left out.
 func (s *State) writeDecided(b *strings.Builder) {
 	if s.Records == nil {

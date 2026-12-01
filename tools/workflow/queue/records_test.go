@@ -10,7 +10,7 @@ import (
 // with no note, a security-ack that is not the human's, and a security-note
 // with no design or diff ref, or a diff one with no head, and an area-map
 // record that names neither the edges nor a design; Decided for you
-// lists a departure, a return past the second and a re-estimate first; the
+// lists a departure and a return past the second first; the
 // landing body renders every kind it holds (FLOW-20, Decision 13).
 func TestRecords(t *testing.T) {
 	dir := t.TempDir()
@@ -48,7 +48,7 @@ func TestRecords(t *testing.T) {
 		t.Fatalf("LoadRecords = %d records, %v", len(rs), err)
 	}
 	got := DecidedForYou(rs)
-	for i, want := range []string{"departure", "return", "re-estimate", "merge"} {
+	for i, want := range []string{"departure", "return", "merge"} {
 		if got[i].Kind != want {
 			t.Fatalf("Decided for you[%d] = %s, want %s", i, got[i].Kind, want)
 		}

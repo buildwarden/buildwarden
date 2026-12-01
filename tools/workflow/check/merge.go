@@ -714,8 +714,8 @@ type NotSyncError struct {
 
 func (e *NotSyncError) Error() string { return strings.Join(e.Why, "; ") }
 
-// SyncShape is a program sync's pull request as CI recognizes it (FLOW-01,
-// FLOW-20): head, on branch sync/program-<hex>, is a merge of exactly two
+// SyncShape is a program sync's pull request as wf sync-program recognizes
+// it (FLOW-01, FLOW-20): head, on branch sync/program-<hex>, is a merge of exactly two
 // parents, the first an ancestor of base (the pull request's base commit on
 // the program trunk), the second an ancestor of trunk whose hash starts with
 // <hex>. repo is the checkout. It returns the resolution: each path where

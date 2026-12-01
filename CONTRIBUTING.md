@@ -14,7 +14,7 @@ and the process for designing, reviewing and merging a feature is
   run `mise exec -- go ...` if your `GOROOT` is misconfigured)
 - golangci-lint v2
 - A container runtime: finch, podman, or docker
-- git 2.40 or later where the feature loop's `wf` runs: its trial merges
+- git 2.38 or later where the feature loop's `wf` runs: its trial merges
   use `git merge-tree --write-tree`
 
 **VZ driver (macOS 13+ on Apple Silicon):**

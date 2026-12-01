@@ -375,12 +375,21 @@ func (c *checker) remoteHeadIn(repo, branch string) (string, error) {
 	return strings.Fields(out)[0], nil
 }
 
-func (c *checker) remoteHead(branch string) string {
+// remoteRef returns the commit of branch on the remote of the repository
+// being checked, "" when the branch is not there.
+func (c *checker) remoteRef(branch string) (string, error) {
 	out, err := c.git("ls-remote", "--heads", "origin", "refs/heads/"+branch)
 	if err != nil || out == "" {
-		return ""
+		return "", err
 	}
-	return strings.Fields(out)[0]
+	return strings.Fields(out)[0], nil
+}
+
+// remoteHead is remoteRef for a check that fails on "": a remote that
+// cannot be read is a branch not found.
+func (c *checker) remoteHead(branch string) string {
+	sha, _ := c.remoteRef(branch)
+	return sha
 }
 
 func (c *checker) branchOnRemote() {
@@ -629,10 +638,15 @@ func (c *checker) merged() {
 // one, fails and names the commits a deletion would lose, for the human.
 func (c *checker) headMerged(number int, head string) {
 	const name = "branch head is the PR's merged head (FLOW-16)"
+	remote, err := c.remoteRef(c.f.Branch)
+	if err != nil {
+		c.add(name, false, "could not read origin/%s: %v", c.f.Branch, err)
+		return
+	}
 	local, _ := c.git("rev-parse", "--verify", "--quiet", "refs/heads/"+c.f.Branch)
 	var kept, off []string
 	for _, ref := range []struct{ name, sha string }{
-		{"origin/" + c.f.Branch, c.remoteHead(c.f.Branch)}, {c.f.Branch, local},
+		{"origin/" + c.f.Branch, remote}, {c.f.Branch, local},
 	} {
 		if ref.sha == "" {
 			continue
@@ -777,9 +791,13 @@ func (c *checker) closed() {
 // branchGone checks that the item's branch is deleted on the remote and in
 // the checkout (FLOW-16).
 func (c *checker) branchGone() {
-	c.add("remote branch deleted (FLOW-16)", c.remoteHead(c.f.Branch) == "",
-		"origin/%s", c.f.Branch)
-	_, err := c.git("rev-parse", "--verify", "--quiet", "refs/heads/"+c.f.Branch)
+	remote, err := c.remoteRef(c.f.Branch)
+	if err != nil {
+		remote = err.Error()
+	}
+	c.add("remote branch deleted (FLOW-16)", remote == "", "origin/%s %s", c.f.Branch,
+		remote)
+	_, err = c.git("rev-parse", "--verify", "--quiet", "refs/heads/"+c.f.Branch)
 	c.add("local branch deleted (FLOW-16)", err != nil, "refs/heads/%s", c.f.Branch)
 }
 

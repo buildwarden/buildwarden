@@ -12,8 +12,8 @@ import (
 // The stalled step then waits for a blocking question that names what
 // failed, so wf next offers the item to no unattended worker until the
 // human answers (FLOW-07). The only state is the history: the head each
-// release or failure names, and the line a stall writes, before which
-// nothing is counted again.
+// release or failure names, and the line a stall writes: the claim that
+// stalled and those before it are not counted again.
 
 // ReleaseAt is Release by a worker that names the head of the item's branch.
 // It reports whether the release stalled the step.
@@ -41,7 +41,7 @@ func (s *State) FailedAt(
 	if head == "" || st.Lease.ClaimedBy != worker || !st.Lease.Held(now) {
 		return false, false
 	}
-	if got, ok := f.lastEnd(st, 0); ok && got == head {
+	if got, _ := f.lastEnd(st, 0); got == head {
 		return false, false
 	}
 	stalls := f.endedBadlyAt(st, head)
@@ -50,37 +50,38 @@ func (s *State) FailedAt(
 }
 
 // endedBadlyAt reports whether the claim of the step before its newest one
-// ended in a release or a failure at head.
+// ended in a release or a failure at head. A claim that stalled, or one
+// before the step's last stall, does not count: the count starts again
+// with the claim that follows the answer.
 func (f *Feature) endedBadlyAt(st *Step, head string) bool {
-	got, ok := f.lastEnd(st, 1)
-	return ok && got == head
+	got, stalled := f.lastEnd(st, 1)
+	return !stalled && got != "" && got == head
 }
 
 // lastEnd returns the head the last release or done-when failure by an
-// unattended worker names in one claim of the step: its newest claim (back
-// 0) or the one before (back 1). Nothing before the step's last stall is
-// read.
-func (f *Feature) lastEnd(st *Step, back int) (string, bool) {
+// unattended worker names in one claim of the step, its newest claim (back
+// 0) or the one before (back 1), "" when the claim has none; and whether the
+// step stalled in that claim or after it.
+func (f *Feature) lastEnd(st *Step, back int) (head string, stalled bool) {
 	claimed := "claimed " + st.ID + " until "
 	for i := len(f.History) - 1; i >= 0; i-- {
 		e := f.History[i]
 		switch {
 		case strings.HasPrefix(e.Event, "stalled "+st.ID+" at "):
-			return "", false
+			stalled = true
 		case strings.HasPrefix(e.Event, claimed):
 			if back--; back < 0 {
-				return "", false
+				return head, stalled
 			}
-		case back == 0 && Kind(e.By) != "human":
+		case back == 0 && head == "" && Kind(e.By) != "human":
 			for _, verb := range []string{"released ", "failed "} {
 				if rest, ok := strings.CutPrefix(e.Event, verb+st.ID+" at "); ok {
-					head, _, _ := strings.Cut(rest, ":")
-					return head, true
+					head, _, _ = strings.Cut(rest, ":")
 				}
 			}
 		}
 	}
-	return "", false
+	return "", stalled
 }
 
 // stall raises the stalled step's blocking question and the human step that

@@ -715,8 +715,8 @@ human's merge (FLOW-08):
   for every other change to `.claude/` and to `tools/workflow/` outside
   `check/`, the loop's own machinery, for a loop rule (LOOP-09), and for a
   rule change no feature needs. A change to what the merge gate, the release
-  gate or FLOW-20's autonomous merge accepts always takes it, with a short
-  design and a review.
+  gate, FLOW-20's autonomous merge, the native push and tag scripts or the
+  FLOW-18 check accepts always takes it, with a short design and a review.
 - **A rule change a feature's design declares.** A feature's design may
   declare a change to the invariants and profile of a component it works
   in and to their enforcement, and never to a loop rule (LOOP-\*,

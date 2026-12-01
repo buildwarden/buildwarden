@@ -284,9 +284,10 @@ spent:
    - Otherwise:
      `dist/wf done -state .dev/workflow -repo . -checkouts .dev/checkouts -worker $W -feature F -step S -run`.
      It runs the phase's done-when check (FLOW-03). If it fails, run
-     `dist/wf release ... -why "<failed checks>"`; the next run retries.
-     When either prints `stalled`, the step ended twice with the branch head
-     unchanged and `wf` raised a blocking question (step 6).
+     `dist/wf release ... -why "<failed checks>"`; `wf next` offers the step
+     again, to this run too. When either prints `stalled`, the step ended
+     twice in a row with the branch head unchanged and `wf` raised a
+     blocking question (step 6).
    - `dist/wf validate -state .dev/workflow` must pass; fix what the agent
      wrote into the queue file if it does not. A `limit:` line that step 1
      already printed does not fail the step: it goes under **Blocked on

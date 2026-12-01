@@ -692,6 +692,12 @@ func TestHeadComparedBeforeDeletion(t *testing.T) {
 	if rs := Phase(env, f); !OK(rs) || len(rs) != 1 {
 		t.Errorf("no branch left: %+v", rs)
 	}
+	// A remote that cannot be read is not a branch that is gone.
+	git(t, work, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "none"))
+	if r := result(t, Phase(env, f), name); r.OK ||
+		!strings.Contains(r.Info, "could not read origin/feat/demo") {
+		t.Errorf("an unreadable remote: %+v", r)
+	}
 }
 
 // commitEdit rewrites the file at path in work with fn and commits it as msg.

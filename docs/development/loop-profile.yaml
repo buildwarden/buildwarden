@@ -24,7 +24,7 @@ rules:
   dir: docs/development       # LINT-01's files; the prefixes are its README's ID table
   paths: [docs/development/, tools/tier1/, tools/workflow/check/, docs/design/TEMPLATE.md]
   machinery: [.claude/, tools/workflow/]
-  rule_jobs: 'tier1|golangci-lint|tools/workflow|\bmake\s+(lint|enforcement)\b'
+  rule_jobs: 'tier1|golangci-lint|tools/workflow|\bmake\s+lint\b'
   index: tools/tier1/rules.yaml  # LINT-01's rule-to-check map and design_tolerate
 areas:
   edges: [tools/tier1/area-edges.sh]

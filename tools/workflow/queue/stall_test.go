@@ -106,7 +106,8 @@ func TestNoStall(t *testing.T) {
 // TestStallOnFailedDoneWhen: a done-when failure is recorded once for a
 // claim and a head, and only under the worker's lease; the failure of the
 // next claim at that head stalls the step, and the question names the failed
-// check. A release after the stall raises no second question.
+// check. A release after the stall raises no second question, and after the
+// answer the step has two tries again.
 func TestStallOnFailedDoneWhen(t *testing.T) {
 	f := working("a", 1, 3)
 	s := state(f)
@@ -138,8 +139,28 @@ func TestStallOnFailedDoneWhen(t *testing.T) {
 		t.Fatalf("questions = %+v", q)
 	}
 	st, _ = f.Step("f3-implement")
+	if rec, _ := s.FailedAt(f, st, "cloud/r2", "216ce36", check, later); rec {
+		t.Fatal("a failure after the stall, in the claim that stalled, was recorded")
+	}
 	if s.ReleaseAt(f, st, "cloud/r2", "216ce36", "stalled", later) ||
 		len(f.OpenBlocking()) != 1 {
 		t.Fatal("the release after the stall raised a second question")
+	}
+
+	// The answer gives the step two tries again: the release that followed
+	// the stall, in the claim that stalled, does not count as the first.
+	answerStall(t, f)
+	st, _ = f.Step("f3-implement")
+	s.Claim(f, st, "cloud/r3", later)
+	rec, stalled = s.FailedAt(f, st, "cloud/r3", "216ce36", check, later)
+	if !rec || stalled {
+		t.Fatalf("first failure after the answer: recorded %v, stalled %v", rec, stalled)
+	}
+	if s.ReleaseAt(f, st, "cloud/r3", "216ce36", check, later) {
+		t.Fatal("the release of the first claim after the answer stalled the step")
+	}
+	s.Claim(f, st, "cloud/r4", later)
+	if _, stalled = s.FailedAt(f, st, "cloud/r4", "216ce36", check, later); !stalled {
+		t.Fatal("the second failure after the answer did not stall the step")
 	}
 }

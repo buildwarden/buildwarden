@@ -570,7 +570,7 @@ func shapeRepo(t *testing.T, mainFiles, progFiles, resolve map[string]string,
 	return w, fullHead(t, w, "HEAD"), mainSHA
 }
 
-// TestSyncShape: CI recognizes a program sync by its shape and returns its
+// TestSyncShape: wf recognizes a program sync by its shape and returns its
 // resolution; GuardedResolution names the resolution's paths FLOW-14 guards
 // (FLOW-01, FLOW-14, FLOW-20, Decisions 2 and 4 of sync-pr-tier1).
 func TestSyncShape(t *testing.T) {

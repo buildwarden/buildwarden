@@ -45,9 +45,8 @@ type Record struct {
 // Decided for you are firstKinds.
 var RecordKinds = []string{
 	"merge", "deferred", "protected", "umbrella", "process-test", "security-note",
-	"assumed", "departure", "return", "re-estimate", "sync", "sync-resolution",
-	"filed", "relation", "area-map", "tag", "tag-due", "resumed", "escalation",
-	"security-ack",
+	"assumed", "departure", "return", "sync", "sync-resolution", "filed", "relation",
+	"area-map", "tag", "tag-due", "resumed", "escalation", "security-ack",
 }
 
 // The refs of a security-note record, which FLOW-08's merge gate reads at
@@ -67,9 +66,8 @@ const (
 const AreaMapEdges = "area-edges"
 
 // firstKinds are listed first under Decided for you: a departure from a
-// decision of the human's, a return to Design past the second, and a
-// re-estimate (FLOW-20).
-var firstKinds = []string{"departure", "return", "re-estimate"}
+// decision of the human's and a return to Design past the second (FLOW-20).
+var firstKinds = []string{"departure", "return"}
 
 // LoadRecords reads the program records in the workflow checkout dir; a
 // missing file is no record.
@@ -185,8 +183,8 @@ func Due(rs []Record, repo string) []Record {
 }
 
 // DecidedForYou orders records for the digest's and QUEUE.md's Decided for
-// you: a departure, a return past the second and a re-estimate first, then
-// the rest, each group in the order recorded.
+// you: a departure and a return past the second first, then the rest,
+// each group in the order recorded.
 func DecidedForYou(rs []Record) []Record {
 	out := slices.Clone(rs)
 	slices.SortStableFunc(out, func(a, b Record) int {
@@ -226,7 +224,7 @@ func (r Record) Line() string {
 // by the loop), then the decisions listed first under Decided for you, then
 // the rest in RecordKinds order.
 var bodyOrder = append([]string{"deferred", "security-note", "protected", "departure",
-	"return", "re-estimate"}, RecordKinds...)
+	"return"}, RecordKinds...)
 
 // ProgramBody renders the program records for repo as the body of the pull
 // request that lands its program trunk (FLOW-20, Decision 12): every

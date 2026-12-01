@@ -90,7 +90,9 @@ question naming what failed, and the step waits for its answer. The only
 state is the head each `released` or `failed` history line now names. A
 release or failure at a head `wf` cannot read (no branch yet, a missing
 checkout) is not counted, and neither is a session's bulk release
-(`wf release -session`, `-stale`).
+(`wf release -session`, `-stale`). The claim that stalled is not counted
+again, so the answer gives the step two tries. Both tries can fall in one
+run: `wf next` offers a released step again to the run that released it.
 
 ## Stage 1: rule-change clearance, tooling fixes, the no-design check (C14 a, c, d)
 
@@ -113,8 +115,9 @@ Changed:
 - FLOW-14 gains a route: a tested bug fix to `tools/workflow/`, `tools/tier1/`,
   the native wrapper or a skill, one that makes a check more correct or more
   lenient on an observed false block, is an ordinary PR with one fresh-context
-  review of its diff. A change to what the merge gate, the release gate or the
-  autonomous merge accepts keeps a design and a review;
+  review of its diff. A change to what the merge gate, the release gate, the
+  autonomous merge, the native push and tag scripts or the FLOW-18 check
+  accepts keeps a design and a review;
 - a PR that touches a rule file says so in its body, and FLOW-14 carries the
   brake on new self-policing text.
 
@@ -148,8 +151,8 @@ Evidence, from both verifiers of the audit:
 Removed: every proof of a merge from git history. `wf` no longer looks for a
 commit on the trunk whose subject names the pull request, compares trees, or
 replays a squash with `git merge-tree --merge-base`; FLOW-16's paragraph
-describing those proofs went with them, and the note that `wf` needs git
-2.40 for them.
+describing those proofs went with them. CONTRIBUTING.md's git floor for
+`wf` drops from 2.40 to 2.38, which `git merge-tree --write-tree` needs.
 
 Now: a pull request is merged when `GET repos/{owner}/{repo}/pulls/{N}`
 reports `merged: true`, and its `merge_commit_sha` is what the queue records.
@@ -162,7 +165,9 @@ Kept, as both verifiers required: at the merge step, each head of the branch
 still around, on the remote (one `git ls-remote`) and in the checkout, is
 compared with the head the pull request merged, from the same response. A
 head that is that commit or an older one of it is reported safe to delete;
-any other fails the step and names the commits a deletion would lose.
+any other fails the step and names the commits a deletion would lose. A
+remote that cannot be read fails the step too, and is not read as a branch
+that is gone.
 
 Also kept: the trial merges of the program sync and of the area check, which
 use `git merge-tree` to answer a different question.
@@ -257,3 +262,63 @@ Evidence, from the audit's verifiers: FLOW-20 was 243 lines and about 2,560
 words of `process.md`, a fifth of it, and 34 lines outside the rule named
 it; the native-push paragraph was byte-identical in six agent files. This
 lowers reading and amendment cost. Nothing shows it lowers review rounds.
+
+## Stage 1: summary
+
+Removed:
+
+- the per-item runaway check, `wf reestimate`, the intake estimate and
+  FLOW-13's work budget, with the `re-estimate` record kind;
+- the automated rule-change clearance, merge gate point 9 (the gate keeps
+  its numbers: 10 is still 10), `enforcement-check.sh`, `make enforcement`,
+  `wf drops`, the `no-design` label and `wf sync-shape`;
+- every proof of a merge from git history;
+- `auto-tidy.yml`, `lll` and `gocyclo` on test files, and the intake
+  skill's flag-order workaround;
+- the native-push paragraph in six agents, FLOW-17's account of the native
+  scripts, and FLOW-20 from `process.md`.
+
+In their place: the stall detector; one sentence in a PR body when it
+touches a rule file; FLOW-14's ordinary-PR route for a tested tooling fix;
+GitHub's `merged` with the head comparison before a branch is deleted;
+`make fmt` wrapping long lines; flags read anywhere on a `wf` command line;
+`program.md`; and `wf rounds`, which gives the baseline above and the same
+numbers after each stage.
+
+For Jeff, on the `workflow` branch (none is needed for `wf` to run; old
+keys and fields are read past):
+
+- `config.yaml`: delete the `runaway_factor` line.
+- `README.md`: delete `runaway_factor` from the `config.yaml` row and the
+  sample; change the `budget:` comment to say `spent` is reported and
+  nothing compares it, and drop `estimate` from the sample; drop
+  `re-estimate` and `wf reestimate` from the records section and the
+  command list; change "an open blocking question or a spent runaway
+  budget" to "an open blocking question"; add `wf rounds` to the command
+  list.
+- Queue files: nothing. `budget.estimate` may stay or go.
+
+For Jeff, in the environment and on GitHub:
+
+- the cloud environment's setup script installs `golangci-lint` v2.6.2
+  built with the module's Go (`GOTOOLCHAIN=go1.26.3 go install
+  github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.6.2`); the
+  installed 2.5.0, built with go1.25, refuses the module, and `make fmt`
+  now needs it;
+- delete the `no-design` label from the repository, and `auto-tidy` from
+  the branch protection's required checks if it is listed there;
+- a native machine that keeps a built `dist/wf` rebuilds it from `main`
+  after the merge: an older `wf` still applies the removed checks.
+
+Left for Jeff to decide: whether CI should print, without failing, the
+changed files under `docs/development/`, `tools/tier1/`,
+`tools/workflow/check/` and `.claude/`. Both verifiers of the audit asked
+for it; stage 1 added nothing mechanical in the clearance's place.
+
+Left for stage 2 (authority and routing): `rule_changes` in a design and
+its approval by name, the Plan gate's comparison with the approved design,
+the sync's refusal of a resolution that edits a rule or machinery path
+(so the profile's `rules.paths`, `machinery` and `rule_jobs` stay), who may
+merge what, and the hold. Left for stage 3 (phases and the state machine):
+the phases and their steps, the step templates, the refresh and merge
+steps, and the queue file's shape.

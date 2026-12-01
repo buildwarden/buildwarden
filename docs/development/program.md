@@ -222,7 +222,7 @@ Nothing else is relaxed. GLOBAL-06, GLOBAL-09 to GLOBAL-11, the BOOT
 rules, the relay's ledger, key and claim rules (RELAY-01 to RELAY-03,
 RELAY-05, RELAY-08), the SEC rules, UX-01, UX-04, FLOW-11, FLOW-18 and
 the LOOP rules other than LOOP-07 and LOOP-09 apply to program items as
-written; FLOW-06, FLOW-07, FLOW-08, FLOW-13, FLOW-14, FLOW-19, LOOP-07
+written; FLOW-06, FLOW-07, FLOW-08, FLOW-14, FLOW-19, LOOP-07
 and LOOP-09 apply as this rule reads them.
 
 The program ends when every component works as intended when built from
@@ -272,6 +272,7 @@ not gated again, and nothing is merged there:
    accepted; otherwise the human acknowledges its security note before
    the merge;
 8. each pull request its design names to merge first has merged;
+9. (removed);
 10. GitHub reports the pull request mergeable by its base branch's
     protection for any caller, read before the merge (`mergeable_state`
     `clean`, `unstable` or `has_hooks`), never while it is still being
