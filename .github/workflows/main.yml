@@ -121,28 +121,34 @@ jobs:
           name: tier1-report
           path: tier1.json
 
-  # tools/tier1 compares git paths, and make lint runs it on a contributor's
-  # own machine (GLOBAL-07), so its tests run where paths differ: Linux and
-  # Windows. macOS paths are Linux's.
-  tier1-test:
+  # What every platform does: build, and run every test (make test covers the
+  # product, tools/workflow and tools/tier1). One job a platform, so a run
+  # takes one macOS and one Windows runner.
+  test:
     needs: changes
     if: needs.changes.outputs.gotests == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: go test ./...
-        working-directory: tools/tier1
+      - run: make build
+      - run: ./dist/warden --help
+      - run: make test
+
+  # What one platform is enough for runs on Linux, a job each.
 
   # The keytool byte comparison, with a JDK (design jks-test-skip-without-jdk).
   # make test skips it where keytool cannot run. The keystore writer and
-  # keytool's output do not depend on the operating system, so one platform
-  # is enough.
+  # keytool's output do not depend on the operating system.
   keytool:
     needs: changes
     if: needs.changes.outputs.gotests == 'true'
@@ -160,37 +166,6 @@ jobs:
         env:
           WARDEN_REQUIRE_KEYTOOL: '1'
 
-  test:
-    needs: changes
-    if: needs.changes.outputs.gotests == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-      - run: make test
-
-  # The driver contract's tier 0 on every platform (design driver-contract,
-  # Decision 20): warden, the kit, the container driver and the conformance
-  # suite's static tier against the reference fake. The test job above runs
-  # them on Linux with the rest of make test.
-  driver-contract:
-    needs: changes
-    if: needs.changes.outputs.gotests == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-      - run: >-
-          go test ./cmd/warden/... ./conformance/... ./driver ./driver/drivercmd/...
-          ./driver/relaysource/... ./driver/container/...
-
   tidy:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -205,31 +180,24 @@ jobs:
       - run: go mod tidy && git diff --exit-code go.mod go.sum
         working-directory: tools/tier1
 
-  build:
+  release:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-latest]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: make build
-      - run: ./dist/warden --help
       # Each target a release builds compiles the way it builds it (design
       # vz-nocgo-build).
-      - if: runner.os == 'Linux'
-        run: make release-build
+      - run: make release-build
       # The release's own goreleaser run, as a snapshot: no tag, no signature,
       # nothing published. Otherwise only a release tag runs .goreleaser.yaml,
       # and its before hooks failed every release from v0.6.0 to v0.7.0-dev.2
       # unseen. The image references are placeholders; release.yml passes the
       # digests it pushed.
-      - if: runner.os == 'Linux'
-        uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@v6
         with:
           version: '~> v2'
           args: release --snapshot --clean --skip=sign,publish
@@ -263,8 +231,7 @@ jobs:
   # track the filters or matrix names. It lists changes because a job skipped
   # after a failed need reports skipped, which would otherwise hide the failure.
   ci-ok:
-    needs: [changes, lint, tier1, tier1-test, keytool, test, driver-contract, tidy, build,
-            book]
+    needs: [changes, lint, tier1, test, keytool, tidy, release, book]
     if: always()
     runs-on: ubuntu-latest
     steps:
