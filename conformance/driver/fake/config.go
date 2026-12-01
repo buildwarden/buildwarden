@@ -19,7 +19,13 @@ type config struct {
 	greeting, greetingFrom string
 	shout                  bool
 	refresh, refreshFrom   string
+	// relay are the relay's three keys' values, each with its place, by
+	// key.
+	relay, relayFrom map[string]string
 }
+
+// relayKeys are the relay's common keys the fake lists, for run.
+var relayKeys = []string{"relay_shapes", "relay_source", "relay_verify"}
 
 // readConfig reads the fake's settings for command, by the contract's
 // rules (DRV-C2 to DRV-C8): its flags from args, then its keys from the one
@@ -152,7 +158,87 @@ func (c *config) fromFile(command, file string, tree map[string]any) error {
 		c.refresh, c.refreshFrom = s, file+" "+p.label+" image_refresh_after"
 		break
 	}
+	return c.relayFromFile(file, places)
+}
+
+// relayFromFile reads the relay's three keys, each from the first of places
+// that sets it, and refuses a value the contract refuses (DRV-C13 to
+// DRV-C15).
+func (c *config) relayFromFile(file string, places []struct {
+	t     map[string]any
+	label string
+}) error {
+	lenient := fault == faultWrongType || fault == faultAcceptRelayValue
+	c.relay, c.relayFrom = map[string]string{}, map[string]string{}
+	for _, key := range relayKeys {
+		for _, p := range places {
+			v, ok := p.t[key]
+			if !ok {
+				continue
+			}
+			from := file + " " + p.label + " " + key
+			s, err := relayValue(key, v)
+			if err != nil && !lenient {
+				return &fixable{msg: fmt.Sprintf("%s: %v", from, err),
+					fix: "see the key's usage in the fake's describe"}
+			}
+			c.relay[key], c.relayFrom[key] = s, from
+			break
+		}
+	}
 	return nil
+}
+
+// relayValue checks the value of one of the relay's keys as the contract
+// says (DRV-C13 to DRV-C15), and returns it as the fake echoes it.
+func relayValue(key string, v any) (string, error) {
+	if key != "relay_shapes" {
+		s, ok := v.(string)
+		switch {
+		case !ok:
+			return "", fmt.Errorf("want a string, not %T", v)
+		case key == "relay_verify" && !isCheck(s):
+			return "", fmt.Errorf("%q is not a check: it is none, manifest, or "+
+				"sha256: followed by 64 lowercase hexadecimal digits", s)
+		}
+		return s, nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return "", fmt.Errorf("want an array of strings, not %T", v)
+	}
+	var entries []string
+	for _, e := range list {
+		s, ok := e.(string)
+		switch {
+		case !ok:
+			return "", fmt.Errorf("want an array of strings, not one holding %T", e)
+		case !slices.Contains(compatible, s):
+			return "", fmt.Errorf("%q is not one of the fake's compatible "+
+				"entries (%s)", s, strings.Join(compatible, ", "))
+		case slices.Contains(entries, s):
+			return "", fmt.Errorf("%q is given twice", s)
+		}
+		entries = append(entries, s)
+	}
+	return "[" + strings.Join(entries, ", ") + "]", nil
+}
+
+// isCheck reports whether s is one of the named checks of seam 8.
+func isCheck(s string) bool {
+	digest, isSHA := strings.CutPrefix(s, "sha256:")
+	if !isSHA {
+		return s == "none" || s == "manifest"
+	}
+	if len(digest) != 64 {
+		return false
+	}
+	for _, r := range digest {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // greetingFromFile reads [driver.fake] greeting when no flag set it.
@@ -204,6 +290,14 @@ func (c *config) echo() {
 	}
 	fmt.Fprintf(os.Stderr, "warden-driver-fake: image_refresh_after=%q from %s\n",
 		c.refresh, from)
+	for _, key := range relayKeys {
+		from := c.relayFrom[key]
+		if from == "" {
+			from = "the default"
+		}
+		fmt.Fprintf(os.Stderr, "warden-driver-fake: %s=%q from %s\n", key, c.relay[key],
+			from)
+	}
 }
 
 // refuseAnotherCase refuses a file that writes a place of one of the fake's
@@ -218,6 +312,9 @@ func refuseAnotherCase(command, file string, tree map[string]any) error {
 	if command == "run" {
 		places = append(places, "driver.image_refresh_after",
 			"driver.fake.image_refresh_after")
+		for _, k := range relayKeys {
+			places = append(places, "driver."+k, "driver.fake."+k)
+		}
 	}
 	for _, place := range places {
 		var found []string

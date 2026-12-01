@@ -382,3 +382,33 @@ func TestDriverSchemaCopy(t *testing.T) {
 			"specification's v1.schema.json")
 	}
 }
+
+// A key is accepted in its place and refused out of it (DRV-38, DRV-C4): a
+// common key under [driver], the relay's three included, and never as an
+// override in the driver's own table.
+func TestCheckKeyPlace(t *testing.T) {
+	for _, tt := range []struct {
+		key, want string
+	}{
+		{key: "driver.image_refresh_after"},
+		{key: "driver.relay_shapes"},
+		{key: "driver.relay_source"},
+		{key: "driver.relay_verify"},
+		{key: "driver.tst.own_key"},
+		{key: "driver.tst.relay_shapes", want: "driver.tst.relay_shapes is the " +
+			"override of a common key, which is listed as driver.relay_shapes"},
+		{key: "driver.tst.relay_source", want: "is the override of a common key"},
+		{key: "driver.tst.relay_verify", want: "is the override of a common key"},
+		{key: "driver.relay_image",
+			want: "driver.relay_image is not a common key of contract version 1"},
+		{key: "runtime.relay_shapes", want: "is outside [driver] and [driver.tst]"},
+	} {
+		err := checkKeyPlace("tst", describedKey{Key: tt.key})
+		switch {
+		case tt.want == "" && err != nil:
+			t.Errorf("%s: %v", tt.key, err)
+		case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+			t.Errorf("%s: %v, want %q", tt.key, err, tt.want)
+		}
+	}
+}

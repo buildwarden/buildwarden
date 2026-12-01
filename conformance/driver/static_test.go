@@ -184,6 +184,8 @@ func TestSelfTest(t *testing.T) {
 		"accept-wrong-type":          "config file and key refused",
 		"reap-fails-config-gone":     "reap with its config file gone",
 		"accept-another-case":        "a listed key in another letter case",
+		"accept-any-relay-value":     "relay keys refused",
+		"unknown-os-relay-shape":     "relay shapes",
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()

@@ -28,9 +28,16 @@ var contractCommands = []string{"run", "reap", "doctor", "setup", "image-prepare
 // flagCommands are the commands a driver's flag may name.
 var flagCommands = []string{"run", "doctor", "setup", "image-prepare", "clean"}
 
-// commonKeys are the common keys of contract version 1, each a string
-// holding an age.
-var commonKeys = []string{"image_refresh_after", "image_min_grace"}
+// commonKeys are the common keys of contract version 1, each with the TOML
+// type describe lists it with: the two ages and the relay's source and check
+// are strings, and the relay's preference list an array of strings.
+var commonKeys = map[string]string{
+	"image_refresh_after": "string",
+	"image_min_grace":     "string",
+	"relay_shapes":        "array",
+	"relay_source":        "string",
+	"relay_verify":        "string",
+}
 
 // oldNames are the deprecated old names of version 1 by driver name, each
 // with its key.
@@ -89,6 +96,7 @@ type description struct {
 		GuestOS        []string `json:"guest_os"`
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
+		RelayShapes    []string `json:"relay_shapes"`
 	} `json:"capabilities"`
 	Flags []struct {
 		Name     string   `json:"name"`

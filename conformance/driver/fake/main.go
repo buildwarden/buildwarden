@@ -5,9 +5,12 @@
 // work is files under the temporary directory it is given.
 //
 // It declares one flag with a value (--greeting), one switch (--shout), one
-// key of its own ([driver.fake] greeting) and one common key
-// (image_refresh_after), which it only echoes: in a probe it prints each
-// value on stderr with the place it came from.
+// key of its own ([driver.fake] greeting) and four common keys
+// (image_refresh_after, and the relay's relay_shapes, relay_source and
+// relay_verify), which it only checks and echoes: in a probe it prints each
+// value on stderr with the place it came from. Its compatible entries are a
+// shape, conformance-shape/v1, and binary:linux/native; it runs no relay of
+// seam 8, so it resolves nothing from them.
 //
 // WARDEN_FAKE_FAULT names one fault for the suite's self-test (faults.go).
 // WARDEN_FAKE_TEARDOWN, a Go duration, makes run's teardown take that long
@@ -43,7 +46,8 @@ func describe() map[string]any {
 		"capabilities": map[string]any{"vm": false, "shell": true, "keep": "stopped",
 			"exited": true, "containerfile": "translate",
 			"guest_os": []string{"linux"},
-			"image_os": []string{"linux"}, "default_image_os": "linux"},
+			"image_os": []string{"linux"}, "default_image_os": "linux",
+			"relay_shapes": relayShapes()},
 		"flags": []map[string]any{
 			{"name": "greeting", "value": true, "commands": greetingCommands,
 				"usage": "the greeting to echo " +
@@ -58,12 +62,37 @@ func describe() map[string]any {
 			{"key": "driver.image_refresh_after", "type": "string",
 				"commands": []string{"run"},
 				"usage":    "an age, which the fake only echoes"},
+			{"key": "driver.relay_shapes", "type": "array",
+				"commands": []string{"run"},
+				"usage": "the relay's shapes and binary entries in order of " +
+					"preference (default [\"binary:linux/native\"]); " +
+					"the fake only checks and echoes them"},
+			{"key": "driver.relay_source", "type": "string",
+				"commands": []string{"run"},
+				"usage": "where the relay's release comes from (default: " +
+					"none, the fake runs stubrelay); only echoed"},
+			{"key": "driver.relay_verify", "type": "string",
+				"commands": []string{"run"},
+				"usage": "none (default), manifest or sha256:<hex>; only " +
+					"checked and echoed"},
 		},
 		"ext": []map[string]any{{"path": []string{"echo"},
 			"usage": "print its arguments"}},
 		"help": map[string]string{
 			"doctor": "Checks nothing; a fake host is always ready."},
 	}
+}
+
+// compatible are the fake's compatible entries.
+var compatible = []string{"conformance-shape/v1", "binary:linux/native"}
+
+// relayShapes are the compatible entries describe declares, less what a
+// fault changes.
+func relayShapes() []string {
+	if fault == faultUnknownOSShape {
+		return []string{"conformance-shape/v1", "binary:beos/native"}
+	}
+	return compatible
 }
 
 // greetingCommands are the commands that take --greeting and read

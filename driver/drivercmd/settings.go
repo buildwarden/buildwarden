@@ -18,6 +18,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/relaysource"
 )
 
 // Type is the type of a setting's value, which fixes how the kit reads and
@@ -44,6 +45,9 @@ const (
 	Path
 	// Raw is a key of any shape, read with Settings.Decode.
 	Raw
+	// StringList is a TOML array of strings, read with Settings.Decode
+	// into a []string. It has no flag.
+	StringList
 )
 
 // tomlType is the type describe reports for a key of this Type.
@@ -53,7 +57,7 @@ func (t Type) tomlType() string {
 		return "integer"
 	case Bool:
 		return "boolean"
-	case IPList:
+	case IPList, StringList:
 		return "array"
 	case Raw:
 		return "any"
@@ -62,7 +66,7 @@ func (t Type) tomlType() string {
 	}
 }
 
-func (t Type) valid() bool { return t >= String && t <= Raw }
+func (t Type) valid() bool { return t >= String && t <= StringList }
 
 // Setting is one value a driver takes: a flag, a config key, or both. A
 // driver declares its settings as a literal with constant strings; the kit
@@ -150,9 +154,26 @@ func (s *Setting) expand(listed []string, keep func(string) bool) []string {
 	return out
 }
 
-// The common keys of contract version 1 (v1.md, The common keys of version
-// 1). Both hold an age.
-var commonKeys = []string{"image_refresh_after", "image_min_grace"}
+// The common keys of contract version 1, each with the TOML type the contract
+// gives it (v1.md, The common keys of version 1).
+var commonKeys = map[string]string{
+	"image_refresh_after": "string",
+	"image_min_grace":     "string",
+	"relay_shapes":        "array",
+	"relay_source":        "string",
+	"relay_verify":        "string",
+}
+
+// commonTypes are the kit's types of the common keys: the two ages are Age,
+// relay_shapes a StringList, and the other two plain strings, which the kit
+// checks after it reads them (RelayKeys).
+var commonTypes = map[string]Type{
+	"image_refresh_after": Age,
+	"image_min_grace":     Age,
+	"relay_shapes":        StringList,
+	"relay_source":        String,
+	"relay_verify":        String,
+}
 
 // oldNames are the deprecated old names of contract version 1 by driver
 // name, each mapped to its key (v1.md, Old names). A driver of no other name
@@ -278,11 +299,15 @@ func checkWhole(s *Setting) error {
 // the driver's own outside its table or with a common key's name (DRV-C4).
 func checkPlace(name string, s *Setting) error {
 	if s.Common != "" {
-		if !slices.Contains(commonKeys, s.Common) {
+		want, ok := commonTypes[s.Common]
+		switch {
+		case !ok:
 			return fmt.Errorf("%q is not a common key of contract version 1", s.Common)
-		}
-		if s.Type != Age {
-			return fmt.Errorf("common key %s holds an age", s.Common)
+		case s.Type != want:
+			return fmt.Errorf("common key %s holds %s", s.Common, typeName(want))
+		case s.Common == "relay_shapes" && s.Flag != "":
+			return errors.New("common key relay_shapes is an array, which no " +
+				"flag sets")
 		}
 	}
 	if s.Key == "" {
@@ -299,7 +324,7 @@ func checkPlace(name string, s *Setting) error {
 				s.Key)
 		}
 	}
-	if slices.Contains(commonKeys, parts[0]) {
+	if _, ok := commonKeys[parts[0]]; ok {
 		return fmt.Errorf("key %s has a common key's name, which in "+
 			"[driver.%s] is that key's override", s.Key, name)
 	}
@@ -326,8 +351,29 @@ func checkPlace(name string, s *Setting) error {
 // is refused with an error that is not fixable: it is the driver's defect.
 func Resolve(name string, settings []Setting, command string, args []string,
 	configFile string, environ []string) (driver.Settings, error) {
+	return ResolveRelay(name, settings, RelayKeys{}, command, args, configFile, environ)
+}
+
+// RelayKeys are what the relay's common keys are checked against: the
+// driver's compatible entries (describe.capabilities.relay_shapes) and the
+// further relay_verify checks it offers (Describe.RelayChecks).
+type RelayKeys struct {
+	Compatible []string
+	Checks     []string
+}
+
+// ResolveRelay is Resolve for a driver whose compatible entries and further
+// checks are relay: besides what Resolve checks, it refuses, at the points
+// DRV-C7 gives and so not in reap and attach, a relay_shapes entry that is
+// not literally one of the compatible entries, or that repeats (DRV-C13),
+// and a relay_verify value that is none of seam 8's named checks
+// (relaysource.ParseCheck) nor one of relay.Checks (DRV-C14), each with a
+// FixableError naming where the value was set. A value of the wrong type
+// is refused as every setting's is (DRV-C15).
+func ResolveRelay(name string, settings []Setting, relay RelayKeys, command string,
+	args []string, configFile string, environ []string) (driver.Settings, error) {
 	r := &resolved{driverName: name, file: configFile, values: map[string]*value{},
-		notices: os.Stderr}
+		notices: os.Stderr, relay: relay}
 	if err := checkSettings(name, settings); err != nil {
 		return nil, fmt.Errorf("driver %q declares its settings wrongly: %w", name, err)
 	}
@@ -359,6 +405,8 @@ type resolved struct {
 	once    sync.Once
 	err     error
 	notices io.Writer
+	// relay is what the relay's common keys are checked against.
+	relay RelayKeys
 }
 
 // value is one setting's value and where it came from.
@@ -393,7 +441,44 @@ func (r *resolved) resolve(command string, args, environ []string, lazy bool) er
 			}
 		}
 	}
-	return r.fromFile(tree, lazy)
+	if err := r.fromFile(tree, lazy); err != nil || lazy {
+		return err
+	}
+	return r.checkRelay()
+}
+
+// checkRelay refuses a relay_shapes entry that is not one of the driver's
+// compatible entries or that repeats, and a relay_verify value that is no
+// check the driver offers (DRV-C13, DRV-C14). Each refusal names where the
+// value was set: the file and the key, or the flag.
+func (r *resolved) checkRelay() error {
+	for _, st := range r.settings {
+		v, ok := r.values[st.Name]
+		if !ok {
+			continue
+		}
+		switch st.Common {
+		case "relay_shapes":
+			got, _ := convert(StringList, v.v)
+			list, _ := got.([]string)
+			err := relaysource.CheckPreference(list, r.relay.Compatible)
+			if err != nil {
+				return driver.Fixable("list only the driver's compatible "+
+					"entries, each once", "%s: %v", v.source, err)
+			}
+		case "relay_verify":
+			// A value set to "" in a file is given as it is, and so
+			// refused: only an unset key is the default none (GLOBAL-10).
+			s, _ := v.v.(string)
+			if slices.Contains(r.relay.Checks, s) {
+				continue
+			}
+			if _, err := relaysource.ParseCheck(s, "in "+v.source); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // fromArgs takes each element of args as a declared flag of command
@@ -680,6 +765,8 @@ func convert(t Type, v any) (any, error) {
 		}
 	case IPList:
 		return convertIPList(v)
+	case StringList:
+		return convertStringList(v)
 	case Raw:
 		return v, nil
 	default:
@@ -708,6 +795,25 @@ func convertString(t Type, s string) (any, error) {
 		return p, nil
 	}
 	return s, nil
+}
+
+// convertStringList reads an array of strings; an empty array is an empty
+// list.
+func convertStringList(v any) (any, error) {
+	items, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("want an array of strings, not %s", valueType(v))
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		s, ok := it.(string)
+		if !ok {
+			return nil, fmt.Errorf("want an array of strings, not one holding %s",
+				valueType(it))
+		}
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 func convertIPList(v any) (any, error) {
@@ -752,6 +858,8 @@ func typeName(t Type) string {
 		return "a string holding a CIDR prefix"
 	case IPList:
 		return "an array of IP addresses"
+	case StringList:
+		return "an array of strings"
 	default:
 		return "a string"
 	}

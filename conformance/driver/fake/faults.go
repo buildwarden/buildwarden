@@ -18,6 +18,8 @@ const (
 	faultWrongType         = "accept-wrong-type"
 	faultReapConfigGone    = "reap-fails-config-gone"
 	faultAcceptCase        = "accept-another-case"
+	faultAcceptRelayValue  = "accept-any-relay-value"
+	faultUnknownOSShape    = "unknown-os-relay-shape"
 	faultNoTeardown        = "no-teardown"
 	faultIgnoreEOF         = "ignore-end-of-input"
 	faultDieClosedStderr   = "die-on-closed-stderr"

@@ -171,6 +171,16 @@ verbose = false            # Verbose output (shows container runtime commands)
 [driver]                   # Common keys, for every driver that honours them
 image_refresh_after = "7d" # qemu, hyperv: re-prepare the base in the background at this age
 image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation grace left
+# The relay's keys: no driver reads them yet (see The relay's release), and
+# each is unset here; the values are examples.
+# relay_shapes = ["binary:linux/native"]
+                           # the relay's shapes and binary entries, in order, each
+                           #   one the driver can run (unset: the driver's default)
+# relay_source = "https://mirror.example/relay/v0.4.0/"
+                           # where the relay's release comes from: an https URL or a
+                           #   path (unset: the driver's default)
+# relay_verify = "manifest" # what is checked of it: none, manifest, or sha256:<hex>
+                           #   (unset: none)
 
 [driver.container]
 cli = "finch"              # Container runtime: finch, podman or docker, and nothing
@@ -203,8 +213,10 @@ can hold the settings of several drivers.
 
 - `[driver]` holds the **common keys**, which the driver contract names for
   every driver: `image_refresh_after` and `image_min_grace` (each an age:
-  a Go duration such as `"36h"`, or days such as `"7d"`). A driver reads the
-  ones it honours (qemu and hyperv honour both) and ignores the rest.
+  a Go duration such as `"36h"`, or days such as `"7d"`), and the relay's
+  `relay_shapes`, `relay_source` and `relay_verify` (The relay's release,
+  below). A driver reads the ones it honours (qemu and hyperv honour the two
+  ages; no driver honours the relay's three yet) and ignores the rest.
 - `[driver.<name>]` holds the keys of the driver `<name>` and its overrides
   of the common keys. It is read before `[driver]`: with `[driver]
   image_refresh_after = "3d"` and `[driver.hyperv] image_refresh_after =
@@ -215,6 +227,45 @@ variable (`WARDEN_CTR_CLI`, `WARDEN_IMAGE`), then `[driver.<name>]`, then
 `[driver]` for a common key, then the driver's default. A value found at
 one place that the driver cannot use is an error naming that place; the
 next place is not tried.
+
+### The relay's release
+
+Three common keys say which relay a driver starts. No bundled driver reads
+them yet: each will from the item that moves it to the new relay (M6 of
+the componentization program), and until then the container driver's
+`relay_image` and the VM drivers' bundled relay files stay as they are.
+
+- `relay_shapes` is the order in which the driver tries the relay's
+  *shapes*, prebuilt environments for it such as an image, and its *binary
+  entries*, `binary:<os>/<arch>`, the relay's native binary that the driver
+  builds an environment around. `native` stands for the architecture of the
+  machine that runs the relay: `binary:linux/native` is a Linux relay on
+  this host's architecture. Each entry must be one the driver lists as
+  compatible in its `describe`, and `native` never matches a named
+  architecture such as `amd64`. The first entry the release has is used;
+  when none is there the build fails, naming the list, where it was set and
+  the source, and nothing else is tried. To prefer a shape and else the
+  binary, list the binary entry last. Unset, it is the driver's default,
+  which its key's help states.
+- `relay_source` is where the relay's release comes from: an `https` URL or
+  a local path of a release's directory, of its `relay-release.json`, or of
+  one relay binary. It is used exclusively; a source that cannot be read is
+  an error, and nothing an earlier source gave is used in its place. Unset,
+  it is the driver's default source, which its key's help states. Your own
+  build of the relay, or a mirror, is a source like any other.
+- `relay_verify` is what is checked of the release: `none`, the default,
+  checks nothing, not even the digests the release's own manifest states;
+  `manifest` checks each file the driver uses against the size and digest
+  the source's manifest states; `sha256:<hex>`, with 64 lowercase hex
+  digits, checks the manifest (or the one binary) against the digest you
+  give, and then each file as `manifest` does. Unset, it is `none`; a
+  value that names no check, the empty string included, is an error
+  naming the file and the key. A check that fails is an error, and no
+  other entry or source is tried. A driver may offer more
+  checks, named in its key's help.
+
+What these keys mean is the driver contract's, and what a release is the
+seam specification `relay-release-forms`'s.
 
 ### Renamed keys
 

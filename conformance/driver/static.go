@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -79,12 +80,15 @@ var staticChecks = []check{
 	{"declarations", []string{"DRV-1", "DRV-3", "DRV-23", "DRV-C1", "DRV-C4", "DRV-C11"},
 		(*Suite).checkDeclarations},
 	{"capabilities", []string{"DRV-37"}, (*Suite).checkCapabilities},
+	{"relay shapes", []string{"DRV-71"}, (*Suite).checkRelayShapes},
 	{"undeclared argument", []string{"DRV-C2", "DRV-30", "DRV-68"},
 		(*Suite).checkUndeclaredArg},
 	{"only the named file", []string{"DRV-C3"}, (*Suite).checkOnlyNamedFile},
 	{"tables it does not own", []string{"DRV-C4", "DRV-C5"}, (*Suite).checkUnowned},
 	{"config file and key refused", []string{"DRV-C6", "DRV-C7", "DRV-68"},
 		(*Suite).checkKeysRefused},
+	{"relay keys refused", []string{"DRV-C13", "DRV-C14", "DRV-C15", "DRV-C7"},
+		(*Suite).checkRelayKeys},
 	{"a listed key in another letter case", []string{"DRV-C12", "DRV-C7"},
 		(*Suite).checkAnotherCase},
 	{"reap with its config file gone", []string{"DRV-C10"}, (*Suite).checkReapFileGone},
@@ -219,9 +223,10 @@ func (s *Suite) checkPlacesFolded() string {
 // key, and its old names.
 func (s *Suite) places(k describeKey) []string {
 	places := append([]string{k.Key}, k.Aliases...)
-	if common, ok := strings.CutPrefix(k.Key, "driver."); ok &&
-		slices.Contains(commonKeys, common) {
-		places = append(places, "driver."+s.desc.Name+"."+common)
+	if common, ok := strings.CutPrefix(k.Key, "driver."); ok {
+		if _, isCommon := commonKeys[common]; isCommon {
+			places = append(places, "driver."+s.desc.Name+"."+common)
+		}
 	}
 	return places
 }
@@ -252,14 +257,17 @@ func (s *Suite) checkFlags() string {
 func (s *Suite) checkKey(key, typ string, aliases, commands []string) string {
 	own, isOwn := strings.CutPrefix(key, "driver."+s.desc.Name+".")
 	common, isCommon := strings.CutPrefix(key, "driver.")
+	_, ownIsCommon := commonKeys[strings.Split(own, ".")[0]]
+	want, known := commonKeys[common]
+	isCommon = isCommon && known
 	switch {
-	case isOwn && slices.Contains(commonKeys, strings.Split(own, ".")[0]):
+	case isOwn && ownIsCommon:
 		return fmt.Sprintf("key %s has a common key's name", key)
 	case isOwn:
-	case isCommon && slices.Contains(commonKeys, common):
-		if typ != "string" {
-			return fmt.Sprintf("common key %s is listed with type %s, not string", key,
-				typ)
+	case isCommon:
+		if typ != want {
+			return fmt.Sprintf("common key %s is listed with type %s, not %s", key,
+				typ, want)
 		}
 	default:
 		return fmt.Sprintf("key %s is neither a common key of version 1 nor under "+
@@ -277,6 +285,55 @@ func (s *Suite) checkKey(key, typ string, aliases, commands []string) string {
 		}
 	}
 	return ""
+}
+
+// relayShapeName is a shape's name, <name>/v<N>.
+var relayShapeName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]*$`)
+
+// goOSes are Go's operating system names, which a binary entry's <os> is.
+var goOSes = []string{"aix", "android", "darwin", "dragonfly", "freebsd", "hurd",
+	"illumos", "ios", "js", "linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1",
+	"windows", "zos"}
+
+// relayEntryProblem says why e is neither a shape's name nor a binary entry,
+// or is "".
+func relayEntryProblem(e string) string {
+	rest, isBinary := strings.CutPrefix(e, "binary:")
+	if !isBinary {
+		if relayShapeName.MatchString(e) {
+			return ""
+		}
+		return fmt.Sprintf("%q is neither a shape's name, <name>/v<N>, nor a binary "+
+			"entry, binary:<os>/<arch>", e)
+	}
+	goos, arch, ok := strings.Cut(rest, "/")
+	switch {
+	case !ok || !slices.Contains(goOSes, goos):
+		return fmt.Sprintf("%q names no operating system of Go's", e)
+	case arch != "amd64" && arch != "arm64" && arch != "native":
+		return fmt.Sprintf("%q names the architecture %q, not amd64, arm64 or native",
+			e, arch)
+	}
+	return ""
+}
+
+// checkRelayShapes: each compatible entry is a shape's name or a binary
+// entry of Go's operating systems and amd64, arm64 or native, and none
+// repeats (DRV-71). Where the driver's relay runs is not the suite's to see.
+func (s *Suite) checkRelayShapes() (string, string) {
+	entries := s.desc.Capabilities.RelayShapes
+	if len(entries) == 0 {
+		return "the driver declares no compatible entry", ""
+	}
+	for i, e := range entries {
+		if p := relayEntryProblem(e); p != "" {
+			return "", "capabilities.relay_shapes: " + p
+		}
+		if slices.Contains(entries[:i], e) {
+			return "", fmt.Sprintf("capabilities.relay_shapes gives %q twice", e)
+		}
+	}
+	return "", ""
 }
 
 // checkCapabilities: attach exactly when shell, ext exactly when the ext

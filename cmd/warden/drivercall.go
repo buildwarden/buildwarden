@@ -288,8 +288,11 @@ func reservedFlag(command, name string) bool {
 		slices.Contains(reservedFlags[command], name)
 }
 
-// commonKeys are the common keys of contract version 1.
-var commonKeys = []string{"image_refresh_after", "image_min_grace"}
+// commonKeys are the common keys of contract version 1. warden reads none of
+// their values: it only refuses a describe that lists one out of its place
+// (DRV-38, DRV-C4).
+var commonKeys = []string{"image_refresh_after", "image_min_grace",
+	"relay_shapes", "relay_source", "relay_verify"}
 
 // oldKeyNames are version 1's old names by driver name, each with its key.
 var oldKeyNames = map[string]map[string]string{

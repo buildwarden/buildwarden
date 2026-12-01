@@ -3,6 +3,8 @@ package drivercmd
 import (
 	"fmt"
 	"slices"
+
+	"github.com/buildwarden/buildwarden/driver/relaysource"
 )
 
 // Description is what describe prints (v1.md, describe).
@@ -54,7 +56,8 @@ var ReservedFlags = map[string][]string{
 // settings. It refuses a value describe could not report truthfully: a
 // setting that breaks the contract's rules, a flag of an orchestrator's name
 // or of a command the driver does not list (DRV-C1, DRV-C4), and
-// capabilities that do not match the commands (DRV-37).
+// capabilities that do not match the commands (DRV-37), and compatible
+// entries that are not shapes or binary entries, or that repeat (DRV-71).
 func (d *Driver) Description() (*Description, error) {
 	ds := &d.Describe
 	if err := checkSettings(ds.Name, ds.Settings); err != nil {
@@ -75,6 +78,9 @@ func (d *Driver) Description() (*Description, error) {
 		return nil, fmt.Errorf("driver %q: capabilities.image_os is %v but "+
 			"image-prepare is listed: %v", ds.Name, ds.Capabilities.ImageOS,
 			has(CmdImagePrepare))
+	}
+	if err := relaysource.CheckCompatible(ds.Capabilities.RelayShapes); err != nil {
+		return nil, fmt.Errorf("driver %q: capabilities.relay_shapes: %w", ds.Name, err)
 	}
 	out := &Description{Contract: ContractVersions, Name: ds.Name, Version: ds.Version,
 		Vendor: ds.Vendor, BugURL: ds.BugURL, Commands: listed,

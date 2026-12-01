@@ -3,6 +3,7 @@ package driverconformance
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -175,7 +176,7 @@ func (s *Suite) unownedFile() string {
 	}
 	b.WriteString("[driver." + other + "]\nimage_refresh_after = 5\nanything = [1]\n")
 	var unlisted []string
-	for _, k := range commonKeys {
+	for _, k := range slices.Sorted(maps.Keys(commonKeys)) {
 		if !slices.ContainsFunc(s.desc.Keys, func(dk describeKey) bool {
 			return dk.Key == "driver."+k
 		}) {
@@ -524,6 +525,107 @@ func (s *Suite) checkExtNoRequest() (string, string) {
 	}
 	if o := s.run(call{command: "ext"}); o.code == 2 {
 		return "", "ext with no request file exited 2"
+	}
+	return "", ""
+}
+
+// listsCommon reports whether the driver lists the common key driver.<key>, and the
+// first command the suite probes with a config file that reads it.
+func (s *Suite) listsCommon(key string) (bool, string) {
+	for _, k := range s.desc.Keys {
+		if k.Key == "driver."+key {
+			return true, s.probeable(k.Commands)
+		}
+	}
+	return false, ""
+}
+
+// relayRefusals are config files that a driver listing the relay's keys
+// refuses, each with the key its refusal names: an entry of relay_shapes
+// that is none of its compatible entries, an entry given twice, a concrete
+// architecture where it declares only native (DRV-C13); a relay_verify that
+// is no check, the empty value included, which is given and so not the
+// default (DRV-C14); and a relay_source that is not a string (DRV-C15).
+// Each key's value is written in [driver] and, for the list, in the driver's
+// own table too, as its override.
+func (s *Suite) relayRefusals() map[string]string {
+	out := map[string]string{}
+	// shapes is a file that sets relay_shapes in table to entries.
+	shapes := func(table string, entries ...string) string {
+		return "[" + table + "]\nrelay_shapes = [\"" + strings.Join(entries, "\", \"") +
+			"\"]\n"
+	}
+	if ok, _ := s.listsCommon("relay_shapes"); ok {
+		out[shapes("driver", "conformance-undeclared/v1")] = "relay_shapes"
+		out[shapes("driver."+s.desc.Name, "conformance-undeclared/v1")] = "relay_shapes"
+		compatible := s.desc.Capabilities.RelayShapes
+		if len(compatible) > 0 {
+			out[shapes("driver", compatible[0], compatible[0])] = "relay_shapes"
+		}
+		for _, concrete := range concreteForNative(compatible) {
+			out[shapes("driver", concrete)] = "relay_shapes"
+		}
+	}
+	if ok, _ := s.listsCommon("relay_verify"); ok {
+		out["[driver]\nrelay_verify = \"conformance-no-check\"\n"] = "relay_verify"
+		out["[driver]\nrelay_verify = \"\"\n"] = "relay_verify"
+		out["[driver]\nrelay_verify = \"sha256:"+strings.Repeat("AB", 32)+"\"\n"] =
+			"relay_verify"
+	}
+	if ok, _ := s.listsCommon("relay_source"); ok {
+		out["[driver]\nrelay_source = [\"https://mirror.example/relay/\"]\n"] =
+			"relay_source"
+	}
+	return out
+}
+
+// concreteForNative are, for each binary:<os>/native among compatible, a
+// binary entry of the same operating system and a concrete architecture
+// that compatible does not hold: an entry the driver refuses, since native
+// and a concrete architecture never match each other.
+func concreteForNative(compatible []string) []string {
+	var out []string
+	for _, e := range compatible {
+		platform, isBinary := strings.CutPrefix(e, "binary:")
+		goos, isNative := strings.CutSuffix(platform, "/native")
+		if !isNative || !isBinary {
+			continue
+		}
+		for _, arch := range []string{"amd64", "arm64"} {
+			concrete := "binary:" + goos + "/" + arch
+			if !slices.Contains(compatible, concrete) {
+				out = append(out, concrete)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// checkRelayKeys: for a driver that lists the relay's keys, each of
+// relayRefusals makes a probe of a command that reads the key exit 1 with a
+// fixable error naming the file and the key, and create nothing (DRV-C13 to
+// DRV-C15), at the probe (DRV-C7).
+func (s *Suite) checkRelayKeys() (string, string) {
+	refusals := s.relayRefusals()
+	if len(refusals) == 0 {
+		return "the driver lists none of the relay's keys", ""
+	}
+	n := 0
+	for _, body := range slices.Sorted(maps.Keys(refusals)) {
+		key := refusals[body]
+		_, c := s.listsCommon(key)
+		if c == "" {
+			continue
+		}
+		n++
+		file := filepath.Join(s.scratch, fmt.Sprintf("relay-%d.toml", n))
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			return "", err.Error()
+		}
+		if msg := s.refused(c, file, key); msg != "" {
+			return "", fmt.Sprintf("with %q: %s", strings.TrimSpace(body), msg)
+		}
 	}
 	return "", ""
 }
