@@ -171,7 +171,9 @@ func MergedFirst(env Env, f *queue.Feature, n int) []Result {
 // its PR afterwards, at f6-open-pr. A process item has no consolidation pass
 // to record. A repository whose pull request has merged meanwhile is not
 // checked again: it reports the merge and passes there, and the refresh
-// pushes nothing to it (FLOW-03).
+// pushes nothing to it (FLOW-03). At a merged home that holds for the
+// home-only checks too, the declaration and the archive, which read the
+// branch GitHub may have deleted.
 func Refresh(env Env, f *queue.Feature) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -179,15 +181,20 @@ func Refresh(env Env, f *queue.Feature) []Result {
 	}
 	c.each(c.mainMerged)
 	c.each(c.pushed)
+	homeMerged, _ := c.mergedAt()
 	hasPR := f.PR != nil && f.PR.Number > 0
 	if f.Round != "process" {
 		c.each(c.consolidationNamesMain)
 		c.each(c.ruleClearance)
-		c.declaredStill()
+		if homeMerged == "" {
+			c.declaredStill()
+		}
 		c.each(c.insideAreas)
 	}
 	if hasPR || f.Round == "process" {
-		c.archivedOn(f.Branch)
+		if homeMerged == "" {
+			c.archivedOn(f.Branch)
+		}
 		c.each(c.prGreen)
 	}
 	return c.out

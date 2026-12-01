@@ -1257,3 +1257,34 @@ func TestHomeMergeFastForward(t *testing.T) {
 		t.Errorf("a fast-forward merge: %q, want %s", sha, want)
 	}
 }
+
+// TestRefreshSkipsMergedHome: a refresh whose home pull request has merged,
+// its branch deleted locally and on the remote, reports the merge and
+// passes, a feature or a process item, whether the queue records the merge
+// or GitHub's merged field confirms the detected one; the declaration and
+// the archive, which read the deleted branch, are not checked (D2, FLOW-03).
+func TestRefreshSkipsMergedHome(t *testing.T) {
+	work := repo(t, archived)
+	mergeIn(t, work, "9")
+	merge := fullHead(t, work, "origin/main")
+	git(t, work, "push", "-q", "origin", ":feat/demo")
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "branch", "-q", "-D", "feat/demo")
+	git(t, work, "fetch", "-q", "--prune", "origin")
+	for _, round := range []string{"feature", "process"} {
+		for _, how := range []string{"recorded", "detected"} {
+			env, f := here(work), demo(7)
+			f.Round, f.PR = round, &queue.PR{Number: 9}
+			if how == "recorded" {
+				f.PR.Merged = merge
+			} else {
+				env.GitHub = &fakeGitHub{merged: true}
+			}
+			rs := Refresh(env, f)
+			if !OK(rs) || len(rs) != 1 || !strings.Contains(rs[0].Info,
+				"merged at "+merge[:7]+" ("+how+")") {
+				t.Errorf("%s, %s: %+v", round, how, rs)
+			}
+		}
+	}
+}
