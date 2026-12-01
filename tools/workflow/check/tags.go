@@ -130,45 +130,15 @@ func (c *checker) tagPrefixes(repo, head string, isModule func(string) bool) ([]
 // candidate at the head makes the head the base. ok is false when the
 // prefix has none.
 func (c *checker) tagBase(repo, prefix, head string) (base string, ok bool, err error) {
-	names, err := c.lines("tag", "-l", prefix+"v*")
-	if err != nil {
+	in, err := c.reachedTags(repo, prefix, head)
+	if err != nil || len(in) == 0 {
 		return "", false, err
 	}
-	type tagAt struct{ name, commit string }
-	var cands []tagAt
-	for _, t := range names {
-		cands = append(cands, tagAt{t, t})
-	}
-	for _, r := range queue.Due(c.state().Records, repo) {
-		if strings.HasPrefix(r.Ref, prefix) {
-			cands = append(cands, tagAt{r.Ref, r.Head})
-		}
-	}
-	type reached struct {
-		commit string
-		v      version
-	}
-	var in []reached
 	var commits []string
-	for _, t := range cands {
-		v, vok := parseVersion(strings.TrimPrefix(t.name, prefix))
-		if !vok {
-			continue
+	for _, r := range in {
+		if !slices.Contains(commits, r.commit) {
+			commits = append(commits, r.commit)
 		}
-		commit, err := c.git("rev-parse", "--verify", "--quiet", t.commit+"^{commit}")
-		if err != nil {
-			continue
-		}
-		if _, err := c.git("merge-base", "--is-ancestor", commit, head); err != nil {
-			continue
-		}
-		in = append(in, reached{commit, v})
-		if !slices.Contains(commits, commit) {
-			commits = append(commits, commit)
-		}
-	}
-	if len(in) == 0 {
-		return "", false, nil
 	}
 	nearest, err := c.lines(append([]string{"merge-base", "--independent"}, commits...)...)
 	if err != nil {
@@ -185,6 +155,48 @@ func (c *checker) tagBase(repo, prefix, head string) (base string, ok bool, err 
 			commits)
 	}
 	return base, true, nil
+}
+
+// reachedTag is a tag, or a tag the records hold as due, with its version
+// and the full commit it is at.
+type reachedTag struct {
+	commit string
+	v      version
+}
+
+// reachedTags are the prefix's tags in repo's clone and the tags the records
+// hold as due at their recorded head whose commit is an ancestor of the
+// head, the head included.
+func (c *checker) reachedTags(repo, prefix, head string) ([]reachedTag, error) {
+	names, err := c.lines("tag", "-l", prefix+"v*")
+	if err != nil {
+		return nil, err
+	}
+	type tagAt struct{ name, at string }
+	var cands []tagAt
+	for _, t := range names {
+		cands = append(cands, tagAt{t, t})
+	}
+	for _, r := range queue.Due(c.state().Records, repo) {
+		if strings.HasPrefix(r.Ref, prefix) {
+			cands = append(cands, tagAt{r.Ref, r.Head})
+		}
+	}
+	var in []reachedTag
+	for _, t := range cands {
+		v, vok := parseVersion(strings.TrimPrefix(t.name, prefix))
+		if !vok {
+			continue
+		}
+		commit, err := c.git("rev-parse", "--verify", "--quiet", t.at+"^{commit}")
+		if err != nil {
+			continue
+		}
+		if _, err := c.git("merge-base", "--is-ancestor", commit, head); err == nil {
+			in = append(in, reachedTag{commit, v})
+		}
+	}
+	return in, nil
 }
 
 // lines runs git in the checkout and splits its output into lines, none for

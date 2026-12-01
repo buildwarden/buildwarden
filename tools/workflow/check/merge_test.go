@@ -895,7 +895,8 @@ func TestMergeGateOpenPRNamedOnTrunk(t *testing.T) {
 		if refs == "absent" {
 			git(t, clone, "branch", "-q", "-D", "feat/demo")
 		} else {
-			git(t, clone, "branch", "-q", "-f", "feat/demo", "origin/"+programTrunk+"~1")
+			old := "origin/" + programTrunk + "~1"
+			git(t, clone, "branch", "-q", "-f", "feat/demo", old)
 		}
 		g.gh.merged = false
 		rs := MergeReady(g.env, g.f, "o/specs")

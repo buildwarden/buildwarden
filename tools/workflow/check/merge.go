@@ -161,8 +161,8 @@ var protectedRe = regexp.MustCompile(`^(GLOBAL-06|SEC-[0-9]+|RELAY-0[1235]|FLOW-
 // trunk and reads its head as origin has it then, and point 10 reads
 // GitHub's mergeable_state. A pull request already merged, as the queue
 // records it or the merge step's proofs show it and GitHub's merged field
-// confirms it (mergedAt), is not gated again: the gate reports the merge and passes, and nothing is merged there
-// (FLOW-03, FLOW-08).
+// confirms it (mergedAt), is not gated again: the gate reports the merge
+// and passes, and nothing is merged there (FLOW-03, FLOW-08).
 func MergeReady(env Env, f *queue.Feature, repo string) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
