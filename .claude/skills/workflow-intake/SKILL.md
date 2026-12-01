@@ -98,12 +98,6 @@ FLOW-20.
    FLOW-07, FLOW-05). `dist/wf answer -question q1` resumes it. An item
    already queued or in progress is held with `dist/wf hold -feature F -why
    "<why>" -resumes "<when>"`.
-   After a `-hold`, `dist/wf status` must show the item's
-   `blocking question q1`, and after `-urgent` its `urgent:` line: `wf` stops reading flags at the first word that
-   is not one, such as the second word of an unquoted value, and says
-   nothing, so a hold or a mark after it is dropped. If the line is missing, do not
-   commit (step 5), since the loop would be offered the item at once:
-   discard the uncommitted queue change and write the item again.
 
    A feature whose design or implementation needs a native host from its
    first step is led by that host: `-lead host:<name>`, which gives its steps

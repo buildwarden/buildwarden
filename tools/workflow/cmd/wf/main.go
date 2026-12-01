@@ -516,14 +516,18 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.BoolVar(&o.done, "done", false,
 		"migrate: move the done items to queue/done/, once (queue-positions)")
 	fs.StringVar(&o.head, "head", "HEAD", "sync-program: the sync head to record")
-	_ = fs.Parse(args)
+	// Only commit takes words that are not flags: the paths it pushes.
+	paths, err := parseFlags(fs, args, cmd == "commit")
+	if err != nil {
+		return err
+	}
 	o.given = map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { o.given[fl.Name] = true })
 	// -hold given with an empty reason is refused by new, never read as no hold.
 	o.held = o.given["hold"]
 	switch cmd {
 	case "commit":
-		return commitCmd(o, fs.Args())
+		return commitCmd(o, paths)
 	}
 
 	s, err := queue.Load(o.state)
@@ -554,6 +558,33 @@ func run(cmd string, args []string, now time.Time) error {
 		return fmt.Errorf("unknown command %q; %s", cmd, usage)
 	}
 	return f(s, o)
+}
+
+// parseFlags reads a command's flags wherever they stand among its words, so
+// a flag after a word that is not one is still read. It returns those words
+// when the command takes them, and otherwise refuses the first: it is most
+// often the second word of an unquoted value, and the flags after it used to
+// be dropped without a word. Everything after "--" is a word.
+func parseFlags(fs *flag.FlagSet, args []string, words bool) ([]string, error) {
+	var rest []string
+	for len(args) > 0 {
+		given := args
+		_ = fs.Parse(given)
+		args = fs.Args()
+		if len(args) == 0 {
+			break
+		}
+		if read := len(given) - len(args); read > 0 && given[read-1] == "--" {
+			rest = append(rest, args...)
+			break
+		}
+		rest, args = append(rest, args[0]), args[1:]
+	}
+	if len(rest) > 0 && !words {
+		return nil, fmt.Errorf("%s: %q is not a flag and %s takes no other words; "+
+			"quote a value of more than one word", fs.Name(), rest[0], fs.Name())
+	}
+	return rest, nil
 }
 
 // wire sets the merge gate's answers on the state: whether it passes for an
@@ -602,7 +633,9 @@ func mainCmd(args []string) error {
 	fs.StringVar(&r.Followup, "followup", "", "the item filed to fix a red main")
 	fs.StringVar(&r.UpToDate, "up-to-date", "",
 		"whether GitHub requires an up-to-date branch on main: required or not-required")
-	_ = fs.Parse(args)
+	if _, err := parseFlags(fs, args, false); err != nil {
+		return err
+	}
 	if r == (queue.MainReading{}) {
 		return errors.New("main needs -sha and -ci, -followup or -up-to-date")
 	}

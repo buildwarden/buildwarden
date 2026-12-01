@@ -27,7 +27,9 @@ func rulesCmd(args []string) error {
 	fs.StringVar(&profile, "profile", "", "its profile file, a path in the checkout")
 	fs.StringVar(&base, "base", "",
 		"check the change from the merge base of REV and HEAD; absent, every design")
-	_ = fs.Parse(args)
+	if _, err := parseFlags(fs, args, false); err != nil {
+		return err
+	}
 	if profile == "" {
 		return errors.New("rules needs -profile, the component's profile file")
 	}
