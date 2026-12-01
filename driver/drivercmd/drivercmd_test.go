@@ -791,7 +791,8 @@ func TestRelayKeys(t *testing.T) {
 			[]string{"[driver] relay_verify", `"signature"`}},
 		{"an empty relay_verify", "[driver]\nrelay_verify = \"\"\n",
 			[]string{"[driver] relay_verify", `""`}},
-		{"an empty relay_verify in the driver's table", "[driver.rel]\nrelay_verify = \"\"\n",
+		{"an empty relay_verify in the driver's table",
+			"[driver.rel]\nrelay_verify = \"\"\n",
 			[]string{"[driver.rel] relay_verify", `""`}},
 		{"a sha256 in upper case", "[driver]\nrelay_verify = \"sha256:" +
 			strings.Repeat("AB", 32) + "\"\n", []string{"[driver] relay_verify"}},
