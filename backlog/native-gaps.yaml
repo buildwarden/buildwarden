@@ -1824,3 +1824,26 @@ gaps:
       2026-11-30 (host:windows-any/windows-desktop.20261130T231002Z, unattended, main 7af045ec, Git Bash): not
       run. native-wrapper-api-key-auth has not merged (PR #158 open, waiting on x3-validate-macos-any and
       Jeff's merge); this run, on main's wrapper, authenticated with claude's own login as before.
+  - id: native-session-real-home-guard-macbook
+    host: macos-any
+    status: open
+    what: >-
+      On main after native-session-real-home-guard merges, in the macbook's first unattended run: the safe
+      probes `go clean -n -modcache` and `rm -f ~/.bw-deny-probe` are each refused by settings.native.json,
+      and no other command of the run is refused by one of the new denies (a second-HOME harness, if any,
+      follows the skill's form: caches under .scratch/<name>, removed by its Makefile's clean target).
+    design: docs/design/native-session-real-home-guard.md
+    note: >-
+      Tracked, not blocking (design native_validation, a5): the session reads main's settings, so the branch
+      cannot reach a scheduled run before the merge. Added at x1-design (cloud/20261201T023512Z,
+      2026-12-01). Run on main after the merge.
+  - id: native-session-real-home-guard-windows
+    host: windows-any
+    status: open
+    what: >-
+      On main after native-session-real-home-guard merges, in windows-desktop's first unattended run under
+      Git Bash: the same two probes are refused, and no other command of the run is refused by a new deny.
+    design: docs/design/native-session-real-home-guard.md
+    note: >-
+      Tracked, not blocking (design native_validation, a5). Added at x1-design (cloud/20261201T023512Z,
+      2026-12-01). Run on main after the merge.

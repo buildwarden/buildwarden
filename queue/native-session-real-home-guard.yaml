@@ -4,21 +4,39 @@ priority: 1
 kind: process
 status: in_progress
 round: process
-phase: 1
+phase: 2
 design: docs/design/native-session-real-home-guard.md
 branch: feat/native-session-real-home-guard
 areas:
   - loop
+declared: "4053471"
 alters_relationships: null
+design_review: process-test
 source: 'Jeff, 2026-11-30 (attended native session, macbook): the unattended run host:macbook/20261130T232637Z (main 6942cc7c), after validating container-subnet-cross-home-race f6-validate-macos-finch with a second HOME under .scratch/csxhr-finch, removed that directory (chmod -R u+w, rm -rf) and then ran a bare ''go clean -modcache'', with no HOME or GOMODCACHE override, which emptied the real ~/go/pkg/mod (session 710c272e; its digest''s Notes, digest/2026-11-30/20261130T232637Z-host-macbook.md). settings.native.json allowed it, against the workflow-native skill''s rule that a session never changes anything on the machine outside the checkout, the documented caches and what it creates. Nothing was lost (modules re-download), but the guard was only the agent''s care. Proposed for the design: deny ''go clean -modcache'' (and go clean -cache/-testcache/-fuzzcache) in settings.native.json, with a test like TestNativeSettingsRules; and have the skill or a helper say how a second-HOME harness keeps GOPATH, GOMODCACHE and GOCACHE under .scratch/<name> and removes them with chmod -R u+w then rm -rf, never go clean. For the design: whether other real-HOME writes (finch/nerdctl config, ~/.cache, mise) need the same, and the Windows settings'' parity.'
 steps:
   - id: x1-design
     phase: 1
     affinity: cloud
+    status: done
+    lease:
+      claimed_by: ""
+      expires: null
+  - id: x2-process-test
+    phase: 2
+    affinity: cloud
     status: pending
     lease:
-      claimed_by: cloud/20261201T023512Z
-      expires: 2026-12-01T04:35:12.285849162Z
+      claimed_by: ""
+      expires: null
+  - id: x2-implement
+    phase: 2
+    affinity: cloud
+    status: pending
+    needs:
+      - x2-process-test
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -26,7 +44,52 @@ budget:
   spent:
     runs: 1
     steps: 1
-questions: []
+questions:
+  - id: a1
+    kind: assumed
+    status: open
+    question: 'Which go clean forms are denied (design: Decision 1). Proceeding with every go clean, in place and with -C (Bash(go clean*), Bash(go -C * clean*)); no session needs go clean, and the flags that matter (-modcache, -cache, -testcache, -fuzzcache, -i) all reach the real HOME.'
+    options:
+      - (a) every go clean, in place and with -C
+      - (b) -modcache, -cache, -testcache and -fuzzcache only, as the source proposes, each first after clean
+      - (c) (b) plus -i
+    recommended: (a) every go clean
+  - id: a2
+    kind: assumed
+    status: open
+    question: 'Which other real-HOME clears and changes are denied (design: Decision 3). Proceeding with: go env -w/-u; warden clean --cache (every spelling of warden, native-run.sh, go run); finch/docker/podman system, image, builder and volume prune, docker buildx prune, finch vm remove, podman system reset, podman machine rm/reset; mise cache, prune, uninstall, implode, self-update, use, unuse, settings set/unset/add; rm, cp, mv and tee through ~, $HOME or ${HOME}, rm of /go/pkg/mod, /go-build, /.cache/, /Library/Caches/, /AppData/ paths, find -delete; Edit of ~/.finch, ~/.docker, ~/.config, ~/.local, ~/.cache, ~/go/pkg, ~/go/bin, ~/Library, ~/AppData, ~/.ssh and ~/.gitconfig. Assumes neither the macbook''s nor windows-desktop''s dedicated checkout lies under one of those Edit paths; confirm.'
+    options:
+      - (a) all the classes as stated, Edit rules included
+      - (b) (a) without the Edit rules (Bash only)
+      - (c) go clean only
+    recommended: (a) all the classes
+  - id: a3
+    kind: assumed
+    status: open
+    question: 'How a second HOME is removed (design: Decision 5). Proceeding with: the harness sets GOPATH, GOMODCACHE and GOCACHE under its scratch HOME (GOCACHE does not follow a second HOME on Windows or macOS), puts the toolchain''s bin first on PATH, and its scratch Makefile''s clean target runs chmod -R u+w <home> then rm -rf <home>, run as make -C .scratch/<name> clean; never go clean.'
+    options:
+      - (a) as stated, Jeff's method in the source, no new code
+      - (b) GOFLAGS=-modcacherw and a bare rm -rf .scratch/<name>
+      - (c) a main-owned helper, tools/workflow/native/native-scratch-rm.sh <name>
+    recommended: (a) the Makefile clean target
+  - id: a4
+    kind: assumed
+    status: open
+    question: 'Wrapper forms of go clean (design: Decision 2). Proceeding with go clean denied behind mise, powershell, pwsh and wsl by name, mid-pattern * only; a leading * is unverified matcher behaviour.'
+    options:
+      - (a) enumerated wrappers, mid-pattern * only
+      - (b) Bash(*go clean*) and Bash(*go -C * clean*), verified at the matcher check
+      - (c) no wrapper forms
+    recommended: (a) enumerated wrappers
+  - id: a5
+    kind: assumed
+    status: open
+    question: 'Validation (design: Validation plan). Proceeding with tier 0 (TestNativeSettingsRules, TestNativeRealHomeDenies), the Claude Code matcher check at x2-implement on Linux, and two tracked native gaps on main after the merge (native-session-real-home-guard-macbook, -windows) with safe probes (go clean -n -modcache, rm -f ~/.bw-deny-probe).'
+    options:
+      - (a) as stated
+      - (b) tier 0 only
+      - (c) also an attended macbook session on the branch with claude -p --settings from the branch before the merge
+    recommended: (a) as stated
 history:
   - at: 2026-11-30T23:47:25Z
     by: human/jeff
@@ -37,3 +100,12 @@ history:
   - at: 2026-12-01T02:35:12Z
     by: cloud/20261201T023512Z
     event: claimed x1-design until 2026-12-01T04:35:12Z
+  - at: 2026-12-01T02:42:43Z
+    by: cloud/20261201T023512Z
+    event: 'declared at 4053471: design_review unset -> process-test'
+  - at: 2026-12-01T02:45:51Z
+    by: cloud/20261201T023512Z
+    event: done x1-design
+  - at: 2026-12-01T02:45:51Z
+    by: cloud/20261201T023512Z
+    event: entered phase 2 (implement)
