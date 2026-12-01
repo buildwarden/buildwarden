@@ -208,8 +208,8 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
    (FLOW-01). Dependency bumps, typo fixes and CI-only changes need none.
 3. Run `make lint && make test` before pushing. Keep commits focused: one logical
    change per commit.
-4. Open a PR against `main`. On a PR that changes code, CI runs lint, tests and
-   cross-platform builds. A PR that changes only `docs/` (outside
+4. Open a PR against `main`. On a PR that changes code, CI runs lint, and builds
+   and runs every test on Linux, macOS and Windows. A PR that changes only `docs/` (outside
    `docs/development/`) or top-level Markdown files runs tier 1, the FLOW-18
    check and, when it touches `docs/book/`, an mdBook build. The `ci-ok` check
    sums up the run. A maintainer signs off before merging (FLOW-08).
@@ -228,7 +228,7 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
    [`behavioral-linter.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/behavioral-linter.md)
    and is being built out. Run `make release-build` too: it compiles each
    program a release builds, for each release target, without cgo, as
-   GoReleaser does (CI's `build` job runs it on every PR that changes code).
+   GoReleaser does (CI's `release` job runs it on every PR that changes code).
    A released macOS arm64 `warden` therefore has no vz driver, and says so.
 2. Tag the commit and push the tag: `git tag v0.x.y && git push origin v0.x.y`.
 3. GoReleaser, run by GitHub Actions, builds and publishes the binaries.
