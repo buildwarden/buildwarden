@@ -2,7 +2,7 @@ feature: loop-merged-pr-progress
 title: 'Process-level checks unblock on a merged PR: tag-next over every untagged merge, the merge gate skips merged entries'
 priority: 2
 kind: process
-status: queued
+status: in_progress
 round: process
 phase: 1
 design: docs/design/loop-merged-pr-progress.md
@@ -19,17 +19,23 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261201T024602Z-2
+      expires: 2026-12-01T04:46:05.423641398Z
 budget:
   estimate:
     runs: 1
     steps: 8
   spent:
-    runs: 0
-    steps: 0
+    runs: 1
+    steps: 1
 questions: []
 history:
   - at: 2026-12-01T02:45:55Z
     by: human/jeff
     event: queued at position 2
+  - at: 2026-12-01T02:46:05Z
+    by: cloud/20261201T024602Z-2
+    event: started (FLOW-05)
+  - at: 2026-12-01T02:46:05Z
+    by: cloud/20261201T024602Z-2
+    event: claimed x1-design until 2026-12-01T04:46:05Z
