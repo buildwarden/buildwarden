@@ -28,13 +28,14 @@ type Declaration struct {
 	// exists on that repository's remote: an entry the declaration would
 	// drop is refused while its branch exists.
 	Live []string
-	// Within is the design a widening after Design is judged in.
+	// Within is the design an added driver's area is judged in after Design.
 	Within Within
 }
 
-// Within is the design an agent's widening is judged in, once Design is
-// done: the item's design at the commit its last approval names, not on the
-// branch, which the same agent is editing.
+// Within is the design an agent's added driver's area is judged in, once
+// Design is done: the item's design at the commit its last approval or
+// approved amendment names, not on the branch, which the same agent is
+// editing.
 type Within struct {
 	// Commit is the commit the design's last approval names. It is empty
 	// with OnBranch, and when the design has neither an approval nor a
@@ -45,13 +46,19 @@ type Within struct {
 	OnBranch bool
 	// Areas are the areas that design declares.
 	Areas *[]string
-	// Drivers, Surfaces and RulePaths are that design's drivers, surfaces
-	// and the paths of its rule_changes: what an added area must follow
-	// from.
-	Drivers, Surfaces, RulePaths []string
+	// Drivers are that design's drivers.
+	Drivers []string
 }
 
-const designChange = "a design change: back to Design (FLOW-06)"
+// An agent's declaration after Design is refused in one of two ways
+// (FLOW-06). jeffs: the change is Jeff's, asked as one blocking question,
+// with no return. designChange: a repository, a rule change or the merge
+// order is new work, which Design and its review decide.
+const (
+	jeffs = "Jeff's to change: ask with wf declare -ask, and the item stays " +
+		"in its phase (FLOW-06)"
+	designChange = "a design change: back to Design (FLOW-06)"
+)
 
 // Declare copies what the item's design declares into its queue file and
 // records the commit as declared (FLOW-02). What it accepts depends on where
@@ -60,13 +67,14 @@ const designChange = "a design change: back to Design (FLOW-06)"
 //   - Until Design is done, any value from any worker; but with
 //     design_review: skip a change that narrows is refused, since the review
 //     is where the human agrees to more room (FLOW-19).
-//   - In Plan, nothing from an agent: the Plan gate compares the design with
-//     its approval.
-//   - From Implement on, from an agent only added areas, each within the
-//     approved design (Within); every other difference is a design change
-//     (FLOW-06).
+//   - After Design, from an agent only added areas, each in the area map; a
+//     driver's area only where the approved design (Within) lists the driver
+//     and declares no shared area. A changed repository, rule change or
+//     merge order is a design change, for a return to Design; every other
+//     difference is Jeff's (FLOW-06): Ask raises it as one blocking question.
 //   - After Design, any value from a human: this is how the review narrows,
-//     and how an item that finished Design before wf declare is declared.
+//     how Jeff's answer to such a question is applied, and how an item that
+//     finished Design before wf declare is declared.
 //
 // No declaration is accepted that adds a limit finding to Validate: the
 // change is applied, the limits' predicate is run, and the item is restored
@@ -244,8 +252,8 @@ func (s *State) target(f *Feature, d Declaration) Declaration {
 }
 
 // declarable applies the rule for where the item is and who asks. For an
-// agent's widening it returns why each added area is within the approved
-// design.
+// agent's widening it returns, for each added driver's area, why it is
+// within the approved design.
 func (s *State) declarable(
 	f *Feature, to, d Declaration, worker string,
 ) (map[string]string, error) {
@@ -257,9 +265,6 @@ func (s *State) declarable(
 				"(FLOW-19)", f.Feature, how)
 		}
 	case Kind(worker) == "human":
-	case !f.IsProcess() && f.Phase == 2:
-		return nil, fmt.Errorf("%s is in Plan: the Plan gate compares the design with "+
-			"its approval, and wf declare changes nothing there (FLOW-19)", f.Feature)
 	default:
 		return s.widening(f, to, d.Within)
 	}
@@ -398,25 +403,29 @@ func listOrNone(names []string) string {
 }
 
 // widening is the rule for an agent once Design is done: the declaration may
-// differ from the queue file only by added areas, each of which the map has
-// and the approved design implies. It returns why each added area is within
-// that design.
+// differ from the queue file only by added areas, each of which the map has.
+// It returns, for each added driver's area, why it is within the approved
+// design.
 func (s *State) widening(f *Feature, to Declaration, w Within) (map[string]string, error) {
 	var differs []string
 	for field, change := range map[string]string{
 		"repos":         delta(s.ReposOf(f), s.reposOr(to.Repos)),
-		"seams":         delta(f.Seams, to.Seams),
 		"rules_changed": delta(f.RulesChanged, to.RulesChanged),
+		"merge_first":   mergeFirstChange(f, to),
 	} {
 		if change != "" {
 			differs = append(differs, field+" "+change)
 		}
 	}
+	then := jeffs
+	if len(differs) > 0 {
+		then = designChange
+	}
+	if change := delta(f.Seams, to.Seams); change != "" {
+		differs = append(differs, "seams "+change)
+	}
 	if was, now := boolOrUnset(f.AltersRelationships), boolOrUnset(to.Alters); was != now {
 		differs = append(differs, "alters_relationships "+was+" -> "+now)
-	}
-	if change := mergeFirstChange(f, to); change != "" {
-		differs = append(differs, "merge_first "+change)
 	}
 	if f.DesignReview != to.DesignReview {
 		differs = append(differs, "design_review "+orUnset(f.DesignReview)+" -> "+
@@ -437,62 +446,101 @@ func (s *State) widening(f *Feature, to Declaration, w Within) (map[string]strin
 	if len(differs) > 0 {
 		slices.Sort(differs)
 		return nil, fmt.Errorf("%s: %s: %s", f.Feature, strings.Join(differs, "; "),
-			designChange)
+			then)
 	}
 	within := map[string]string{}
 	for _, area := range added {
 		why, err := s.within(f, area, w)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w: %s", f.Feature, err, designChange)
+			return nil, fmt.Errorf("%s: %w: %s", f.Feature, err, jeffs)
 		}
-		within[area] = why
+		if why != "" {
+			within[area] = why
+		}
 	}
 	return within, nil
 }
 
-// within says why the added area follows from the approved design: it holds
-// a path of one of the design's rule_changes, the map gives it to one of the
-// design's surfaces, or it is the area of one of the design's drivers. The
-// last holds only for a design that declares no shared area: a change to a
-// shared package lists every driver and edits none of their trees, so for it
-// a driver's tree is a design change.
+// within judges an added area. One the map lacks is refused. A driver's
+// area, which holds that driver's tree, is the one kind an agent adds only
+// inside the approved design: the design lists the driver and declares no
+// shared area, since a change to a shared package lists every driver and
+// edits none of their trees. A driver's tree the design did not plan to edit
+// can add a validation host, which is Jeff's choice. within returns why such
+// an area is inside the design, and "" for any other area of the map.
 func (s *State) within(f *Feature, area string, w Within) (string, error) {
-	if w.Commit == "" && !w.OnBranch {
-		return "", fmt.Errorf("area %s is added, and there is no approved design to "+
-			"judge a widening in: the design has no approval and its review was not "+
-			"skipped", area)
-	}
 	m := s.Areas
 	if m == nil || !m.Has(area) {
 		return "", fmt.Errorf("area %s is not in the area map (wf areas -list)", area)
 	}
-	for _, p := range w.RulePaths {
-		if a, err := m.AreaOf(p); err == nil && a == area {
-			return "within rule_changes: " + p, nil
+	driver := ""
+	for _, d := range sortedDrivers(m) {
+		if m.Implies.Drivers[d] == area {
+			driver = d
 		}
 	}
-	for _, surface := range w.Surfaces {
-		if slices.Contains(m.Implies.Surfaces[surface], area) {
-			return "within surfaces: " + surface, nil
-		}
+	if driver == "" {
+		return "", nil
+	}
+	if w.Commit == "" && !w.OnBranch {
+		return "", fmt.Errorf("area %s, the tree of the driver %s, is added, and "+
+			"there is no approved design to judge it in: the design has no approval "+
+			"and its review was not skipped", area, driver)
 	}
 	design := "the approved design (at " + w.Commit + ")"
 	if w.OnBranch {
 		design = "the design on the branch, whose review was skipped"
 	}
-	for _, driver := range w.Drivers {
-		if m.Implies.Drivers[driver] != area {
-			continue
-		}
-		if shared := s.declaresShared(f, w); shared != "" {
-			return "", fmt.Errorf("area %s is outside %s: it declares the shared "+
-				"area %s, so it lists the driver %s without editing its tree",
-				area, design, shared, driver)
-		}
-		return "within drivers: " + driver, nil
+	if !slices.Contains(w.Drivers, driver) {
+		return "", fmt.Errorf("area %s is outside %s: it is the tree of the driver %s, "+
+			"which that design does not list", area, design, driver)
 	}
-	return "", fmt.Errorf("area %s is outside %s: no rule_changes path, surface or "+
-		"driver of it implies the area", area, design)
+	if shared := s.declaresShared(f, w); shared != "" {
+		return "", fmt.Errorf("area %s is outside %s: it declares the shared "+
+			"area %s, so it lists the driver %s without editing its tree",
+			area, design, shared, driver)
+	}
+	return "within drivers: " + driver, nil
+}
+
+// sortedDrivers are the drivers the map gives an area, in name order.
+func sortedDrivers(m *AreaMap) []string {
+	out := make([]string, 0, len(m.Implies.Drivers))
+	for d := range m.Implies.Drivers {
+		out = append(out, d)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Ask raises one blocking question on an item in progress, for an amendment
+// of its approved design that is Jeff's to make (FLOW-06): the next free
+// q<N>, with a human step <phase>-answer-q<N> that wf answer completes. The
+// item stays in its phase; the open question keeps unattended workers off
+// its steps until Jeff answers, and the session that records a yes applies
+// it with a human's wf declare. It returns the question's id.
+func (f *Feature) Ask(text, worker string, now time.Time) (string, error) {
+	switch {
+	case worker == "":
+		return "", errors.New("wf declare -ask needs -worker")
+	case strings.TrimSpace(text) == "":
+		return "", errors.New("wf declare -ask needs the question: the change and why")
+	case f.Status != "in_progress":
+		return "", fmt.Errorf("%s is %s: only an item in progress is asked about",
+			f.Feature, f.Status)
+	}
+	id := f.nextQuestionID()
+	answer := Step{ID: StepID(f.Round, f.Phase, "answer-"+id), Phase: f.Phase,
+		Affinity: "human", Status: "pending"}
+	if f.hasStep(answer.ID) {
+		return "", fmt.Errorf("%s already has a step %s", f.Feature, answer.ID)
+	}
+	const yes = "yes"
+	f.Questions = append(f.Questions, Question{ID: id, Kind: "blocking", Status: "open",
+		Question: text, Options: []string{yes, "no"}, Recommended: yes})
+	f.Steps = append([]Step{answer}, f.Steps...)
+	f.Log(now, worker, "asked %s (%s), no phase change: %s", id, answer.ID, text)
+	return id, nil
 }
 
 // declaresShared returns a shared area (the map's implies.shared) that the

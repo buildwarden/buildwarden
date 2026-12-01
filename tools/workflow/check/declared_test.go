@@ -232,8 +232,9 @@ func TestQueueMatchesDesignLater(t *testing.T) {
 	}
 }
 
-// TestImpactDeltaAreas: repos and areas are impact fields, so the Plan gate
-// fails on a change to either since the approval (FLOW-19).
+// TestImpactDeltaAreas: repos are compared since the approval and areas are
+// not: an agent adds an area in place, and the Plan gate passes with one
+// added (FLOW-06, FLOW-19).
 func TestImpactDeltaAreas(t *testing.T) {
 	areas := func(names ...string) *[]string { return &names }
 	for _, tc := range []struct {
@@ -244,10 +245,7 @@ func TestImpactDeltaAreas(t *testing.T) {
 		{"unchanged", Front{Areas: areas("relay", "book")},
 			Front{Areas: areas("book", "relay")}, ""},
 		{"an area added", Front{Areas: areas("relay")},
-			Front{Areas: areas("relay", "cli")}, "areas [relay] -> [relay cli]"},
-		{"declared", Front{}, Front{Areas: areas()}, "areas undeclared -> []"},
-		{"undeclared", Front{Areas: areas("relay")}, Front{},
-			"areas [relay] -> undeclared"},
+			Front{Areas: areas("relay", "cli")}, ""},
 		{"a repository", Front{}, Front{Repos: []string{"o/here", "o/specs"}},
 			"repos [] -> [o/here o/specs]"},
 		{"another home", Front{Repos: []string{"o/here", "o/specs"}},
@@ -271,9 +269,8 @@ func TestImpactDeltaAreas(t *testing.T) {
 	review := "\n## Design review\n\n- r1: approved at `" + approved + "`.\n"
 	commit(t, work, front(req, "[driver/container, book]", "[driver/container, book, cli]")+
 		review)
-	if got := failures(Phase(env, f)); !strings.Contains(got,
-		"areas [driver/container book] -> [driver/container book cli]") {
-		t.Errorf("the Plan gate with areas changed since the approval: %q", got)
+	if got := failures(Phase(env, f)); strings.Contains(got, "since its approval") {
+		t.Errorf("the Plan gate with an area added since the approval: %q", got)
 	}
 }
 
@@ -336,8 +333,7 @@ func TestDeclarations(t *testing.T) {
 	if d.Alters == nil || *d.Alters || d.DesignReview != "skip" {
 		t.Fatalf("the declaration read: %+v", d)
 	}
-	want := queue.Within{OnBranch: true, Areas: d.Areas, Drivers: []string{"container"},
-		Surfaces: []string{"output"}, RulePaths: []string{"docs/development/testing.md"}}
+	want := queue.Within{OnBranch: true, Areas: d.Areas, Drivers: []string{"container"}}
 	if !reflect.DeepEqual(d.Within, want) {
 		t.Fatalf("a skipped review is read on the branch: %+v", d.Within)
 	}

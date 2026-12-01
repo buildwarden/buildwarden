@@ -59,8 +59,9 @@ func writeDesign(t *testing.T, work, name, text string) string {
 
 // TestDeclareCommand: wf declare copies the design on the item's branch into
 // the queue file and prints the history line; once Design is done an agent
-// may only widen inside the design as approved, read at the approved commit,
-// and a human may declare any value (FLOW-02, FLOW-06).
+// may only add areas, a driver's area only inside the design as approved,
+// read at the approved commit; what is Jeff's is asked with -ask, and a
+// human may declare any value (FLOW-02, FLOW-06).
 func TestDeclareCommand(t *testing.T) {
 	work, dir := codeRepo(t, "a"), mappedDir(t)
 	queued(t, dir, "a", "1", "-areas", "driver/hyperv")
@@ -84,15 +85,15 @@ func TestDeclareCommand(t *testing.T) {
 	must(t, dir, "validate")
 
 	// In Implement: an agent adds a driver and its area on the branch. The
-	// approved design has neither, so the widening is a design change; cli,
-	// which its surfaces imply, is within it.
+	// approved design has neither, so the driver's tree is Jeff's to add;
+	// cli and book are added in place.
 	review := "\n## Design review\n\n- r1: approved at `" + approved + "`.\n"
 	edit(t, dir, "a", func(f *queue.Feature) { f.Phase = 3 })
 	writeDesign(t, work, "a", designText("a", "[hyperv, vz]", "[driver/hyperv, driver/vz]",
 		review))
 	refused(t, dir, "area driver/vz is outside the approved design (at "+approved+")",
 		"declare", declare("cloud/run")...)
-	refused(t, dir, "a design change: back to Design (FLOW-06)", "declare",
+	refused(t, dir, "Jeff's to change: ask with wf declare -ask", "declare",
 		declare("host:macos-vz/run")...)
 	if f := item(t, dir, "a"); f.Declared != approved || len(*f.Areas) != 1 {
 		t.Fatalf("a refused wf declare wrote %+v", f)
@@ -100,9 +101,25 @@ func TestDeclareCommand(t *testing.T) {
 	head := writeDesign(t, work, "a", designText("a", "[hyperv]", "[driver/hyperv, cli, book]",
 		review))
 	out = must(t, dir, "declare", declare("cloud/run")...)
-	if want := "a\tdeclared at " + head + ": areas +cli (within surfaces: cli) " +
-		"+book (within surfaces: cli)\n"; out != want {
+	if want := "a\tdeclared at " + head + ": areas +cli +book\n"; out != want {
 		t.Fatalf("wf declare printed %q, want %q", out, want)
+	}
+	// What is Jeff's is one blocking question, and the item stays in its
+	// phase; his answer completes its step.
+	out = must(t, dir, "declare", "-worker", "cloud/run", "-feature", "a", "-ask",
+		"drivers +vz edits driver/vz/: validate on macos-vz?")
+	if out != "a\tasked\tq1\n" {
+		t.Fatalf("wf declare -ask printed %q", out)
+	}
+	if f := item(t, dir, "a"); f.Phase != 3 || len(f.OpenBlocking()) != 1 ||
+		f.Steps[0].ID != "f3-answer-q1" || f.Declared != head {
+		t.Fatalf("after wf declare -ask: %+v", f)
+	}
+	must(t, dir, "validate")
+	must(t, dir, "answer", "-worker", "human/jeff", "-feature", "a", "-question", "q1",
+		"-answer", "yes")
+	if f := item(t, dir, "a"); len(f.OpenBlocking()) != 0 || f.Steps[0].Status != "done" {
+		t.Fatalf("after wf answer: %+v", f.Steps[0])
 	}
 	// A human may narrow after Design, and declare what an agent may not.
 	head = writeDesign(t, work, "a", designText("a", "[hyperv, vz]", "[driver/vz]", review))
