@@ -1,11 +1,11 @@
 feature: container-subnet-cross-home-race
 title: Container builds under two HOMEs sharing one runtime can get the same subnet
-priority: 1
+priority: 6
 follows: driver-contract
 trunk: main
 status: in_progress
 round: feature
-phase: 6
+phase: 7
 design: docs/design/container-subnet-cross-home-race.md
 branch: feat/container-subnet-cross-home-race
 areas:
@@ -17,6 +17,10 @@ declared: da4f95c
 alters_relationships: false
 design_review: required
 source: 'Found by host:macos-finch/macbook.attended-20261129T034957Z (Jeff present) running driver-contract''s case 6 on main 09d5fa08, finch v1.19.0, macbook arm64. Two container builds started together, one with another HOME, share finch''s VM but take driver.AllocateNetwork''s HostLock("network") in different lock directories (each HOME''s user cache), so it no longer serializes them; the loop then relies on the runtime refusing an overlapping /29, and finch''s network create refuses it in sequence but not when two creates race (two creates of the same /29 started together both succeeded in 4 of 5 trials). Both builds get the same subnet and relay IP; the later one fails with ''relay at 127.0.0.1:<port> never accepted the tunnel'' or ''claim rejected: tunnel HTTP 401: unauthorized'' (it reached the other build''s relay, which refused its claim token). Two HOMEs: 3 of 4 trials failed, and 2 of 3 case-6 runs; one HOME: 12 of 12 concurrent builds succeeded. Not seen to misroute a build: the claim token is refused. The same holds for any two users sharing one runtime (sudo, a shared docker or podman daemon). Logs: native/macos-finch/2026-11-28/driver-contract-case6/ (concurrency/, case6-try2.log, case6-try3.log).'
+pr:
+  number: 159
+  ci: green
+  head: aebdda9d6e7f03a5dc039d43c74e426b56e9027c
 steps:
   - id: f0-branch-setup
     phase: 0
@@ -131,14 +135,21 @@ steps:
   - id: f6-open-pr
     phase: 6
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - f6-consolidate
       - f6-validate-macos-finch
       - f6-validate-container-any
     lease:
-      claimed_by: cloud/20261130T234626Z-2
-      expires: 2026-12-01T01:46:27.327106822Z
+      claimed_by: ""
+      expires: null
+  - id: f7-merge
+    phase: 7
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -417,3 +428,9 @@ history:
   - at: 2026-11-30T23:46:27Z
     by: cloud/20261130T234626Z-2
     event: claimed f6-open-pr until 2026-12-01T01:46:27Z
+  - at: 2026-12-01T00:04:12Z
+    by: cloud/20261130T234626Z-2
+    event: done f6-open-pr
+  - at: 2026-12-01T00:04:12Z
+    by: cloud/20261130T234626Z-2
+    event: entered phase 7 (merge)

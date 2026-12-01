@@ -1,6 +1,6 @@
 feature: native-wrapper-api-key-auth
 title: The macOS native wrapper authenticates claude with an API key, not the expiring OAuth login
-priority: 2
+priority: 1
 kind: process
 status: in_progress
 round: process
