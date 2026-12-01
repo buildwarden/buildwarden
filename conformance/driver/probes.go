@@ -544,7 +544,8 @@ func (s *Suite) listsCommon(key string) (bool, string) {
 // refuses, each with the key its refusal names: an entry of relay_shapes
 // that is none of its compatible entries, an entry given twice, a concrete
 // architecture where it declares only native (DRV-C13); a relay_verify that
-// is no check (DRV-C14); and a relay_source that is not a string (DRV-C15).
+// is no check, the empty value included, which is given and so not the
+// default (DRV-C14); and a relay_source that is not a string (DRV-C15).
 // Each key's value is written in [driver] and, for the list, in the driver's
 // own table too, as its override.
 func (s *Suite) relayRefusals() map[string]string {
@@ -567,6 +568,7 @@ func (s *Suite) relayRefusals() map[string]string {
 	}
 	if ok, _ := s.listsCommon("relay_verify"); ok {
 		out["[driver]\nrelay_verify = \"conformance-no-check\"\n"] = "relay_verify"
+		out["[driver]\nrelay_verify = \"\"\n"] = "relay_verify"
 		out["[driver]\nrelay_verify = \"sha256:"+strings.Repeat("AB", 32)+"\"\n"] =
 			"relay_verify"
 	}

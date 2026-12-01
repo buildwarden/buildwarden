@@ -467,6 +467,8 @@ func (r *resolved) checkRelay() error {
 					"entries, each once", "%s: %v", v.source, err)
 			}
 		case "relay_verify":
+			// A value set to "" in a file is given as it is, and so
+			// refused: only an unset key is the default none (GLOBAL-10).
 			s, _ := v.v.(string)
 			if slices.Contains(r.relay.Checks, s) {
 				continue

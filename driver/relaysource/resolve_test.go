@@ -223,13 +223,14 @@ func TestResolveFailedCheckStops(t *testing.T) {
 	}
 }
 
-// A check sets Want only when configured: none sets nothing; manifest sets
-// each file's Want from its stated digest; sha256 compares the manifest's
-// digest first and then works as manifest.
+// A check sets Want only when configured: an unset relay_verify, the zero
+// Check, which is not parsed, and none set nothing; manifest sets each
+// file's Want from its stated digest; sha256 compares the manifest's digest
+// first and then works as manifest.
 func TestCheckApply(t *testing.T) {
 	digest := strings.Repeat("c", 64)
 	for _, tc := range []struct {
-		value string
+		value string // "" for an unset relay_verify
 		want  string // the binary's Want, or "" for none
 	}{
 		{"", ""},
@@ -238,9 +239,12 @@ func TestCheckApply(t *testing.T) {
 		{"sha256:" + digest, stated("linux/amd64")},
 	} {
 		rel := &fakeRelease{binaries: []string{"linux/amd64"}, digest: digest}
-		c, err := ParseCheck(tc.value, "in warden.toml")
-		if err != nil {
-			t.Fatal(err)
+		var c Check
+		if tc.value != "" {
+			var err error
+			if c, err = ParseCheck(tc.value, "in warden.toml"); err != nil {
+				t.Fatal(err)
+			}
 		}
 		r, err := Resolve(
 			Preference{
@@ -265,11 +269,11 @@ func TestCheckApply(t *testing.T) {
 }
 
 // relay_verify is none, manifest or sha256:<64 lowercase hex>; anything
-// else is a FixableError naming the value and where it was set (DRV-C14).
+// else, the empty value included, is a FixableError naming the value and
+// where it was set (DRV-C14, GLOBAL-10).
 func TestParseCheck(t *testing.T) {
 	hex64 := strings.Repeat("0a", 32)
 	for value, want := range map[string]Check{
-		"":     {Kind: CheckNone},
 		"none": {Kind: CheckNone},
 		"manifest": {Kind: CheckManifest,
 			Asked: "relay_verify = manifest in w.toml"},
@@ -281,7 +285,7 @@ func TestParseCheck(t *testing.T) {
 			t.Errorf("ParseCheck(%q) = %+v, %v; want %+v", value, got, err, want)
 		}
 	}
-	for _, bad := range []string{"None", "manifests", "sha256:",
+	for _, bad := range []string{"", "None", "manifests", "sha256:",
 		"sha256:" + strings.ToUpper(hex64), "sha256:" + hex64[:62],
 		"sha512:" + hex64 + hex64, "signature"} {
 		_, err := ParseCheck(bad, "in w.toml")

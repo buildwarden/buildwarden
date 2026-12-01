@@ -759,6 +759,15 @@ func TestRelayKeys(t *testing.T) {
 	if v, _ := set.String("source"); v != "https://mirror.example/relay/" {
 		t.Errorf("relay_source %q", v)
 	}
+	// An unset relay_verify is not set at all, so a driver takes the
+	// default none without parsing a value.
+	unset, err := resolve("[driver]\nrelay_source = \"https://mirror.example/relay/\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := unset.String("verify"); ok {
+		t.Errorf("relay_verify unset reads as set to %q, want unset (none)", v)
+	}
 	for _, ok := range []string{"none", "cosign", "sha256:" + strings.Repeat("ab", 32)} {
 		if _, err := resolve("[driver]\nrelay_verify = \"" + ok + "\"\n"); err != nil {
 			t.Errorf("relay_verify %s: %v", ok, err)
@@ -780,6 +789,10 @@ func TestRelayKeys(t *testing.T) {
 			[]string{"[driver] relay_shapes", "given twice"}},
 		{"a relay_verify that is no check", "[driver]\nrelay_verify = \"signature\"\n",
 			[]string{"[driver] relay_verify", `"signature"`}},
+		{"an empty relay_verify", "[driver]\nrelay_verify = \"\"\n",
+			[]string{"[driver] relay_verify", `""`}},
+		{"an empty relay_verify in the driver's table", "[driver.rel]\nrelay_verify = \"\"\n",
+			[]string{"[driver.rel] relay_verify", `""`}},
 		{"a sha256 in upper case", "[driver]\nrelay_verify = \"sha256:" +
 			strings.Repeat("AB", 32) + "\"\n", []string{"[driver] relay_verify"}},
 		{"a relay_source that is not a string", "[driver]\nrelay_source = 7\n",

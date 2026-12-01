@@ -10,8 +10,8 @@ import (
 
 // The named checks of seam 8, as relay_verify names them.
 const (
-	// CheckNone checks nothing: the default, so that nothing is verified
-	// unless the operator asks (GLOBAL-12).
+	// CheckNone checks nothing: the default of an unset relay_verify, so
+	// that nothing is verified unless the operator asks (GLOBAL-12).
 	CheckNone = "none"
 	// CheckManifest checks each file used against the digest the source's
 	// own manifest states for it.
@@ -37,17 +37,18 @@ type Check struct {
 	Asked string
 }
 
-// ParseCheck parses relay_verify's value: none, manifest, or sha256:
-// followed by 64 lowercase hexadecimal digits. where is where the value was
-// set, such as "in /etc/warden.toml", for Asked and for a refusal, which is
-// a FixableError (DRV-C14). An empty value is the default, CheckNone. A
-// driver that offers further checks of its own parses them before it calls
-// this.
+// ParseCheck parses a relay_verify value that was set: none, manifest, or
+// sha256: followed by 64 lowercase hexadecimal digits. where is where the
+// value was set, such as "in /etc/warden.toml", for Asked and for a
+// refusal, which is a FixableError (DRV-C14). The empty value is no check
+// and is refused like any other (GLOBAL-10): the default, CheckNone, is an
+// unset key's, which is not parsed. A driver that offers further checks of
+// its own parses them before it calls this.
 func ParseCheck(value, where string) (Check, error) {
 	asked := fmt.Sprintf("relay_verify = %s %s", value, where)
 	digest, isSHA256 := strings.CutPrefix(value, CheckSHA256+":")
 	switch {
-	case value == "" || value == CheckNone:
+	case value == CheckNone:
 		return Check{Kind: CheckNone}, nil
 	case value == CheckManifest:
 		return Check{Kind: CheckManifest, Asked: asked}, nil
