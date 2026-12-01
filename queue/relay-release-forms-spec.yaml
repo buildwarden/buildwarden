@@ -15,6 +15,10 @@ work:
   - repo: buildwarden/buildwarden-specs
     branch: feat/relay-release-forms-spec
     first: true
+    pr:
+      number: 11
+      ci: green
+      head: 4c1bd6548c77523536435e75b2ec120df1355fa2
     trunk: program/componentization
 areas:
   - designs
@@ -33,6 +37,10 @@ declared: 326955c
 alters_relationships: true
 design_review: required
 source: 'Filed on Jeff''s word, 2026-11-20, as driver-contract''s plan task 38 (its assumed question a11, answered (a)): the componentization umbrella lists seam 8 (relay release forms: each form, host-mode binary per platform, unikernel image, appliance image, OCI image, with a published hash, and the devices a relay VM needs) among the seams that get a specification, but no phase writes it; K1 defines the four form names and four file roles as provisional Go constants of the kit (driver/relaysource) and writes no seam 8 text. This S-track program item (FLOW-20) writes the specification, in buildwarden/buildwarden-specs with its conformance, before M6 adopts a relay release. Areas undeclared until its design.'
+pr:
+  number: 160
+  ci: green
+  head: 02a975fd2f8827abe5bbc4f981a514ef0ecddd9d
 steps:
   - id: f1-answer-q1
     phase: 1
@@ -157,12 +165,12 @@ steps:
   - id: f6-open-pr
     phase: 6
     affinity: cloud
-    status: pending
+    status: done
     needs:
       - f6-consolidate
     lease:
-      claimed_by: cloud/20261201T002405Z-3
-      expires: 2026-12-01T02:36:45.781154455Z
+      claimed_by: ""
+      expires: null
   - id: f6-merged-1
     phase: 6
     affinity: cloud
@@ -578,3 +586,6 @@ history:
   - at: 2026-12-01T00:36:45Z
     by: cloud/20261201T002405Z-3
     event: claimed f6-open-pr until 2026-12-01T02:36:45Z
+  - at: 2026-12-01T00:51:36Z
+    by: cloud/20261201T002405Z-3
+    event: done f6-open-pr
