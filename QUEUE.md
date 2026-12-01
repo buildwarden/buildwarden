@@ -33,7 +33,6 @@ None.
 - **vm-from-host-path** (queued, q1): Hold (Jeff, 2026-11-21): until the componentization program (FLOW-20) completes, though a security fix. The componentization program (FLOW-20) is the north star until it completes (Jeff, 2026-11-21): work not part of the component split waits; there is no release before the program ends and usage is low, so this item is cheaper done on the post-split structure. On resume, the design is written against the post-split qemu and firecracker drivers.; resumes: program-end
 - **configuration-bugfixes** (queued, q1): FLOW-20 freeze: not a program item and not exempt. Resume when Jeff says, or when the freeze ends.; resumes: program-end
 - **runtime-former-values-removal** (queued, q1): Held until 1.0 (runtime-cli-project-path a4 (d), Jeff, 2026-11-15): resume in the change that prepares 1.0, and not before runtime-cli-project-path's PR has merged. Not a program item and not exempt from the FLOW-20 freeze.; resumes: the change that prepares 1.0
-- **auto-tidy-pull-request** (queued, q1): FLOW-20 freeze: not a program item, and not exempt (not a fix for a regression on main under FLOW-09, nor a security fix; FLOW-20 names no CI or infrastructure exemption). Resume when Jeff says, or when the freeze ends.; resumes: program-end
 - **relay-exit-code-unreadable** (queued, q1): FLOW-20 freeze: not a program item and not exempt (not a fix for a regression on main under FLOW-09, nor a security fix). Resume when Jeff says, or when the freeze ends.; resumes: program-end
 
 ## Decided for you
@@ -117,29 +116,22 @@ Open features that are not disjoint. Process items are outside the relations (FL
 | prebuilt-artifacts, vm-from-host-path | colliding | prebuilt-artifacts is undeclared |
 | prebuilt-artifacts, configuration-bugfixes | colliding | configuration-bugfixes is undeclared |
 | prebuilt-artifacts, runtime-former-values-removal | colliding | prebuilt-artifacts is undeclared |
-| prebuilt-artifacts, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
 | prebuilt-artifacts, relay-exit-code-unreadable | colliding | prebuilt-artifacts is undeclared |
 | workdir-in-context, relay-collector-failure-fails-open | near | driver-core reaches executor |
 | workdir-in-context, vm-from-host-path | colliding | vm-from-host-path is undeclared |
 | workdir-in-context, configuration-bugfixes | colliding | configuration-bugfixes is undeclared |
 | workdir-in-context, runtime-former-values-removal | colliding | runtime-former-values-removal is undeclared |
-| workdir-in-context, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
 | workdir-in-context, relay-exit-code-unreadable | near | driver-core reaches relay |
 | relay-collector-failure-fails-open, vm-from-host-path | colliding | vm-from-host-path is undeclared |
 | relay-collector-failure-fails-open, configuration-bugfixes | colliding | configuration-bugfixes is undeclared |
 | relay-collector-failure-fails-open, runtime-former-values-removal | colliding | runtime-former-values-removal is undeclared |
-| relay-collector-failure-fails-open, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
 | relay-collector-failure-fails-open, relay-exit-code-unreadable | colliding | area relay |
 | vm-from-host-path, configuration-bugfixes | colliding | configuration-bugfixes is undeclared |
 | vm-from-host-path, runtime-former-values-removal | colliding | runtime-former-values-removal is undeclared |
-| vm-from-host-path, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
 | vm-from-host-path, relay-exit-code-unreadable | colliding | vm-from-host-path is undeclared |
 | configuration-bugfixes, runtime-former-values-removal | colliding | configuration-bugfixes is undeclared |
-| configuration-bugfixes, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
 | configuration-bugfixes, relay-exit-code-unreadable | colliding | configuration-bugfixes is undeclared |
-| runtime-former-values-removal, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
 | runtime-former-values-removal, relay-exit-code-unreadable | colliding | runtime-former-values-removal is undeclared |
-| auto-tidy-pull-request, relay-exit-code-unreadable | colliding | auto-tidy-pull-request is undeclared |
 
 ## Waiting on a host
 
@@ -157,5 +149,4 @@ Open features that are not disjoint. Process items are outside the relations (FL
 | 7 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared |
 | 8 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared |
 | 9 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared |
-| 10 | auto-tidy-pull-request | feature | buildwarden/buildwarden | undeclared |
-| 11 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay |
+| 10 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay |
