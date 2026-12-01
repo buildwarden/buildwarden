@@ -28,8 +28,9 @@ func twoRepoGate(t *testing.T) (*gated, string) {
 		Name: "o/specs", Trunk: "main", Profile: "loop-profile.yaml",
 		ProgramTrunk: programTrunk})
 	g.f.Repos = []string{hereRepo, "o/specs"}
+	head := fullHead(t, clone, "origin/feat/demo")
 	g.f.Work = []queue.Work{{Repo: "o/specs", Branch: "feat/demo", Trunk: programTrunk,
-		PR: &queue.PR{Number: 7, CI: "green", Head: fullHead(t, clone, "origin/feat/demo")}}}
+		PR: &queue.PR{Number: 7, CI: "green", Head: head}}}
 	return g, clone
 }
 

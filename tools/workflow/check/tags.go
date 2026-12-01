@@ -273,8 +273,8 @@ func headPreReleased(c *checker, repo, head string) string {
 	for _, r := range queue.Due(c.state().Records, repo) {
 		if r.Head == head && (strings.Contains(r.Ref, "-dev.") ||
 			strings.Contains(r.Ref, "-rc.")) {
-			return "the program trunk's head " + short(head) + " has a pre-release due: " +
-				r.Ref
+			return "the program trunk's head " + short(head) +
+				" has a pre-release due: " + r.Ref
 		}
 	}
 	return ""

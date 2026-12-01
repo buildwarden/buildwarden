@@ -218,8 +218,8 @@ func TestVersionOrder(t *testing.T) {
 
 // TestTagNextCountsDueTags: a tag the records hold as due counts as taken,
 // so the next merge's name is -dev.2 while -dev.1 is due, and a head with a
-// pre-release due gets none, the due tag being the base at its head; once the tag record closes it, the tag in the
-// clone counts as before (FLOW-17).
+// pre-release due gets none, the due tag being the base at its head; once
+// the tag record closes it, the tag in the clone counts as before (FLOW-17).
 func TestTagNextCountsDueTags(t *testing.T) {
 	g := gateFixture(t, design, nil)
 	git(t, g.work, "tag", "v0.6.0", "origin/main")

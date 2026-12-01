@@ -500,8 +500,8 @@ func (c *checker) coveringPages(d *Design, prefixes []string) (lines, missing []
 			if len(why) == 0 {
 				why = []string{"no line names it"}
 			}
-			missing = append(missing, fmt.Sprintf("Guide: no change for %s: %s", surface,
-				strings.Join(why, ", ")))
+			missing = append(missing, fmt.Sprintf("Guide: no change for %s: %s",
+				surface, strings.Join(why, ", ")))
 		}
 	}
 	return lines, missing
