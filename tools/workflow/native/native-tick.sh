@@ -281,13 +281,12 @@ clean_scratch_dir() {
 # so) or whose branch is gone from origin after the prune fetch, and then the
 # local branch, with git's safe forms only (FLOW-16): git branch -d tests it
 # against the item's trunk, set as its upstream when that is not the clone's
-# own trunk. A clean detached worktree
-# is removed, a dirty one named; a directory that is no worktree goes to
-# clean_scratch_dir. With no argument it cleans the dedicated checkout's
-# worktrees, .scratch/<name>, skipping .scratch/leftover/ and the <owner>
-# directories of the listed repositories; with <owner>/<repo>, those of that
-# repository's clone, .scratch/<owner>/<repo>/<name>, each note naming the
-# repository.
+# own trunk. A clean detached worktree is removed, a dirty one named; a
+# directory that is no worktree goes to clean_scratch_dir. With no argument it
+# cleans the dedicated checkout's worktrees, .scratch/<name>, skipping
+# .scratch/leftover/ and the <owner> directories of the listed repositories;
+# with <owner>/<repo>, those of that repository's clone,
+# .scratch/<owner>/<repo>/<name>, each note naming the repository.
 clean_worktrees() {
 	local d name branch item t head owners="" clone=. scratch=.scratch/ in=""
 	local tab entry

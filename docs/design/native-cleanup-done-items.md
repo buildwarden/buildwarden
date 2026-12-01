@@ -1,6 +1,6 @@
 ---
 feature: native-cleanup-done-items
-status: draft
+status: archived
 drivers: []              # the native wrapper's cleanup and its test only; no driver tree is reached
 seams: []                # no claim, collector, executor, ledger, bootstrap or driver-contract change
 surfaces: []             # native-tick.sh is loop machinery, not a product surface (UX-01)
@@ -385,6 +385,48 @@ worktrees only, and test images, VMs and containers stay the skill's.
 
 ## Consolidation
 
+**2026-12-01, at x2-implement (branch at 60a88ca, `main` at 9795dbe).**
+`origin/main` had not moved since the fork, so nothing landed to
+consolidate against and no merge was needed. An independent review of the
+implementation reported no verified findings. FLOW-15 sweep: no product
+component's flow changed, so `overview.md` is untouched; the two new
+functions are the only code, with no duplicate elsewhere in the wrapper;
+`clean_worktrees`' comment was reflowed (wording only).
+
 ## Rollback notes
 
+Revert the PR. `clean_worktrees` again reads only `queue/<item>.yaml`, so a
+done item's `.scratch/` worktree and local branch are again removed only
+once its origin branch is gone; nothing else in the wrapper, `wf` or the
+queue changes, and no state written by the new code needs undoing.
+
 ## Archive summary
+
+Approved by FLOW-20's process test at r1 (2026-12-01, `f7e38f8`); q1 to q3
+taken as recommended. A process item: no tier-2 report.
+
+- **Built.** `item_done <item>` in `tools/workflow/native/native-tick.sh`
+  succeeds when `.dev/workflow/queue/<item>.yaml` or
+  `.dev/workflow/queue/done/<item>.yaml` has the exact line `status: done`.
+  `clean_worktrees` uses it in place of its dead test of `queue/<item>.yaml`
+  alone, so a done item's clean worktree is removed, and its local branch
+  `-d`-deleted against the item's trunk, even while its origin branch
+  survives. Tests: `TestNativeTickItemDone` (six cases, comment and
+  indented step lines included) and `TestNativeTickCleanDoneItem` (a real
+  bare origin and checkout: a merged done item cleaned, an unmerged one
+  whose worktree goes and whose branch `-d` refuses with a leftover note
+  naming its trunk, a dirty worktree kept and marked, a live item kept).
+- **Decisions.** The shell reads both folders (D1); asking `wf` was
+  rejected for scope, testing only the file's presence in `queue/done/` as
+  unsafe against a hand edit, and narrowing the comments to "branch gone"
+  as needing a FLOW-16 change. Nothing else in the cleanup changed (D2):
+  `git worktree remove` without force, `git branch -d` only. A refused `-d`
+  on a done item is now a reported leftover, where it was silent.
+- **For a future design touching `native-wrapper`, `branch-cleanup`,
+  `done-folder` or `queue-layout`.** The wrapper knows the queue layout in
+  `item_done` only; a change to where `wf` keeps a done item (or to its
+  `status:` line) must change that function, or move the test into `wf`
+  (Q1's alternative). Native validation is tracked, not blocking: the
+  macbook's and windows-desktop's first scheduled runs after the merge
+  (backlog `native-cleanup-done-items-macbook`,
+  `native-cleanup-done-items-windows`).
