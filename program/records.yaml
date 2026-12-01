@@ -338,3 +338,8 @@
   head: efe65d0fb3c1fa251fb39fcb32401a1ea6900510
   ref: relay-release-forms/v0.1.0-dev.1
   note: created by native-tag.sh
+- at: 2026-12-01T06:26:00Z
+  by: host:windows-hyperv/windows-desktop.attended-20261201T062253Z
+  kind: filed
+  feature: native-cleanup-done-items
+  note: 'process item filed by the windows-desktop attended native session as native-cleanup-done-items (follows loop-native-lead): native-tick.sh''s cleanup misses done items under queue/done/'

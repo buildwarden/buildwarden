@@ -1117,6 +1117,9 @@ gaps:
       2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash): not
       run. main moved (#158, #159, #162: the wrapper, the container subnet and the native settings, none the
       artifact lookup), but feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
+      2026-12-01 (host:windows-any/windows-desktop.attended-20261201T062253Z, attended, main 9795dbe7, Git
+      Bash): not run. main moved (#158, #159, #162, #163; none in the artifact lookup), but
+      feat/prebuilt-artifacts is still 49b513a9 (design only), under the FLOW-20 hold (q1).
   - id: prebuilt-artifacts-qemu-windows
     host: macos-qemu
     status: deferred
@@ -1267,6 +1270,9 @@ gaps:
       2026-11-30 (host:windows-any/windows-desktop.20261201T051002Z, unattended, main 24782959, Git Bash): not
       run. main moved (#158, #159, #162), but feat/workdir-in-context is still 24376c04 (design only), under the
       FLOW-20 hold (q1).
+      2026-12-01 (host:windows-any/windows-desktop.attended-20261201T062253Z, attended, main 9795dbe7, Git
+      Bash): not run. main moved (#158, #159, #162, #163; none in cmd/warden's context checks), but
+      feat/workdir-in-context is still 24376c04 (design only), under the FLOW-20 hold (q1).
   - id: workdir-in-context-macos
     host: macos-finch
     status: open
@@ -1438,6 +1444,11 @@ gaps:
       v0.7.0-dev.4 at e2df460a with native-tag.sh ("[new tag]"), recorded through wf record and wf commit. wf
       next offered no step to any of the four hosts (four items blocked on human or cloud steps, none led), so
       native-push.sh is still unexercised.
+      2026-12-01 (host:windows-hyperv/windows-desktop.attended-20261201T062253Z, attended, main 9795dbe7, Git
+      Bash): not run. No led item and no queue step for this machine's hosts (wf next: none on all four), so
+      native-push.sh is still unexercised. native-tag.sh created three due buildwarden-specs tags at efe65d0
+      under Git Bash (conformance/v0.3.0-dev.1, relay-claim/v0.2.0-dev.1, relay-release-forms/v0.1.0-dev.1,
+      each "[new tag]"), recorded through wf record and wf commit.
   - id: loop-native-lead-cleanup
     host: windows-hyperv
     status: open
@@ -1476,6 +1487,12 @@ gaps:
       2026-11-30 (host:windows-hyperv/windows-desktop.20261201T051002Z, unattended, main 24782959): not run,
       nothing changed. No led item; .scratch/ holds only an empty leftover/, the local branches are main and
       workflow only, git worktree list the checkout and .dev/workflow only.
+      2026-12-01 (host:windows-hyperv/windows-desktop.attended-20261201T062253Z, attended, main 9795dbe7, Git
+      Bash): not run here; no led item. The gone-program-branch case staged for native-loop-fixes-windows also
+      exercises clean_worktrees' removal of a second repository's .scratch/<owner>/<repo>/<item> worktree and
+      its branch -d against the item's program trunk. Found: the cleanup's done test reads queue/<item>.yaml,
+      but a done item is in queue/done/, so it never matches; filed as native-cleanup-done-items (follows
+      loop-native-lead).
   - id: config-lookup-test-symlinked-tmp-darwin
     host: qemu-any
     status: done
@@ -1765,6 +1782,16 @@ gaps:
       windows-desktop never had a local branch or worktree of it (git branch -a lists none), so there is no gone
       program branch here for the wrapper to clean. Only a machine that worked a program item's step on its
       branch can show this case. Kept open.
+      2026-12-01 (host:windows-any/windows-desktop.attended-20261201T062253Z, attended, main 9795dbe7, Git
+      Bash): gone program branch now observable: relay-release-forms-spec is done (closed 1090aec4) and GitHub
+      deleted feat/relay-release-forms-spec in buildwarden-specs on its merge (61d41e6, PR #11). Staged in
+      C:\Users\jeff\buildwarden-native for the next scheduled run (2026-12-01T11:10Z): git -C
+      .dev/checkouts/buildwarden/buildwarden-specs worktree add -b feat/relay-release-forms-spec
+      ../../../../.scratch/buildwarden/buildwarden-specs/relay-release-forms-spec 4c1bd65 (the branch head, in
+      origin/program/componentization, not in origin/main; wf trunk names program/componentization for it).
+      Its log should say "cleanup: removed .scratch/buildwarden/buildwarden-specs/relay-release-forms-spec
+      (feat/relay-release-forms-spec in buildwarden/buildwarden-specs)" and name no leftover branch. Kept open
+      for that case.
   - id: native-prepare-windows-exec-windows
     host: windows-hyperv
     status: done
@@ -1868,6 +1895,9 @@ gaps:
       api_key, so this run's log (logs/20261201T051002Z.log, 7 lines up to the session) has no "auth:" line and
       claude started on its own login as before. The next scheduled run (11:10Z) starts from 24782959's wrapper
       and should log "auth: claude's own login (not macOS)". Kept open.
+      2026-12-01 (host:windows-any/windows-desktop.attended-20261201T062253Z, attended, main 9795dbe7, Git
+      Bash): not yet observable; no scheduled run has started from 24782959's wrapper since the 05:10Z one
+      (logs to 20261201T051002Z). The 11:10Z run should log "auth: claude's own login (not macOS)". Kept open.
   - id: native-session-real-home-guard-macbook
     host: macos-any
     status: done

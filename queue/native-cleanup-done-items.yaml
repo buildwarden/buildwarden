@@ -1,0 +1,35 @@
+feature: native-cleanup-done-items
+title: native-tick's cleanup sees a done item, which wf keeps under queue/done/
+priority: 1
+kind: process
+follows: loop-native-lead
+status: queued
+round: process
+phase: 1
+design: docs/design/native-cleanup-done-items.md
+branch: feat/native-cleanup-done-items
+alters_relationships: null
+source: 'windows-desktop attended native session 20261201T062253Z, reading native-tick.sh while staging native-loop-fixes-windows'' gone-program-branch case (main 9795dbe7): clean_worktrees (tools/workflow/native/native-tick.sh:317) tests ''status: done'' in .dev/workflow/queue/<item>.yaml, but wf commit moves a done item to queue/done/<item>.yaml (queue-positions, #126, the same day loop-native-lead #129 added the test), so the test never matches: a .scratch worktree of a done item is removed only when its branch is also gone from origin. A done item whose remote branch survives (the case f8-escalate-branch exists for, or a repository that does not delete a branch on merge) keeps its worktree and local branch on the native machine for good, against FLOW-16. Fix: read queue/done/<item>.yaml too (or ask wf), with a native_test case for a done item whose origin branch remains.'
+steps:
+  - id: x1-design
+    phase: 1
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+budget:
+  estimate:
+    runs: 1
+    steps: 4
+  spent:
+    runs: 0
+    steps: 0
+questions: []
+history:
+  - at: 2026-12-01T06:25:25Z
+    by: host:windows-hyperv/windows-desktop.attended-20261201T062253Z
+    event: queued at position 1
+  - at: 2026-12-01T06:25:25Z
+    by: host:windows-hyperv/windows-desktop.attended-20261201T062253Z
+    event: 'repos and areas taken from loop-native-lead: it has none'
