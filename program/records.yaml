@@ -296,3 +296,24 @@
   head: e2df460ab44d0c9dcd1fcc0acf4afb1050b55917
   ref: v0.7.0-dev.4
   note: created by native-tag.sh
+- at: 2026-12-01T06:16:43Z
+  by: cloud/20261201T061700Z
+  kind: tag-due
+  repo: buildwarden/buildwarden-specs
+  head: efe65d0fb3c1fa251fb39fcb32401a1ea6900510
+  ref: conformance/v0.3.0-dev.1
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-12-01T06:16:43Z
+  by: cloud/20261201T061700Z
+  kind: tag-due
+  repo: buildwarden/buildwarden-specs
+  head: efe65d0fb3c1fa251fb39fcb32401a1ea6900510
+  ref: relay-claim/v0.2.0-dev.1
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)
+- at: 2026-12-01T06:16:43Z
+  by: cloud/20261201T061700Z
+  kind: tag-due
+  repo: buildwarden/buildwarden-specs
+  head: efe65d0fb3c1fa251fb39fcb32401a1ea6900510
+  ref: relay-release-forms/v0.1.0-dev.1
+  note: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17)

@@ -76,6 +76,9 @@ None.
 - tag-due buildwarden/buildwarden v0.7.0-dev.4 at `e2df460`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T023444Z, 2026-12-01)
 - process-test **native-session-real-home-guard** buildwarden/buildwarden design at `d4fd087`: process test passed at 4053471 (r1): P1 ~0.4 cache-clearing incidents/week from 41 native digests 2026-11-15..30, P2 deny-only narrowing, no reserved rule, P3 agreed (cloud/20261201T024602Z-1, 2026-12-01)
 - tag buildwarden/buildwarden v0.7.0-dev.4 at `e2df460`: created by native-tag.sh (host:windows-hyperv/windows-desktop.20261201T051002Z, 2026-12-01)
+- tag-due buildwarden/buildwarden-specs conformance/v0.3.0-dev.1 at `efe65d0`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T061700Z, 2026-12-01)
+- tag-due buildwarden/buildwarden-specs relay-claim/v0.2.0-dev.1 at `efe65d0`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T061700Z, 2026-12-01)
+- tag-due buildwarden/buildwarden-specs relay-release-forms/v0.1.0-dev.1 at `efe65d0`: wf tag-next -dev named it at the head it checked; a native session creates it (FLOW-17) (cloud/20261201T061700Z, 2026-12-01)
 
 ## Active
 
