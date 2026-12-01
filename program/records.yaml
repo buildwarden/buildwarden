@@ -289,3 +289,10 @@
   head: d4fd087
   ref: design
   note: 'process test passed at 4053471 (r1): P1 ~0.4 cache-clearing incidents/week from 41 native digests 2026-11-15..30, P2 deny-only narrowing, no reserved rule, P3 agreed'
+- at: 2026-12-01T05:10:39Z
+  by: host:windows-hyperv/windows-desktop.20261201T051002Z
+  kind: tag
+  repo: buildwarden/buildwarden
+  head: e2df460ab44d0c9dcd1fcc0acf4afb1050b55917
+  ref: v0.7.0-dev.4
+  note: created by native-tag.sh
