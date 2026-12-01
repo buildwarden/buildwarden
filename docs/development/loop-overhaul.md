@@ -179,3 +179,32 @@ Evidence, from the audit's verifiers and `wf rounds`:
 - The proofs' one real catch: 13 seconds after #107 merged, a publish agent
   pushed `82cc0ef` and re-created the branch with a commit not on `main`.
   The head comparison still catches that case.
+
+## Stage 1: standing frictions (C16 a, c, e)
+
+Removed: `lll` and `gocyclo` on `_test.go` files, the `auto-tidy` workflow,
+and the intake skill's paragraph that worked around wf's flag parsing.
+
+Now:
+
+- Both linters stay on non-test code at the same limits (99 columns, 15).
+  `make fmt` also runs `golangci-lint fmt -E golines`, which wraps a non-test
+  line over 99 columns.
+- `wf` reads a flag wherever it stands. A word that is not a flag fails the
+  command and names the word; only `wf commit` takes such words, its paths.
+- CI's `tidy` job is the one check of `go mod tidy`.
+
+Evidence, from the audit's verifiers:
+
+- About 31 lint-only fix-up commits in 17 of about 40 feature PRs (#115 to
+  #163), about 17 of them naming tests; none is credited with a defect.
+  Splits of production functions that `gocyclo` forced stay.
+- `auto-tidy` failed 44 of 44 scheduled runs since 2026-02-02, each at
+  `make lint` with exit 127, before the step that commits.
+- `wf` stopped reading flags at the first word that was not one and said
+  nothing, so a `-hold` or `-urgent` after an unquoted value was dropped.
+
+Not in the repository: the cloud environment's `golangci-lint` is built with
+go1.25 and refuses this module (go 1.26.3), as on 2026-12-01. The fix is one
+line in the environment's setup script, the `go install` of CI's `lint` job
+with `GOTOOLCHAIN` set to the module's Go.

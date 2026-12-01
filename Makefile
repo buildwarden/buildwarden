@@ -112,8 +112,10 @@ deadcode:
 		echo "== $$os"; GOOS=$$os $(CURDIR)/dist/deadcode -test ./... ; \
 	done
 
+# golines wraps non-test lines over lll's limit (.golangci.yml).
 fmt:
 	gofmt -s -w .
+	golangci-lint fmt -E golines
 
 tidy:
 	go mod tidy

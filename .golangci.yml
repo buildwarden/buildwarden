@@ -22,14 +22,24 @@ linters:
       - common-false-positives
       - legacy
       - std-error-handling
+    rules:
+      - path: _test\.go$
+        linters:
+          - gocyclo
+          - lll
     paths:
       - third_party$
       - builtin$
       - examples$
 formatters:
+  settings:
+    golines:
+      max-len: 99
+      tab-len: 8
   exclusions:
     generated: lax
     paths:
+      - _test\.go$
       - third_party$
       - builtin$
       - examples$

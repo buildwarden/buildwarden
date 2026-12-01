@@ -52,7 +52,7 @@ make build               # Compile all binaries to dist/
 make test                # Unit tests: run on every platform, no external dependencies
 make release-build       # Compile what a release compiles: each target, without cgo
 make lint                # golangci-lint, then the tier-1 checks on your diff
-make fmt                 # gofmt -s -w
+make fmt                 # gofmt -s -w, then wrap long non-test lines (golines)
 make tidy                # go mod tidy
 make cover               # Tests with a coverage report
 make deadcode            # Code unreachable on Linux, macOS and Windows
