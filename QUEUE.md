@@ -91,7 +91,7 @@ None.
 
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps spent |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | native-cleanup-done-items | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud) | - | [#166](https://github.com/buildwarden/buildwarden/pull/166) | 3 |
+| 1 | native-cleanup-done-items | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud, leased to cloud/20261201T185400Z) | - | [#166](https://github.com/buildwarden/buildwarden/pull/166) | 3 |
 | 4 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 |
 | 5 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 |
 | 6 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 |
