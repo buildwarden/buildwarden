@@ -55,6 +55,7 @@
 //	wf areas    -state DIR -check -repo DIR [-rev REV] [-edges FILE|-]
 //	wf gate     -state DIR -repo DIR -machine M -stamp FILE [-sweep-days N] [-record]
 //	wf budget   -state DIR [-native]
+//	wf rounds   -state DIR [-top N] [-line]
 //	wf migrate  -state DIR -worker W [-done]
 //	wf drops    -repo DIR [-base REV | -state DIR] -main FILE -branch FILE [-head REV]
 //	wf sync-shape -repo DIR -base SHA -branch REF -head SHA -trunk REF -profile FILE
@@ -379,8 +380,8 @@ const usage = "usage: wf " +
 	"validate|status|next|claim|renew|release|check|done|answer|back|new|hold|move|urgent|" +
 	"lead|trunk|" +
 	"state-step|declare|" +
-	"relate|relations|stale|commit|main|digest|areas|gate|tags-due|budget|migrate|" +
-	"drops|sync-shape [flags]"
+	"relate|relations|stale|commit|main|digest|areas|gate|tags-due|budget|rounds|" +
+	"migrate|drops|sync-shape [flags]"
 
 // errIdle is gate's "nothing to do", exit status 3.
 var errIdle = errors.New("idle")
@@ -403,7 +404,8 @@ type opts struct {
 	base, head, mainReport, branchReport       string
 	priority, estSteps, estRuns, sweepDays, to int
 	run, record, native, md, all, held, done   bool
-	stale                                      bool
+	stale, line                                bool
+	top                                        int
 	now                                        time.Time
 	// trunkRev is the trunk the command compares with, origin/<trunk>; empty,
 	// the queue repository's origin/main.
@@ -535,6 +537,8 @@ func run(cmd string, args []string, now time.Time) error {
 	fs.IntVar(&o.sweepDays, "sweep-days", 7, "gate: re-sweep open gaps after this many days")
 	fs.BoolVar(&o.record, "record", false, "gate: write the stamp instead of deciding")
 	fs.BoolVar(&o.native, "native", false, "budget: the native session's budget")
+	fs.IntVar(&o.top, "top", 0, "rounds: only the N most repeated items")
+	fs.BoolVar(&o.line, "line", false, "rounds: only the totals line, for a digest")
 	fs.BoolVar(&o.md, "md", false, "status: print the QUEUE.md summary instead")
 	fs.BoolVar(&o.all, "all", false, "status: add done items, for a retrospective (FLOW-13)")
 	fs.BoolVar(&o.done, "done", false,
@@ -581,7 +585,7 @@ func run(cmd string, args []string, now time.Time) error {
 		"reestimate": reestimate, "review-human": reviewHuman, "tag-next": tagNext,
 		"tags-due": tagsDue, "gate": gate, "budget": budget, "migrate": migrate,
 		"stale": stale, "declare": declareItem, "relate": relate, "relations": relations,
-		"digest": digest, "areas": areasCmd, "native": native,
+		"digest": digest, "areas": areasCmd, "native": native, "rounds": rounds,
 	}
 	for _, c := range []string{"claim", "release", "renew", "done"} {
 		cmds[c] = func(s *queue.State, o opts) error {
@@ -702,6 +706,17 @@ func digest(s *queue.State, _ opts) error {
 		fmt.Println("wrote", p)
 	}
 	return err
+}
+
+// rounds is wf rounds: each item's steps, repeat steps and returns, and the
+// totals across the done items. It reads the state and writes nothing.
+func rounds(s *queue.State, o opts) error {
+	if o.line {
+		fmt.Println(s.RoundsLine())
+		return nil
+	}
+	fmt.Print(s.RoundsReport(o.top))
+	return nil
 }
 
 func validate(s *queue.State, o opts) error {
