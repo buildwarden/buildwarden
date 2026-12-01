@@ -28,31 +28,61 @@ const harness = "conformance"
 var releaseRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 
 // TagNext returns the pre-release tags the loop may create on repo's
-// program trunk head, and that head (FLOW-20, Decision 15): vX.Y.Z-dev.N,
-// where X.Y.Z is the next minor after the latest release without a suffix
-// (v0.1.0 when there is none) and N counts from 1; in the specifications
-// repository one <directory>/vX.Y.Z-dev.N per specification directory the
-// last merge changed, the harness first. A tag the records hold as due
-// counts as taken (FLOW-17). It returns none, with why, when the last merge
-// changed no consumable (a path outside docs/ and Markdown files), the head
-// already carries a pre-release or has one due, the head's checks are not
-// green, or the repository is the specifications one and
-// specs-prerelease-tags is not done.
+// program trunk head, and that head (FLOW-20, Decision 15; D4 of
+// docs/design/loop-merged-pr-progress.md): one per tag prefix whose
+// consumables changed since that prefix's last tag (tagBase), however many
+// merges have landed since. A prefix is "" for a repository released whole,
+// and each specification directory in the specifications repository, the
+// harness first. The tag is vX.Y.Z-dev.N, where X.Y.Z is the next minor after
+// the prefix's latest release without a suffix (v0.1.0 when there is none)
+// and N counts from 1. A prefix with no tag reachable from the head is due
+// when the head has a consumable under it, its first pre-release. A tag the
+// records hold as due counts as taken, and as a tag at its recorded head
+// (FLOW-17), so a prefix tagged or due at the head has nothing changed. It
+// returns none, with why, when no prefix's consumables changed (a path
+// outside docs/ and Markdown files), the head's checks are not green, or the
+// repository is the specifications one and specs-prerelease-tags is not
+// done. A head whose checks are not green names nothing and moves no base,
+// so the next run looks again and loses nothing.
 func TagNext(env Env, repo string) (tags []string, head, why string, err error) {
 	c, pt, head, why, err := programHead(env, repo)
 	if c == nil {
 		return nil, "", why, err
 	}
-	changed, err := c.mergeChanges(head)
+	isModule := func(dir string) bool {
+		_, err := c.git("cat-file", "-e", head+":"+dir+"/go.mod")
+		return err == nil
+	}
+	prefixes, err := c.tagPrefixes(repo, head, isModule)
 	if err != nil {
 		return nil, "", "", err
 	}
-	dirs := consumables(repo, changed, func(dir string) bool {
-		_, err := c.git("cat-file", "-e", head+":"+dir+"/go.mod")
-		return err == nil
-	})
-	if len(dirs) == 0 {
-		return nil, "", "the last merge on " + pt + " changed no consumable", nil
+	var due []string
+	for _, p := range prefixes {
+		base, ok, err := c.tagBase(repo, p, head)
+		if err != nil {
+			return nil, "", "", err
+		}
+		var changed []string
+		switch {
+		case ok && base == head:
+			continue
+		case ok:
+			// --no-renames: a file moved out of a module lists its old
+			// path too, which changes that module.
+			changed, err = c.lines("diff", "--no-renames", "--name-only", base, head)
+		default:
+			changed, err = c.lines("ls-tree", "-r", "--name-only", head)
+		}
+		if err != nil {
+			return nil, "", "", err
+		}
+		if slices.Contains(consumables(repo, changed, isModule), p) {
+			due = append(due, p)
+		}
+	}
+	if len(due) == 0 {
+		return nil, "", "no consumable on " + pt + " changed since its last tag", nil
 	}
 	if why := c.headGreen(pt, head); why != "" {
 		return nil, "", why, nil
@@ -61,10 +91,122 @@ func TagNext(env Env, repo string) (tags []string, head, why string, err error) 
 	if err != nil {
 		return nil, "", "", err
 	}
-	for _, d := range dirs {
+	for _, d := range due {
 		tags = append(tags, nextPre(all, d, "dev"))
 	}
 	return tags, head, "", nil
+}
+
+// tagPrefixes are the tag prefixes of repo at the head: "" for a repository
+// released whole; in the specifications repository each top-level directory
+// that is a module and not a dot-directory, the harness first.
+func (c *checker) tagPrefixes(repo, head string, isModule func(string) bool) ([]string,
+	error) {
+	if repo != specsRepo {
+		return []string{""}, nil
+	}
+	dirs, err := c.lines("ls-tree", "-d", "--name-only", head)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, d := range dirs {
+		if !strings.HasPrefix(d, ".") && isModule(d) {
+			out = append(out, d+"/")
+		}
+	}
+	harnessFirst(out)
+	return out, nil
+}
+
+// tagBase is the commit of the prefix's last tag reachable from the head:
+// of the tags under the prefix in repo's clone, and the tags the records
+// hold as due at their recorded head, a release or a pre-release, those
+// whose commit is an ancestor of the head, and of them the one nearest the
+// head: no other candidate's commit descends from it (git merge-base
+// --independent), the highest version among those left. Nearest, not
+// highest: an -rc ranks above the later -dev tags its next version keeps
+// counting (nextPre), so the highest version can sit on an older commit. A
+// candidate at the head makes the head the base. ok is false when the
+// prefix has none.
+func (c *checker) tagBase(repo, prefix, head string) (base string, ok bool, err error) {
+	in, err := c.reachedTags(repo, prefix, head)
+	if err != nil || len(in) == 0 {
+		return "", false, err
+	}
+	var commits []string
+	for _, r := range in {
+		if !slices.Contains(commits, r.commit) {
+			commits = append(commits, r.commit)
+		}
+	}
+	nearest, err := c.lines(append([]string{"merge-base", "--independent"}, commits...)...)
+	if err != nil {
+		return "", false, err
+	}
+	var best version
+	for _, r := range in {
+		if slices.Contains(nearest, r.commit) && (!ok || r.v.compare(best) > 0) {
+			base, best, ok = r.commit, r.v, true
+		}
+	}
+	if !ok {
+		return "", false, fmt.Errorf("git merge-base --independent named none of %v",
+			commits)
+	}
+	return base, true, nil
+}
+
+// reachedTag is a tag, or a tag the records hold as due, with its version
+// and the full commit it is at.
+type reachedTag struct {
+	commit string
+	v      version
+}
+
+// reachedTags are the prefix's tags in repo's clone and the tags the records
+// hold as due at their recorded head whose commit is an ancestor of the
+// head, the head included.
+func (c *checker) reachedTags(repo, prefix, head string) ([]reachedTag, error) {
+	names, err := c.lines("tag", "-l", prefix+"v*")
+	if err != nil {
+		return nil, err
+	}
+	type tagAt struct{ name, at string }
+	var cands []tagAt
+	for _, t := range names {
+		cands = append(cands, tagAt{t, t})
+	}
+	for _, r := range queue.Due(c.state().Records, repo) {
+		if strings.HasPrefix(r.Ref, prefix) {
+			cands = append(cands, tagAt{r.Ref, r.Head})
+		}
+	}
+	var in []reachedTag
+	for _, t := range cands {
+		v, vok := parseVersion(strings.TrimPrefix(t.name, prefix))
+		if !vok {
+			continue
+		}
+		commit, err := c.git("rev-parse", "--verify", "--quiet", t.at+"^{commit}")
+		if err != nil {
+			continue
+		}
+		if _, err := c.git("merge-base", "--is-ancestor", commit, head); err == nil {
+			in = append(in, reachedTag{commit, v})
+		}
+	}
+	return in, nil
+}
+
+// lines runs git in the checkout and splits its output into lines, none for
+// no output.
+func (c *checker) lines(args ...string) ([]string, error) {
+	out, err := c.git(args...)
+	if err != nil || out == "" {
+		return nil, err
+	}
+	return strings.Split(out, "\n"), nil
 }
 
 // taken are the tags of repo's clone and the tags the records hold as due
@@ -105,6 +247,9 @@ func TagNextRC(env Env, repo, feature string) (tags []string, head, why string,
 	c, pt, head, why, err := programHead(env, repo)
 	if c == nil {
 		return nil, "", why, err
+	}
+	if why := headPreReleased(c, repo, head); why != "" {
+		return nil, "", why, nil
 	}
 	if why, err := lastPhaseMerged(c, repo, f, head); why != "" || err != nil {
 		return nil, "", why, err
@@ -156,19 +301,24 @@ func programHead(env Env, repo string) (c *checker, pt, head, why string, err er
 	if err != nil {
 		return nil, "", "", "", err
 	}
+	return c, pt, head, "", nil
+}
+
+// headPreReleased returns why no release candidate is named on the head, or
+// "": the head carries a pre-release, or the records hold one due there.
+func headPreReleased(c *checker, repo, head string) string {
 	if at, _ := c.git("tag", "--points-at", head); strings.Contains(at, "-dev.") ||
 		strings.Contains(at, "-rc.") {
-		return nil, "", "", "the program trunk's head " + short(head) + " is tagged: " +
-			at, nil
+		return "the program trunk's head " + short(head) + " is tagged: " + at
 	}
-	for _, r := range queue.Due(s.Records, repo) {
+	for _, r := range queue.Due(c.state().Records, repo) {
 		if r.Head == head && (strings.Contains(r.Ref, "-dev.") ||
 			strings.Contains(r.Ref, "-rc.")) {
-			return nil, "", "", "the program trunk's head " + short(head) +
-				" has a pre-release due: " + r.Ref, nil
+			return "the program trunk's head " + short(head) +
+				" has a pre-release due: " + r.Ref
 		}
 	}
-	return c, pt, head, "", nil
+	return ""
 }
 
 // headGreen returns why the head's checks are not green, or "".
@@ -359,19 +509,6 @@ func devDirs(tags []string) []string {
 	}
 	harnessFirst(out)
 	return out
-}
-
-// mergeChanges lists the paths the head's merge changed against its first
-// parent.
-func (c *checker) mergeChanges(head string) ([]string, error) {
-	out, err := c.git("diff", "--name-only", head+"^1", head)
-	if err != nil {
-		return nil, err
-	}
-	if out == "" {
-		return nil, nil
-	}
-	return strings.Split(out, "\n"), nil
 }
 
 // consumables returns the tag prefixes the changed paths make consumable:

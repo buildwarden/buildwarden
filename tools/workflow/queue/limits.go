@@ -431,10 +431,7 @@ func (s *State) loopMergeWaitsOnHuman(f *Feature, st *Step) bool {
 	if s.MergeWaitsOnHuman == nil {
 		return false
 	}
-	for _, r := range s.MergeRepos(f, st) {
-		if w := s.workEntry(f, r); w != nil && w.Merged != "" {
-			continue
-		}
+	for _, r := range s.Unmerged(f, st) {
 		if s.MergeWaitsOnHuman(f, r) {
 			return true
 		}

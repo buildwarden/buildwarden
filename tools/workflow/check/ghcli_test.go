@@ -74,6 +74,29 @@ func TestGhCLIPR(t *testing.T) {
 	}
 }
 
+// TestGhCLIMerged: Merged reads the pull request's merged field over REST,
+// and anything but true or false is an error, which the caller reads as not
+// merged (D1 of loop-merged-pr-progress).
+func TestGhCLIMerged(t *testing.T) {
+	for out, want := range map[string]bool{"true\n": true, "false": false} {
+		g, calls := fakeGH(out)
+		got, err := g.Merged("o/r", 42)
+		if err != nil || got != want {
+			t.Fatalf("%q: %v, %v; want %v", out, got, err, want)
+		}
+		args := (*calls)[0]
+		if strings.Join(args, " ") != "gh api repos/o/r/pulls/42 --jq .merged" {
+			t.Fatalf("Merged ran %v", args)
+		}
+	}
+	for _, out := range []string{"", "null", "yes"} {
+		g, _ := fakeGH(out)
+		if got, err := g.Merged("o/r", 42); err == nil || got {
+			t.Errorf("%q: %v, %v; want an error", out, got, err)
+		}
+	}
+}
+
 // TestGhCLIRestOnly: no ghCLI method runs gh pr or GraphQL, which Claude
 // Code sessions refuse (wf-gate-rest Decision 4).
 func TestGhCLIRestOnly(t *testing.T) {
@@ -81,8 +104,9 @@ func TestGhCLIRestOnly(t *testing.T) {
 	_, _ = g.PR("o/r", 1)
 	_, _ = g.CheckRuns("o/r", "abc123")
 	_, _ = g.Required("o/r", "main")
-	if len(*calls) != 3 {
-		t.Fatalf("%d calls, want 3", len(*calls))
+	_, _ = g.Merged("o/r", 1)
+	if len(*calls) != 4 {
+		t.Fatalf("%d calls, want 4", len(*calls))
 	}
 	for _, args := range *calls {
 		if args[1] != "api" || slices.Contains(args, "graphql") ||

@@ -159,7 +159,7 @@ branch, the repositories it works in and what its design declares
 | 2 | Plan | The design review recorded as approved, or validly skipped, before planning starts (FLOW-19). Implementation and testing tasks listed, each citing the rules it must satisfy; rework of existing code is listed as explicit tasks. The design's impact fields and `rule_changes` unchanged since its last approval, when there is one (FLOW-19); a skipped review is rechecked by its skip criteria. |
 | 3 | Implement | Tasks done; the fast gate green (LOOP-01; here `make lint` and `make test`); reference docs updated in the same change (UX-01); every edit to the rules or their enforcement cleared by an approved rule change (FLOW-14). |
 | 4 | Review | Behavioral-linter tier 1 green; tier-2 report produced for the diff (LINT-04); the rule-change clearance still passes (FLOW-14). |
-| 5 | Guide | User-facing narrative docs (guides, examples) written or updated. |
+| 5 | Guide | User-facing narrative docs (guides, examples) written or updated, or, for each surface the design declares, the guide page that already covers it named in the design (`Guide: no change: <path> covers <surface>.`). |
 | 6 | Publish | Once the PR slot is free (FLOW-05): current `main` merged; consolidation section filled (FLOW-10, FLOW-15); the rule-change clearance still passes (FLOW-14); design archived with its summary on the branch (FLOW-12); PR opened (no confirmation needed, FLOW-08) with CI green (FLOW-11); blocking native validation done (FLOW-09); each pull request its design names to merge first merged, and the loop has seen it (FLOW-08). |
 | 7 | Merge | The human merged the PR (FLOW-08), or, for a PR to a program trunk, the loop merged it once FLOW-08's merge gate passed (FLOW-20). The loop confirms it, in an unattended run or in an attended session (FLOW-04); there is no step for the human to claim. The PR is ready for the merge only while its branch contains its trunk, `main`, or, for a PR to a program trunk, that program trunk (FLOW-08); when that moves past it, a refresh step brings it up to date (FLOW-10). |
 | 8 | Close | Merged branches and validation leftovers cleaned up (FLOW-16); the design is archived on `main`. |
@@ -193,6 +193,14 @@ reference-document checks do not run there, no path there is a rule
 path, and the branch, area, trunk and pull-request checks do run. The
 design and its review are the home's. "`main`" in the tables above reads
 as each repository's trunk.
+
+Once an item's pull request in a repository has merged, as the queue
+records it or, until it does, as the merge confirmation's proofs show it
+(FLOW-08), no check reads that repository's branch, pull request or
+report again: a done-when, a refresh and a merge gate report the merge
+there and pass, and only the merge confirmation and Close run in it. The
+queue records each pull request an item opens and the commit it merged
+as; that record is the item's account of the repository's work.
 
 A **process item** (queue `kind: process`) changes the rules the loops run
 under: `docs/development/`, `.claude/` or `tools/workflow/`. Its design is
@@ -502,8 +510,10 @@ dismisses one with a recorded reason in a PR comment. Changes that declare a
 While FLOW-20 stands, the loop merges a program item's pull request into
 its program trunk, which is not a trunk, and nothing else, except the
 program sync below. It merges a program item's pull request, in each
-repository the item has one, only while the *merge gate* passes on its
-head:
+repository the item has one that has not merged yet, only while the
+*merge gate* passes on its head; a pull request already merged, as the
+queue records it or the merge confirmation's proofs show it (FLOW-03), is
+not gated again, and nothing is merged there:
 
 1. the base is the program trunk;
 2. the head is the one recorded for the item's pull request and the
@@ -867,12 +877,14 @@ deviation, a deferred question, a validation left for another host) is not a
 reason to keep a branch; it starts from trunk on a new one.
 
 Deleting a branch loses any commit not on trunk, so a branch is deleted only
-after it is shown to be contained in trunk (`git branch --merged`, the PR's
-merge commit, or, for a squash merge, a commit on trunk naming the PR whose
+after it is shown to be contained in the trunk it merged into, the program
+trunk for an item that works against one (FLOW-20): `git branch -d` with
+that trunk as the branch's upstream, `git branch --merged` against it, the
+PR's merge commit, or, for a squash merge, a commit on trunk naming the PR whose
 tree equals the branch head's tree, or a one-parent such commit C whose
 tree is exactly what merging the branch head onto C's parent writes, from
 the single merge base B of the two:
-`git merge-tree --write-tree --merge-base=B C^ <head>`), with git's safe forms
+`git merge-tree --write-tree --merge-base=B C^ <head>`, with git's safe forms
 (`git branch -d`) and never by force-pushing. `git branch -d` refuses a
 squash-merged branch, so that case alone deletes the local branch with
 `git branch -D`, and only after `wf check` has shown the equal tree or
@@ -1227,8 +1239,10 @@ rule stands:
   call any back: a blocking question on an open item, or a follow-up
   program item for a merged one.
 - **Pre-releases.** On a program trunk, the loop may tag a pre-release,
-  `vX.Y.Z-dev.N` (`<directory>/vX.Y.Z-dev.N` for a specification) after a
-  merge that changes a consumable, and `-rc.N` once the component's last
+  `vX.Y.Z-dev.N` (`<directory>/vX.Y.Z-dev.N` for a specification), on a
+  head whose checks passed, for each consumable that a merge changed since
+  that consumable's last tag, a tag recorded as due included, however many
+  merges have landed since, and `-rc.N` once the component's last
   phase has merged on its program trunk and its CI and conformance suites
   pass at the latest pre-releases of what it consumes, on a commit whose
   checks passed. Each is
