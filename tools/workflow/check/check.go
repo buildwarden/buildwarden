@@ -697,16 +697,24 @@ func WorkMerges(env Env, f *queue.Feature) []string {
 }
 
 // HomeMerge returns the merge commit of the item's pull request in its home
-// repository, as the queue records it or, until it does, as mergedAt detects
-// it, or "" while it has not merged: what the merge confirmation records as
-// pr.merged (D3 of docs/design/loop-merged-pr-progress.md, FLOW-08).
+// repository, as the queue records it or, until it does, as the merge step's
+// proofs confirm it (merged), or "" where they do not hold: what the merge
+// confirmation records as pr.merged, as WorkMerges does for each work entry,
+// a rebase or fast-forward merge included (D3 of
+// docs/design/loop-merged-pr-progress.md, FLOW-08).
 func HomeMerge(env Env, f *queue.Feature) string {
 	c := newChecker(env, f)
 	if f.PR == nil || f.PR.Number == 0 || !c.ready() {
 		return ""
 	}
-	sha, _ := c.mergedAt()
-	return sha
+	if f.PR.Merged != "" {
+		return f.PR.Merged
+	}
+	c.merged()
+	if !OK(c.out) {
+		return ""
+	}
+	return c.home.merge
 }
 
 // refMerged reports whether ref is on the trunk, by the first of three

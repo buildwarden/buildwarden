@@ -138,11 +138,15 @@ func (c *checker) eachRepo(check func()) {
 // mergedAt returns the merge of the item's pull request in the repository
 // being checked and how it is known: "recorded" when the queue records it
 // (the work entry's merged, or the home's pr.merged), else "detected" when
-// the trunk carries a commit naming the pull request and the merge step's
-// proofs hold for it (merged), else "" while it has not merged (D1 of
-// docs/design/loop-merged-pr-progress.md). A branch that adds nothing to its
-// trunk, or one with no pull request recorded, is never detected as merged:
-// only a pull request the trunk names is.
+// the trunk carries a commit whose subject names the pull request, the merge
+// step's proofs hold for it (merged), and GitHub's own state says it merged
+// (its merged field), else "" while it has not merged (D1 of
+// docs/design/loop-merged-pr-progress.md). The local refs and the trunk's
+// history alone never skip a check: a pull request still open, its branch
+// refs deleted or stale and a commit on the trunk naming it, passes the
+// proofs, so GitHub is read, and a read that fails is not merged, and every
+// check runs (fail closed). A branch that adds nothing to its trunk, or one
+// with no pull request recorded, is never detected as merged.
 func (c *checker) mergedAt() (sha, how string) {
 	r := c.at
 	if r.mergedRead {
@@ -159,9 +163,16 @@ func (c *checker) mergedAt() (sha, how string) {
 	}
 	probe := &checker{env: c.env, f: c.f, home: c.home, at: r, others: c.others}
 	probe.merged()
-	if OK(probe.out) && r.merge != "" {
-		r.mergedSha, r.mergedHow = r.merge, "detected"
+	merge := r.merge
+	r.merge = ""
+	if !OK(probe.out) || merge == "" {
+		return "", ""
 	}
+	if ok, err := c.env.github().Merged(r.name, pr.Number); err != nil || !ok {
+		return "", ""
+	}
+	r.merge = merge
+	r.mergedSha, r.mergedHow = merge, "detected"
 	return r.mergedSha, r.mergedHow
 }
 

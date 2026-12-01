@@ -120,8 +120,12 @@ remote-tracking ref; run `make enforcement TIER1_BASE=origin/<trunk>` and
   that repository while this one is open. For each work entry the step covers (at `f7-merge` each one not
   yet merged, in turn; at `f6-merged-<n>` that entry's), run `dist/wf check
   -state <workflow checkout> -repo <code checkout> -checkouts .dev/checkouts
-  -feature F -step S -repository <owner>/<name>`; only on a pass, point 10
-  included, and never on a failed or `unknown` point 10, `gh api -X PUT
+  -feature F -step S -repository <owner>/<name>`. Where it reports
+  `merged at <sha> (recorded | detected), not checked again (FLOW-03)`, that
+  pull request has merged: PUT no merge there, and go on to the next
+  repository; merge only where the check gates an unmerged one. There, only
+  on a pass, point 10 included, and never on a failed or `unknown` point
+  10, `gh api -X PUT
   repos/<owner>/<name>/pulls/<n>/merge -f merge_method=merge -f
   sha=<pr.head>`, then `git
   fetch origin <program trunk>` in that repository's checkout (never

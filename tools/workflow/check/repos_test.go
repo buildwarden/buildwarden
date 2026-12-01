@@ -354,10 +354,12 @@ const mergedLine = "merged, not checked again (FLOW-03) in o/specs"
 
 // TestRefreshSkipsMergedEntry: a refresh of a two-repository item whose
 // specs pull request has merged, its branch gone, reports the merge there
-// and checks nothing else in it; before the merge the same entry's branch
-// fails the refresh's checks (FLOW-03, FLOW-10).
+// and checks nothing else in it, once GitHub's merged field confirms it;
+// before the merge the same entry's branch fails the refresh's checks
+// (FLOW-03, FLOW-10).
 func TestRefreshSkipsMergedEntry(t *testing.T) {
 	env, f, clone := twoRepos(t, 7, specsProfile)
+	env.GitHub = &fakeGitHub{merged: true}
 	branchIn(t, clone, "spec.md")
 	f.Work[0].PR = &queue.PR{Number: 7}
 	if rs := named(Refresh(env, f)); OK(rs) {

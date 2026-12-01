@@ -1236,3 +1236,24 @@ func TestPRCommitsSubjectOnly(t *testing.T) {
 		t.Errorf("prCommits(7) subjects %q", got)
 	}
 }
+
+// TestHomeMergeFastForward: the merge confirmation records the home's merge
+// by the merge step's proofs, as for a work entry: a fast-forward merge,
+// whose trunk names no pull request, is recorded at the trunk's head; an
+// unmerged branch records nothing (D3, FLOW-08).
+func TestHomeMergeFastForward(t *testing.T) {
+	work := repo(t, design)
+	env := here(work)
+	f := demo(7)
+	f.PR = &queue.PR{Number: 9}
+	if sha := HomeMerge(env, f); sha != "" {
+		t.Fatalf("an unmerged branch: %s", sha)
+	}
+	git(t, work, "checkout", "-q", "main")
+	git(t, work, "merge", "-q", "--ff-only", "feat/demo")
+	git(t, work, "push", "-q", "origin", "main")
+	git(t, work, "fetch", "-q", "origin")
+	if sha, want := HomeMerge(env, f), fullHead(t, work, "origin/main"); sha != want {
+		t.Errorf("a fast-forward merge: %q, want %s", sha, want)
+	}
+}
