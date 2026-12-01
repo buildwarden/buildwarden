@@ -74,10 +74,9 @@ None.
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud) | - | [#158](https://github.com/buildwarden/buildwarden/pull/158) | 3 / 5 |
-| 2 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 8 close | f8-close (cloud, leased to cloud/20261201T002405Z-3) | - | [#160](https://github.com/buildwarden/buildwarden/pull/160) | 18 / 18 |
-| 6 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
-| 7 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
-| 8 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
+| 5 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
+| 6 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
+| 7 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
 
 ## Workers
 
@@ -92,14 +91,6 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 | Items | Relation | Why |
 |---|---|---|
-| relay-release-forms-spec, prebuilt-artifacts | colliding | prebuilt-artifacts is undeclared |
-| relay-release-forms-spec, workdir-in-context | colliding | area driver-core |
-| relay-release-forms-spec, relay-collector-failure-fails-open | colliding | buildwarden/buildwarden-specs has no area map |
-| relay-release-forms-spec, vm-from-host-path | colliding | vm-from-host-path is undeclared |
-| relay-release-forms-spec, configuration-bugfixes | colliding | configuration-bugfixes is undeclared |
-| relay-release-forms-spec, runtime-former-values-removal | colliding | runtime-former-values-removal is undeclared |
-| relay-release-forms-spec, auto-tidy-pull-request | colliding | auto-tidy-pull-request is undeclared |
-| relay-release-forms-spec, relay-exit-code-unreadable | near | driver-core reaches relay |
 | prebuilt-artifacts, workdir-in-context | colliding | prebuilt-artifacts is undeclared |
 | prebuilt-artifacts, relay-collector-failure-fails-open | colliding | prebuilt-artifacts is undeclared |
 | prebuilt-artifacts, vm-from-host-path | colliding | prebuilt-artifacts is undeclared |
@@ -140,11 +131,11 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 | Pri | Item | Kind | Repositories | Areas | Est. steps |
 |---|---|---|---|---|---|
-| 3 | native-session-real-home-guard | process | buildwarden/buildwarden | - | 5 |
-| 4 | wf-state-migration-step | process | buildwarden/buildwarden | - | 5 |
-| 5 | program-land | process | buildwarden/buildwarden | - | 5 |
-| 9 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared | 18 |
-| 10 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared | 9 |
-| 11 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared | 7 |
-| 12 | auto-tidy-pull-request | feature | buildwarden/buildwarden | undeclared | 8 |
-| 13 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay | 7 |
+| 2 | native-session-real-home-guard | process | buildwarden/buildwarden | - | 5 |
+| 3 | wf-state-migration-step | process | buildwarden/buildwarden | - | 5 |
+| 4 | program-land | process | buildwarden/buildwarden | - | 5 |
+| 8 | vm-from-host-path | feature | buildwarden/buildwarden | undeclared | 18 |
+| 9 | configuration-bugfixes | feature | buildwarden/buildwarden | undeclared | 9 |
+| 10 | runtime-former-values-removal | feature | buildwarden/buildwarden | undeclared | 7 |
+| 11 | auto-tidy-pull-request | feature | buildwarden/buildwarden | undeclared | 8 |
+| 12 | relay-exit-code-unreadable | feature | buildwarden/buildwarden | relay | 7 |

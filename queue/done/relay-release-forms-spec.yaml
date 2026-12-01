@@ -1,9 +1,8 @@
 feature: relay-release-forms-spec
 title: 'Seam 8: specify the relay''s release forms (form names, file roles, manifest and hash) before M6 adopts a release'
-priority: 2
 program: true
 trunk: program/componentization
-status: in_progress
+status: done
 round: feature
 phase: 8
 design: docs/design/relay-release-forms-spec.md
@@ -189,10 +188,10 @@ steps:
   - id: f8-close
     phase: 8
     affinity: cloud
-    status: pending
+    status: done
     lease:
-      claimed_by: cloud/20261201T002405Z-3
-      expires: 2026-12-01T02:57:03.697033041Z
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 3
@@ -634,3 +633,9 @@ history:
   - at: 2026-12-01T00:57:03Z
     by: cloud/20261201T002405Z-3
     event: claimed f8-close until 2026-12-01T02:57:03Z
+  - at: 2026-12-01T00:57:17Z
+    by: cloud/20261201T002405Z-3
+    event: done f8-close
+  - at: 2026-12-01T00:57:17Z
+    by: cloud/20261201T002405Z-3
+    event: closed; feature done
