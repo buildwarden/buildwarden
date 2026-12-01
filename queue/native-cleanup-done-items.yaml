@@ -52,15 +52,15 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261201T143100Z
+      expires: 2026-12-01T16:31:29.639498299Z
     note: 'main at 268cfd1: 9 commits since the branch merged it; no file changed by both'
 budget:
   estimate:
     runs: 1
     steps: 4
   spent:
-    runs: 1
+    runs: 2
     steps: 3
 questions:
   - id: q1
@@ -127,3 +127,6 @@ history:
   - at: 2026-12-01T14:31:18Z
     by: cloud/20261201T143100Z
     event: 'seeded x2-refresh: main at 268cfd1: 9 commits since the branch merged it; no file changed by both'
+  - at: 2026-12-01T14:31:29Z
+    by: cloud/20261201T143100Z
+    event: claimed x2-refresh until 2026-12-01T16:31:29Z
