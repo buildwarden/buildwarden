@@ -143,8 +143,8 @@ steps:
     affinity: cloud
     status: pending
     lease:
-      claimed_by: ""
-      expires: null
+      claimed_by: cloud/20261201T002405Z-3
+      expires: 2026-12-01T02:24:24.091430485Z
   - id: f6-consolidate
     phase: 6
     affinity: cloud
@@ -175,8 +175,8 @@ budget:
     runs: 3
     steps: 18
   spent:
-    runs: 5
-    steps: 15
+    runs: 6
+    steps: 16
 questions:
   - id: b1
     kind: assumed
@@ -563,3 +563,6 @@ history:
   - at: 2026-12-01T00:16:16Z
     by: cloud/20261130T234626Z-3
     event: entered phase 6 (publish)
+  - at: 2026-12-01T00:24:24Z
+    by: cloud/20261201T002405Z-3
+    event: claimed f6-merge-main until 2026-12-01T02:24:24Z

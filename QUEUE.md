@@ -72,7 +72,7 @@ None.
 | Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | native-wrapper-api-key-auth | process | - | buildwarden/buildwarden | - | 4 close | x4-close (cloud) | - | [#158](https://github.com/buildwarden/buildwarden/pull/158) | 3 / 5 |
-| 2 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 6 publish | f6-merge-main (cloud), f6-merged-1 (cloud) | - | - | 15 / 18 |
+| 2 | relay-release-forms-spec | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | designs, specs, conformance, driver-core, driver/container, cli, book | 6 publish | f6-merge-main (cloud, leased to cloud/20261201T002405Z-3), f6-merged-1 (cloud) | - | - | 16 / 18 |
 | 6 | prebuilt-artifacts | feature | - | buildwarden/buildwarden | undeclared | 2 plan | f2-answer-q1 (human) | - | - | 3 / 25 |
 | 7 | workdir-in-context | feature | - | buildwarden/buildwarden | driver-core, cli, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 3 / 14 |
 | 8 | relay-collector-failure-fails-open | feature | - | buildwarden/buildwarden, buildwarden/buildwarden-specs | relay, executor, specs, book, designs | 2 plan | f2-answer-q1 (human) | - | - | 2 / 9 |
