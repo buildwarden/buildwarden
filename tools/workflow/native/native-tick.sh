@@ -247,6 +247,16 @@ item_trunk() {
 	printf '%s\n' "${out%%"$(printf '\t')"*}"
 }
 
+# item_done succeeds when item $1 is done: its queue file says status: done,
+# in queue/ or, once wf commit has moved it, in queue/done/ (FLOW-16).
+item_done() {
+	local q
+	for q in ".dev/workflow/queue/$1.yaml" ".dev/workflow/queue/done/$1.yaml"; do
+		grep -qx 'status: done' "$q" 2>/dev/null && return 0
+	done
+	return 1
+}
+
 # old_scratch succeeds when nothing under directory $1 has changed for
 # BW_SCRATCH_DAYS days.
 old_scratch() {
@@ -267,10 +277,11 @@ clean_scratch_dir() {
 }
 
 # clean_worktrees removes each worktree under .scratch/ on a branch
-# feat/<item> whose item is done or whose branch is gone from origin after the
-# prune fetch, and then the local branch, with git's safe forms only
-# (FLOW-16): git branch -d tests it against the item's trunk, set as its
-# upstream when that is not the clone's own trunk. A clean detached worktree
+# feat/<item> whose item is done (its queue file in queue/ or queue/done/ says
+# so) or whose branch is gone from origin after the prune fetch, and then the
+# local branch, with git's safe forms only (FLOW-16): git branch -d tests it
+# against the item's trunk, set as its upstream when that is not the clone's
+# own trunk. A clean detached worktree
 # is removed, a dirty one named; a directory that is no worktree goes to
 # clean_scratch_dir. With no argument it cleans the dedicated checkout's
 # worktrees, .scratch/<name>, skipping .scratch/leftover/ and the <owner>
@@ -278,7 +289,7 @@ clean_scratch_dir() {
 # repository's clone, .scratch/<owner>/<repo>/<name>, each note naming the
 # repository.
 clean_worktrees() {
-	local d name branch item q t head owners="" clone=. scratch=.scratch/ in=""
+	local d name branch item t head owners="" clone=. scratch=.scratch/ in=""
 	local tab entry
 	tab=$(printf '\t')
 	if [ -n "${1:-}" ]; then
@@ -314,8 +325,7 @@ LIST
 		fi
 		item=${branch#feat/}
 		[ "$item" != "$branch" ] || continue
-		q=.dev/workflow/queue/$item.yaml
-		if ! grep -qx 'status: done' "$q" 2>/dev/null &&
+		if ! item_done "$item" &&
 			git -C "$clone" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; then
 			continue
 		fi
