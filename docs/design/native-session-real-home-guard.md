@@ -1,6 +1,6 @@
 ---
 feature: native-session-real-home-guard
-status: draft
+status: archived
 drivers: []              # no driver code changes: the change is the native session's deny list,
                          # its test and the workflow-native skill's text
 seams: []                # no claim, collector, executor, ledger or driver-contract change
@@ -648,4 +648,63 @@ x2-implement, 2026-12-01 (cloud/20261201T024602Z-1), on Linux.
 
 ## Rollback notes
 
+Revert the PR. The denies, their test and the skill's two passages go
+with the revert; the unattended session is back to the skill's text alone
+as the guard against clearing the real HOME's caches. No queue state
+depends on the denies; the two open native gaps
+(`native-session-real-home-guard-macbook`, `-windows`) would be closed as
+moot.
+
 ## Archive summary
+
+Passed the process test at r1 (2026-12-01, `4053471`, FLOW-20); the PR to
+`main` carries this design. A process item: no tier-2 report. Assumptions
+a1-a5 taken as recommended, open for Jeff at merge.
+
+- **Built.** `tools/workflow/native/settings.native.json` gains 74 denies
+  after the existing ones, `allow` unchanged: every `go clean` (in place,
+  `-C`, and behind `mise`, `powershell`, `pwsh`, `wsl`); `go env -w/-u`;
+  `warden clean --cache` in every spelling (`.scratch/*/dist/warden`,
+  `dist/warden`, `./warden`, `native-run.sh`, `go run`, `go -C * run`);
+  finch/docker/podman prunes, `docker buildx prune`, `finch vm remove`,
+  `podman system reset`, `podman machine rm|reset`; mise's clearing and
+  configuring verbs; `rm`, `cp`, `mv`, `tee` through `~`, `$HOME`,
+  `${HOME}`, `rm` of absolute cache paths, `find -delete`; and `Edit` of
+  the home's tool, cache and credential directories. `native_test.go`
+  requires each (`TestNativeSettingsRules`) and `TestNativeRealHomeDenies`
+  holds a table of refused and routine commands under `matches`. The
+  `workflow-native` skill's **Never (unattended)** names the caches a
+  session may add to and never clear ("warden's cache: the path `warden
+  clean` prints"), and its **Work** section says how a second-HOME
+  harness keeps `GOPATH`, `GOMODCACHE` and `GOCACHE` under
+  `.scratch/<name>` and removes it with `make -C .scratch/<name> clean`
+  (`chmod -R u+w` then `rm -rf`), never `go clean`.
+- **Decisions taken:** deny every `go clean`, not its cache flags; wrappers
+  enumerated by name, no leading-`*` rule; deny by class, not by narrowing
+  the allows; one removal method for a second HOME, the scratch Makefile.
+- **Rejected:** the four cache flags only; `GOMODCACHE`/`HOME` overrides as
+  the sanctioned form; `Bash(*go clean*)`; narrowing `Bash(mise:*)` or
+  `Bash(rm:*)`; `Edit(~/**)` and `rm */Users/*` (they reach the checkout);
+  denying `go install`; `GOFLAGS=-modcacherw` with a bare `rm`; a
+  main-owned `native-scratch-rm.sh`; a `chmod -R u+w .scratch/*` allow.
+- **Known side refusals** (in the test's refused table): `go -C <dir> run
+  ./cmd/warden clean` without `--cache`; removing a subtree of a scratch
+  HOME's caches, a `.scratch/go-build-*` name, `find .scratch/... -delete`;
+  `cp ~/... .scratch/` (use `cat`).
+- **Validated:** tier 0 on Linux; the a5 matcher check with Claude Code
+  2.1.333 refused `go clean -n -modcache` (also with an assignment, in a
+  compound and with `-C`), `rm -f ~/.bw-deny-probe`, and a `Write` and an
+  `Edit` under `~/.config`, and allowed the routine controls. Not run:
+  the `mise` wrapper form (no mise on Linux). Open: native gaps
+  `native-session-real-home-guard-macbook` and `-windows`, on main after
+  the merge.
+- **For a future design touching `native-session`, `permissions`,
+  `deny-rules` or `scratch-home`:** these denies filter command text and
+  are not a boundary. They miss a `make` recipe, a `go run` or `go test
+  -exec` program, a scratch script, PowerShell's own verbs and absolute
+  paths outside the patterns; the skill's rule binds what they miss. A
+  deny matches past a leading assignment while an allow does not
+  (native-allowlist-scratch-tools). A glob cannot tell `go`'s subcommand
+  from a later word, so `go -C * clean*` over-reaches; prefer a refused
+  edge case over a narrower rule that might not match. Attended sessions
+  run under the human's settings, not this file.
