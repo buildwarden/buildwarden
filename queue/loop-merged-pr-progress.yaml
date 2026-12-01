@@ -1,6 +1,6 @@
 feature: loop-merged-pr-progress
 title: 'Process-level checks unblock on a merged PR: tag-next over every untagged merge, the merge gate skips merged entries'
-priority: 2
+priority: 1
 kind: process
 status: in_progress
 round: process
