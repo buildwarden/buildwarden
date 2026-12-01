@@ -1,8 +1,7 @@
 feature: native-session-real-home-guard
 title: Unattended native sessions cannot clear or change the real HOME's caches
-priority: 2
 kind: process
-status: in_progress
+status: done
 round: process
 phase: 4
 design: docs/design/native-session-real-home-guard.md
@@ -51,10 +50,10 @@ steps:
   - id: x4-close
     phase: 4
     affinity: cloud
-    status: pending
+    status: done
     lease:
-      claimed_by: cloud/20261201T045448Z
-      expires: 2026-12-01T06:55:17.688311514Z
+      claimed_by: ""
+      expires: null
 budget:
   estimate:
     runs: 1
@@ -151,3 +150,9 @@ history:
   - at: 2026-12-01T04:55:17Z
     by: cloud/20261201T045448Z
     event: claimed x4-close until 2026-12-01T06:55:17Z
+  - at: 2026-12-01T04:55:24Z
+    by: cloud/20261201T045448Z
+    event: done x4-close
+  - at: 2026-12-01T04:55:24Z
+    by: cloud/20261201T045448Z
+    event: closed; feature done
