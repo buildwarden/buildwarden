@@ -1,0 +1,35 @@
+feature: loop-merged-pr-progress
+title: 'Process-level checks unblock on a merged PR: tag-next over every untagged merge, the merge gate skips merged entries'
+priority: 2
+kind: process
+status: queued
+round: process
+phase: 1
+design: docs/design/loop-merged-pr-progress.md
+branch: feat/loop-merged-pr-progress
+areas:
+  - loop
+  - rules
+  - designs
+alters_relationships: null
+source: 'Jeff, 2026-12-01 (attended): fix wf tag-next, which reads only the latest merge on a program trunk, so a merge whose CI was still running when it landed never gets its -dev tag once a later merge (a sync) follows; seam 8''s relay-release-forms/v0.1.0-dev.1, relay-claim/v0.2.0-dev.1 and conformance/v0.3.0-dev.1 were missed this way. Fix wf check -step f7-merge re-checking an already-merged work entry (gate point 2 fails on its deleted branch; next/claim''s gateWait already skips merged entries). General direction: workflow/process-level validations (not CI of BuildWarden''s components themselves) should be lenient enough to unblock forward progress, especially once a PR is merged and validated; logging each work item''s PRs in state and marking a step done once its PR is merged, or detected as merged, is enough of a check.'
+steps:
+  - id: x1-design
+    phase: 1
+    affinity: cloud
+    status: pending
+    lease:
+      claimed_by: ""
+      expires: null
+budget:
+  estimate:
+    runs: 1
+    steps: 8
+  spent:
+    runs: 0
+    steps: 0
+questions: []
+history:
+  - at: 2026-12-01T02:45:55Z
+    by: human/jeff
+    event: queued at position 2
