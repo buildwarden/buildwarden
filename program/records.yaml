@@ -231,3 +231,11 @@
   head: 61d41e6fa87f775644eb3a9cb0ccc965dc0304cf
   ref: '#11'
   note: 'Loop merge (f6-merged-1): specs#11 into program/componentization (286ca6e -> 61d41e6), gate passed, REST merge pinned to 4c1bd65: relay-release-forms v1 (FORM-1 to FORM-43), relay-claim v0.2.0 (CLAIM-39), harness v0.3.0.'
+- at: 2026-12-01T00:56:52Z
+  by: cloud/20261201T002405Z-3
+  kind: merge
+  feature: relay-release-forms-spec
+  repo: buildwarden/buildwarden
+  head: 9807f1f0f81a53f6bf7a45bed18559cbf6a0060c
+  ref: '#160'
+  note: 'Loop merge (f7-merge): #160 into program/componentization (77cd2c2 -> 9807f1f), gate passed (scoped with -repository to buildwarden; the specs entry merged at f6-merged-1, whose deleted branch fails wf check -step''s gate 2, a wf defect), REST merge pinned to 02a975f: seam 8''s driver-contract keys, environment relay member, kit.'
