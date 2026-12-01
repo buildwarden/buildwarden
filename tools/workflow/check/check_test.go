@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -235,7 +234,10 @@ func hereState(fs ...*queue.Feature) *queue.State {
 }
 
 // here is the environment of a checkout of the queue's own repository.
-func here(work string) Env { return Env{Repo: work, State: hereState()} }
+// GitHub reports no pull request merged until a test says otherwise.
+func here(work string) Env {
+	return Env{Repo: work, State: hereState(), GitHub: &fakeGitHub{}}
+}
 
 func demo(phase int) *queue.Feature {
 	no := false
@@ -352,6 +354,10 @@ func TestMergedByPRAfterBranchDeleted(t *testing.T) {
 		"Merge pull request #5 from o/feat/gone")
 	git(t, work, "push", "-q", "origin", "main")
 	git(t, work, "fetch", "-q", "origin")
+	if rs := Phase(env, f); OK(rs) {
+		t.Error("a commit naming the PR passed while GitHub reports it open")
+	}
+	env.GitHub = &fakeGitHub{prs: map[int]MergeView{5: {Merged: true, Commit: fakeMerge}}}
 	if rs := Phase(env, f); !OK(rs) {
 		t.Errorf("phase 7: %s", failures(rs))
 	}
@@ -389,8 +395,7 @@ func TestDesignReviewRequired(t *testing.T) {
 }
 
 // TestPlanGateGuardsTheApprovedDesign: Plan may not change the design's
-// impact fields or rule_changes past its approval; a rule change approved on
-// its own line, at a commit that has it, passes (FLOW-19).
+// impact fields or rule_changes past its approval (FLOW-19).
 func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 	work := repo(t, ruled)
 	env := here(work)
@@ -433,18 +438,6 @@ func TestPlanGateGuardsTheApprovedDesign(t *testing.T) {
 	if got := failures(Phase(env, f)); !strings.Contains(got,
 		"rule_changes TEST-10 added or changed") {
 		t.Errorf("a rule change added after the approval: %q", got)
-	}
-	commit(t, work, late+review+"- r1 addendum: rule change TEST-10 approved at `"+
-		approved+"`.\n")
-	if got := failures(Phase(env, f)); !strings.Contains(got, "TEST-10") {
-		t.Errorf("an own approval at a commit without the entry passed: %q", got)
-	}
-	added := commit(t, work, late+review)
-	commit(t, work, late+review+"- r1 addendum: rule change TEST-10 approved at `"+
-		added+"`.\n")
-	f.RulesChanged = []string{"TEST-10", "TEST-09"}
-	if rs := Phase(env, f); !OK(rs) {
-		t.Errorf("a rule change with its own approval: %s", failures(rs))
 	}
 	// A re-review approved a changed impact field: the guard compares
 	// against the last approval, not the first.
@@ -583,6 +576,10 @@ func TestPublishPassesOnAnEarlyMerge(t *testing.T) {
 	git(t, work, "push", "-q", "origin", "main", ":feat/demo")
 	git(t, work, "branch", "-q", "-D", "feat/demo")
 	git(t, work, "fetch", "-q", "--prune", "origin")
+	if got := failures(Phase(env, f)); got == "" {
+		t.Fatal("phase 6 passed on the trunk's history while GitHub reports the PR open")
+	}
+	env.GitHub = mergedGH(t, work, "main", "")
 	if rs := Phase(env, f); !OK(rs) {
 		t.Errorf("phase 6 after an early merge: %s", failures(rs))
 	}
@@ -604,42 +601,102 @@ func squash(t *testing.T, work string, pr string) {
 	git(t, work, "fetch", "-q", "origin")
 }
 
-// TestMergedBySquash: a squash merge never makes the branch head an ancestor
-// of main, so it counts as merged only when main carries a commit naming the
-// PR whose tree is the head's tree (FLOW-08, FLOW-16).
-func TestMergedBySquash(t *testing.T) {
+// TestMergedIsGitHubsAnswer: the merge step passes when GitHub reports the
+// pull request merged and on nothing else: a squash on the trunk that names
+// the PR is not a merge while GitHub reports it open or cannot be read, and
+// an item with no PR recorded has none to ask about (FLOW-08).
+func TestMergedIsGitHubsAnswer(t *testing.T) {
 	work := repo(t, design)
 	env := here(work)
 	f := demo(7)
 	f.PR = &queue.PR{Number: 9, CI: "green"}
+	head := fullHead(t, work, "feat/demo")
 	squash(t, work, "#9")
-	if rs := Phase(env, f); !OK(rs) || !strings.Contains(rs[0].Info, "squash-merged") {
-		t.Fatalf("squash with the local and remote refs present: %s", failures(rs))
+	if got := failures(Phase(env, f)); !strings.Contains(got, "PR #9 merged: false") {
+		t.Fatalf("a squash naming the PR, GitHub reports it open: %q", got)
 	}
-	f.PR.Number = 90
-	if rs := Phase(env, f); OK(rs) {
-		t.Error("PR #90 matched the squash of #9")
+	env.GitHub = &fakeGitHub{merged: true, mergedErr: errors.New("gh: 502")}
+	if got := failures(Phase(env, f)); !strings.Contains(got, "gh: 502") {
+		t.Errorf("GitHub unread: %q, want the read's error", got)
+	}
+	gh := mergedGH(t, work, "main", head)
+	env.GitHub = gh
+	rs := Phase(env, f)
+	if !OK(rs) || !strings.Contains(rs[0].Info, "PR #9 merged: true") {
+		t.Fatalf("GitHub reports the PR merged: %+v", rs)
+	}
+	if sha := HomeMerge(env, f); sha != gh.mergeCommit {
+		t.Errorf("HomeMerge = %q, want GitHub's merge commit %s", sha, gh.mergeCommit)
+	}
+	if !Merged(env, f) {
+		t.Error("Merged is false for a PR GitHub reports merged")
 	}
 	f.PR = nil
-	if rs := Phase(env, f); OK(rs) {
-		t.Error("a squashed branch passed with no PR recorded")
+	if got := failures(Phase(env, f)); !strings.Contains(got, "no PR recorded") {
+		t.Errorf("no PR recorded: %q", got)
 	}
-	f.PR = &queue.PR{Number: 9, CI: "green"}
-	git(t, work, "checkout", "-q", "feat/demo")
-	_ = os.WriteFile(filepath.Join(work, "late.txt"), []byte("late\n"), 0o644)
-	git(t, work, "add", "late.txt")
-	git(t, work, "commit", "-q", "-m", "pushed after the squash")
-	if got := failures(Phase(env, f)); !strings.Contains(got, "refs/heads/feat/demo") ||
-		!strings.Contains(got, "no PR commit has its tree") {
-		t.Errorf("local head past the squash: %q, want it named as unmerged", got)
-	}
+}
+
+// TestHeadComparedBeforeDeletion: once the PR has merged, the merge step
+// compares each head of the branch still around, on the remote and in the
+// checkout, with the head the PR merged. Equal, or an older commit of it, is
+// safe to delete; a head pushed or committed past the merge fails and names
+// the commit a deletion would lose (FLOW-16).
+func TestHeadComparedBeforeDeletion(t *testing.T) {
+	const name = "branch head is the PR's merged head (FLOW-16)"
+	work := repo(t, design)
+	commitEdit(t, work, "more.txt", "more", func(string) string { return "more\n" })
 	git(t, work, "push", "-q", "origin", "feat/demo")
-	git(t, work, "fetch", "-q", "origin")
+	head := fullHead(t, work, "feat/demo")
+	squash(t, work, "#9")
+	env := here(work)
+	env.GitHub = mergedGH(t, work, "main", head)
+	f := demo(7)
+	f.PR = &queue.PR{Number: 9, CI: "green"}
+	if r := result(t, Phase(env, f), name); !r.OK ||
+		!strings.Contains(r.Info, "safe to delete: origin/feat/demo "+head[:7]+
+			", feat/demo "+head[:7]) {
+		t.Fatalf("both heads at the merged head: %+v", r)
+	}
+	// A checkout that holds the branch from before its last push.
+	git(t, work, "branch", "-q", "-f", "feat/demo", head+"~1")
+	if r := result(t, Phase(env, f), name); !r.OK {
+		t.Errorf("a local ref older than the merged head: %+v", r)
+	}
+	// A commit made after the merge, not pushed.
+	git(t, work, "checkout", "-q", "feat/demo")
+	git(t, work, "reset", "-q", "--hard", head)
+	commitEdit(t, work, "late.txt", "made after the merge", func(string) string {
+		return "late\n"
+	})
+	r := result(t, Phase(env, f), name)
+	if r.OK || !strings.Contains(r.Info, "feat/demo is at ") ||
+		!strings.Contains(r.Info, "made after the merge") ||
+		strings.Contains(r.Info, "origin/feat/demo is at ") {
+		t.Errorf("a local commit past the merge: %+v", r)
+	}
+	if result(t, Phase(env, f), "merged (FLOW-08)").OK != true || HomeMerge(env, f) == "" {
+		t.Error("a head past the merge made the PR read as not merged")
+	}
+	// Pushed after the merge, as with #107, and the local branch deleted.
+	git(t, work, "push", "-q", "origin", "feat/demo")
 	git(t, work, "checkout", "-q", "main")
 	git(t, work, "branch", "-q", "-D", "feat/demo")
-	got := failures(Phase(env, f))
-	if !strings.Contains(got, "refs/remotes/origin/feat/demo") {
-		t.Errorf("remote head past the squash: %q, want it named as unmerged", got)
+	r = result(t, Phase(env, f), name)
+	if r.OK || !strings.Contains(r.Info, "origin/feat/demo is at ") ||
+		!strings.Contains(r.Info, "made after the merge") {
+		t.Errorf("a push past the merge: %+v", r)
+	}
+	// Both gone: nothing is left to compare.
+	git(t, work, "push", "-q", "origin", ":feat/demo")
+	if rs := Phase(env, f); !OK(rs) || len(rs) != 1 {
+		t.Errorf("no branch left: %+v", rs)
+	}
+	// A remote that cannot be read is not a branch that is gone.
+	git(t, work, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "none"))
+	if r := result(t, Phase(env, f), name); r.OK ||
+		!strings.Contains(r.Info, "could not read origin/feat/demo") {
+		t.Errorf("an unreadable remote: %+v", r)
 	}
 }
 
@@ -655,182 +712,10 @@ func commitEdit(t *testing.T, work, path, msg string, fn func(string) string) {
 
 const shared = "docs/design/TEMPLATE.md"
 
-// mainMoved builds design-principles' #104 up to its squash: feat/demo also
-// edits the end of a file, and main then adds a line at that file's top and
-// a file of its own, so the branch's hunk sits at a different offset on main
-// and its tree lacks main's commit. It leaves main checked out.
-func mainMoved(t *testing.T) string {
-	t.Helper()
-	work := repo(t, design)
-	commitEdit(t, work, shared, "feature edits the end", func(s string) string {
-		return s + "Feature line.\n"
-	})
-	git(t, work, "push", "-q", "origin", "feat/demo")
-	git(t, work, "checkout", "-q", "main")
-	commitEdit(t, work, shared, "another feature", func(s string) string {
-		return "Another feature's line.\n" + s
-	})
-	_ = os.WriteFile(filepath.Join(work, "other.txt"), []byte("other\n"), 0o644)
-	git(t, work, "add", "other.txt")
-	git(t, work, "commit", "-q", "-m", "another feature's file")
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	return work
-}
-
 func x3(pr int) *queue.Feature {
 	p := demo(3)
 	p.Kind, p.Round, p.PR = "process", "process", &queue.PR{Number: pr}
 	return p
-}
-
-// proof is the merge-tree proof the check makes for ref and PR commit sha.
-func proof(work, ref, sha string) (string, bool) {
-	return (&checker{env: here(work)}).mergeTreeProof(ref, sha)
-}
-
-// TestSquashAfterMainMoved: main moved under the branch before the squash,
-// as with design-principles' #104, so the squash's tree is not the branch's.
-// Merging either ref onto the squash's parent still writes the squash's tree,
-// so both count as merged by the merge-tree proof, and the info says so
-// (FLOW-08, GLOBAL-11).
-func TestSquashAfterMainMoved(t *testing.T) {
-	work := mainMoved(t)
-	squash(t, work, "#9")
-	rs := Phase(here(work), x3(9))
-	if !OK(rs) {
-		t.Fatalf("x3 on a squash made after main moved: %s", failures(rs))
-	}
-	for _, ref := range []string{"refs/heads/feat/demo", "refs/remotes/origin/feat/demo"} {
-		re := regexp.MustCompile(regexp.QuoteMeta(ref) + ` squash-merged as [0-9a-f]+ ` +
-			`after main moved \(merged onto [0-9a-f]+\^ from base [0-9a-f]{7} ` +
-			`writes tree [0-9a-f]{7}\)`)
-		if !re.MatchString(rs[0].Info) {
-			t.Errorf("info %q, want %s named with its merge-tree proof",
-				rs[0].Info, ref)
-		}
-	}
-}
-
-// TestSquashWithADifferentChangeFails: a human resolved a conflict, or edited
-// the change, while squashing. The check fails, names both trees and the
-// command to repeat the merge, and prints the deletion commands for the human;
-// the remote-tracking one only once GitHub has deleted the branch.
-func TestSquashWithADifferentChangeFails(t *testing.T) {
-	work := mainMoved(t)
-	git(t, work, "merge", "-q", "--squash", "feat/demo")
-	_ = os.WriteFile(filepath.Join(work, "resolved.txt"), []byte("resolved\n"), 0o644)
-	git(t, work, "add", "resolved.txt")
-	git(t, work, "commit", "-q", "-m", "Demo (#9)")
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	got := failures(Phase(here(work), x3(9)))
-	ids := regexp.MustCompile(`tree ([0-9a-f]{7})`).FindAllStringSubmatch(got, -1)
-	if len(ids) != 3 || ids[1][1] == ids[2][1] {
-		t.Errorf("detail %q, want the squash's tree and a different merged tree", got)
-	}
-	for _, want := range []string{
-		"no PR commit has its tree or is its merge",
-		"repeat: git merge-tree --write-tree --merge-base=",
-		"^ refs/heads/feat/demo)",
-		"after comparing, a human may delete: git branch -D feat/demo",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("detail %q, want %q", got, want)
-		}
-	}
-	const drop = "git update-ref -d refs/remotes/origin/feat/demo"
-	if strings.Contains(got, drop) {
-		t.Errorf("detail %q names %q while the remote branch exists", got, drop)
-	}
-	git(t, work, "push", "-q", "origin", ":feat/demo")
-	if got := failures(Phase(here(work), x3(9))); !strings.Contains(got, drop) {
-		t.Errorf("detail %q, want %q once the remote branch is gone", got, drop)
-	}
-}
-
-// TestPushedPastASquashAfterMainMovedFails: a head pushed past a squash made
-// after main moved has a change the squash lacks, so it is not merged.
-func TestPushedPastASquashAfterMainMovedFails(t *testing.T) {
-	work := mainMoved(t)
-	squash(t, work, "#9")
-	git(t, work, "checkout", "-q", "feat/demo")
-	commitEdit(t, work, "late.txt", "pushed after the squash", func(string) string {
-		return "late\n"
-	})
-	got := failures(Phase(here(work), x3(9)))
-	if !strings.Contains(got, "refs/heads/feat/demo (tree ") ||
-		!strings.Contains(got, "no PR commit has its tree or is its merge") {
-		t.Errorf("head past the squash: %q, want it named as unmerged", got)
-	}
-}
-
-// TestTwoParentPRCommitNotCompared: a merge commit naming the PR is not a
-// squash, so its first-parent change is not compared even when it equals
-// the branch's.
-func TestTwoParentPRCommitNotCompared(t *testing.T) {
-	work := mainMoved(t)
-	git(t, work, "checkout", "-q", "-b", "side")
-	git(t, work, "merge", "-q", "--squash", "feat/demo")
-	git(t, work, "commit", "-q", "-m", "side")
-	git(t, work, "checkout", "-q", "main")
-	git(t, work, "merge", "-q", "--no-ff", "-m", "Merge pull request #9 from o/side", "side")
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	if info, ok := proof(work, "refs/heads/feat/demo", fullHead(t, work, "side")); !ok {
-		t.Fatalf("the squash on side is not proven (%s): the case needs it proven", info)
-	}
-	got := failures(Phase(here(work), x3(9)))
-	if !strings.Contains(got, "(2 parents, not compared)") {
-		t.Errorf("x3 on a two-parent PR commit: %q, want it not compared", got)
-	}
-}
-
-// TestWhitespaceOnlyDifferenceFails: the trees compare bytes, so a squash
-// that changed only a line's whitespace is not the ref's merge.
-func TestWhitespaceOnlyDifferenceFails(t *testing.T) {
-	work := mainMoved(t)
-	git(t, work, "merge", "-q", "--squash", "feat/demo")
-	p := filepath.Join(work, shared)
-	b, _ := os.ReadFile(p)
-	_ = os.WriteFile(p, []byte(strings.Replace(string(b), "Feature line.\n",
-		"Feature  line.\n", 1)), 0o644)
-	git(t, work, "commit", "-q", "-am", "Demo (#9)")
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	if got := failures(Phase(here(work), x3(9))); !strings.Contains(got,
-		"no PR commit has its tree or is its merge") {
-		t.Errorf("x3 on a whitespace-only difference: %q, want it unmerged", got)
-	}
-}
-
-// TestCrissCrossMergeBasesFail: with two merge bases between the ref and the
-// squash's parent, the check does not choose one; it fails and names both.
-func TestCrissCrossMergeBasesFail(t *testing.T) {
-	work := repo(t, design)
-	d := head(t, work)
-	git(t, work, "checkout", "-q", "main")
-	commitEdit(t, work, "other.txt", "another feature", func(string) string {
-		return "other\n"
-	})
-	m := head(t, work)
-	git(t, work, "merge", "-q", "--no-ff", "-m", "main merges the feature", d)
-	git(t, work, "checkout", "-q", "feat/demo")
-	git(t, work, "merge", "-q", "--no-ff", "-m", "feature merges main", m)
-	commitEdit(t, work, "more.txt", "more feature", func(string) string { return "more\n" })
-	git(t, work, "push", "-q", "origin", "feat/demo")
-	git(t, work, "checkout", "-q", "main")
-	commitEdit(t, work, "third.txt", "a third feature", func(string) string {
-		return "third\n"
-	})
-	git(t, work, "push", "-q", "origin", "main")
-	squash(t, work, "#9")
-	got := failures(Phase(here(work), x3(9)))
-	if !strings.Contains(got, "merge bases ") || !strings.Contains(got, d) ||
-		!strings.Contains(got, m) {
-		t.Errorf("x3 on a criss-cross history: %q, want merge bases %s and %s named",
-			got, d, m)
-	}
 }
 
 func head(t *testing.T, work string) string {
@@ -842,38 +727,18 @@ func head(t *testing.T, work string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// TestSquashAfterMainMovedIgnoresDiffConfig: the diffs pin every option that
-// shapes them, so repository configuration, and running from a subdirectory,
-// change neither the verdict nor the info.
-func TestSquashAfterMainMovedIgnoresDiffConfig(t *testing.T) {
-	work := mainMoved(t)
-	squash(t, work, "#9")
-	plain := Phase(here(work), x3(9))
-	if !OK(plain) {
-		t.Fatalf("x3 with no config: %s", failures(plain))
-	}
-	git(t, work, "config", "diff.algorithm", "histogram")
-	git(t, work, "config", "diff.relative", "true")
-	git(t, work, "config", "diff.indentHeuristic", "false")
-	for _, dir := range []string{work, filepath.Join(work, "docs")} {
-		rs := Phase(here(dir), x3(9))
-		if !OK(rs) || rs[0].Info != plain[0].Info {
-			t.Errorf("x3 from %s with diff config: %q (ok %v), want %q", dir,
-				rs[0].Info, OK(rs), plain[0].Info)
-		}
-	}
-}
-
 // TestCloseAfterASquash: once the squashed local branch is deleted (with -D,
-// FLOW-16) and GitHub has deleted the remote one, Close passes on the PR
-// commit alone.
+// FLOW-16) and GitHub has deleted the remote one, Close passes on GitHub's
+// answer alone.
 func TestCloseAfterASquash(t *testing.T) {
 	work := repo(t, design)
 	commit(t, work, archived)
 	env := here(work)
 	p := demo(4)
 	p.Kind, p.Round, p.PR = "process", "process", &queue.PR{Number: 9}
+	head := fullHead(t, work, "feat/demo")
 	squash(t, work, "#9")
+	env.GitHub = mergedGH(t, work, "main", head)
 	if got := failures(Phase(env, p)); !strings.Contains(got, "branch deleted") ||
 		strings.Contains(got, "merged (FLOW-08)") {
 		t.Fatalf("x4 before the branches go: %q, want only the deletions failing", got)
@@ -948,89 +813,6 @@ func TestPRGreenIsForTheHead(t *testing.T) {
 	if got := failures(Phase(env, f)); !strings.Contains(got, name) {
 		t.Errorf("a head pushed after CI was read: failures %q, want %q", got, name)
 	}
-}
-
-// besideEdit builds a14's case: lines.txt is on main; feat/demo (B) edits
-// its line 8 and main (A) then edits its line 5, so each change lies within
-// three lines of the other. It returns the checkout, on feat/demo, and B's
-// head.
-func besideEdit(t *testing.T) (work, pre string) {
-	t.Helper()
-	work = repo(t, design)
-	edit := func(n string) func(string) string {
-		return func(s string) string {
-			return strings.Replace(s, "line "+n+"\n", "line "+n+" edited\n", 1)
-		}
-	}
-	git(t, work, "checkout", "-q", "main")
-	commitEdit(t, work, "lines.txt", "lines", func(string) string {
-		return "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n" +
-			"line 9\nline 10\n"
-	})
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "checkout", "-q", "feat/demo")
-	git(t, work, "merge", "-q", "--no-edit", "main")
-	commitEdit(t, work, "lines.txt", "B edits line 8", edit("8"))
-	git(t, work, "push", "-q", "origin", "feat/demo")
-	git(t, work, "checkout", "-q", "main")
-	commitEdit(t, work, "lines.txt", "A edits line 5", edit("5"))
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	git(t, work, "checkout", "-q", "feat/demo")
-	return work, fullHead(t, work, "feat/demo")
-}
-
-// TestSquashBesideEdit: a branch refreshed onto a main that edited a line
-// beside one of its hunks, and then squash-merged, is confirmed for both of
-// its refs: the refreshed head by the tree, and a ref left at the head from
-// before the refresh by the merge-tree proof.
-// So is a squash made with no refresh, round the up-to-date requirement
-// (FLOW-08, FLOW-16; a14 and case 22 of the loop-parallel design).
-func TestSquashBesideEdit(t *testing.T) {
-	const local, remote = "refs/heads/feat/demo", "refs/remotes/origin/feat/demo"
-	byChange := func(ref string) *regexp.Regexp {
-		return regexp.MustCompile(regexp.QuoteMeta(ref) +
-			` squash-merged as [0-9a-f]+ after main moved \(merged onto `)
-	}
-	t.Run("refreshed", func(t *testing.T) {
-		work, pre := besideEdit(t)
-		git(t, work, "merge", "-q", "--no-edit", "origin/main")
-		git(t, work, "push", "-q", "origin", "feat/demo")
-		// An attended checkout that held the branch before its refresh.
-		git(t, work, "checkout", "-q", "main")
-		git(t, work, "branch", "-q", "-f", "feat/demo", pre)
-		git(t, work, "merge", "-q", "--squash", "origin/feat/demo")
-		git(t, work, "commit", "-q", "-m", "Demo (#9)")
-		git(t, work, "push", "-q", "origin", "main")
-		git(t, work, "fetch", "-q", "origin")
-		rs := Phase(here(work), x3(9))
-		if !OK(rs) {
-			t.Fatalf("x3 after a refresh beside an edit: %s", failures(rs))
-		}
-		if !strings.Contains(rs[0].Info, remote+" squash-merged as ") ||
-			!strings.Contains(rs[0].Info, "(tree ") {
-			t.Errorf("info %q, want the refreshed head confirmed by the tree",
-				rs[0].Info)
-		}
-		if !byChange(local).MatchString(rs[0].Info) {
-			t.Errorf("info %q, want the older ref confirmed by its merge", rs[0].Info)
-		}
-	})
-	t.Run("no refresh", func(t *testing.T) {
-		work, _ := besideEdit(t)
-		squash(t, work, "#9")
-		rs := Phase(here(work), x3(9))
-		if !OK(rs) {
-			t.Fatalf("x3 on a squash made behind main beside an edit: %s",
-				failures(rs))
-		}
-		for _, ref := range []string{local, remote} {
-			if !byChange(ref).MatchString(rs[0].Info) {
-				t.Errorf("info %q, want %s confirmed by its merge", rs[0].Info,
-					ref)
-			}
-		}
-	})
 }
 
 // consolidated is the archived design with a Consolidation entry that names
@@ -1142,7 +924,7 @@ func TestRefreshDoneWhen(t *testing.T) {
 
 // TestCloseReadsRecordedMerge: Close passes on the home's recorded merge
 // commit once it is on the trunk, and fails on one that is not; with none
-// recorded it proves the merge as before (D3, FLOW-16).
+// recorded it asks GitHub (FLOW-16).
 func TestCloseReadsRecordedMerge(t *testing.T) {
 	work := repo(t, design)
 	commit(t, work, archived)
@@ -1155,9 +937,14 @@ func TestCloseReadsRecordedMerge(t *testing.T) {
 	git(t, work, "checkout", "-q", "main")
 	git(t, work, "branch", "-q", "-D", "feat/demo")
 	git(t, work, "fetch", "-q", "--prune", "origin")
-	if rs := Phase(env, p); !OK(rs) {
-		t.Fatalf("x4 proved: %s", failures(rs))
+	if rs := Phase(env, p); OK(rs) {
+		t.Fatal("x4 passed with no merge recorded and GitHub reporting the PR open")
 	}
+	env.GitHub = mergedGH(t, work, "main", "")
+	if rs := Phase(env, p); !OK(rs) {
+		t.Fatalf("x4 on GitHub's answer: %s", failures(rs))
+	}
+	env.GitHub = &fakeGitHub{}
 	p.PR.Merged = merge
 	r := result(t, Phase(env, p), "merged (FLOW-08)")
 	if !r.OK || !strings.Contains(r.Info, "recorded merge "+merge[:7]) {
@@ -1207,126 +994,11 @@ func TestGuideNoChangeLine(t *testing.T) {
 	}
 }
 
-// TestPRCommitsSubjectOnly: a trunk commit names pull request 7 only by its
-// subject as GitHub writes a merge ("Merge pull request #7 ...") or a squash
-// ("... (#7)"); a mention in the body, elsewhere in the subject, or of #70
-// does not count (FLOW-08).
-func TestPRCommitsSubjectOnly(t *testing.T) {
-	work := repo(t, design)
-	git(t, work, "checkout", "-q", "main")
-	for _, msg := range []string{
-		"Fix a thing\n\nFollows (#7) and Merge pull request #7 from o/x",
-		"Revert (#7) partly",
-		"Merge pull request #70 from o/x",
-		"Squashed (#70)",
-		"Merge pull request #7 from o/feat/demo",
-		"Squashed demo (#7)",
-	} {
-		git(t, work, "commit", "-q", "--allow-empty", "-m", msg)
-	}
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	c := newChecker(here(work), demo(7))
-	var subjects []string
-	for _, l := range c.prCommits(7) {
-		_, s, _ := strings.Cut(l, " ")
-		subjects = append(subjects, s)
-	}
-	if got := strings.Join(subjects, "|"); got !=
-		"Squashed demo (#7)|Merge pull request #7 from o/feat/demo" {
-		t.Errorf("prCommits(7) subjects %q", got)
-	}
-}
-
-// TestHomeMergeFastForward: the merge confirmation records the home's merge
-// by the merge step's proofs, as for a work entry: a fast-forward merge,
-// whose trunk names no pull request, is recorded at the trunk's head; an
-// unmerged branch records nothing (D3, FLOW-08).
-func TestHomeMergeFastForward(t *testing.T) {
-	work := repo(t, design)
-	env := here(work)
-	env.GitHub = &fakeGitHub{merged: true}
-	f := demo(7)
-	f.PR = &queue.PR{Number: 9}
-	if sha := HomeMerge(env, f); sha != "" {
-		t.Fatalf("an unmerged branch: %s", sha)
-	}
-	git(t, work, "checkout", "-q", "main")
-	git(t, work, "merge", "-q", "--ff-only", "feat/demo")
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	if sha, want := HomeMerge(env, f), fullHead(t, work, "origin/main"); sha != want {
-		t.Errorf("a fast-forward merge GitHub confirms: %q, want %s", sha, want)
-	}
-}
-
-// staleOpen moves the checkout's main one commit past feat/demo's base,
-// points the local feat/demo at main's parent and drops origin/feat/demo:
-// a stale branch ref the trunk contains, whose pull request may still be
-// open.
-func staleOpen(t *testing.T, work string) {
-	t.Helper()
-	git(t, work, "checkout", "-q", "main")
-	if err := os.WriteFile(filepath.Join(work, "later.md"), []byte("later\n"),
-		0o644); err != nil {
-		t.Fatal(err)
-	}
-	git(t, work, "add", ".")
-	git(t, work, "commit", "-q", "-m", "later")
-	git(t, work, "push", "-q", "origin", "main")
-	git(t, work, "fetch", "-q", "origin")
-	git(t, work, "branch", "-q", "-f", "feat/demo", "main~1")
-	git(t, work, "update-ref", "-d", "refs/remotes/origin/feat/demo")
-}
-
-// TestMergeRecordedOnlyOnGitHub: the merge confirmation records a pull
-// request's merge, the home's pr.merged and each work entry's merged, only
-// once GitHub's merged field confirms it for that pull request. A stale
-// branch ref the trunk contains, with no remote ref, passes the merge step's
-// proofs, but with the pull request open, or GitHub unreadable, nothing is
-// recorded (fail closed); confirmed, the trunk's head is (D3 of
-// docs/design/loop-merged-pr-progress.md, FLOW-08).
-func TestMergeRecordedOnlyOnGitHub(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		gh     fakeGitHub
-		record bool
-	}{
-		{"open", fakeGitHub{merged: false}, false},
-		{"unreadable", fakeGitHub{merged: true, mergedErr: errors.New("gh: 502")}, false},
-		{"merged", fakeGitHub{merged: true}, true},
-	} {
-		env, f, clone := twoRepos(t, 7, specsProfile)
-		f.PR, f.Work[0].PR = &queue.PR{Number: 9}, &queue.PR{Number: 7}
-		branchIn(t, clone, "spec.md")
-		staleOpen(t, env.Repo)
-		staleOpen(t, clone)
-		gh := c.gh
-		env.GitHub = &gh
-		home, works := HomeMerge(env, f), WorkMerges(env, f)
-		if gh.mergedReads != 2 {
-			t.Errorf("%s: %d reads of GitHub's merged field, want 2", c.name,
-				gh.mergedReads)
-		}
-		wantHome, wantWork := "", ""
-		if c.record {
-			wantHome = fullHead(t, env.Repo, "origin/main")
-			wantWork = fullHead(t, clone, "origin/main")
-		}
-		if home != wantHome {
-			t.Errorf("%s: HomeMerge = %q, want %q", c.name, home, wantHome)
-		}
-		if works[0] != wantWork {
-			t.Errorf("%s: WorkMerges = %q, want %q", c.name, works[0], wantWork)
-		}
-	}
-}
-
 // TestRefreshSkipsMergedHome: a refresh whose home pull request has merged,
 // its branch deleted locally and on the remote, reports the merge and
 // passes, a feature or a process item, whether the queue records the merge
-// or GitHub's merged field confirms the detected one; the declaration and
-// the archive, which read the deleted branch, are not checked (D2, FLOW-03).
+// or GitHub reports it; the declaration and the archive, which read the
+// deleted branch, are not checked (FLOW-03).
 func TestRefreshSkipsMergedHome(t *testing.T) {
 	work := repo(t, archived)
 	mergeIn(t, work, "9")
@@ -1342,7 +1014,7 @@ func TestRefreshSkipsMergedHome(t *testing.T) {
 			if how == "recorded" {
 				f.PR.Merged = merge
 			} else {
-				env.GitHub = &fakeGitHub{merged: true}
+				env.GitHub = mergedGH(t, work, "main", "")
 			}
 			rs := Refresh(env, f)
 			if !OK(rs) || len(rs) != 1 || !strings.Contains(rs[0].Info,

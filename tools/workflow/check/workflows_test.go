@@ -66,8 +66,8 @@ const releaseYML = `jobs:
       - run: make release
 `
 
-// tidyYML is auto-tidy.yml's shape: make lint runs golangci-lint and tier 1
-// without naming them.
+// tidyYML is a workflow whose job only runs make lint, which runs
+// golangci-lint and tier 1 without naming them.
 const tidyYML = `jobs:
   auto-tidy:
     runs-on: ubuntu-latest
@@ -150,7 +150,7 @@ func TestWorkflowGuardChanged(t *testing.T) {
 		{"changes' script and the triggers changed", mainYML, []string{
 			"echo code=true", "echo code=false",
 			"[opened, synchronize]", "[opened, synchronize, labeled]"}, false},
-		{"make lint edited in auto-tidy", tidyYML, []string{
+		{"make lint edited in a lint-only job", tidyYML, []string{
 			"run: make lint", "run: make lint || true"}, true},
 		{"integration's job keyed tier1 and its paths edited", integrationYML, []string{
 			"make integration-test", "make integration-test V=1",

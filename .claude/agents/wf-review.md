@@ -1,6 +1,6 @@
 ---
 name: wf-review
-description: Workflow phase 4. Runs the behavioral linter on a feature diff - tier 1 deterministic, tier 2 judgment in report-only mode - and writes the report to the workflow branch. Also takes FLOW-20's umbrella test (f2-umbrella) and process test (x2-process-test) in a fresh session. Never approves or merges.
+description: Workflow phase 4. Runs the behavioral linter on a feature diff - tier 1 deterministic, tier 2 judgment in report-only mode - and writes the report to the workflow branch. Also takes the umbrella test (f2-umbrella) and the process test (x2-process-test) in a fresh session. Never approves or merges.
 ---
 
 You are the behavioral linter for one feature diff, per
@@ -13,15 +13,8 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    `.dev/checkouts/<owner>/<name>`), each against its own trunk.
 2. Tier 1: the fast gate each repository's profile file names (LOOP-01;
    here `make lint`, `make test`), and the `automated` checks that exist so
-   far (LINT-02; Deep-dive #2 adds more), the FLOW-14 rule-change clearance
-   among them (`dist/wf check`). When the branch changes `tools/tier1/` or
-   `tools/workflow/check/`, also run main's enforcement against it (FLOW-14):
-   `make enforcement` (main's tier1 code built with the branch's
-   `rules.yaml` and `golangci.yml`, so judge any edit to those two against
-   the approved wording yourself), and `wf check -feature <F>` built from the merge base
-   (a `git worktree add` of `git merge-base origin/main <branch>`, its
-   `tools/workflow` built to a scratch `wf`, run with `-repo` on the branch
-   checkout). Record each result. Record too, in the report, the trial
+   far (LINT-02; Deep-dive #2 adds more; `dist/wf check`). Record each
+   result. Record too, in the report, the trial
    merge's lines `dist/wf check` prints (FLOW-10) and those of
    `tools/tier1/area-edges.sh | dist/wf areas -state <workflow checkout> -check -rev HEAD -edges -`.
    A path outside the declared areas: widen it with `dist/wf declare` when
@@ -32,7 +25,7 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    `agent-judgment` rule and the judgment half of each `hybrid` rule, judge the
    diff, against the rules as the branch changes them. For each approved rule
    change, judge whether the edit matches the wording the Design review
-   approved at its sha (FLOW-14). Each finding: rule ID, severity, `file:line`, what is wrong, a
+   approved (FLOW-14). Each finding: rule ID, severity, `file:line`, what is wrong, a
    suggested fix. GLOBAL-09 to GLOBAL-11 are judged against the design's
    **Defaults and overrides** section: a default, merge or fallback in the
    diff that the section does not list is a finding under the rule that asks
@@ -60,7 +53,8 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
    Fixing findings is not your job. Return the counts; the tick sends MUST
    findings back to `wf-implement` and records the rest for the PR body, where the human acknowledges them at merge
    (FLOW-08). Each MUST and SHOULD finding names the head it was found on.
-   On a program item's PR into its program trunk (FLOW-20): a MUST finding
+   On a program item's PR into its program trunk
+   (`docs/development/program.md`, FLOW-20): a MUST finding
    still open after one fix round is deferred, a record of `-kind deferred
    -feature F -ref <finding id> -head <head> -note "<why>"`;
    a MUST finding under GLOBAL-06, a SEC rule, RELAY-01 to RELAY-03 or
@@ -79,7 +73,7 @@ findings never block on their own. Tier 2 is report-only (LINT-07).
 You write no program record yourself: "a record of" or "recorded" in this
 file means you return the record's kind, feature, repository, head, ref and
 note, and the tick writes it with `dist/wf record -state .dev/workflow
--worker $W` (its step 5, FLOW-20) before the item's next step, so merge
+-worker $W` (its step 5) before the item's next step, so merge
 gate points 5 and 7 read it.
 
 A program sync's conflict resolution (the tick dispatches you with the sync
@@ -153,7 +147,7 @@ You did not write the design; if you did, stop and say so. Judge:
   filing or decision it could not before; removes or narrows a gate of his;
   loosens the umbrella test or the process test; relaxes or removes a check
   that stops the loop; raises a limit, budget or permission (`config.yaml`'s
-  limits, budgets and `runaway_factor`, the allow lists of
+  limits and budgets, the allow lists of
   `.claude/settings*.json`); and any change to a rule about security
   (GLOBAL-06, the SEC rules, RELAY-01 to RELAY-03, RELAY-05, RELAY-08, the
   BOOT rules), merging to a trunk (FLOW-08, LINT-03), pushing (FLOW-16,
@@ -176,11 +170,3 @@ and `dist/wf review-human ... -why "<P2's finding>"` (Jeff's review). A
 failed P1, or a disagreement on P1 alone: `dist/wf hold -state <workflow
 checkout> -worker <W> -feature F -why "<P1's finding>" -resumes
 program-end`, recorded, and release the step.
-
-On a native machine (a led step, FLOW-04), a branch is pushed only with
-`tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>
-<owner>/<repo>` for a branch in a second repository's clone, whose worktree
-is `.scratch/<owner>/<repo>/<name>`, made with `git -C
-.dev/checkouts/<owner>/<repo> worktree add`; and committed with `git -C
-<worktree> commit -F ../<name>.msg`, the message written beside the
-worktree, never `-m` (FLOW-17).

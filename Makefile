@@ -1,4 +1,4 @@
-.PHONY: build test release-build integration-test driver-conformance lint tier1 enforcement fmt tidy cover clean sign relay-vm deadcode pin-specs conformance
+.PHONY: build test release-build integration-test driver-conformance lint tier1 fmt tidy cover clean sign relay-vm deadcode pin-specs conformance
 
 UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
@@ -84,8 +84,8 @@ lint:
 	cd tools/tier1 && golangci-lint run -c ../../.golangci.yml
 	@$(MAKE) --no-print-directory tier1
 
-# Tier-1 static checks over the diff from TIER1_BASE to HEAD (LINT-02). Pass
-# TIER1_FLAGS=-no-design for a change that needs no design (FLOW-01).
+# Tier-1 static checks over the diff from TIER1_BASE to HEAD (LINT-02).
+# TIER1_FLAGS=-no-design silences the no-design hint (FLOW-01).
 TIER1_BASE ?= origin/main
 TIER1_FLAGS ?=
 # tier1 is built for the host, whatever GOOS the caller set, and then run with
@@ -96,13 +96,6 @@ tier1:
 	cd tools/tier1 && GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) \
 		go build -o ../../dist/tier1$(HOSTEXE) ./cmd/tier1
 	./dist/tier1$(HOSTEXE) -base $(TIER1_BASE) $(TIER1_FLAGS)
-
-# FLOW-14: when the branch changes tools/tier1/ or tools/workflow/check/, run
-# tier1 built from the merge base's code with the branch's rules.yaml and
-# golangci.yml against it too, and fail on a finding the
-# branch's tier1 drops without an approved rule change naming its rule.
-enforcement:
-	tools/workflow/enforcement-check.sh $(TIER1_BASE) $(TIER1_FLAGS)
 
 # Code unreachable from any main or test, per platform (FLOW-15). Remove what
 # all three report, or say why it stays.
@@ -119,8 +112,10 @@ deadcode:
 		echo "== $$os"; GOOS=$$os $(CURDIR)/dist/deadcode -test ./... ; \
 	done
 
+# golines wraps non-test lines over lll's limit (.golangci.yml).
 fmt:
 	gofmt -s -w .
+	golangci-lint fmt -E golines
 
 tidy:
 	go mod tidy

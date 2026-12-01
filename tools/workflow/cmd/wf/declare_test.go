@@ -124,7 +124,7 @@ func TestRelateAndRelations(t *testing.T) {
 	queued(t, dir, "c", "3", "-areas", "driver-core")
 	queued(t, dir, "u", "4")
 	must(t, dir, "new", "-worker", "human/jeff", "-feature", "x", "-title", "X", "-priority",
-		"5", "-estimate-steps", "9", "-kind", "process")
+		"5", "-kind", "process")
 	const pairs = "a, c: near (driver-core reaches relay)\n" +
 		"a, u: colliding (u is undeclared)\n" +
 		"b, c: near (driver/vz reaches driver-core)\n" +

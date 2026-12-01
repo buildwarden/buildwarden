@@ -16,6 +16,11 @@ import (
 var approvedRe = regexp.MustCompile("(?i)(approved|umbrella\\s+test\\s+passed|" +
 	"process\\s+test\\s+passed)\\s+at\\s+`?([0-9a-f]{7,40})")
 
+// ruleApprovedRe finds the `rule change <ID> approved at <sha>` lines older
+// designs carry; they are read past. The phrase may wrap across lines.
+var ruleApprovedRe = regexp.MustCompile(
+	"(?i:rule\\s+change)\\s+`?([A-Z]+-\\d{2})`?\\s+(?i:approved\\s+at)\\s+`?([0-9a-f]{7,40})")
+
 // entryHeadRe matches the head of a Design review entry: its ID, r<N>,
 // optionally after "Re-review".
 var entryHeadRe = regexp.MustCompile(`^(?:Re-review\s+)?r\d+\b`)
@@ -25,9 +30,10 @@ var entryHeadRe = regexp.MustCompile(`^(?:Re-review\s+)?r\d+\b`)
 // Design review section whose head is its ID; its approval is the first
 // `approved at <sha>` in the whole bullet whose sha no earlier entry recorded,
 // so a citation of an older approval, in the entry or in a bullet that is not
-// an entry, neither moves the baseline nor counts as an approval. A rule
-// change's own approval (`rule change <ID> approved at <sha>`) is not one,
-// and a process test's line is one only for a process item (FLOW-20).
+// an entry, neither moves the baseline nor counts as an approval. A
+// `rule change <ID> approved at <sha>` line, which older designs carry, is
+// not one, and a process test's line is one only for a process item
+// (FLOW-20).
 func approvals(d *Design, process bool) []string {
 	var out []string
 	for _, b := range reviewBullets(d.Sections["Design review"]) {
@@ -160,10 +166,8 @@ func (c *checker) reviewed() {
 
 // approvalDelta is the Plan gate's guard (FLOW-19): planning leaves the
 // design's impact fields and rule_changes as its last approval left them, so
-// Plan cannot widen the design past its review. A rule_changes entry that
-// differs from the approved design passes when its own rule change approval
-// names a commit whose front-matter has the entry as it is now: the human
-// approved it on its own line. A skipped review has no approval to compare;
+// Plan cannot widen the design past its review. A skipped review has no
+// approval to compare;
 // skipValid rechecks it, and reviewed reports a missing approval.
 func (c *checker) approvalDelta() {
 	const name = "design unchanged since its approval (FLOW-19)"
@@ -188,7 +192,7 @@ func (c *checker) approvalDelta() {
 	if diff := impactDelta(&prev.Front, &d.Front); diff != "" {
 		diffs = append(diffs, diff)
 	}
-	diffs = append(diffs, c.ruleChangesDelta(prev, d)...)
+	diffs = append(diffs, ruleChangesDelta(prev, d)...)
 	if len(diffs) > 0 {
 		c.add(name, false, "changed since the approval at %s, a design change for Design "+
 			"(FLOW-06): %s", base, strings.Join(diffs, "; "))
@@ -198,8 +202,8 @@ func (c *checker) approvalDelta() {
 }
 
 // ruleChangesDelta lists how d's rule_changes differ from the approved
-// design's, leaving out each entry its own approval line covers.
-func (c *checker) ruleChangesDelta(approved, d *Design) []string {
+// design's.
+func ruleChangesDelta(approved, d *Design) []string {
 	then := map[string]RuleChange{}
 	for _, rc := range approved.Front.RuleChanges {
 		then[rc.Rule] = rc
@@ -208,13 +212,8 @@ func (c *checker) ruleChangesDelta(approved, d *Design) []string {
 	now := map[string]bool{}
 	for _, rc := range d.Front.RuleChanges {
 		now[rc.Rule] = true
-		if was, ok := then[rc.Rule]; ok && sameRuleChange(was, rc) {
-			continue
-		}
-		if !c.ownApproval(d, rc) {
-			out = append(out, fmt.Sprintf("rule_changes %[1]s added or changed, and "+
-				"no rule change %[1]s approved at a commit that has it",
-				rc.Rule))
+		if was, ok := then[rc.Rule]; !ok || !sameRuleChange(was, rc) {
+			out = append(out, fmt.Sprintf("rule_changes %s added or changed", rc.Rule))
 		}
 	}
 	for _, rc := range approved.Front.RuleChanges {
@@ -223,26 +222,6 @@ func (c *checker) ruleChangesDelta(approved, d *Design) []string {
 		}
 	}
 	return out
-}
-
-// ownApproval reports whether a `rule change <ID> approved at <sha>` line
-// names a commit whose design has rc as it is now.
-func (c *checker) ownApproval(d *Design, rc RuleChange) bool {
-	for _, m := range ruleApprovedRe.FindAllStringSubmatch(d.Sections["Design review"], -1) {
-		if m[1] != rc.Rule {
-			continue
-		}
-		then, err := c.loadDesign(m[2])
-		if err != nil {
-			continue
-		}
-		for _, was := range then.Front.RuleChanges {
-			if sameRuleChange(was, rc) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func sameRuleChange(a, b RuleChange) bool {

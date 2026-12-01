@@ -1,0 +1,324 @@
+# Loop overhaul
+
+This file is the record of an overhaul of the development loop (`wf`, the
+phase agents and the rules in this directory) made out of band: by hand, at
+Jeff's direction, on 2026-12-01, outside the loop's own process. It has no
+design document and no queue item. It is staged in three pull requests:
+stage 1 removes false blocks and churn, stage 2 changes authority and
+routing, stage 3 folds phases and restructures the state machine.
+
+The reason: 47 of the 82 queue items were the loop amending itself, and
+`process.md` grew from 634 to 1,302 lines in three weeks. The audit that
+found this proposed 16 more process items; filing them would repeat the
+pattern.
+
+Each stage appends what it cut and the evidence for the cut.
+
+## Baseline (before stage 1)
+
+Measured on 2026-12-01 with `wf rounds -state <workflow checkout>`, which
+reads the queue and writes nothing. A repeat step is one whose id ends
+`-rN`; a return is a `back to design` or `back to implement` history event.
+A return drops the steps that were still pending, so the step counts are of
+the steps the files still hold.
+
+Totals across the 71 done items (`wf rounds -line`):
+
+```
+rounds: 71 done items, 656 steps (9.2 per item), 114 repeat steps, 36 returns (26 to design, 10 to implement)
+```
+
+| Done items | Count | Steps | Repeat steps | To design | To implement |
+|---|---|---|---|---|---|
+| Features | 27 | 453 | 107 | 22 | 10 |
+| Process items | 44 | 203 | 7 | 4 | 0 |
+
+18 of the 71 done items have a repeat step or a return. The 11 open items
+hold 36 steps and have none yet.
+
+The ten most repeated items (`wf rounds -top 10`), all done:
+
+| Item | Kind | Steps | Repeat steps | To design | To implement |
+|---|---|---|---|---|---|
+| hyperv-relay-per-build-channel | feature | 40 | 27 | 2 | 4 |
+| driver-contract | feature | 33 | 14 | 3 | 1 |
+| project-config-trust | feature | 23 | 11 | 2 | 1 |
+| build-link-subnet | feature | 22 | 7 | 2 | 1 |
+| design-front-matter-retrofit | feature | 20 | 7 | 3 | 0 |
+| relay-release-forms-spec | feature | 20 | 6 | 3 | 0 |
+| container-inputs | feature | 24 | 6 | 1 | 0 |
+| firecracker-driver | feature | 21 | 6 | 0 | 1 |
+| relay-conformance-timeout | feature | 16 | 6 | 0 | 1 |
+| program-autonomy | process | 10 | 5 | 2 | 0 |
+
+## Stage 1: the per-item runaway check (C12)
+
+Removed:
+
+- `runaway_factor`, and the escalation and hold it drove in `wf next`, the
+  waiting count and `QUEUE.md`'s Needs Jeff;
+- `wf reestimate`, and the program item's first-runaway exception;
+- the step estimate at intake (`wf new -estimate-steps`, `-estimate-runs`),
+  its size guide, and the estimate columns of `wf status` and `QUEUE.md`;
+- FLOW-13's work budget and its counting exceptions, the digest's runaway
+  entry, and "raise an estimate only on Jeff's word".
+
+Kept: the per-run step caps (`run_budget`, `native_budget`), the escalation
+on a third return to Design, and `budget.spent`, which the digest reports in
+one line and nothing compares. A queue file that carries an estimate and a
+`config.yaml` that carries `runaway_factor` still load.
+
+Evidence, from the queue files and digests of 2026-10-28 to 2026-11-30:
+
+- No firing caught a runaway. Eight items were flagged; all were at or near
+  done (four waited only on human steps, under a runs trigger since removed;
+  the other four had only `f6-open-pr`, a merge confirmation or Close left).
+- Every firing, and about six raises made ahead of one, ended with the
+  number raised and no work stopped or re-scoped.
+- The intake guide said 7 to 9 steps for a small feature, below the step
+  template's own 11 to 12: all 13 features first estimated at 9 or fewer
+  overspent.
+- The one loop the record holds, jks-test-skip-without-jdk's
+  `f3-implement-r2` released twice at head `216ce36` on the same failing
+  check, was not caught by the estimate (the flag came later, with only the
+  merge confirmation left). An agent noticed it and raised a question.
+
+Replaced by a stall detector: when two claims of a step in a row end in a
+release by an unattended worker, or a failed done-when under its lease, with
+the item's branch head unchanged, `wf release` or `wf done` raises a blocking
+question naming what failed, and the step waits for its answer. The only
+state is the head each `released` or `failed` history line now names. A
+release or failure at a head `wf` cannot read (no branch yet, a missing
+checkout) is not counted, and neither is a session's bulk release
+(`wf release -session`, `-stale`). The claim that stalled is not counted
+again, so the answer gives the step two tries. Both tries can fall in one
+run: `wf next` offers a released step again to the run that released it.
+
+## Stage 1: rule-change clearance, tooling fixes, the no-design check (C14 a, c, d)
+
+Removed:
+
+- the automated rule-change clearance: the "rule changes cleared (FLOW-14)"
+  check at the Implement, Review, Publish and refresh done-when and as merge
+  gate point 9, the `rule change <ID> approved at <sha>` lines and the code
+  that matched them, and the classification of a branch's paths at its merge
+  base;
+- the merge-base tier-1 comparison: `tools/workflow/enforcement-check.sh`,
+  `make enforcement`, `wf drops` and CI's "main's enforcement" step;
+- the `no-design` label, CI's `labeled` and `unlabeled` triggers, and
+  `wf sync-shape` with CI's program sync step.
+
+Changed:
+
+- tier 1's "code changed and no design is in the diff" (FLOW-01) is a hint and
+  fails nothing; `-no-design` still silences it;
+- FLOW-14 gains a route: a tested bug fix to `tools/workflow/`, `tools/tier1/`,
+  the native wrapper or a skill, one that makes a check more correct or more
+  lenient on an observed false block, is an ordinary PR with one fresh-context
+  review of its diff. A change to what the merge gate, the release gate, the
+  autonomous merge, the native push and tag scripts or the FLOW-18 check
+  accepts keeps a design and a review;
+- a PR that touches a rule file says so in its body, and FLOW-14 carries the
+  brake on new self-policing text.
+
+Kept: `rule_changes` in a design's front-matter, its approval by name in the
+design review, the Plan gate's comparison with the approved design, and the
+refusal of a program sync whose resolution edits a rule or machinery path
+(`wf sync-program -head`). An older design's `rule change <ID> approved at
+<sha>` lines are read past.
+
+Evidence, from both verifiers of the audit:
+
+- The clearance never stopped an unapproved rule edit: no hit in 50 digests,
+  82 queue files or any review report, where every clearance line is `ok`.
+- Its false blocks: jks-test-skip-without-jdk, finished at `216ce36`, held
+  about 2.3 days on a `needs:` line; driver-contract's Review failed on a
+  `wf drops` defect of main's; and an attended session recorded a TEST-02
+  approval Jeff did not mean, to get past it. Its repairs were #105 (561
+  design lines), #133 and #145 (+1,361 lines).
+- Seven of the ten failed tier-1 CI runs outside tier 1's own branch were the
+  FLOW-01 no-design check, all on hand-made fix, chore, spike or sync PRs,
+  none on a loop feature branch. All seven PRs labelled `no-design` merged.
+- About 24 of the 47 process items were small tool or wording fixes of 4 to
+  5 steps, with designs of 100 to 700 lines (493 for +60/-13 of shell in
+  #155, 710 for +26 skill lines in #162).
+- The diff review stays because it is what caught the two recorded tooling
+  defects that failed open (program-north-star: merge gate point 5, and a
+  skill that allowed deleting a remote branch).
+
+## Stage 1: a merged pull request is GitHub's answer (C14 b)
+
+Removed: every proof of a merge from git history. `wf` no longer looks for a
+commit on the trunk whose subject names the pull request, compares trees, or
+replays a squash with `git merge-tree --merge-base`; FLOW-16's paragraph
+describing those proofs went with them. CONTRIBUTING.md's git floor for
+`wf` drops from 2.40 to 2.38, which `git merge-tree --write-tree` needs.
+
+Now: a pull request is merged when `GET repos/{owner}/{repo}/pulls/{N}`
+reports `merged: true`, and its `merge_commit_sha` is what the queue records.
+A read that fails is not merged, and every check runs as before. Once the
+pull request is merged, the item's earlier done-when checks in that
+repository report the merge and pass, as #163 arranged; #163 asked GitHub
+only after the git proofs held, and this asks GitHub alone.
+
+Kept, as both verifiers required: at the merge step, each head of the branch
+still around, on the remote (one `git ls-remote`) and in the checkout, is
+compared with the head the pull request merged, from the same response. A
+head that is that commit or an older one of it is reported safe to delete;
+any other fails the step and names the commits a deletion would lose. A
+remote that cannot be read fails the step too, and is not read as a branch
+that is gone.
+
+Also kept: the trial merges of the program sync and of the area check, which
+use `git merge-tree` to answer a different question.
+
+Evidence, from the audit's verifiers and `wf rounds`:
+
+- Five process items patched merged-proof edge cases, each after a merge
+  Jeff had already made: wf-merged-counts-as-pushed (4 steps),
+  wf-squash-merged-pr (4), wf-squash-after-base-moved (5),
+  release-gate-squash-trailers (5) and loop-merged-pr-progress (in flight).
+  The first three record hand-advances for #78, #79, #90 and #104. The audit
+  notes that release-gate-squash-trailers also fixed a real defect, release
+  trailers lost in a squash.
+- The proofs' one real catch: 13 seconds after #107 merged, a publish agent
+  pushed `82cc0ef` and re-created the branch with a commit not on `main`.
+  The head comparison still catches that case.
+
+## Stage 1: standing frictions (C16 a, c, e)
+
+Removed: `lll` and `gocyclo` on `_test.go` files, the `auto-tidy` workflow,
+and the intake skill's paragraph that worked around wf's flag parsing.
+
+Now:
+
+- Both linters stay on non-test code at the same limits (99 columns, 15).
+  `make fmt` also runs `golangci-lint fmt -E golines`, which wraps a non-test
+  line over 99 columns.
+- `wf` reads a flag wherever it stands. A word that is not a flag fails the
+  command and names the word; only `wf commit` takes such words, its paths.
+- CI's `tidy` job is the one check of `go mod tidy`.
+
+Evidence, from the audit's verifiers:
+
+- About 31 lint-only fix-up commits in 17 of about 40 feature PRs (#115 to
+  #163), about 17 of them naming tests; none is credited with a defect.
+  Splits of production functions that `gocyclo` forced stay.
+- `auto-tidy` failed 44 of 44 scheduled runs since 2026-02-02, each at
+  `make lint` with exit 127, before the step that commits.
+- `wf` stopped reading flags at the first word that was not one and said
+  nothing, so a `-hold` or `-urgent` after an unquoted value was dropped.
+
+Not in the repository: the cloud environment's `golangci-lint` is built with
+go1.25 and refuses this module (go 1.26.3), as on 2026-12-01. The fix is one
+line in the environment's setup script, the `go install` of CI's `lint` job
+with `GOTOOLCHAIN` set to the module's Go.
+
+## Stage 1: the program rule in its own file; one home per rule (C13 b, d)
+
+Moved: FLOW-20, FLOW-08's merge gate and program sync, and the program
+clauses of FLOW-03, FLOW-04, FLOW-05, FLOW-06, FLOW-07, FLOW-14 and FLOW-19,
+from `process.md` to [`program.md`](./program.md). The rule text and the gate's
+points are moved as written; nothing a program item is held to is dropped.
+`process.md` keeps one sentence that says who reads `program.md`, and one in
+FLOW-08 that names the gate.
+
+Removed:
+
+- the native commit-and-push paragraph from the six `wf-*.md` agents, the
+  same seven lines in each. The `workflow-native` skill has it and now tells
+  the agent it dispatches.
+- FLOW-17's account of how the native tag and push scripts work. The
+  `workflow-native` skill, the scripts, their tests and
+  `settings.native.json`'s denies hold it.
+- in `wf-publish.md`, the second copy of the cancelled-job sentence, the
+  second and third statements of one loop merge at a time, and the program
+  clause on CI repair.
+- "while FLOW-20 stands" and bare `(FLOW-20)` citations in the agents and
+  skills where they restated the rule. Each file that acts differently on a
+  program item names `program.md` once.
+
+Kept: FLOW-11's cancelled-job paragraph, which no code enforces and which
+has an incident (2026-11-23) and a use (2026-11-30).
+
+Sizes, lines / words:
+
+| File | Before | After |
+|---|---|---|
+| `process.md` | 1,291 / 12,307 | 971 / 8,824 |
+| `program.md` | none | 327 / 3,365 |
+| `wf-design.md` | 130 / 1,298 | 122 / 1,235 |
+| `wf-guide.md` | 34 / 289 | 26 / 232 |
+| `wf-implement.md` | 50 / 437 | 42 / 380 |
+| `wf-plan.md` | 54 / 524 | 46 / 462 |
+| `wf-publish.md` | 198 / 2,120 | 188 / 2,003 |
+| `wf-review.md` | 179 / 1,802 | 172 / 1,746 |
+| `workflow-human` | 231 / 2,306 | 232 / 2,303 |
+| `workflow-intake` | 178 / 1,701 | 178 / 1,706 |
+| `workflow-native` | 341 / 3,034 | 340 / 3,029 |
+| `workflow-tick` | 400 / 3,574 | 400 / 3,564 |
+
+Evidence, from the audit's verifiers: FLOW-20 was 243 lines and about 2,560
+words of `process.md`, a fifth of it, and 34 lines outside the rule named
+it; the native-push paragraph was byte-identical in six agent files. This
+lowers reading and amendment cost. Nothing shows it lowers review rounds.
+
+## Stage 1: summary
+
+Removed:
+
+- the per-item runaway check, `wf reestimate`, the intake estimate and
+  FLOW-13's work budget, with the `re-estimate` record kind;
+- the automated rule-change clearance, merge gate point 9 (the gate keeps
+  its numbers: 10 is still 10), `enforcement-check.sh`, `make enforcement`,
+  `wf drops`, the `no-design` label and `wf sync-shape`;
+- every proof of a merge from git history;
+- `auto-tidy.yml`, `lll` and `gocyclo` on test files, and the intake
+  skill's flag-order workaround;
+- the native-push paragraph in six agents, FLOW-17's account of the native
+  scripts, and FLOW-20 from `process.md`.
+
+In their place: the stall detector; one sentence in a PR body when it
+touches a rule file; FLOW-14's ordinary-PR route for a tested tooling fix;
+GitHub's `merged` with the head comparison before a branch is deleted;
+`make fmt` wrapping long lines; flags read anywhere on a `wf` command line;
+`program.md`; and `wf rounds`, which gives the baseline above and the same
+numbers after each stage.
+
+For Jeff, on the `workflow` branch (none is needed for `wf` to run; old
+keys and fields are read past):
+
+- `config.yaml`: delete the `runaway_factor` line.
+- `README.md`: delete `runaway_factor` from the `config.yaml` row and the
+  sample; change the `budget:` comment to say `spent` is reported and
+  nothing compares it, and drop `estimate` from the sample; drop
+  `re-estimate` and `wf reestimate` from the records section and the
+  command list; change "an open blocking question or a spent runaway
+  budget" to "an open blocking question"; add `wf rounds` to the command
+  list.
+- Queue files: nothing. `budget.estimate` may stay or go.
+
+For Jeff, in the environment and on GitHub:
+
+- the cloud environment's setup script installs `golangci-lint` v2.6.2
+  built with the module's Go (`GOTOOLCHAIN=go1.26.3 go install
+  github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.6.2`); the
+  installed 2.5.0, built with go1.25, refuses the module, and `make fmt`
+  now needs it;
+- delete the `no-design` label from the repository, and `auto-tidy` from
+  the branch protection's required checks if it is listed there;
+- a native machine that keeps a built `dist/wf` rebuilds it from `main`
+  after the merge: an older `wf` still applies the removed checks.
+
+Left for Jeff to decide: whether CI should print, without failing, the
+changed files under `docs/development/`, `tools/tier1/`,
+`tools/workflow/check/` and `.claude/`. Both verifiers of the audit asked
+for it; stage 1 added nothing mechanical in the clearance's place.
+
+Left for stage 2 (authority and routing): `rule_changes` in a design and
+its approval by name, the Plan gate's comparison with the approved design,
+the sync's refusal of a resolution that edits a rule or machinery path
+(so the profile's `rules.paths`, `machinery` and `rule_jobs` stay), who may
+merge what, and the hold. Left for stage 3 (phases and the state machine):
+the phases and their steps, the step templates, the refresh and merge
+steps, and the queue file's shape.

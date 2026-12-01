@@ -117,7 +117,7 @@ func TestNoDesignInDiff(t *testing.T) {
 		}
 		for _, f := range got {
 			bad := f.Rule != "FLOW-01" || f.File != "relay/x.go"
-			if bad || f.Severity != report.Must {
+			if bad || f.Severity != report.Hint {
 				t.Errorf("%s: finding %+v", tc.name, f)
 			}
 		}

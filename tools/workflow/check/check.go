@@ -5,7 +5,6 @@ package check
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -77,14 +76,12 @@ func Phase(env Env, f *queue.Feature) []Result {
 		c.each(c.onBranchHead)
 		c.each(c.fastGate)
 		c.each(func() { c.referenceDocs("UX-01 reference docs updated", false) })
-		c.each(c.ruleClearance)
 		c.declaredStill()
 		c.each(c.insideAreas)
 	case 4:
 		c.each(c.onBranchHead)
 		c.each(c.fastGate)
 		c.tier2Report()
-		c.each(c.ruleClearance)
 		c.declaredStill()
 		c.each(c.insideAreas)
 		c.each(c.trialMerge)
@@ -101,7 +98,6 @@ func Phase(env Env, f *queue.Feature) []Result {
 			c.section(d, "Consolidation")
 		}
 		c.eachOther(c.consolidationNamesMain)
-		c.each(c.ruleClearance)
 		c.declaredStill()
 		c.each(c.insideAreas)
 		c.each(c.trialMerge)
@@ -127,22 +123,23 @@ func Review(env Env, f *queue.Feature) []Result {
 	return c.out
 }
 
-// Merged reports whether the human has merged the item's pull request, by
-// the merge step's own check (FLOW-08). wf stale asks it before it seeds a
-// refresh: the human may have merged since the last confirmation, and a
-// refresh pushed after that would bring a deleted branch back (FLOW-16).
+// Merged reports whether the human has merged the item's pull request, as
+// the queue records it or GitHub reports it (FLOW-08). wf stale asks it
+// before it seeds a refresh: the human may have merged since the last
+// confirmation, and a refresh pushed after that would bring a deleted branch
+// back (FLOW-16).
 func Merged(env Env, f *queue.Feature) bool {
 	c := newChecker(env, f)
 	if !c.ready() {
 		return false
 	}
-	c.merged()
-	return OK(c.out)
+	sha, _ := c.mergedAt()
+	return sha != ""
 }
 
 // MergedFirst runs the done-when check of an f6-merged-<n>: the pull
 // request of the item's n-th work entry, counted from 1, is merged into that
-// repository's trunk, by the merge step's proofs (FLOW-08).
+// repository's trunk, as GitHub reports it (FLOW-08).
 func MergedFirst(env Env, f *queue.Feature, n int) []Result {
 	c := newChecker(env, f)
 	if !c.ready() {
@@ -164,9 +161,8 @@ func MergedFirst(env Env, f *queue.Feature, n int) []Result {
 
 // Refresh runs the done-when check of a refresh step (FLOW-10): the branch
 // contains current main and is pushed, and what Publish's gate checks holds
-// again on the branch with main merged: the consolidation entry, the
-// rule-change clearance, the queue equal to the design and the diff inside
-// the areas. The archive and the PR's CI are
+// again on the branch with main merged: the consolidation entry, the queue
+// equal to the design and the diff inside the areas. The archive and the PR's CI are
 // checked only when a PR is recorded: a feature refreshed in Publish opens
 // its PR afterwards, at f6-open-pr. A process item has no consolidation pass
 // to record. A repository whose pull request has merged meanwhile is not
@@ -185,7 +181,6 @@ func Refresh(env Env, f *queue.Feature) []Result {
 	hasPR := f.PR != nil && f.PR.Number > 0
 	if f.Round != "process" {
 		c.each(c.consolidationNamesMain)
-		c.each(c.ruleClearance)
 		if homeMerged == "" {
 			c.declaredStill()
 		}
@@ -232,8 +227,7 @@ func (c *checker) consolidationNamesMain() {
 }
 
 // process runs a process item's done-when checks: x1 design written and
-// reviewed, x2 archived on the pushed branch with its PR green (the FLOW-14
-// clearance reports it exempt), x3 merged by a human, x4 closed.
+// reviewed, x2 archived on the pushed branch with its PR green, x3 merged by a human, x4 closed.
 func (c *checker) process() {
 	flow20 := c.state().Config.HasProgramTrunk() || c.f.DesignReview == "process-test"
 	switch c.f.Phase {
@@ -256,7 +250,6 @@ func (c *checker) process() {
 			c.approvalDelta()
 		}
 		c.pushed()
-		c.each(c.ruleClearance)
 		c.archivedOn(c.f.Branch)
 		c.prGreen()
 	case 3:
@@ -382,12 +375,21 @@ func (c *checker) remoteHeadIn(repo, branch string) (string, error) {
 	return strings.Fields(out)[0], nil
 }
 
-func (c *checker) remoteHead(branch string) string {
+// remoteRef returns the commit of branch on the remote of the repository
+// being checked, "" when the branch is not there.
+func (c *checker) remoteRef(branch string) (string, error) {
 	out, err := c.git("ls-remote", "--heads", "origin", "refs/heads/"+branch)
 	if err != nil || out == "" {
-		return ""
+		return "", err
 	}
-	return strings.Fields(out)[0]
+	return strings.Fields(out)[0], nil
+}
+
+// remoteHead is remoteRef for a check that fails on "": a remote that
+// cannot be read is a branch not found.
+func (c *checker) remoteHead(branch string) string {
+	sha, _ := c.remoteRef(branch)
+	return sha
 }
 
 func (c *checker) branchOnRemote() {
@@ -598,16 +600,12 @@ func (c *checker) prGreen() {
 		"the commit pr.head records (FLOW-08)", *pr, c.f.Branch, orNone(head))
 }
 
-// merged confirms the human's merge (FLOW-08). Each branch head still
-// around, local or remote, must be contained in the trunk, or, for a
-// squash merge, the trunk must carry a commit naming the PR whose tree is
-// the head's tree, or which merging the head onto its parent writes
-// (FLOW-16; see refMerged). Once GitHub has deleted the branch, the PR's
-// commit on the trunk alone is the proof. Each repository the item has a
-// branch in is checked against its own trunk (FLOW-08).
+// merged confirms the human's merge (FLOW-08): GitHub reports the item's
+// pull request merged in the repository being checked. Before the branch is
+// deleted, each head of it still around must be the head that merged
+// (FLOW-16, headMerged).
 func (c *checker) merged() {
 	const name = "merged (FLOW-08)"
-	var prCommits []string
 	pr := c.pr()
 	if c.at != c.home && pr == nil {
 		// A repository whose branch added nothing got no pull request.
@@ -617,75 +615,90 @@ func (c *checker) merged() {
 			return
 		}
 	}
-	if pr != nil && pr.Number > 0 {
-		prCommits = c.prCommits(pr.Number)
+	if pr == nil || pr.Number == 0 {
+		c.add(name, false, "no PR recorded for %s in %s", c.f.Branch, c.at.name)
+		return
 	}
-	var infos []string
-	for _, ref := range []string{"refs/heads/" + c.f.Branch,
-		"refs/remotes/origin/" + c.f.Branch} {
-		if _, err := c.git("rev-parse", "--verify", "--quiet", ref); err != nil {
+	view, err := c.env.github().Merged(c.at.name, pr.Number)
+	if err != nil {
+		c.add(name, false, "PR #%d: %v", pr.Number, err)
+		return
+	}
+	c.add(name, view.Merged, "GitHub reports PR #%d merged: %t", pr.Number, view.Merged)
+	if !view.Merged {
+		return
+	}
+	c.headMerged(pr.Number, view.Head)
+}
+
+// headMerged is the check before a merged branch is deleted (FLOW-16): the
+// branch's head on the remote (one git ls-remote) and in the checkout, where
+// each is still around, is the head the pull request merged, or an older
+// commit of it. A head that holds anything else, a push after the merge for
+// one, fails and names the commits a deletion would lose, for the human.
+func (c *checker) headMerged(number int, head string) {
+	const name = "branch head is the PR's merged head (FLOW-16)"
+	remote, err := c.remoteRef(c.f.Branch)
+	if err != nil {
+		c.add(name, false, "could not read origin/%s: %v", c.f.Branch, err)
+		return
+	}
+	local, _ := c.git("rev-parse", "--verify", "--quiet", "refs/heads/"+c.f.Branch)
+	var kept, off []string
+	for _, ref := range []struct{ name, sha string }{
+		{"origin/" + c.f.Branch, remote}, {c.f.Branch, local},
+	} {
+		if ref.sha == "" {
 			continue
 		}
-		info, ok := c.refMerged(ref, prCommits)
-		if !ok {
-			c.add(name, false, "%s", info)
-			return
+		if ref.sha == head || c.ancestor(number, ref.sha, head) {
+			kept = append(kept, ref.name+" "+short(ref.sha))
+			continue
 		}
-		infos = append(infos, info)
+		extra, _ := c.git("log", "--format=%h %s", head+".."+ref.sha)
+		off = append(off, fmt.Sprintf("%s is at %s, with commits the PR did not merge: %s",
+			ref.name, short(ref.sha), orNone(strings.ReplaceAll(extra, "\n", "; "))))
 	}
-	if len(infos) > 0 {
-		c.add(name, true, "%s", strings.Join(infos, "; "))
-		c.at.merge = c.mergeCommit(prCommits)
-		return
+	switch {
+	case len(off) > 0:
+		c.add(name, false, "PR #%d merged head %s; %s; a human compares before the "+
+			"branch is deleted", number, short(head), strings.Join(off, "; "))
+	case len(kept) > 0:
+		c.add(name, true, "PR #%d merged head %s; safe to delete: %s", number, short(head),
+			strings.Join(kept, ", "))
 	}
+}
+
+// ancestor reports whether sha is an ancestor of the pull request's head.
+// A checkout that never fetched that head reads it from the host's
+// refs/pull/<number>/head first.
+func (c *checker) ancestor(number int, sha, head string) bool {
+	if _, err := c.git("cat-file", "-e", head+"^{commit}"); err != nil {
+		pull := fmt.Sprintf("refs/pull/%d/head", number)
+		_, _ = c.git("fetch", "--quiet", "origin", pull)
+	}
+	_, err := c.git("merge-base", "--is-ancestor", sha, head)
+	return err == nil
+}
+
+// prMerge is the merge commit of the item's pull request in the repository
+// being checked once GitHub reports it merged; else "". A repository with no
+// pull request, or a read of GitHub that fails, is not merged (fail closed).
+func (c *checker) prMerge() string {
+	pr := c.pr()
 	if pr == nil || pr.Number == 0 {
-		c.add(name, false, "no %s branch and no PR recorded", c.f.Branch)
-		return
+		return ""
 	}
-	c.add(name, len(prCommits) > 0, "PR #%d on %s: %s", pr.Number, c.trunk(),
-		firstLine(strings.Join(prCommits, "\n")))
-	if len(prCommits) > 0 {
-		c.at.merge = c.mergeCommit(prCommits)
+	view, err := c.env.github().Merged(c.at.name, pr.Number)
+	if err != nil || !view.Merged {
+		return ""
 	}
-}
-
-// prCommits are the trunk's commits whose subject names pull request
-// number as GitHub writes it, "%h %s" each: a merge commit's subject starts
-// "Merge pull request #N ", a squash's ends "(#N)". A mention in a
-// message's body, or elsewhere in a subject, does not count: git log --grep
-// matches any line, so it only narrows what the subject is read from.
-func (c *checker) prCommits(number int) []string {
-	out, _ := c.git("log", c.trunk(), "--format=%h %s", "-E",
-		fmt.Sprintf("--grep=(Merge pull request |\\()#%d([^0-9]|$)", number))
-	if out == "" {
-		return nil
-	}
-	subject := regexp.MustCompile(fmt.Sprintf(`^(Merge pull request #%d( |$)|.*\(#%d\)$)`,
-		number, number))
-	var commits []string
-	for _, l := range strings.Split(out, "\n") {
-		if _, s, _ := strings.Cut(l, " "); subject.MatchString(s) {
-			commits = append(commits, l)
-		}
-	}
-	return commits
-}
-
-// mergeCommit is the commit a confirmed merge is recorded by: the PR's
-// commit on the trunk, or else the trunk's head, which contains the branch.
-func (c *checker) mergeCommit(prCommits []string) string {
-	rev := c.trunk()
-	if len(prCommits) > 0 {
-		rev = strings.Fields(prCommits[0])[0]
-	}
-	sha, _ := c.git("rev-parse", rev+"^{commit}")
-	return sha
+	return view.Commit
 }
 
 // WorkMerges returns, for each of the item's work entries in order, the
 // merge commit to record as the entry's merged (FLOW-08): the one the queue
-// records, else the one confirmedMerge confirms in that repository, else ""
-// (D3 of docs/design/loop-merged-pr-progress.md).
+// records, else the one GitHub reports in that repository, else "".
 func WorkMerges(env Env, f *queue.Feature) []string {
 	c := newChecker(env, f)
 	out := make([]string, len(f.Work))
@@ -697,185 +710,21 @@ func WorkMerges(env Env, f *queue.Feature) []string {
 			continue
 		}
 		c.at = r
-		if out[i] = c.recordedMerge(); out[i] == "" {
-			out[i] = c.confirmedMerge()
-		}
+		out[i], _ = c.mergedAt()
 	}
 	return out
 }
 
 // HomeMerge returns the merge commit to record as the item's pr.merged
-// (FLOW-08): the one the queue records, else the one confirmedMerge confirms
-// in its home repository, a rebase or fast-forward merge included, else ""
-// (D3 of docs/design/loop-merged-pr-progress.md).
+// (FLOW-08): the one the queue records, else the one GitHub reports for its
+// pull request, else "".
 func HomeMerge(env Env, f *queue.Feature) string {
 	c := newChecker(env, f)
-	if f.PR == nil || f.PR.Number == 0 || !c.ready() {
+	if !c.ready() {
 		return ""
 	}
-	if f.PR.Merged != "" {
-		return f.PR.Merged
-	}
-	return c.confirmedMerge()
-}
-
-// confirmedMerge is the merge commit of the item's pull request in the
-// repository being checked once both the merge step's proofs hold (merged)
-// and GitHub's merged field for that pull request is true; else "". The
-// local refs alone never confirm one: a stale branch ref the trunk contains
-// passes the proofs while its pull request is still open. A repository with
-// no pull request, or a read of GitHub that fails, confirms nothing (fail
-// closed). It leaves the repository's merge unset when it confirms nothing.
-func (c *checker) confirmedMerge() string {
-	r := c.at
-	pr := c.pr()
-	if pr == nil || pr.Number == 0 {
-		return ""
-	}
-	probe := &checker{env: c.env, f: c.f, home: c.home, at: r, others: c.others}
-	probe.merged()
-	merge := r.merge
-	r.merge = ""
-	if !OK(probe.out) || merge == "" {
-		return ""
-	}
-	if ok, err := c.env.github().Merged(r.name, pr.Number); err != nil || !ok {
-		return ""
-	}
-	r.merge = merge
-	return merge
-}
-
-// refMerged reports whether ref is on the trunk, by the first of three
-// proofs that holds: ref is an ancestor of it; a commit in prCommits has
-// ref's tree; or merging ref onto the parent of a one-parent commit C in
-// prCommits writes C's tree (mergeTreeProof). The last proof covers a squash
-// made after main moved, whose tree also holds main's new commits (the
-// GLOBAL-11 fallback named in docs/design/wf-squash-after-base-moved.md), and
-// a ref older than the head that merged (Decision 23 of
-// docs/design/loop-parallel.md). Each proof is what makes deleting a squashed
-// branch safe: a head pushed past the squash, or a ref that puts a line
-// elsewhere, writes a different tree.
-func (c *checker) refMerged(ref string, prCommits []string) (string, bool) {
-	if _, err := c.git("merge-base", "--is-ancestor", ref, c.trunk()); err == nil {
-		return ref + " is contained in " + c.trunk(), true
-	}
-	if len(prCommits) == 0 {
-		return ref + " is not contained in " + c.trunk() + " and no PR commit is on it",
-			false
-	}
-	tree, _ := c.git("rev-parse", ref+"^{tree}")
-	for _, line := range prCommits {
-		sha := strings.Fields(line)[0]
-		pt, _ := c.git("rev-parse", sha+"^{tree}")
-		if pt != "" && pt == tree {
-			return fmt.Sprintf("%s squash-merged as %s (tree %s)", ref, line,
-				short(tree)), true
-		}
-	}
-	var seen []string
-	for _, line := range prCommits {
-		sha := strings.Fields(line)[0]
-		info, ok := c.mergeTreeProof(ref, sha)
-		if ok {
-			return fmt.Sprintf("%s squash-merged as %s after main moved (%s)",
-				ref, sha, info), true
-		}
-		seen = append(seen, info)
-	}
-	drop := "git branch -D " + c.f.Branch
-	if c.remoteHead(c.f.Branch) == "" {
-		drop += "; git update-ref -d refs/remotes/origin/" + c.f.Branch
-	}
-	return fmt.Sprintf("%s (tree %s) is not contained in %s, and no PR commit "+
-		"has its tree or is its merge: %s; after comparing, a human may delete: %s",
-		ref, short(tree), c.trunk(), strings.Join(seen, ", "), drop), false
-}
-
-// mergeTreeProof reports whether PR commit sha has one parent and merging ref
-// onto that parent, from ref's single merge base B with it, writes exactly
-// sha's tree: `git merge-tree --write-tree --merge-base=B sha^ ref`. The merge
-// replays what ref adds where it adds it, so a ref holding anything sha does
-// not, or a line somewhere else, writes another tree. With no merge base or
-// several, the proof does not hold: a chosen base would be a guess
-// (GLOBAL-10). Its text names every value compared, or why sha was not
-// compared, and the command, so that a human can repeat it at the escalation.
-func (c *checker) mergeTreeProof(ref, sha string) (string, bool) {
-	pt, _ := c.git("rev-parse", sha+"^{tree}")
-	desc := fmt.Sprintf("%s tree %s", sha, short(pt))
-	parents, _ := c.git("rev-list", "--parents", "-n", "1", sha)
-	if n := len(strings.Fields(parents)) - 1; n != 1 {
-		return fmt.Sprintf("%s (%d parents, not compared)", desc, n), false
-	}
-	bases, _ := c.git("merge-base", "--all", ref, sha+"^")
-	switch b := strings.Fields(bases); len(b) {
-	case 0:
-		return desc + ", no merge base with " + sha + "^", false
-	case 1:
-	default:
-		for i := range b {
-			b[i] = short(b[i])
-		}
-		return fmt.Sprintf("%s, merge bases %s", desc, strings.Join(b, ", ")), false
-	}
-	base := strings.TrimSpace(bases)
-	repeat := fmt.Sprintf("git merge-tree --write-tree --merge-base=%s %s^ %s",
-		short(base), sha, ref)
-	args := append(c.textMergeOnly(), "merge-tree", "--write-tree", "--no-messages",
-		"--merge-base="+base, sha+"^", ref)
-	cmd := exec.Command("git", args...)
-	cmd.Dir = c.dir()
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	got := firstLine(strings.TrimSpace(string(out)))
-	var exit *exec.ExitError
-	switch {
-	case err == nil && got != "" && got == pt:
-		return fmt.Sprintf("merged onto %s^ from base %s writes tree %s", sha,
-			short(base), short(pt)), true
-	case err == nil:
-		return fmt.Sprintf("%s, base %s, the merge writes tree %s (repeat: %s)", desc,
-			short(base), short(orNone(got)), repeat), false
-	case errors.As(err, &exit) && exit.ExitCode() == 1:
-		return fmt.Sprintf("%s, base %s, the merge conflicts (repeat: %s)", desc,
-			short(base), repeat), false
-	}
-	version, _ := c.git("version")
-	return fmt.Sprintf("%s, base %s, not compared: %s could not run (%v: %s); "+
-		"--merge-base needs git 2.40 or later, and this is %s", desc, short(base),
-		repeat, err, firstLine(strings.TrimSpace(stderr.String())), orNone(version)), false
-}
-
-// textMerge is the merge driver the trial merge gives every driver name: git
-// merge-file is git's own three-way text merge, writes the result to %A and
-// exits non-zero on a conflict, as a driver must.
-const textMerge = "git merge-file -q %A %O %B"
-
-// textMergeOnly returns the -c options that make the trial merge git's text
-// merge of every file, whatever an attribute or the config says. A merge
-// attribute can come from the checkout's .gitattributes, from the ref's or
-// C^'s tree, from info/attributes or from the global attributes file, and a
-// driver such as union resolves a conflict by keeping both sides' or one
-// side's lines: the trial merge would then write C's tree although the ref
-// changed a line C does not have (F-P1 of the implementation's review). So
-// the built-in union, every driver the config defines, and merge.default are
-// all made the text merge, and no file is renormalized. A file whose
-// attribute is binary, or -merge, still conflicts, which refuses the proof:
-// the safe side. Overriding the driver works on every git the proof runs on,
-// where reading no attributes (--attr-source) needs git 2.41 and leaves
-// info/attributes read.
-func (c *checker) textMergeOnly() []string {
-	opts := []string{"-c", "merge.renormalize=false", "-c", "merge.default=text",
-		"-c", "merge.union.driver=" + textMerge}
-	defined, _ := c.git("config", "--name-only", "--get-regexp", `^merge\..*\.driver$`)
-	for _, key := range strings.Fields(defined) {
-		if strings.EqualFold(key, "merge.union.driver") {
-			continue
-		}
-		opts = append(opts, "-c", key+"="+textMerge)
-	}
-	return opts
+	sha, _ := c.mergedAt()
+	return sha
 }
 
 func orNone(id string) string {
@@ -898,12 +747,11 @@ func short(sha string) string {
 // them (FLOW-08); what remains is that the design landed archived (FLOW-12).
 // It reports nothing and returns false while the PR is not merged.
 func (c *checker) mergedEarly() bool {
-	probe := &checker{env: c.env, f: c.f, home: c.home, at: c.home, others: c.others}
-	probe.merged()
-	if !OK(probe.out) {
+	sha, how := c.mergedAt()
+	if sha == "" {
 		return false
 	}
-	c.out = append(c.out, probe.out...)
+	c.add("merged (FLOW-08)", true, "merged at %s (%s)", short(sha), how)
 	c.archivedOn(c.trunk())
 	return true
 }
@@ -925,9 +773,9 @@ func (c *checker) archivedOn(rev string) {
 // closed is Close's done-when: merged, archived on the home's trunk, and the
 // branch gone from the remote (the host deletes it on merge) and from the
 // checkout, in each repository the item has a branch in (FLOW-16). The
-// home's merge the queue records (pr.merged) is read, not proved again: it
-// passes when that commit is on the trunk; an unrecorded one is proved by
-// merged (D3 of docs/design/loop-merged-pr-progress.md).
+// home's merge the queue records (pr.merged) is read, not asked again: it
+// passes when that commit is on the trunk; an unrecorded one is read from
+// GitHub by merged.
 func (c *checker) closed() {
 	if sha := c.recordedMerge(); sha != "" {
 		_, err := c.git("merge-base", "--is-ancestor", sha, c.trunk())
@@ -943,9 +791,13 @@ func (c *checker) closed() {
 // branchGone checks that the item's branch is deleted on the remote and in
 // the checkout (FLOW-16).
 func (c *checker) branchGone() {
-	c.add("remote branch deleted (FLOW-16)", c.remoteHead(c.f.Branch) == "",
-		"origin/%s", c.f.Branch)
-	_, err := c.git("rev-parse", "--verify", "--quiet", "refs/heads/"+c.f.Branch)
+	remote, err := c.remoteRef(c.f.Branch)
+	if err != nil {
+		remote = err.Error()
+	}
+	c.add("remote branch deleted (FLOW-16)", remote == "", "origin/%s %s", c.f.Branch,
+		remote)
+	_, err = c.git("rev-parse", "--verify", "--quiet", "refs/heads/"+c.f.Branch)
 	c.add("local branch deleted (FLOW-16)", err != nil, "refs/heads/%s", c.f.Branch)
 }
 
@@ -1084,10 +936,8 @@ var keyOrder = []string{"feature", "status", "drivers", "seams", "surfaces",
 func (fm *Front) Problems(feature string, p *Profile) []string {
 	var impact []string
 	var values map[string][]string
-	var k classifier
 	if p != nil {
 		impact, values = p.Impact.Keys, p.Impact.Values
-		k = classifier{paths: p.Rules.Paths, machinery: p.Rules.Machinery}
 	}
 	required := func(k string) bool {
 		return slices.Contains(loopKeys, k) || slices.Contains(impact, k)
@@ -1117,7 +967,7 @@ func (fm *Front) Problems(feature string, p *Profile) []string {
 		}
 	}
 	out = append(out, fm.repoProblems()...)
-	return append(out, ruleChangeProblems(fm.RuleChanges, k)...)
+	return append(out, ruleChangeProblems(fm.RuleChanges)...)
 }
 
 // missing lists the required keys the front-matter lacks, in keyOrder and
@@ -1283,4 +1133,13 @@ func ptr(b *bool) string {
 		return "unset"
 	}
 	return fmt.Sprint(*b)
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }

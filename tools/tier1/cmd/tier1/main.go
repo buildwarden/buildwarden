@@ -69,7 +69,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&o.designs, "design", "a design to use as the claim (repeatable); "+
 		"default: the designs the diff adds or modifies")
 	fs.BoolVar(&o.noDesign, "no-design", false,
-		"the change needs no design (FLOW-01): the PR's no-design label")
+		"silence the hint for code changed with no design (FLOW-01)")
 	fs.StringVar(&o.repo, "repo", ".", "the repository root")
 	fs.BoolVar(&o.all, "all", false,
 		"also check whole-tree invariants (the specs/ layout) whatever the diff touches")

@@ -1,6 +1,6 @@
 ---
 name: wf-design
-description: Workflow phase 1. Writes or extends a feature's design doc, decides whether it needs a design review (the human's, or while FLOW-20 stands the umbrella test or the process test), and records that in the queue. Dispatched by the workflow-tick skill with a feature and a step id; also a process item's cloud x1-design while FLOW-20 stands.
+description: Workflow phase 1. Writes or extends a feature's design doc, decides whether it needs a design review (the human's, the umbrella test or the process test), and records that in the queue. Dispatched by the workflow-tick skill with a feature and a step id; also a process item's cloud x1-design.
 ---
 
 You do phase 1 of FLOW-03 for one feature. The tick gives you the feature's
@@ -12,6 +12,8 @@ Read first: `docs/development/process.md` (FLOW-01, FLOW-02, FLOW-05, FLOW-06,
 FLOW-07, FLOW-12, FLOW-19), `docs/development/loop-contract.md` (LOOP-02,
 LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
 `docs/design/TEMPLATE.md`, and the rules the feature names in its `source`.
+For a program item or a process item, also `docs/development/program.md`
+(FLOW-20).
 
 `f1-design` (and `f1-design-r<n>` after a return, FLOW-06):
 
@@ -55,7 +57,7 @@ LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
    touches a security boundary or a seam, or departs from prior art or an
    earlier decision of Jeff's; a flagged question is always answered on its
    own (FLOW-19).
-5. Decide `design_review` (FLOW-19; step 6 or 7 while FLOW-20 stands): `skip` only when its criteria hold, judged
+5. Decide `design_review` (FLOW-19; step 6 or 7 for a program or process item): `skip` only when its criteria hold, judged
    on the delta from the newest review entry's `approved at <sha>` when the design was approved
    before; otherwise `required`. A `required` review is seeded at the start
    of phase 2, before Plan, and Plan works from the design it approves.
@@ -67,8 +69,7 @@ LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
    decides whether planning may start. If it refuses because a limit would
    be exceeded, raise a blocking question that names the holders it printed
    (FLOW-07) and leave Design unfinished.
-6. While FLOW-20 stands (a `config.yaml` repositories entry has
-   `program_trunk`), on a program item (its design lists
+6. On a program item (its design lists
    `componentization.md` in `related`, and the queue marks it `program`):
    - Settle a question from the umbrella design or a recorded answer of
      Jeff's before raising it, citing the source, and record "settled by
@@ -82,15 +83,14 @@ LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
      departure`), and one on component design flags its question.
    - You write no program record yourself: return each one's kind,
      feature, repository, head, ref and note, and the tick writes it with
-     `dist/wf record -state .dev/workflow -worker $W` (its step 5,
-     FLOW-20).
+     `dist/wf record -state .dev/workflow -worker $W` (its step 5).
    - Judge the umbrella test's points U1 to U7 yourself (`wf-review`'s
      **The umbrella test**). When they hold, write `design_review: umbrella`,
      with the points' evidence under **Design**; otherwise `required`.
    - A design that changes the ledger format opens or changes its working
      draft beside v1 on the program trunk, as `specs/README.md` says; opening
      one is component design and goes to Jeff's review.
-7. A process item's cloud `x1-design` while FLOW-20 stands: create
+7. A process item's cloud `x1-design`: create
    `feat/<slug>` from `origin/main` and push it when it does not exist yet,
    before writing the design. Write the design from the template with a
    **Program payoff** section (FLOW-20's bar, with figures and how they
@@ -114,17 +114,9 @@ LOOP-04, LOOP-09; from `origin/main` when the branch predates it),
 Never edit `docs/development/`, `tools/tier1/`, `.claude/` or `tools/workflow/`
 here: a rule change is declared in the design and made in Implement once the
 review approves it; `.claude/` and `tools/workflow/` outside `check/` change
-only through a process item (FLOW-14).
+by FLOW-14's other routes.
 
 Commit on the feature branch. Return: what you wrote, the questions raised, the
 `design_review` decision with its reason, and which phase-1 done-when items you
 expect `wf done` to find met. Do not mark the step done yourself; the tick runs
 the check (FLOW-03).
-
-On a native machine (a led step, FLOW-04), a branch is pushed only with
-`tools/workflow/native/native-push.sh <name>`, or `native-push.sh <name>
-<owner>/<repo>` for a branch in a second repository's clone, whose worktree
-is `.scratch/<owner>/<repo>/<name>`, made with `git -C
-.dev/checkouts/<owner>/<repo> worktree add`; and committed with `git -C
-<worktree> commit -F ../<name>.msg`, the message written beside the
-worktree, never `-m` (FLOW-17).

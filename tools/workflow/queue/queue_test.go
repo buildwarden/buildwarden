@@ -314,7 +314,7 @@ func TestOrderFollowsPhaseChanges(t *testing.T) {
 	}
 }
 
-func TestLeasesAndRunaway(t *testing.T) {
+func TestLeases(t *testing.T) {
 	a := feature("a", 1, "in_progress")
 	s := state(a)
 	s.Claim(a, &a.Steps[0], "cloud/run-1", now)
@@ -330,18 +330,6 @@ func TestLeasesAndRunaway(t *testing.T) {
 	later := now.Add(3 * time.Hour)
 	if p, _ := s.Next("cloud/run-2", later); p == nil {
 		t.Fatal("expired lease not reclaimable")
-	}
-	a.Budget.Spent.Steps = 14
-	if !s.Runaway(a) {
-		t.Fatal("in-progress item at twice the estimate is not a runaway")
-	}
-	if got := next(t, s, "cloud/run-1"); got != "none" {
-		t.Fatalf("next = %q, want none at twice the estimate", got)
-	}
-	d := feature("d", 2, "done")
-	d.Budget.Spent.Steps = 30
-	if s.Runaway(d) {
-		t.Fatal("done item past the factor is a runaway")
 	}
 }
 

@@ -125,45 +125,6 @@ func TestProgramReturns(t *testing.T) {
 	}
 }
 
-// TestProgramRunaway: a program item's first runaway waits on no one and
-// is answered by the cloud's reestimate, recorded on the item; its second
-// is a runaway that waits on the human, and the cloud may not re-estimate it
-// again (FLOW-13, FLOW-20).
-func TestProgramRunaway(t *testing.T) {
-	p := toPhase("p", 1, 3)
-	p.Program = true
-	p.Budget.Spent.Steps = 14
-	s := programState(t, p)
-	if s.Runaway(p) || !s.NeedsReestimate(p) || len(s.WaitsOnHuman()) != 0 {
-		t.Fatalf("first runaway: runaway %v, needs %v", s.Runaway(p), s.NeedsReestimate(p))
-	}
-	if got := next(t, s, "cloud/run"); got != "p f3-implement" {
-		t.Fatalf("cloud next = %s: the first runaway holds no claim", got)
-	}
-	if err := s.Reestimate(p, "cloud/run", now); err != nil {
-		t.Fatal(err)
-	}
-	if p.Budget.Estimate.Steps != 14 || p.Reestimates() != 1 {
-		t.Fatalf("estimate %d, re-estimates %d", p.Budget.Estimate.Steps, p.Reestimates())
-	}
-	p.Budget.Spent.Steps = 28
-	if !s.Runaway(p) || s.NeedsReestimate(p) || len(s.WaitsOnHuman()) != 1 {
-		t.Fatal("the second runaway does not escalate")
-	}
-	if err := s.Reestimate(p, "cloud/run", now); err == nil {
-		t.Fatal("a second re-estimate by the cloud")
-	}
-	if err := s.Reestimate(p, "human/jeff", now); err != nil {
-		t.Fatalf("the human's re-estimate: %v", err)
-	}
-	f := toPhase("f", 2, 3)
-	f.Budget.Spent.Steps = 14
-	s = programState(t, f)
-	if !s.Runaway(f) || s.Reestimate(f, "cloud/run", now) == nil {
-		t.Fatal("a feature's runaway is not the human's")
-	}
-}
-
 // TestFailedP1Holds: a process item at its process test that already has a
 // question is held with the next free q<N>, resuming at the program's end,
 // and x2-implement needs the answer (FLOW-20).

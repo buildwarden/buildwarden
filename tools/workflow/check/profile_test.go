@@ -29,10 +29,9 @@ func TestProfileFileHere(t *testing.T) {
 		[]string{"none", "host-env", "env-relay", "env-beyond"}) {
 		t.Errorf("security_boundary values %v", p.Impact.Values)
 	}
-	// The pattern wf hard-coded before it read the profile (FLOW-14).
-	const was = `tier1|golangci-lint|tools/workflow|\bmake\s+(lint|enforcement)\b`
-	if p.Rules.RuleJobs != was {
-		t.Errorf("rule_jobs %q, was %q", p.Rules.RuleJobs, was)
+	const jobs = `tier1|golangci-lint|tools/workflow|\bmake\s+lint\b`
+	if p.Rules.RuleJobs != jobs {
+		t.Errorf("rule_jobs %q, want %q", p.Rules.RuleJobs, jobs)
 	}
 	for _, path := range []string{"docs/development/process.md", "tools/tier1/x.go",
 		"tools/workflow/check/x.go", "docs/design/TEMPLATE.md"} {

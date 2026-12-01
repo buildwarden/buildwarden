@@ -21,7 +21,6 @@ None.
 
 - **asked**: blocking question q1: Which base? (recommended: a)
 - **review**: design review (`f2-design-review`, FLOW-19)
-- **review**: runaway budget, 11 of 5 estimated steps spent (FLOW-13)
 
 ### Not counted: queued, tracked, or not yet due
 
@@ -34,11 +33,11 @@ None.
 
 ## Active
 
-| Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps |
+| Pri | Item | Kind | Lead | Repositories | Areas | Phase | Next steps | Waits for | PR | Steps spent |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | asked | feature | - | - | undeclared | 1 design | f1-design (cloud, leased to cloud/run) | - | - | 0 / 7 |
-| 2 | review | feature | - | - | undeclared | 2 plan | f2-design-review (human), f6-provision-windows-hyperv (human) | - | - | 11 / 5 |
-| 3 | merging | feature | - | - | undeclared | 7 merge | f7-merge (cloud) | your merge | #42 | 11 / 5 |
+| 1 | asked | feature | - | - | undeclared | 1 design | f1-design (cloud, leased to cloud/run) | - | - | 0 |
+| 2 | review | feature | - | - | undeclared | 2 plan | f2-design-review (human), f6-provision-windows-hyperv (human) | - | - | 11 |
+| 3 | merging | feature | - | - | undeclared | 7 merge | f7-merge (cloud) | your merge | #42 | 11 |
 
 ## Relations
 
@@ -59,7 +58,7 @@ Open features that are not disjoint. Process items are outside the relations (FL
 
 ## Backlog
 
-| Pri | Item | Kind | Repositories | Areas | Est. steps |
-|---|---|---|---|---|---|
-| 5 | rules | process (holds host:*) | - | - | 4 |
-| 4 | queued | fix (follows recent) | - | undeclared | 7 |
+| Pri | Item | Kind | Repositories | Areas |
+|---|---|---|---|---|
+| 5 | rules | process (holds host:*) | - | - |
+| 4 | queued | fix (follows recent) | - | undeclared |

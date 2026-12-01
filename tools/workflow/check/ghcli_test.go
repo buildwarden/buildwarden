@@ -74,25 +74,35 @@ func TestGhCLIPR(t *testing.T) {
 	}
 }
 
-// TestGhCLIMerged: Merged reads the pull request's merged field over REST,
-// and anything but true or false is an error, which the caller reads as not
-// merged (D1 of loop-merged-pr-progress).
+// TestGhCLIMerged: Merged reads the pull request's merged field, head and
+// merge commit over REST in one call; a merged one with no merge commit, or
+// anything else, is an error, which the caller reads as not merged.
 func TestGhCLIMerged(t *testing.T) {
-	for out, want := range map[string]bool{"true\n": true, "false": false} {
+	for out, want := range map[string]MergeView{
+		"true abc123 def456\n": {Merged: true, Head: "abc123", Commit: "def456"},
+		"false abc123 ":        {Head: "abc123"},
+		"false abc123 0123456": {Head: "abc123"},
+	} {
 		g, calls := fakeGH(out)
 		got, err := g.Merged("o/r", 42)
 		if err != nil || got != want {
-			t.Fatalf("%q: %v, %v; want %v", out, got, err, want)
+			t.Fatalf("%q: %+v, %v; want %+v", out, got, err, want)
 		}
 		args := (*calls)[0]
-		if strings.Join(args, " ") != "gh api repos/o/r/pulls/42 --jq .merged" {
-			t.Fatalf("Merged ran %v", args)
+		if strings.Join(args[:3], " ") != "gh api repos/o/r/pulls/42" || len(*calls) != 1 {
+			t.Fatalf("Merged ran %v", *calls)
+		}
+		jq := args[len(args)-1]
+		for _, field := range []string{".merged", ".head.sha", ".merge_commit_sha"} {
+			if !strings.Contains(jq, field) {
+				t.Errorf("Merged's --jq %q does not read %s", jq, field)
+			}
 		}
 	}
-	for _, out := range []string{"", "null", "yes"} {
+	for _, out := range []string{"", "null", "yes abc123 def456", "true abc123", "true"} {
 		g, _ := fakeGH(out)
-		if got, err := g.Merged("o/r", 42); err == nil || got {
-			t.Errorf("%q: %v, %v; want an error", out, got, err)
+		if got, err := g.Merged("o/r", 42); err == nil || got.Merged {
+			t.Errorf("%q: %+v, %v; want an error", out, got, err)
 		}
 	}
 }
