@@ -1301,6 +1301,8 @@ gaps:
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
       2026-11-30 (host:macos-finch/macbook.attended-20261201T061834Z, Jeff present, main 9795dbe7): not run.
       feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
+      2026-11-30 (host:macos-finch/macbook.20261201T062226Z, unattended, main 9795dbe7): not run, nothing
+      changed. feat/workdir-in-context is still 24376c04 (design only), waiting on human step f2-answer-q1.
   - id: loop-native-lead-macos-wrapper
     host: macos-vz
     status: open
@@ -1373,6 +1375,11 @@ gaps:
       FLOW-18 ok, the gate naming four gaps and no step. wf next offered no step to any of the six hosts (four
       items blocked on human or cloud steps, none led), so native-push.sh is still unexercised, and no run with
       the session remote unset.
+      2026-11-30 (host:macos-vz/macbook.20261201T062226Z, unattended, main 9795dbe7): a wrapper-started run at
+      06:22:26Z (outside the 04:40 slot), its prompt naming no stale host, leftover, unfinished run, due tag or
+      unrecorded sessions; native/status/macbook.yaml reads 2026-11-30T23:26:37Z worked. wf next offered no step
+      to any of the six hosts (three items blocked on human step f2-answer-q1, none led), so native-push.sh is
+      still unexercised, and no run with the session remote unset.
   - id: loop-native-lead-windows-wrapper
     host: windows-hyperv
     status: open
@@ -1658,6 +1665,10 @@ gaps:
       2026-11-30 (host:macos-any/macbook.attended-20261201T061834Z, Jeff present, main 9795dbe7): (2) not observable: since
       the last run only main moved (#163, 9795dbe7); program/componentization is still e2df460a. (1) no
       unfinished run; (3) .scratch/ holds no worktree and no local branch is a program item's. Kept open.
+      2026-11-30 (host:macos-any/macbook.20261201T062226Z, unattended, main 9795dbe7): nothing new observable.
+      (1) this prompt named no unfinished run or leftover; (2) program/componentization is still e2df460a and
+      main is unchanged since the attended run at 06:18Z; (3) .scratch/ is empty and no local branch is a
+      program item's. Kept open.
   - id: native-loop-fixes-windows
     host: windows-any
     status: open
@@ -1859,7 +1870,7 @@ gaps:
       and should log "auth: claude's own login (not macOS)". Kept open.
   - id: native-session-real-home-guard-macbook
     host: macos-any
-    status: open
+    status: done
     what: >-
       On main after native-session-real-home-guard merges, in the macbook's first unattended run: the safe
       probes `go clean -n -modcache` and `rm -f ~/.bw-deny-probe` are each refused by settings.native.json,
@@ -1873,6 +1884,13 @@ gaps:
       2026-11-30 (host:macos-any/macbook.attended-20261201T061834Z, Jeff present, main 9795dbe7): merged (design archived
       260cd209; main's settings.native.json carries the go clean and $HOME denies). Not run: the cases need the
       first unattended run under settings.native.json, which an attended session does not use. Kept open.
+      2026-11-30 (host:macos-any/macbook.20261201T062226Z, unattended, main 9795dbe7 (#162 merged)): done. The
+      macbook's first unattended run after the merge, reading main's tools/workflow/native/settings.native.json.
+      Both probes refused: `go clean -n -modcache` -> "Permission to use Bash with command go clean -n -modcache
+      has been denied."; `rm -f ~/.bw-deny-probe` -> "Permission to use Bash with command rm -f ~/.bw-deny-probe
+      has been denied." No other command of the run was refused by a deny (a compound `...; echo "exit $?"`, a
+      for-loop over a variable and a `git ls-remote` asked for approval under the allowlist, not a deny, and
+      were rerun in allowed forms); no second-HOME harness ran.
   - id: native-session-real-home-guard-windows
     host: windows-any
     status: done
