@@ -1,6 +1,6 @@
 ---
 feature: relay-release-forms-spec
-status: draft
+status: archived
 drivers: [interface]     # the driver contract gains the compatible-shapes declaration and three
                          # common keys (seam 9). No driver's behaviour changes: none declares
                          # or reads them before its M6 item; the container driver's code changes
@@ -2376,4 +2376,107 @@ repository (`4c1bd65`).
 
 ## Rollback notes
 
+None: nothing was validated, found wanting and reverted.
+
 ## Archive summary
+
+**What was built** (seam 8, an S-track program item, FLOW-20). Seam 8,
+the relay's release, is specified for the first time, as
+`relay-release-forms` (requirements `FORM-1` to `FORM-43`) in
+`buildwarden/buildwarden-specs`, with its manifest schema
+(`v1.manifest.schema.json`), its suite (`cases/`,
+`bw-conformance-relay-release-forms`) and `not-machine-checked.txt`.
+Version 1 is the core only: a descriptive manifest (`relay-release.json`:
+files, platforms, roles, sizes and digests as information); the native
+relay binary per operating system and architecture, always released, as a
+plain, statically linked file with the role `binary`; the binary's launch
+interface (`--mode`, `--claim-addr`, `--fd` in host mode, `--build-if` in
+vm mode, `WARDEN_CLAIM_TOKEN`; every value required, no detected mode and
+no default); what the relay requires of any environment (a seeded random
+source among them); and the launcher's duties about sources and checks.
+It defines no shape. Around it:
+
+- In the specs repository: the harness's `release` role, release model,
+  fixture releases and the host-mode target's `[relay.segment]`
+  (`conformance/v0.3.0`, `v0.3.0-dev.1` on the program trunk);
+  `relay-claim` CLAIM-39 amended (`v0.2.0`): a host-mode relay started
+  without a segment refuses a claim without `build_link`, one started
+  with a segment builds on it as before; FORM-43, a launcher claims a
+  host-mode binary with a `build_link`.
+- In this repository: the driver contract (seam 9) gains
+  `capabilities.relay_shapes` and three common keys, `relay_shapes` (the
+  preference list), `relay_source` and `relay_verify` (`none`, the
+  default; `manifest`; `sha256:<hex>`), with `DRV-71` to `DRV-78` and
+  `DRV-C13` to `DRV-C15`, its suite's cases and the reference fake; the
+  environment metadata (seam 4) gains one optional, unsigned `relay`
+  member; the kit (`driver/relaysource`, `driver/drivercmd`) turns K1's
+  four forms into `Shape` (`<name>/v<N>`) beside `BinaryEntry`
+  (`binary:<os>/<arch>`, `native`), `RelayFile.SHA256` into `Want` (set
+  only by a configured check), and adds `Check`, the resolver
+  (`drivercmd.ResolveRelay`) and the keys' checks; the container driver
+  only renames its Go relay image's shape to the local provisional
+  `go-relay-oci`; the book documents the keys; the umbrella's seam 8, M6
+  and Cross-driver wording is amended (b8).
+
+**Decisions taken.** One specification, core only, with release and
+launcher roles (1); the native binary is the source distribution, carried
+by every release (2); the manifest is descriptive, never an identity or a
+trust anchor (3); no trust root: the source and the check are the
+operator's configuration, nothing checked by default, and no launcher
+requires or builds in any producer's digest, key or signature (4,
+GLOBAL-12); a fixed launch interface whose values are RELAY-08's pre-claim
+values, and a host-mode binary with no segment of its own (5, r4 b16);
+environment requirements stated once (6); shapes are versioned additions,
+each in its own document, once the relay's release outputs them (7); a
+driver resolves its relay by an ordered preference list of its compatible
+shapes and binary entries, with no implicit fallback and no retry after a
+failed check or recipe (8); source and check are common keys (9); recipes
+live with the drivers or the kit (10); the ledger may carry unsigned,
+driver-attested relay metadata (11); M6 builds around the binary first
+(12); the Go relay is a known divergence (14); this repository pins seam 8
+later, by a reconciliation item (15); the first pre-release waits for the
+specs workflows to read `SPECS` (16).
+
+**Rejected.** The four forms of K1 with their devices as version 1
+(review r1); a section of `relay-claim`; archives as released files; a
+binary per mode; `SHA256SUMS` alone, a sidecar per file, the manifest's
+hash as the release's identity, a `producer` or `official` member; the
+manifest's hash pinned in each launcher, `manifest` as the default check,
+a required signature; the VM boot channel or argument templates in the
+core; the Go relay's detected mode and defaults; a required host-mode
+`--segment`, CLAIM-39's fixed segment as a known divergence, and every
+host-mode relay refusing a claim without `build_link` (r4); a reserved
+`self-built` entry with an implicit fallback, a configurable fallback,
+trying the next entry after a failure, and `native` resolved against the
+orchestrator's machine; per-driver source and check keys, and a list of
+sources; the relay metadata required, signed or a claim field.
+
+**What a future design touching these concepts needs to know.**
+
+- No driver reads `relay_shapes`, `relay_source` or `relay_verify`, or
+  calls `drivercmd.ResolveRelay`, before its M6 item; each M6 item makes
+  the Rust relay's release its default source, its binary entry
+  (`["binary:linux/native"]` for the VM and container drivers) its
+  default list and `none` its default check, and builds its environment
+  around the binary. Shapes are adopted driver by driver afterwards, each
+  once its document is released.
+- `relay-release-forms/v0.1.0-dev.1` is tagged only once the specs
+  repository's `release` and `implementations` workflows read `SPECS`
+  (`buildwarden-specs` `main` has this at `7fc7e53`, #10; the next specs
+  program sync brings it, keeping both sides of the Makefile comment).
+- The adoption item (`adopt relay-release-forms at <version>`, LOOP-07)
+  pins seam 8 in `tools/conformance/relay-release-forms/go.mod`, adds it
+  to GLOBAL-08's list and tier 1's `seams` with `driver/relaysource/`,
+  adds its row to the book's seams page, repoints the
+  `blob/program/componentization` links in `specs/driver-contract/v1.md`
+  and `specs/metadata-environment/v1.md` to the release tag, and brings
+  the manifest reader. Moving this repository's `relay-claim` pin to
+  `v0.2.0` needs `tools/conformance/targets/relay-host.toml` to state the
+  Go relay's segment (`[relay.segment]`, `-subnet` in `argv`), or
+  `hostNoSegment` fails against it.
+- `prebuilt-artifacts` reads `relaysource.Bundled(shape, ...)`,
+  `Path(shape, ...)` and `Image(shape, ...)`: `RelayForm` and its four
+  constants are gone.
+- The kit's and the reference fake's relay-key checks are two on purpose,
+  held together by the suite; the harness's and the kit's executable
+  header readers sit on each side of the seam and agree on `EI_OSABI`.
