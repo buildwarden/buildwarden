@@ -45,7 +45,7 @@ that lets the docs double as the linter's ruleset.
   `inputs/` (ORCH-02).
 - **Tier 2, judgment:** the agent evaluates the `agent-judgment` rules against
   what the change ships. Whether a change followed the development loop is
-  tier 1's and the loop's own tooling's, and is no tier-2 finding;
+  the loop's own tooling's, and is no tier-2 finding;
   `wf-review.md` names the process rules tier 2 still judges.
 
 Hybrid rules split: the mechanical half runs in tier 1, the judgment half in tier 2.

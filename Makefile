@@ -85,7 +85,7 @@ lint:
 	@$(MAKE) --no-print-directory tier1
 
 # Tier-1 static checks over the diff from TIER1_BASE to HEAD (LINT-02).
-# TIER1_FLAGS=-no-design silences the no-design hint (FLOW-01).
+# TIER1_FLAGS are tier1's other flags (-json, -all).
 TIER1_BASE ?= origin/main
 TIER1_FLAGS ?=
 # tier1 is built for the host, whatever GOOS the caller set, and then run with

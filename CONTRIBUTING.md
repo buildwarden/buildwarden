@@ -84,10 +84,10 @@ The `warden-io` keytool comparison skips where no JDK's `keytool` runs; CI's
 `make lint` ends by building `dist/tier1` from `tools/tier1/` and running it
 over the diff from `origin/main` to `HEAD` (committed changes only). These are
 the deterministic checks of the behavioral linter (LINT-02): the coupling
-checks (a design in the diff, its `drivers` claim, the bootstrap surface, the
-ledger schemas and their spec, the CLI and config surface and its guide
-pages), `go/analysis` passes for the relay and the executor, and a
-golangci-lint config limited to the lines you changed.
+checks (the bootstrap surface, the ledger schemas and their spec, the seams
+and their contracts, the CLI and config surface and its guide pages),
+`go/analysis` passes for the relay and the executor, and a golangci-lint
+config limited to the lines you changed.
 
 - **The base** is the merge base of `TIER1_BASE` (default `origin/main`) and
   `HEAD`. If it cannot be resolved, tier 1 exits 2 and prints the fix,
@@ -97,18 +97,6 @@ golangci-lint config limited to the lines you changed.
 - **Other platforms.** The analyzers load packages for the host `GOOS`. If
   you changed build-tagged files for another platform, also run
   `GOOS=<os> make lint`.
-- **No design.** Code changed with no `docs/design/*.md` in the diff is a
-  hint, never a failure (FLOW-01); `TIER1_FLAGS=-no-design` silences it.
-- **Design front-matter.** Every `docs/design/*.md` the change adds, modifies
-  or renames must have front-matter that passes the same FLOW-02 validator
-  `wf` uses, with the file name (without `.md`) as the `feature`. An existing
-  design that never had front-matter predates FLOW-02 and is listed as a hint
-  rather than failed (FLOW-12); a new design without front-matter fails.
-  `dist/tier1 designs` prints the verdict for each touched design, and
-  `dist/tier1 designs -all` for every design. Archived designs kept as merged
-  although they lack a later key are listed under `design_tolerate` in
-  `tools/tier1/rules.yaml`, and their tolerated problems are reported without
-  failing.
 - **Suppressing a finding.** Add a trailer to any commit in the change:
   `Tier1-Allow: <RULE-ID> <path-glob>: <reason>`, for example
   `Tier1-Allow: UX-01 cmd/warden/*: guide pages follow in #123`. The reason is
@@ -217,10 +205,8 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
 ## Cutting a release
 
 1. Make sure `make test` passes on `main`. The release workflow runs tier 1
-   against the previous `v*` tag without a suffix and checks every design's
-   front-matter
-   (`tier1 designs -all`) before it publishes; every push to `main` or a
-   program trunk runs the same tier 1 and design check (CI's `tier1` job,
+   against the previous `v*` tag without a suffix before it publishes; every
+   push to `main` or a program trunk runs the same tier 1 (CI's `tier1` job,
    LINT-04), so a green head has already passed it. Run
    `make tier1 TIER1_BASE=<previous tag>` first to see what it will report.
    The full release gate (tier-1 checks, the test matrix, the security suite

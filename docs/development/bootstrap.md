@@ -212,8 +212,7 @@ are not model changes. They still name the invariants they rely on in their
 design's `rules`.
 
 The automated part flags a diff that touches the bootstrap surface without
-touching this document, or that changes this document without a design whose
-`rules` cites BOOT-07. The bootstrap surface is the executor's setup
+touching this document. The bootstrap surface is the executor's setup
 (`cmd/warden-io/initialize*.go`, `baseline.go`, `trust_*.go`, `jks.go`), the
 bootstrap config (`bootstrap/`), the relay's guest-facing endpoints
 (`relay/controlplane.go`, `cmd/relay/dhcp*.go`), the relay VM's init and

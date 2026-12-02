@@ -54,7 +54,7 @@ jobs:
           tags: ghcr.io/buildwarden/netns:${{ github.ref_name }}
 
   # The release gate's deterministic half (LINT-03): tier 1 over everything
-  # since the previous release, and the front-matter of every design.
+  # since the previous release.
   tier1:
     runs-on: ubuntu-latest
     steps:
@@ -71,7 +71,6 @@ jobs:
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' "${GITHUB_REF_NAME}^")
           ./dist/tier1 -base "$prev"
-      - run: ./dist/tier1 designs -all
 
   release:
     needs: [support-images, tier1]
