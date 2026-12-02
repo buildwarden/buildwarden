@@ -55,7 +55,13 @@ type Profile struct {
 		// before a session (the wrapper) and at install (LOOP-05).
 		Prepare map[string][][]string `yaml:"prepare"`
 		Check   map[string][][]string `yaml:"check"`
+		// Unaffected is the rebuilt loop's: per host, the paths that
+		// cannot reach it. This wf reads past it.
+		Unaffected map[string][]string `yaml:"unaffected"`
 	} `yaml:"native"`
+	// Triggers is the rebuilt loop's: by kind, the paths whose change
+	// requires the human's final design review. This wf reads past it.
+	Triggers map[string][]string `yaml:"triggers"`
 }
 
 // ProfileRules is the profile file's rules key: where the component keeps

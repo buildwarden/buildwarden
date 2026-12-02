@@ -41,3 +41,76 @@ native:
     macos-qemu: [[qemu-system-aarch64, --version]]
     qemu-any: [[qemu-system-aarch64, --version]]
     macos-vz: [[sh, -c, "codesign -d --entitlements - dist/warden 2>&1 | grep -q com.apple.security.virtualization"]]
+  # Per host, the paths that cannot reach it: a fix confined to them does not
+  # send the host again (the rebuilt loop, LOOP.md "Native validation"). Each
+  # list is the driver packages the host's driver does not import, and docs/.
+  # A host with no entry, and any path not listed, is sent again.
+  unaffected:
+    macos-vz:
+      - driver/container/
+      - driver/qemu/
+      - driver/hyperv/
+      - driver/firecracker/
+      - driver/linuxguest/
+      - driver/winguest/
+      - driver/relayvm/
+      - driver/relaysource/
+      - docs/
+    macos-qemu:
+      - driver/container/
+      - driver/vz/
+      - driver/hyperv/
+      - driver/firecracker/
+      - driver/relaysource/
+      - docs/
+    qemu-any:
+      - driver/container/
+      - driver/vz/
+      - driver/hyperv/
+      - driver/firecracker/
+      - driver/relaysource/
+      - docs/
+    windows-hyperv:
+      - driver/container/
+      - driver/qemu/
+      - driver/vz/
+      - driver/firecracker/
+      - driver/linuxguest/
+      - driver/relayvm/
+      - driver/relaysource/
+      - docs/
+    linux-kvm:
+      - driver/container/
+      - driver/qemu/
+      - driver/vz/
+      - driver/hyperv/
+      - driver/winguest/
+      - driver/relaysource/
+      - docs/
+    macos-finch:
+      - driver/qemu/
+      - driver/vz/
+      - driver/hyperv/
+      - driver/firecracker/
+      - driver/linuxguest/
+      - driver/winguest/
+      - driver/relayvm/
+      - driver/resolvers/
+      - docs/
+    container-any:
+      - driver/qemu/
+      - driver/vz/
+      - driver/hyperv/
+      - driver/firecracker/
+      - driver/linuxguest/
+      - driver/winguest/
+      - driver/relayvm/
+      - driver/resolvers/
+      - docs/
+# The paths whose change requires Jeff's final design review, by kind (the
+# rebuilt loop, LOOP.md "The final design review").
+triggers:
+  seam: [specs/, conformance/, tools/conformance/, docs/book/src/concepts/seams.md]
+  security:
+    [relay/, collector/, ledger/, bootstrap/, relaycfg/, .github/workflows/, SECURITY.md]
+  surface: [cmd/warden/, docs/book/src/guide/]
