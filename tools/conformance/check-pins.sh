@@ -1,5 +1,5 @@
 #!/bin/sh
-# The conformance workflow's pin job (Decision 7 of docs/design/seam-specs.md).
+# The conformance workflow's pin job.
 # On a pull request and on main, each tools/conformance/<directory>/go.mod
 # must name its own specification at a release tag, no other module of
 # buildwarden/buildwarden-specs but the harness, whose line is a release tag

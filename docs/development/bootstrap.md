@@ -73,8 +73,7 @@ needs only the change that removes it. Adding one is a model change (BOOT-07).
 | D2 | vz | BOOT-02, BOOT-06 | `warden-io` and its launchd daemon are baked into the prepared image, so the executor version is the one from the last prepare, and a stale one lacks newer baseline steps. | Tracked |
 
 D1 (the container driver's host-driven setup) and D3 (setup material on the
-container driver only) were removed by
-[`unified-bootstrap`](../design/unified-bootstrap.md).
+container driver only) were removed.
 
 ---
 
@@ -154,10 +153,9 @@ scripts, no environment variables. The build script it translates from the
 user's build definition is a build input (BOOT-04), not setup. The guest runs no
 setup code it did not ship with.
 
-Signed 2026-10-28 by Bootstrap comparison
-([`unified-bootstrap`](../design/unified-bootstrap.md)); it replaced "setup
-material comes from the relay too", under which host-generated files and scripts
-were served by the relay.
+Signed 2026-10-28 by Bootstrap comparison; it replaced "setup material comes
+from the relay too", under which host-generated files and scripts were served by
+the relay.
 
 ---
 

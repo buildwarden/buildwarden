@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  # Classifies a PR's changed paths so that docs-only PRs skip the Go jobs
-  # (design ci-path-filters). Fail-open: every output is true unless each path
-  # was positively classified, and on every non-PR event.
+  # Classifies a PR's changed paths so that docs-only PRs skip the Go jobs.
+  # Fail-open: every output is true unless each path was positively classified,
+  # and on every non-PR event.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -143,9 +143,9 @@ jobs:
 
   # What one platform is enough for runs on Linux, a job each.
 
-  # The keytool byte comparison, with a JDK (design jks-test-skip-without-jdk).
-  # make test skips it where keytool cannot run. The keystore writer and
-  # keytool's output do not depend on the operating system.
+  # The keytool byte comparison, with a JDK. make test skips it where keytool
+  # cannot run. The keystore writer and keytool's output do not depend on the
+  # operating system.
   keytool:
     needs: changes
     if: needs.changes.outputs.gotests == 'true'
@@ -203,7 +203,7 @@ jobs:
           NETNS_IMAGE: ghcr.io/buildwarden/netns@sha256:0000000000000000000000000000000000000000000000000000000000000000
 
   # Build-only: docs.yml deploys from main and holds pages: write, so PRs build
-  # the book here instead (design ci-path-filters, Decision 7).
+  # the book here instead.
   book:
     needs: changes
     if: needs.changes.outputs.book == 'true'

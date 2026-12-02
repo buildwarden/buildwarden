@@ -20,7 +20,6 @@ import (
 // that has been through OOBE and the winguest prepare script, carries the
 // warden-run startup task, and is what every build boots from. Prepare runs
 // with no network adapter, so the only inputs are the base and the seed.
-// See docs/design/hyperv-windows-prepare.md.
 
 const prepareLogHint = "rerun with --keep-vms and look at C:\\warden\\warden-prepare.log " +
 	"in the prepare VM"

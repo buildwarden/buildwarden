@@ -13,7 +13,7 @@ import (
 // wall-clock initial grace period (10 days; prepare has no network, so it is
 // never activated). It is re-prepared in the background once RefreshAfter
 // old, which leaves a margin for long builds, and a build refuses to start
-// with less than MinGrace left. See docs/design/hyperv-windows-prepare.md.
+// with less than MinGrace left.
 const (
 	DefaultRefreshAfter = 7 * 24 * time.Hour
 	DefaultMinGrace     = 24 * time.Hour

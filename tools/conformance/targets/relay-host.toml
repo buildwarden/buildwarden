@@ -1,8 +1,7 @@
 # The Go relay in host mode, as make conformance builds it into
-# dist/conformance/relay (docs/design/seam-specs.md, The harness). The harness
-# starts it in its Linux sandbox and hands it the frames link as its file
-# descriptor 3, which is the relay's -fd default. A program path is relative
-# to this file's directory.
+# dist/conformance/relay. The harness starts it in its Linux sandbox and hands
+# it the frames link as its file descriptor 3, which is the relay's -fd
+# default. A program path is relative to this file's directory.
 role = "relay"
 os = ["linux"]
 launcher = "exec"

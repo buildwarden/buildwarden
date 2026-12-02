@@ -18,10 +18,9 @@ import (
 	"github.com/buildwarden/buildwarden/ledger"
 )
 
-// Generalized base images for the Hyper-V build guest (see
-// docs/design/hyperv-windows-prepare.md). A base comes from, in order: an
-// explicit --source (a URL, or a local file registered in place), the
-// [vm] windows_image setting, or the registry's default URL. For Windows Server
+// Generalized base images for the Hyper-V build guest. A base comes from, in
+// order: an explicit --source (a URL, or a local file registered in place),
+// the [vm] windows_image setting, or the registry's default URL. For Windows Server
 // 2025 that default is Microsoft's evaluation fwlink, which Microsoft repoints
 // at its current media, so "the latest image" means whatever it resolves to.
 //

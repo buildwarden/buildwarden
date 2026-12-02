@@ -1,8 +1,7 @@
 # The disk collector, cmd/collector, as make conformance builds it into
-# dist/conformance/collector (collector.exe on Windows; docs/design/
-# seam-specs.md, The harness). It is its own claimant: the harness starts one
-# for each session, against the claim address of the harness's relay. A
-# program path is relative to this file's directory.
+# dist/conformance/collector (collector.exe on Windows). It is its own
+# claimant: the harness starts one for each session, against the claim address
+# of the harness's relay. A program path is relative to this file's directory.
 #
 # What it can be started as: without a build script and without a context
 # (each flag is an optional group, left out to start it without one). It

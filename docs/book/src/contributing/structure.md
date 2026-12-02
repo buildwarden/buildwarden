@@ -172,7 +172,7 @@ buildwarden/
 │   │   └── report.schema.json    # The -json output
 ├── docs/
 │   ├── book/               # mdBook documentation (guide, concepts, contributing)
-│   ├── design/             # Design documents of past work: the archive
+│   ├── design/             # Design documents of open work (draft or active)
 │   └── development/        # Development standards (the rulebook) and the loop's profile
 ├── Dockerfile.relay        # Multi-arch relay container image
 ├── Makefile                # build, test, lint, codesign

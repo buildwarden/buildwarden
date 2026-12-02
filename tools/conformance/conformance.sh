@@ -1,7 +1,6 @@
 #!/bin/sh
 # Runs the seam specifications' suites against the relay and the disk
-# collector built from this checkout (docs/design/seam-specs.md, The harness
-# and Defaults and overrides). Run it through make:
+# collector built from this checkout. Run it through make:
 #
 #   make conformance                                  # every target this host's OS can run
 #   make conformance TARGETS="relay-host collector-disk"

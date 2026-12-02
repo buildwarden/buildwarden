@@ -363,8 +363,7 @@ func TestChecks(t *testing.T) {
 }
 
 // The seam specifications this repository pins, each in its own module
-// tools/conformance/<directory>/go.mod (Decision 7 of
-// docs/design/seam-specs.md), and the book page that links them.
+// tools/conformance/<directory>/go.mod, and the book page that links them.
 const (
 	specsRepo = "github.com/buildwarden/buildwarden-specs"
 	seamsPage = "docs/book/src/concepts/seams.md"

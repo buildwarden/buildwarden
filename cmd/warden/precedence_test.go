@@ -141,7 +141,7 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 			}},
 		// Unset, the kit gives no value, and the container driver reads it as
 		// true (startFinchVM; driver/container's finch tests); the key has no
-		// flag and no variable (finch-version-starts-vm, Decision 3).
+		// flag and no variable.
 		{"[driver.container] start_finch_vm", "",
 			driverSetting("container", "run", "start-finch-vm"),
 			[]precedenceLevel{

@@ -1,8 +1,8 @@
 #!/bin/sh
-# Moves the pins of the seam specifications (Decision 7 of
-# docs/design/seam-specs.md): each tools/conformance/<directory>/go.mod
-# requires one specification of buildwarden/buildwarden-specs at one version
-# and names its command in a tool directive. Run it through make:
+# Moves the pins of the seam specifications: each
+# tools/conformance/<directory>/go.mod requires one specification of
+# buildwarden/buildwarden-specs at one version and names its command in a tool
+# directive. Run it through make:
 #
 #   make pin-specs SPECS="relay-claim@v0.2.0 collector-outputs@v0.1.1"
 #   make pin-specs SPECS=latest     # all six at their newest releases

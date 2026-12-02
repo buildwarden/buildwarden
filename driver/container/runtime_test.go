@@ -254,7 +254,7 @@ func TestDetectRuntimeProbesTheSupportedList(t *testing.T) {
 		t.Fatal(err)
 	}
 	// finch's check is its VM's state where it has a VM, its version
-	// query on Linux (finch-version-starts-vm, Decisions 1, 2).
+	// query on Linux.
 	wantRan := "finch " + strings.Join(checkQuery("finch"), " ") + "\n" +
 		"podman version --format {{.Server.Version}}\n" +
 		"docker version --format {{.Server.Version}}\n"

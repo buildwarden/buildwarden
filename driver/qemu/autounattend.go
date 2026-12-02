@@ -15,8 +15,7 @@ var autounattendTemplate string
 // autounattendConfig parameterizes the generated Autounattend.xml used to drive
 // a fully unattended Windows install from ISO: the install stage of image
 // preparation, which ends in sysprep /generalize so its result is a
-// generalized base like Microsoft's eval VHD (see
-// docs/design/hyperv-windows-prepare.md).
+// generalized base like Microsoft's eval VHD.
 //
 // The firmware gate (TPM 2.0 / Secure Boot) is cleared with LabConfig bypass
 // keys. A swtpm + Secure Boot path is a documented opt-in future feature (see

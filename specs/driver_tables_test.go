@@ -28,12 +28,12 @@ type driverTables struct {
 	oldNames     map[string]map[string]string
 }
 
-// driverTableCopy is one party's copy of the tables: the Go package that
-// holds it and the names of its variables, "" where it holds no such table.
-// The three are kept apart on purpose (driver-contract design,
-// Consolidation), so they are read from source rather than imported: the
-// suite may import nothing under driver/ or cmd/warden, and cmd/warden is a
-// main package.
+// driverTableCopy is one party's copy of the tables: the Go package that holds
+// it and the names of its variables, "" where it holds no such table. The
+// three are kept apart on purpose, one per party of the contract, each held to
+// the specification and not to the others, so they are read from source rather
+// than imported: the suite may import nothing under driver/ or cmd/warden, and
+// cmd/warden is a main package.
 type driverTableCopy struct {
 	dir                                          string
 	reserved, flagCommands, commonKeys, oldNames string
