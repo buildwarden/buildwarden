@@ -7,12 +7,8 @@
 #   follow-up: why tier 1 does not check it yet
 
 rules:
-  # LINT-01, LINT-02 and LINT-05 are in docs/development/tier1.md; LINT-03
-  # and LINT-04 in docs/development/behavioral-linter.md.
   LINT-01: {check: [rule-index]}
   LINT-02: {check: [rule-index]}
-  LINT-03: {owner: "branch protection and the release workflow's tier1 job"}
-  LINT-04: {owner: "tier1 itself: every run is diff-scoped"}
   LINT-05: {owner: "tier1's report.schema.json and its Tier1-Allow trailers (suppression)"}
 
   BOOT-04: {follow-up: "needs the set of build-input paths named in code"}
@@ -35,23 +31,6 @@ rules:
   ORCH-03: {check: [surface-docs]}
   ORCH-05: {owner: "the CI matrix"}
 
-  FLOW-01: {owner: "wf (tools/workflow/check)"}
-  FLOW-02: {owner: "wf (tools/workflow/check)"}
-  FLOW-03: {owner: "wf (tools/workflow/check)"}
-  FLOW-04: {owner: "wf (the queue)"}
-  FLOW-05: {owner: "wf (the queue)"}
-  FLOW-08: {owner: "branch protection and PR checks"}
-  FLOW-09: {follow-up: "tier2_gaps consistency"}
-  FLOW-11: {owner: "branch protection and PR checks"}
-  FLOW-12: {owner: "wf (tools/workflow/check)"}
-  FLOW-13: {owner: "wf (the queue)"}
-  FLOW-14: {owner: "wf (rule_changes against the approved design at the Plan gate: tools/workflow/check)"}
-  FLOW-15: {owner: "make deadcode at Publish consolidation (whole-repo by design)"}
-  FLOW-16: {owner: "wf (the merged-branch report)"}
-  FLOW-18: {owner: "tools/workflow/flow18-check.sh"}
-  FLOW-19: {owner: "wf (the design_review decision, skip criteria and approvals: tools/workflow/check)"}
-  FLOW-20: {owner: "wf (the trunk choice, the program mark, holds, the merge gate, the umbrella and process tests' approvals, the later escalations) and specs/specs_test.go (checkDrafts)"}
-
   RELAY-01: {check: [ledger-single-writer]}
   RELAY-02: {follow-up: "the round-trip test exists; a check that new serving paths use it does not"}
   RELAY-05: {check: [schema-doc]}
@@ -63,10 +42,10 @@ rules:
   SEC-08: {owner: "the security suite (security-suite item)"}
 
   TEST-01: {owner: "make test"}
-  TEST-02: {follow-up: "test scoping and tier2_gaps consistency"}
-  TEST-03: {follow-up: "test scoping and tier2_gaps consistency"}
+  TEST-02: {follow-up: "test scoping"}
+  TEST-03: {follow-up: "test scoping"}
   TEST-05: {owner: "the conformance workflow (the specs repository's suites at the pinned releases) and make test (the ledger round-trip tests; the driver suite's static tier runs there)"}
-  TEST-07: {follow-up: "test scoping and tier2_gaps consistency"}
+  TEST-07: {follow-up: "test scoping"}
   TEST-08: {owner: "the security suite (security-suite item)"}
 
   UX-01: {check: [surface-docs]}
@@ -151,16 +130,3 @@ seams:
 surface:
   dir: cmd/warden/
   docs: [docs/book/src/guide/cli.md, docs/book/src/guide/configuration.md]
-
-# Not tier 1's: `wf rules` reads this key from this file, which
-# docs/development/loop-profile.yaml names as its rules.index, and tier 1 only
-# accepts it. It goes when tools/workflow does. FLOW-02, FLOW-12: designs kept
-# as merged although their front-matter predates a FLOW-02 key or value. Each
-# lists the keys whose problems wf reports as a hint instead of failing.
-# Designs with no front-matter at all need no entry: they are pre-standard.
-design_tolerate:
-  # Archived before alters_relationships existed; left untouched by Jeff's
-  # answer to design-front-matter-retrofit a3.
-  docs/design/hyperv-windows-prepare.md: [alters_relationships]
-  docs/design/ledger-environment-types.md: [alters_relationships]
-  docs/design/unified-bootstrap.md: [alters_relationships]

@@ -72,12 +72,10 @@ jobs:
       - run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
       - run: golangci-lint run
       - run: golangci-lint run -c ../../.golangci.yml
-        working-directory: tools/workflow
-      - run: golangci-lint run -c ../../.golangci.yml
         working-directory: tools/tier1
 
   # Tier-1 static checks over the PR's diff, or a push's, and on a push also
-  # over the release range (LINT-02, LINT-04).
+  # over the release range (docs/development/tier1.md).
   tier1:
     # Runs on every PR; it needs changes only so a failed classifier shows once.
     needs: changes
@@ -105,7 +103,7 @@ jobs:
           ./dist/tier1 -base "$BASE" -json > tier1.json || code=$?
           ./dist/tier1 -base "$BASE" || true
           exit "${code:-0}"
-      # LINT-04: the release gate's tier 1, as release.yml runs it, on every
+      # The release gate's tier 1, as release.yml runs it, on every
       # push to a trunk or program trunk. The push's own tier1 judges only
       # before..after, so a finding a merge brings into the release range
       # (a Tier1-Allow trailer a squash dropped) would show first at a tag.
@@ -121,7 +119,7 @@ jobs:
           path: tier1.json
 
   # What every platform does: build, and run every test (make test covers the
-  # product, tools/workflow and tools/tier1). One job a platform, so a run
+  # product and tools/tier1). One job a platform, so a run
   # takes one macOS and one Windows runner.
   test:
     needs: changes

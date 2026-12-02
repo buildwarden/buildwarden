@@ -36,7 +36,6 @@ endif
 
 test:
 	go test ./...
-	cd tools/workflow && go test ./...
 	cd tools/tier1 && go test ./...
 
 # What a release compiles (.goreleaser.yaml, its hook, release.yml): each
@@ -80,7 +79,6 @@ relay-vm:
 
 lint:
 	golangci-lint run
-	cd tools/workflow && golangci-lint run -c ../../.golangci.yml
 	cd tools/tier1 && golangci-lint run -c ../../.golangci.yml
 	@$(MAKE) --no-print-directory tier1
 
@@ -89,7 +87,7 @@ lint:
 TIER1_BASE ?= origin/main
 TIER1_FLAGS ?=
 # tier1 is built for the host, whatever GOOS the caller set, and then run with
-# that GOOS, so `GOOS=<os> make lint` checks <os>'s build-tagged files (FLOW-17).
+# that GOOS, so `GOOS=<os> make lint` checks <os>'s build-tagged files.
 HOSTEXE := $(if $(filter windows,$(shell go env GOHOSTOS)),.exe,)
 tier1:
 	@mkdir -p dist
@@ -97,7 +95,7 @@ tier1:
 		go build -o ../../dist/tier1$(HOSTEXE) ./cmd/tier1
 	./dist/tier1$(HOSTEXE) -base $(TIER1_BASE) $(TIER1_FLAGS)
 
-# Code unreachable from any main or test, per platform (FLOW-15). Remove what
+# Code unreachable from any main or test, per platform. Remove what
 # all three report, or say why it stays.
 DEADCODE := golang.org/x/tools/cmd/deadcode@v0.38.0
 # go install pkg@version runs outside this module and would build with the Go
