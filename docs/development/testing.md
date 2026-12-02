@@ -41,8 +41,8 @@ Three tiers:
 The expensive tiers are not on the critical path of every PR. They run on the
 relevant CI runner scoped to what changed, on a schedule, and **in full before a
 release**. Per-PR pays for the fast gate plus the tiers the change actually touches.
-Where no CI runner can host a tier (VZ, Hyper-V), it runs in native sessions
-under FLOW-09 until one can.
+Where no CI runner can host a tier (VZ, Hyper-V), it runs in native sessions,
+on the development loop's native machines, until one can.
 
 Where each tier runs today:
 
@@ -65,8 +65,8 @@ Where each tier runs today:
   files (`tools/conformance/`) or the workflow itself; weekly on `main`;
   and on demand.
   `conformance.yml`'s `paths` list is that set's implementation.
-- Tier 2: native sessions (FLOW-09) on the machines in the `workflow`
-  branch's `hosts.yaml`.
+- Tier 2: native sessions on the development loop's native machines, with
+  the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
 
 **Caveat, baked into the rule:** scoping tests to touched paths is where tiering can
 quietly fail. A change that looks container-only can break VZ through a shared
@@ -85,8 +85,8 @@ Because platform logic is unit-tested via stubs everywhere and real platform
 behavior is validated in its CI tier, a developer or agent can validate a change
 without owning every OS or VM. A platform path counts as "done" when its stubbed
 unit coverage exists **and** its tier-2 validation exists or the gap is explicitly
-tracked. A gap is tracked in the design's `tier2_gaps` and on the workflow's
-native-gap backlog; FLOW-09 decides when a gap may not be deferred. This is the concrete resolution of the EXEC-03 trust-install-parity
+tracked. A gap is tracked by naming it in the change's design and filing it in the
+development loop's queue. This is the concrete resolution of the EXEC-03 trust-install-parity
 concern: the parity logic is unit-tested on every platform, and the actual CA
 install is validated per-guest in tier 2.
 
@@ -185,5 +185,4 @@ hole is open for a malicious actor to exploit, across the two failure classes
 (isolation escape, measurement evasion) and the three boundaries.
 
 The full design lives in [`security-suite.md`](./security-suite.md) (SEC-01..08). It
-is a mandatory input to the release gate for boundary-tripping releases (see
-[`behavioral-linter.md`](./behavioral-linter.md)).
+is a mandatory input to the release gate for boundary-tripping releases.

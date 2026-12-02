@@ -22,10 +22,10 @@ const (
 )
 
 // Blocking reports whether an unsuppressed finding of this severity fails
-// tier 1 (LINT-03).
+// tier 1 (docs/development/tier1.md).
 func (s Severity) Blocking() bool { return s == Must || s == MustReview }
 
-// Exit codes (LINT-03, UX-04).
+// Exit codes (UX-04).
 const (
 	ExitClean = 0 // clean, or SHOULD findings and hints only
 	ExitFail  = 1 // an unsuppressed MUST or MUST-review finding

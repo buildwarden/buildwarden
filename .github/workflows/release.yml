@@ -53,7 +53,7 @@ jobs:
           push: true
           tags: ghcr.io/buildwarden/netns:${{ github.ref_name }}
 
-  # The release gate's deterministic half (LINT-03): tier 1 over everything
+  # The release gate's deterministic half: tier 1 over everything
   # since the previous release.
   tier1:
     runs-on: ubuntu-latest

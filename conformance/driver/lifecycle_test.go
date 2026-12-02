@@ -169,7 +169,7 @@ func stopStubRelays(tmp string) {
 
 // Every requirement of v1.md is named by a case of the static or the
 // lifecycle tier, or listed in the specification as not machine-checked
-// (TEST-05, LOOP-03).
+// (TEST-05).
 func TestRequirementsCovered(t *testing.T) {
 	spec, err := os.ReadFile("../../specs/driver-contract/v1.md")
 	if err != nil {

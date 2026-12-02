@@ -3,8 +3,9 @@
 Thank you for your interest in contributing! This guide covers setup, building,
 testing, and how a change gets merged. The standards a change is held to live in
 [`docs/development/`](https://github.com/buildwarden/buildwarden/tree/main/docs/development),
-and the process for designing, reviewing and merging a feature is
-[`process.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/process.md).
+and the maintainers' development loop, which designs, builds and reviews most
+changes, lives in
+[`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow).
 
 ## Setup
 
@@ -14,8 +15,6 @@ and the process for designing, reviewing and merging a feature is
   run `mise exec -- go ...` if your `GOROOT` is misconfigured)
 - golangci-lint v2
 - A container runtime: finch, podman, or docker
-- git 2.38 or later where the feature loop's `wf` runs: its trial merges
-  use `git merge-tree --write-tree`
 
 **VZ driver (macOS 13+ on Apple Silicon):**
 
@@ -83,7 +82,8 @@ The `warden-io` keytool comparison skips where no JDK's `keytool` runs; CI's
 
 `make lint` ends by building `dist/tier1` from `tools/tier1/` and running it
 over the diff from `origin/main` to `HEAD` (committed changes only). These are
-the deterministic checks of the behavioral linter (LINT-02): the coupling
+the deterministic checks on a change (LINT-02,
+[`tier1.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/tier1.md)): the coupling
 checks (the bootstrap surface, the ledger schemas and their spec, the seams
 and their contracts, the CLI and config surface and its guide pages),
 `go/analysis` passes for the relay and the executor, and a golangci-lint
@@ -106,12 +106,11 @@ config limited to the lines you changed.
   directory. The trailer must reach the trunk, because tier 1 reads it from
   the commits in the range it judges: a merge commit keeps it, a squash merge
   keeps it only if the line is in the squash message, and a lost one fails
-  `main`'s `ci` on every push until a commit carrying it again lands
-  (LINT-04).
+  `main`'s `ci` on every push until a commit carrying it again lands.
 - **Exit codes.** 0 means clean, or only SHOULD findings and hints. 1 means an
   unsuppressed MUST or MUST-review finding. 2 means a usage or environment
   error, such as an unresolvable base or a missing golangci-lint. Hints never
-  fail; they are signals for the tier-2 review, such as a package whose code
+  fail; they are signals for the review, such as a package whose code
   changed with no test change (GLOBAL-04).
 - **Output.** `dist/tier1 -json` prints the report in the form
   `tools/tier1/report.schema.json` declares, keyed by rule and `file:line`.
@@ -182,7 +181,7 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
   nothing. Never move a pin with `go get`: it keeps the old pin's harness
   version. `main` pins releases only; the workflow's `pin` job fails a pull
   request whose pins name a commit or carry a `replace` line. A pull request
-  to a program trunk (`program/componentization`, FLOW-20) may also pin a
+  to a program trunk (`program/componentization`) may also pin a
   pre-release, `vX.Y.Z-dev.N` or `-rc.N`, named in `SPECS`; `SPECS=newest`
   pins each specification at its highest version, pre-releases included, and
   is refused on `main`.
@@ -190,29 +189,25 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
 ## Pull requests
 
 1. Fork the repo and branch from `main`.
-2. Changes that make design decisions start with a design document in
-   `docs/design/`, written from
-   [`TEMPLATE.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/design/TEMPLATE.md)
-   (FLOW-01). Dependency bumps, typo fixes and CI-only changes need none.
+2. For a change that makes design decisions, open an issue or a draft PR that
+   states the problem and the design first, so it can be agreed before the
+   code. Dependency bumps, typo fixes and CI-only changes need none.
 3. Run `make lint && make test` before pushing. Keep commits focused: one logical
    change per commit.
 4. Open a PR against `main`. On a PR that changes code, CI runs lint, and builds
    and runs every test on Linux, macOS and Windows. A PR that changes only `docs/` (outside
-   `docs/development/`) or top-level Markdown files runs tier 1, the FLOW-18
-   check and, when it touches `docs/book/`, an mdBook build. The `ci-ok` check
-   sums up the run. A maintainer signs off before merging (FLOW-08).
+   `docs/development/`) or top-level Markdown files runs tier 1 and, when it
+   touches `docs/book/`, an mdBook build. The `ci-ok` check sums up the run. A
+   maintainer signs off before merging.
 
 ## Cutting a release
 
 1. Make sure `make test` passes on `main`. The release workflow runs tier 1
    against the previous `v*` tag without a suffix before it publishes; every
-   push to `main` or a program trunk runs the same tier 1 (CI's `tier1` job,
-   LINT-04), so a green head has already passed it. Run
+   push to `main` or a program trunk runs the same tier 1 (CI's `tier1` job),
+   so a green head has already passed it. Run
    `make tier1 TIER1_BASE=<previous tag>` first to see what it will report.
-   The full release gate (tier-1 checks, the test matrix, the security suite
-   and the behavioral report) is described in
-   [`behavioral-linter.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/behavioral-linter.md)
-   and is being built out. Run `make release-build` too: it compiles each
+   Run `make release-build` too: it compiles each
    program a release builds, for each release target, without cgo, as
    GoReleaser does (CI's `release` job runs it on every PR that changes code).
    A released macOS arm64 `warden` therefore has no vz driver, and says so.
@@ -220,14 +215,12 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
 3. GoReleaser, run by GitHub Actions, builds and publishes the binaries.
 
 A release without a suffix is cut from `main` by a maintainer, as above.
-While the componentization program runs (FLOW-20), the loop also tags
-pre-releases on a program trunk, `vX.Y.Z-dev.N` after a merge that changes
-what the repository releases and `-rc.N` once a component's last phase has
-merged, where X.Y.Z is the next minor after the latest release without a
-suffix (`v0.1.0` when there is none). Each publishes as a GitHub
+While the componentization program runs, a maintainer may also tag
+pre-releases on a program trunk, `vX.Y.Z-dev.N` or `-rc.N`, when a consumer's
+pin needs one, where X.Y.Z is the next minor after the latest release without
+a suffix (`v0.1.0` when there is none). Each publishes as a GitHub
 pre-release that never becomes Latest and never moves the relay image's
-`latest`, and is never moved or deleted (`wf tag-next` names the next one,
-and `wf tag-next -rc -feature <last phase>` the next `-rc.N`).
+`latest`, and is never moved or deleted.
 
 ## Security
 

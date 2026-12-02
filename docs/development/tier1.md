@@ -7,6 +7,23 @@ tiers it maps each rule to (LINT-02), and the report it writes (LINT-05).
 
 See [`README.md`](./README.md) for the rule format.
 
+## What it runs on, and what it blocks
+
+Tier 1 runs on a diff, never the whole repository, so it does not flag debt
+that was there before the change, the same spirit as gofmt on touched lines
+(GLOBAL-02). `make lint` and a pull request's `tier1` job run it over the
+change against its base. The release workflow runs it over
+`last-release-tag..HEAD`, where the last release tag is the last tag without
+a suffix, and so does every push to `main` or a program trunk: a finding a
+merge brings into the release range that its pull request did not have, such
+as a `Tier1-Allow` trailer a squash merge dropped, fails the trunk's head at
+once and not first at a tag.
+
+An unsuppressed MUST or MUST-review finding fails the run, and a failed run
+blocks the merge or the release outright. SHOULD findings are printed and do
+not fail it. Tier 1 is deterministic: no model takes part in it, and none
+holds a veto over a release.
+
 ---
 
 ### LINT-01 — Every rule is machine-consumable
@@ -34,13 +51,12 @@ that lets the docs double as the linter's ruleset.
   outside `loop()` (RELAY-01); a surface change with no docs diff (UX-01, ORCH-03);
   a schema change with no doc change (RELAY-05); an input mutation not landing under
   `inputs/` (ORCH-02).
-- **Tier 2, judgment:** the agent evaluates the `agent-judgment` rules against
-  what the change ships. Whether a change followed the development loop is
-  the loop's own tooling's, and is no tier-2 finding;
-  `wf-review.md` names the process rules tier 2 still judges.
+- **Tier 2, judgment:** a review evaluates the `agent-judgment` rules against
+  what the change ships. The review step is the development loop's, in
+  [`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow);
+  whether a change followed that loop is no finding against these standards.
 
 Hybrid rules split: the mechanical half runs in tier 1, the judgment half in tier 2.
-Implementing the tier-1 checks is Deep-dive #2.
 
 ---
 
@@ -49,10 +65,9 @@ Implementing the tier-1 checks is Deep-dive #2.
 **Severity:** MUST
 **Check:** automated
 
-Pinned model and low temperature. A stable, diffable structured report (machine JSON
-plus human markdown, per UX-02) keyed by rule ID and `file:line`, with counts by
-severity. Findings are suppressible with a recorded reason so a re-run does not nag on
-an already-adjudicated item.
+A stable, diffable structured report (machine JSON, `tools/tier1/report.schema.json`,
+plus human text, per UX-02) keyed by rule ID and `file:line`, with counts by
+severity. Findings are suppressible with a recorded reason, a `Tier1-Allow`
+commit trailer, so a re-run does not nag on an already-adjudicated item.
 
-A report holds findings only: no entry for a rule the change keeps. A later
-review of the same feature adds to its report (`wf-review.md` step 5).
+A report holds findings only: no entry for a rule the change keeps.

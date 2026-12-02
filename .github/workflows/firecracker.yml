@@ -4,7 +4,7 @@ name: firecracker
 # (docs/design/firecracker-driver.md, question a8): build the pinned boot
 # assets, run `warden setup` and doctor, and the tier-2 checklist's builds.
 # Not required for merge until it has passed on feat/firecracker-driver; until
-# then the blocking validation is the native linux-kvm session (FLOW-09).
+# then the blocking validation is the native linux-kvm session.
 on:
   workflow_dispatch:
   pull_request:

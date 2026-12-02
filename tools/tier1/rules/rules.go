@@ -49,10 +49,6 @@ type Config struct {
 		Dir  string   `yaml:"dir"`
 		Docs []string `yaml:"docs"`
 	} `yaml:"surface"`
-	// DesignTolerate is not tier 1's: wf reads the key from rules.yaml, which
-	// its profile names as rules.index (FLOW-12). It is declared only so that
-	// the strict parse accepts it, and goes when tools/workflow does.
-	DesignTolerate map[string][]string `yaml:"design_tolerate"`
 }
 
 // ParseConfig parses rules.yaml, rejecting unknown keys so a typo is not a

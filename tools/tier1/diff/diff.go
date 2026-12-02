@@ -1,6 +1,6 @@
 // Package diff resolves tier 1's base and reads what the diff from that base
 // to HEAD changed: paths, added and changed lines, and Tier1-Allow trailers
-// (LINT-04, LINT-05). Paths stay /-separated as git prints them.
+// (LINT-05). Paths stay /-separated as git prints them.
 package diff
 
 import (
@@ -207,7 +207,7 @@ func (d *Diff) List(rev, dir string) []string {
 }
 
 // OnChangedLines keeps the findings that are file-level or fall on a line the
-// diff added or changed (LINT-04).
+// diff added or changed: tier 1 is scoped to the change.
 func (d *Diff) OnChangedLines(fs []report.Finding) []report.Finding {
 	var out []report.Finding
 	for _, f := range fs {
