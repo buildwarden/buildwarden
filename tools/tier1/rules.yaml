@@ -1,12 +1,14 @@
-# Tier 1's map of the standards (LINT-02) and the path data its coupling
-# checks read. The rule-index self-check fails when an `automated`-tagged rule
-# in docs/development/ has no entry here, or an entry names a rule that no
-# longer exists. Each entry has exactly one of:
+# Tier 1's map of the standards (LINT-02, in docs/development/tier1.md) and
+# the path data its coupling checks read. The rule-index self-check fails
+# when an `automated`-tagged rule in docs/development/ has no entry here, or
+# an entry names a rule that no longer exists. Each entry has exactly one of:
 #   check:     the tier-1 check IDs that enforce the rule's automated part
 #   owner:     what enforces it outside tier 1
 #   follow-up: why tier 1 does not check it yet
 
 rules:
+  # LINT-01, LINT-02 and LINT-05 are in docs/development/tier1.md; LINT-03
+  # and LINT-04 in docs/development/behavioral-linter.md.
   LINT-01: {check: [rule-index]}
   LINT-02: {check: [rule-index]}
   LINT-03: {owner: "branch protection and the release workflow's tier1 job"}

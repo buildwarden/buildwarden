@@ -13,8 +13,9 @@ changes for every component at once.
 
 The contract is this document and its detail: the process rules
 ([`process.md`](./process.md), FLOW-\*) and the behavioral-linter rules
-([`behavioral-linter.md`](./behavioral-linter.md), LINT-\*). Together they
-are the *loop rules*. A component's own standards are its *project
+([`behavioral-linter.md`](./behavioral-linter.md), LINT-\*, with LINT-01,
+LINT-02 and LINT-05 in [`tier1.md`](./tier1.md)). Together they are the
+*loop rules*. A component's own standards are its *project
 invariants*. They stay in its repository and are not part of the
 contract.
 

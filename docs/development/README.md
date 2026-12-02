@@ -51,7 +51,8 @@ This format is LINT-01's and is the same for every component.
 | `BOOT-`    | Build-environment bootstrap model (all drivers)    | `bootstrap.md`          | `buildwarden/buildwarden` |
 | `UX-`      | UX / CLI / configuration                           | `ux-cli-config.md`      | `buildwarden/buildwarden` |
 | `TEST-`    | Testing and dev-velocity                           | `testing.md`            | `buildwarden/buildwarden` |
-| `LINT-`    | The behavioral-linter agent itself                 | `behavioral-linter.md`  | the loop |
+| `LINT-`    | Tier 1: LINT-01, LINT-02, LINT-05                  | `tier1.md`              | `buildwarden/buildwarden` |
+| `LINT-`    | The behavioral-linter agent itself: the rest       | `behavioral-linter.md`  | the loop |
 | `FLOW-`    | Development process: queue, phases, sign-off       | `process.md`; FLOW-20 in `program.md` | the loop |
 | `SEC-`     | The TEST-08 security suite                         | `security-suite.md`     | `buildwarden/buildwarden` |
 | `LOOP-`    | The Loop Contract                                 | `loop-contract.md`      | the loop |
@@ -116,6 +117,8 @@ one monolith (see GLOBAL-08):
    (deep-dive #1).
 8. [`loop-profile.md`](./loop-profile.md) — this repository's profile under the
    Loop Contract (PROFILE-01).
+9. [`tier1.md`](./tier1.md) — tier 1, the deterministic checks: the rule
+   format it reads (LINT-01), the two tiers (LINT-02) and its report (LINT-05).
 
 ### Loop rules
 
@@ -127,7 +130,7 @@ one monolith (see GLOBAL-08):
    - [`program.md`](./program.md) — FLOW-20: how those rules read while the
      componentization program runs, and the merge gate.
 3. [`behavioral-linter.md`](./behavioral-linter.md) — the release-gate agent that
-   enforces this doc set.
+   enforces this doc set (LINT-03, LINT-04, LINT-06 to LINT-08).
 
 ## Relationship to the other guidance files
 
