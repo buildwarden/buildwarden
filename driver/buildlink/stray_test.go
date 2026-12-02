@@ -49,7 +49,7 @@ func strayAllowed(rel, kind string) bool {
 // straySkip are directories that hold no source: VCS and agent state, build
 // outputs and caches.
 var straySkip = map[string]bool{
-	".git": true, ".dev": true, "dist": true, "output": true,
+	".git": true, ".dev": true, ".entire": true, "dist": true, "output": true,
 	".cache": true, ".rootfs": true, "warden-output": true, ".tmp": true,
 	".scratch": true, "worktrees": true, "site": true, "node_modules": true,
 }

@@ -1,4 +1,4 @@
-# Security Testing Suite (Deep-dive #1)
+# Security Testing Suite
 
 The design behind TEST-08: how BuildWarden security-tests a release that trips a
 security boundary (GLOBAL-06). This document is the full form of the TEST-08 stub.

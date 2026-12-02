@@ -14,5 +14,7 @@ out.log
 .claude/settings.local.json
 .claude/worktrees/
 .scratch/
+# Local state left by a session recorder this repository no longer uses.
+.entire/
 # Built Windows binaries (warden.exe, warden-io-*.exe, ...) anywhere in the tree.
 warden*.exe

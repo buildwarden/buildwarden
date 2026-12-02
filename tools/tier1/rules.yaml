@@ -37,16 +37,16 @@ rules:
   RELAY-06: {follow-up: "a benchmark threshold, which needs the benchmark in CI"}
   RELAY-07: {check: [relay-diskless]}
 
-  SEC-02: {owner: "the security suite (security-suite item)"}
-  SEC-06: {owner: "the security suite (security-suite item)"}
-  SEC-08: {owner: "the security suite (security-suite item)"}
+  SEC-02: {owner: "the security suite (docs/development/security-suite.md)"}
+  SEC-06: {owner: "the security suite (docs/development/security-suite.md)"}
+  SEC-08: {owner: "the security suite (docs/development/security-suite.md)"}
 
   TEST-01: {owner: "make test"}
   TEST-02: {follow-up: "test scoping"}
   TEST-03: {follow-up: "test scoping"}
   TEST-05: {owner: "the conformance workflow (the specs repository's suites at the pinned releases) and make test (the ledger round-trip tests; the driver suite's static tier runs there)"}
   TEST-07: {follow-up: "test scoping"}
-  TEST-08: {owner: "the security suite (security-suite item)"}
+  TEST-08: {owner: "the security suite (docs/development/security-suite.md)"}
 
   UX-01: {check: [surface-docs]}
   UX-02: {follow-up: "TTY detection and a structured mode per command"}
