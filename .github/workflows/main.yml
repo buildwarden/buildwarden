@@ -114,7 +114,6 @@ jobs:
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' HEAD)
           ./dist/tier1 -base "$prev"
-          ./dist/tier1 designs -all
       - uses: actions/upload-artifact@v4
         if: always()
         with:

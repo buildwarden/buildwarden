@@ -28,10 +28,9 @@ live under `driver/`; such a driver re-implements one only where its platform
 genuinely differs, and the design says why.
 
 The claim is the design's `drivers` front-matter (FLOW-02). The automated part
-compares which `driver/*` trees the diff actually reaches against that claim,
-and runs the driver suite against each driver binary this repository builds
-(TEST-05); the agent part judges whether shared code was altered in a
-driver-specific way.
+runs the driver suite against each driver binary this repository builds
+(TEST-05); the agent part judges whether the diff reaches a `driver/*` tree
+the claim lacks, and whether shared code was altered in a driver-specific way.
 
 ---
 

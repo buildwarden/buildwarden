@@ -53,6 +53,11 @@ const doc = `# Things
 
 **Severity:** MUST-review
 **Check:** agent-judgment
+
+### AAA-05 — Bad severity
+
+**Severity:** MAYBE
+**Check:** agent-judgment
 `
 
 func TestSelfCheckFixtures(t *testing.T) {
@@ -73,8 +78,12 @@ func TestSelfCheckFixtures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ix.Rules) != 4 {
+	if len(ix.Rules) != 5 {
 		t.Fatalf("rules %+v; README.md must be skipped", ix.Rules)
+	}
+	if ix.Severity("AAA-04") != "MUST-review" || ix.Severity("ZZZ-01") != "MUST" {
+		t.Errorf("severities %q %q; a rule the index lacks is a MUST",
+			ix.Severity("AAA-04"), ix.Severity("ZZZ-01"))
 	}
 	c, err := ParseConfig([]byte("rules:\n  AAA-04: {owner: x}\n" +
 		"  GONE-01: {follow-up: y}\n  AAA-02: {check: [nope]}\n" +
@@ -90,6 +99,7 @@ func TestSelfCheckFixtures(t *testing.T) {
 	for _, want := range []string{
 		"AAA-02: no **Severity:** line",
 		`AAA-03: check "automatic"`,
+		`AAA-05: severity "MAYBE" is not MUST, MUST-review or SHOULD`,
 		"AAA-01: automated-tagged",
 		"GONE-01: mapped in rules.yaml but no such rule",
 		`AAA-02: unknown check "nope"`,
@@ -99,14 +109,17 @@ func TestSelfCheckFixtures(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, all)
 		}
 	}
-	if len(got) != 6 {
-		t.Errorf("%d findings, want 6:\n%s", len(got), all)
+	if len(got) != 7 {
+		t.Errorf("%d findings, want 7:\n%s", len(got), all)
 	}
 }
 
 func TestUnknownKey(t *testing.T) {
 	if _, err := ParseConfig([]byte("rulez: {}\n")); err == nil {
 		t.Error("an unknown rules.yaml key parsed")
+	}
+	if _, err := ParseConfig([]byte("rules:\n  AAA-01: {chek: [x]}\n")); err == nil {
+		t.Error("an unknown key of a rules.yaml entry parsed")
 	}
 }
 

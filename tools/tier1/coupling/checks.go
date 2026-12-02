@@ -13,13 +13,11 @@ import (
 	"github.com/buildwarden/buildwarden/tools/tier1/report"
 )
 
-// All runs every coupling check in this file and both halves of
-// design-front-matter.
+// All runs every coupling check.
 func (c *Checker) All() []report.Finding {
 	var out []report.Finding
 	for _, check := range []func() []report.Finding{
-		c.NoDesignInDiff, c.FrontMatter, c.DriversClaim, c.BootstrapSurface, c.SchemaDoc,
-		c.SeamContract, c.TestsWithChange,
+		c.BootstrapSurface, c.SchemaDoc, c.SeamContract, c.TestsWithChange,
 	} {
 		out = append(out, check()...)
 	}
@@ -27,9 +25,8 @@ func (c *Checker) All() []report.Finding {
 }
 
 // paths is every path the diff changed, both sides of a rename included,
-// sorted. A Go file whose change is only comments or layout is left out:
-// history showed comment fixes in shared driver files failing drivers-claim
-// (task 11).
+// sorted. A Go file whose change is only comments or layout is left out: a
+// comment fix is not a change to what the file does.
 func (c *Checker) paths() []string {
 	if c.changed != nil {
 		return c.changed
@@ -104,60 +101,21 @@ func (c *Checker) first(globs ...string) string {
 	return ""
 }
 
-// DriversClaim is ORCH-01's automated part: the driver trees the diff reaches
-// against the designs' drivers. A shared package needs every driver declared
-// (the TEST-02 caveat), and "interface" covers them all. With no design in
-// the diff there is no claim to compare, and FLOW-01 reports that instead.
-func (c *Checker) DriversClaim() []report.Finding {
-	claim := c.Designs.Drivers
-	if len(c.Designs.List) == 0 || claim["interface"] {
-		return nil
-	}
-	var out []report.Finding
-	for _, d := range c.Cfg.Drivers.Dirs {
-		if p := c.first("driver/" + d + "/"); p != "" && !claim[d] {
-			out = append(out, c.finding("ORCH-01", "drivers-claim", p,
-				"the diff reaches driver/%s/ but the designs' drivers %v lack it",
-				d, keys(claim)))
-		}
-	}
-	p := c.first(c.Cfg.Drivers.Shared...)
-	if p == "" {
-		return out
-	}
-	var missing []string
-	for _, d := range c.Cfg.Drivers.All {
-		if !claim[d] {
-			missing = append(missing, d)
-		}
-	}
-	if len(missing) > 0 {
-		out = append(out, c.finding("ORCH-01", "drivers-claim", p,
-			"%s is shared by every driver, so the designs' drivers %v must also "+
-				"declare %v (or interface)", p, keys(claim), missing))
-	}
-	return out
-}
-
-// BootstrapSurface is BOOT-07's automated part, both directions. A surface
-// change without the model document is a hint: most surface changes are not
-// model changes, and judging that is BOOT-07's agent part. On history it
-// fired on container-inputs, whose change is not a model change (task 11).
+// BootstrapSurface is BOOT-07's automated part: a surface change without the
+// model document. It is a hint: most surface changes are not model changes,
+// and judging that is BOOT-07's agent part. On history it fired on
+// container-inputs, whose change is not a model change (task 11).
 func (c *Checker) BootstrapSurface() []report.Finding {
 	b := c.Cfg.Bootstrap
-	var out []report.Finding
-	if p := c.first(b.Surface...); p != "" && !c.Diff.Touched(b.Doc) {
-		f := c.finding("BOOT-07", "bootstrap-surface", p,
-			"%s is on the bootstrap surface and %s is not in the diff; tier 2 "+
-				"judges whether this is a model change", p, b.Doc)
-		f.Severity = report.Hint
-		out = append(out, f)
+	p := c.first(b.Surface...)
+	if p == "" || c.Diff.Touched(b.Doc) {
+		return nil
 	}
-	if c.Diff.Touched(b.Doc) && !c.Designs.Rules["BOOT-07"] {
-		out = append(out, c.finding("BOOT-07", "bootstrap-surface", b.Doc,
-			"%s changed and no design in the diff cites BOOT-07 in its rules", b.Doc))
-	}
-	return out
+	f := c.finding("BOOT-07", "bootstrap-surface", p,
+		"%s is on the bootstrap surface and %s is not in the diff; tier 2 "+
+			"judges whether this is a model change", p, b.Doc)
+	f.Severity = report.Hint
+	return []report.Finding{f}
 }
 
 // SchemaDoc is RELAY-05's deterministic half over rules.yaml's schema_doc
