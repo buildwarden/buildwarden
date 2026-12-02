@@ -1,6 +1,5 @@
 # The Go relay in container mode, as make conformance builds it into
-# dist/conformance/relay (docs/design/seam-specs.md, The harness). A program
-# path is relative to this file's directory.
+# dist/conformance/relay. A program path is relative to this file's directory.
 #
 # The order of its interfaces: a container-mode relay takes the first
 # non-loopback IPv4 address it finds as its own (relay.DetectSelfIP). The

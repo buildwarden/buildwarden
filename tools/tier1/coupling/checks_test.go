@@ -179,7 +179,7 @@ func TestSchemaDocAllowed(t *testing.T) {
 
 // TestSchemaDocWholeTree: the specs/ layout is checked on HEAD's tree only
 // when the diff touches specs/, unless WholeTree (`tier1 -all`) asks for an
-// audit of the tree as it stands (design specs-migration, Decision 6).
+// audit of the tree as it stands.
 func TestSchemaDocWholeTree(t *testing.T) {
 	bad := maps.Clone(specsBase)
 	bad["specs/stray.md"] = "s\n"

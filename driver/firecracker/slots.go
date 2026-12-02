@@ -9,9 +9,9 @@ import (
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// Network slots (Decision 4 of docs/design/firecracker-driver.md). `warden
-// setup` makes them once as root; a build takes a free one under a host lock
-// and needs no privilege beyond /dev/kvm and owning the slot's TAPs.
+// Network slots. `warden setup` makes them once as root; a build takes a free
+// one under a host lock and needs no privilege beyond /dev/kvm and owning the
+// slot's TAPs.
 const (
 	// MaxSlots is the most slots the upstream range holds (a /30 each).
 	MaxSlots = 256

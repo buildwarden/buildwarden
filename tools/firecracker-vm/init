@@ -1,5 +1,5 @@
 #!/bin/sh
-# Firecracker direct-boot launcher (Decision 6 of docs/design/firecracker-driver.md).
+# Firecracker direct-boot launcher.
 #
 # Mounts the pseudo-filesystems, takes the build link to the relay (the
 # relay's DHCP lease, checked against the kernel command line's warden.link_ip
@@ -31,13 +31,13 @@ if [ -z "$IF" ]; then
 fi
 ip link set lo up
 
-# The build link (docs/design/build-link-subnet.md). The relay serves this
-# VM's address by DHCP on the link, answering from the claim, and warden also
-# writes it on the kernel command line as warden.link_ip=<a.b.c.d>/<n> and
-# warden.link_gw=<a.b.c.d>. The lease comes first; the keys are its
-# cross-check, and the fallback should the relay not answer. Only those two
-# keys are read, as dotted quads and a numeric length; the command line is
-# never evaluated, and nothing about the link is baked in here.
+# The build link. The relay serves this VM's address by DHCP on the link,
+# answering from the claim, and warden also writes it on the kernel command
+# line as warden.link_ip=<a.b.c.d>/<n> and warden.link_gw=<a.b.c.d>. The lease
+# comes first; the keys are its cross-check, and the fallback should the relay
+# not answer. Only those two keys are read, as dotted quads and a numeric
+# length; the command line is never evaluated, and nothing about the link is
+# baked in here.
 stop() {
     echo "$1"
     exit 1

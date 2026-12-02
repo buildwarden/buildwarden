@@ -65,8 +65,7 @@ func script(t *testing.T, dir, name string, env ...string) (string, error) {
 }
 
 // TestCheckPinsPreRelease: a pull request to a program trunk may pin a
-// pre-release of the specifications and the harness; one to main may not
-// (docs/design/program-north-star.md, Decision 15).
+// pre-release of the specifications and the harness; one to main may not.
 func TestCheckPinsPreRelease(t *testing.T) {
 	dir, path := pinTree(t, "v1.2.0-dev.3")
 	if out, err := script(t, dir, "check-pins.sh", "PATH="+path,

@@ -18,8 +18,7 @@ tamper-evident ledger and streams all of its outputs to a host-side
 | How each component works, as pseudocode | [`docs/book/src/concepts/overview.md`](docs/book/src/concepts/overview.md) |
 | The package layout | [`docs/book/src/contributing/structure.md`](docs/book/src/contributing/structure.md) |
 | The bootstrap model every driver follows | [`docs/development/bootstrap.md`](docs/development/bootstrap.md) |
-| Designs of past work, as records | [`docs/design/`](docs/design/) |
-| The componentization program: where it ends, the seams, the phases and their order | [`docs/design/componentization.md`](docs/design/componentization.md); how its items run is the loop's `LOOP.md`, "Program items" |
+| Designs of open work (draft or active) and their template | [`docs/design/`](docs/design/) |
 | The seam specifications (the claim, the collector, the relay guest API, `initialize`, the bootstrap config), the version of each this repository pins, and their conformance suites | [`docs/book/src/concepts/seams.md`](docs/book/src/concepts/seams.md); the pins in `tools/conformance/<directory>/go.mod`, moved only by `make pin-specs` |
 | The ledger wire format and its metadata schemas, and the driver contract | [`specs/`](specs/README.md): `build-ledger/v1.md`, each schema's `v<N>.md` beside its `v<N>.schema.json`, and `driver-contract/v1.md`, with its suite in `conformance/driver/` |
 | The static checks `make lint` runs on a change (tier 1) | [`docs/development/tier1.md`](docs/development/tier1.md); `tools/tier1/` |
