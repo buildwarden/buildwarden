@@ -9,7 +9,7 @@
 # the workflow does not run this on a branch push. A pull request to a
 # program trunk (GITHUB_BASE_REF program/...) may also pin a pre-release,
 # vX.Y.Z-dev.N or -rc.N, of a specification and of the harness; one to main
-# may not (FLOW-20).
+# may not.
 #
 #   tools/conformance/check-pins.sh     # from the repository root
 set -eu

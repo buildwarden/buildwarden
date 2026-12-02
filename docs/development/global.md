@@ -1,8 +1,7 @@
 # Global Standards
 
 Cross-cutting principles that apply to all three applications; GLOBAL-09 to
-GLOBAL-11 apply to all work in this repository, the workflow tooling (`tools/`,
-`.claude/`) included. See [`README.md`](./README.md) for the rule format and
+GLOBAL-11 apply to all work in this repository, its tooling (`tools/`) included. See [`README.md`](./README.md) for the rule format and
 severity/check-type meanings.
 
 ---
@@ -190,7 +189,7 @@ happens when nobody names a value: a flag or config key left unset, an argument
 a caller omits, a choice the code makes on its own. It serves the common case and
 is what a user who has not read the code would expect. A design lists each
 default it adds or changes, why it is the obvious one and what overrides it, in
-its **Defaults and overrides** section (`docs/design/TEMPLATE.md`); a default in
+its **Defaults and overrides** section; a default in
 the diff that the section does not list is a finding under this rule. UX-07 and
 ORCH-03 apply this to configuration.
 
@@ -234,7 +233,7 @@ as a fallback under GLOBAL-10; one the design's **Defaults and overrides**
 section does not name is a finding under this rule. A bounded retry of the same
 operation with the same inputs, reported as it happens, is not another path. Any
 other contingency for a failure found in validation that is not named as a
-run-time fallback is the human's to choose, by a question (FLOW-06).
+run-time fallback is the human's to choose, by a question to them.
 
 ---
 
@@ -279,7 +278,7 @@ version. So:
 - **The reference implementation verifies nothing by default.** No
   integrity check of a component (a digest, a signature, an allow list),
   not even of a digest the configured source itself supplies, runs unless
-  the operator configures it or a design the human approved (FLOW-19)
+  the operator configures it or a design the human approved
   says otherwise: it runs what the configured source gives it.
 
 This rule does not forbid integrity mechanisms. Verification the
@@ -287,8 +286,7 @@ operator configures is honored, and the ledger's own hashes and
 signatures (RELAY-01 to RELAY-05) are what the ledger produces, not a
 check of the system.
 
-The agent part judges a design, in its review (FLOW-19) and, for a
-program item, the umbrella test, and a diff, in tier 2. Each of these is
+The agent part judges a design, in its review, and a diff, in tier 2. Each of these is
 a finding: a BuildWarden release, manifest, digest, key or verification
 required by a component or a specification, or built in as its trust
 anchor; a signed ledger record of the system or its components, or such
@@ -310,6 +308,6 @@ a security artifact is a supported *use of the relay* (GLOBAL-08). Such a
 deployment owns its own boundary decisions, and GLOBAL-06 does not bind it. We do
 not engineer the default orchestrator for that mode.
 
-This scoping matters for the behavioral linter: GLOBAL-06 severity applies to
+This scoping matters for review: GLOBAL-06 severity applies to
 changes in the reference stack, and a downstream integrator running relay-only in
 logging mode is responsible for its own security posture.
