@@ -73,8 +73,7 @@ needs only the change that removes it. Adding one is a model change (BOOT-07).
 | D2 | vz | BOOT-02, BOOT-06 | `warden-io` and its launchd daemon are baked into the prepared image, so the executor version is the one from the last prepare, and a stale one lacks newer baseline steps. | Tracked |
 
 D1 (the container driver's host-driven setup) and D3 (setup material on the
-container driver only) were removed by
-[`unified-bootstrap`](../design/unified-bootstrap.md).
+container driver only) were removed.
 
 ---
 
@@ -154,10 +153,9 @@ scripts, no environment variables. The build script it translates from the
 user's build definition is a build input (BOOT-04), not setup. The guest runs no
 setup code it did not ship with.
 
-Signed 2026-10-28 by Bootstrap comparison
-([`unified-bootstrap`](../design/unified-bootstrap.md)); it replaced "setup
-material comes from the relay too", under which host-generated files and scripts
-were served by the relay.
+Signed 2026-10-28 by Bootstrap comparison; it replaced "setup material comes
+from the relay too", under which host-generated files and scripts were served by
+the relay.
 
 ---
 
@@ -191,7 +189,7 @@ that stands in for it.
 A change that alters the model above (the diagram, an invariant, the per-driver
 mapping beyond correcting it to match the code, or the deviation register by
 adding an entry) is a model change. A model change needs a design document with a
-**Bootstrap comparison** section, and the design review (FLOW-19) must
+**Bootstrap comparison** section, and the human's review of that design must
 explicitly accept that comparison before implementation starts. The comparison
 contains:
 
@@ -202,18 +200,16 @@ contains:
 3. What the change gains, and what it costs in security posture and in the
    record of what the build consumed.
 
-The edit to this document is a rule change (FLOW-14): a feature that needs the
-model change declares it in its `rule_changes`, the design review approves it
-by name alongside the comparison, and the feature's Implement makes it; a
-model change no feature needs is a process item.
+The edit to this document is a rule change: the design of the feature that
+needs the model change names it, the design review approves it by name
+alongside the comparison, and the feature's own change makes it.
 
 Changes that bring a driver into line with the model, or that leave it untouched,
 are not model changes. They still name the invariants they rely on in their
 design's `rules`.
 
 The automated part flags a diff that touches the bootstrap surface without
-touching this document, or that changes this document without a design whose
-`rules` cites BOOT-07. The bootstrap surface is the executor's setup
+touching this document. The bootstrap surface is the executor's setup
 (`cmd/warden-io/initialize*.go`, `baseline.go`, `trust_*.go`, `jks.go`), the
 bootstrap config (`bootstrap/`), the relay's guest-facing endpoints
 (`relay/controlplane.go`, `cmd/relay/dhcp*.go`), the relay VM's init and

@@ -18,8 +18,7 @@ import (
 	"github.com/buildwarden/buildwarden/ledger"
 )
 
-// Windows images for the qemu driver come in two stages (see
-// docs/design/hyperv-windows-prepare.md):
+// Windows images for the qemu driver come in two stages:
 //
 //   - The generalized base, windows-<arch>.qcow2 (+ its UEFI vars): the ISO
 //     install, ending in sysprep /generalize. Redone only when its inputs

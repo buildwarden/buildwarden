@@ -206,4 +206,4 @@ TLS) is a claim field, in every mode and for every claimant.
 BOOT-06 states the other half: no boot asset or image carries the boot-channel
 values; they come per build. A relay setting the diff delivers outside the claim
 is a finding under this rule; its fix is to move it into the claim, or, where
-that needs a claim field the design did not plan, a return to Design (FLOW-06).
+that needs a claim field the design did not plan, a question to the human.

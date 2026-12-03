@@ -287,7 +287,7 @@ func TestFakePrecedence(t *testing.T) {
 
 // The suite and the fake are written from the specification: the suite
 // imports nothing under driver/ or cmd/warden, and the fake nothing of this
-// module at all (GLOBAL-08, LOOP-03).
+// module at all (GLOBAL-08).
 func TestImports(t *testing.T) {
 	const module = "github.com/buildwarden/buildwarden/"
 	for _, tc := range []struct {

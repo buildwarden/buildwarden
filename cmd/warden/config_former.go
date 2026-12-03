@@ -4,9 +4,7 @@
 // share), config_former_test.go, the "Moving from
 // ~/.config/warden/config.toml" subsection of the configuration reference
 // (guide/configuration.md) and the tier-1 case in test-integration.sh that
-// expects this file's error. A search for the marker finds all six. It also
-// finds docs/design/project-config-trust.md, the design that records them,
-// which is kept.
+// expects this file's error. A search for the marker finds all six.
 //
 // Until warden read one config file, two things held that no longer do:
 // ~/.config/warden/config.toml was read under ./warden.toml, and

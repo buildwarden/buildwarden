@@ -128,5 +128,4 @@ implemented and exercised on the real installer.
 Next: exercise a real `warden build --guest-os windows` against the base image
 (L1 `warden-io` network/CA/script path) and the isolation validation. Native
 **win-64** is Phase 2 on x86-64 with a Hyper-V driver (qemu can't accelerate
-x86-64 on Apple Silicon — TCG emulation is too slow for a pipeline); the
-research and plan both point there. See `docs/design/windows-driver-plan.md`.
+x86-64 on Apple Silicon — TCG emulation is too slow for a pipeline).

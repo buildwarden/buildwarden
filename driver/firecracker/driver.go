@@ -1,5 +1,5 @@
 // Package firecracker is the build driver of Firecracker microVMs on a
-// Linux KVM host (docs/design/firecracker-driver.md). It uses the qemu
+// Linux KVM host. It uses the qemu
 // driver's two-VM topology: the relay VM boots the unchanged Alpine relay
 // initramfs and is claimed over its upstream TAP; the build VM's only NIC is
 // on a per-slot host bridge whose only other port is the relay. Slots are made

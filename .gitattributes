@@ -8,7 +8,6 @@ tools/relay-vm/hyperv/init text eol=lf
 # Golden files are compared byte for byte; a CRLF checkout on Windows would
 # fail them (GLOBAL-07).
 tools/tier1/**/testdata/**    text eol=lf
-tools/workflow/**/testdata/** text eol=lf
 cmd/warden/testdata/**        -text
 # The Firecracker direct-boot launcher is PID 1 like the relay's init, and the
 # kernel config fragments are read by Kconfig on Linux.

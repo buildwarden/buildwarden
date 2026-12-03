@@ -27,11 +27,10 @@ environment, and their teardown. Helpers that drivers built on the kit share
 live under `driver/`; such a driver re-implements one only where its platform
 genuinely differs, and the design says why.
 
-The claim is the design's `drivers` front-matter (FLOW-02). The automated part
-compares which `driver/*` trees the diff actually reaches against that claim,
-and runs the driver suite against each driver binary this repository builds
-(TEST-05); the agent part judges whether shared code was altered in a
-driver-specific way.
+The claim is the list of drivers the change's design names. The automated part
+runs the driver suite against each driver binary this repository builds
+(TEST-05); the agent part judges whether the diff reaches a `driver/*` tree
+the claim lacks, and whether shared code was altered in a driver-specific way.
 
 ---
 
@@ -76,7 +75,7 @@ a reserved output name; the agent part judges new input-handling paths.
 exists. It reads no other file and merges none; a named file that cannot be
 read is an error. Configuration precedence stays `flag > environment variable >
 the config file > default`. Defaults are sane and changes are additive, except
-where FLOW-20 lets a program item break a key. A new
+where UX-03 lets a change on the program trunk break a key. A new
 or changed config key is documented in the same change; this is the config half
 of the docs-coupling rule (UX-01).
 

@@ -49,10 +49,11 @@ func fakeCLI(t *testing.T, cases string) (path, log string) {
 
 // fakeRuntime installs a container runtime CLI that answers "container wait"
 // with wait's output and "logs" with a console line.
-func fakeRuntime(t *testing.T, wait string) {
+func fakeRuntime(t *testing.T, wait string) (log string) {
 	t.Helper()
-	fakeCLI(t, "\"container wait\") "+wait+" ;;\n"+
+	_, log = fakeCLI(t, "\"container wait\") "+wait+" ;;\n"+
 		"\"logs \"*) echo 'initialize: relay unreachable' ;;")
+	return log
 }
 
 // The build container's exit is reported as exited, with its exit code and
@@ -78,10 +79,21 @@ func TestWatchExitReportsTheBuildContainer(t *testing.T) {
 // reported: the one goroutine that reports has ended, so no exit reaches
 // warden after Run returned.
 func TestWatchExitStoppedReportsNothing(t *testing.T) {
-	fakeRuntime(t, "sleep 1; echo 0")
+	log := fakeRuntime(t, "sleep 1; echo 0")
 	h := &exitHost{exits: make(chan string, 1)}
 	b := &build{buildID: "k3v9x2ab", buildContainer: "warden-build-k3v9x2ab"}
-	b.watchExit(h)()
+	stop := b.watchExit(h)
+	// The waiter writes its call to the test's directory as it starts: wait
+	// for that, or it can land while the directory is being removed.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := os.Stat(log); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the waiter never started")
+		}
+	}
+	stop()
 	select {
 	case got := <-h.exits:
 		t.Errorf("exited %q after the watch was stopped", got)
