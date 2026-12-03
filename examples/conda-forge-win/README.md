@@ -58,4 +58,4 @@ This example validates a conda-forge **install** (package fetch + verify)
 through the relay. A rigorous **source `conda build`** (compiling numpy with the
 conda-forge `vs2022_win-64` MSVC compiler package) is a **Phase 2** milestone: it
 runs on a native x86-64 Windows host, needs no emulation, and drives the recipe
-via `conda build`. See `docs/design/windows-driver-plan.md`.
+via `conda build`.

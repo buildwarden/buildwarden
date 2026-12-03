@@ -33,12 +33,12 @@ A schema and its document share a major version and change together; a new
 major version adds `v<N+1>.schema.json` and `v<N+1>.md` beside the old pair,
 which stays for ledgers already written.
 
-While the componentization program runs (FLOW-20), the next major version of
+While the componentization program runs, the next major version of
 the ledger format, or of a schema it adds or changes, may be developed as a
 *working draft* beside the current one, on a program trunk only. Each draft
 document opens with this status block:
 
-> **Working draft, unreleased (FLOW-20).** Not a released version of the
+> **Working draft, unreleased.** Not a released version of the
 > ledger format. No released or pre-released build writes it; it may change
 > until the program lands, when it is finalized as v<N>.
 

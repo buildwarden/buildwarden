@@ -1,10 +1,10 @@
 name: firecracker
 
-# Tier 2 (TEST-02) for the firecracker driver on a hosted runner with KVM
-# (docs/design/firecracker-driver.md, question a8): build the pinned boot
-# assets, run `warden setup` and doctor, and the tier-2 checklist's builds.
-# Not required for merge until it has passed on feat/firecracker-driver; until
-# then the blocking validation is the native linux-kvm session (FLOW-09).
+# Tier 2 (TEST-02) for the firecracker driver on a hosted runner with KVM: build
+# the pinned boot assets, run `warden setup` and doctor, and the tier-2
+# checklist's builds. Not required for merge until it has passed on
+# feat/firecracker-driver; until then the blocking validation is the native
+# linux-kvm session.
 on:
   workflow_dispatch:
   pull_request:
@@ -129,8 +129,8 @@ jobs:
           dist/warden inspect --verify-disks /tmp/fc-out-ubuntu
 
       # A build ended mid-way: by Ctrl-C (exit 130), by SIGTERM (exit 1), and
-      # by its VMs killed, which fails it after the grace (driver-contract,
-      # Validation plan). Each leaves nothing on the slot.
+      # by its VMs killed, which fails it after the grace. Each leaves nothing
+      # on the slot.
       - name: Interrupted, terminated and killed builds
         run: |
           mkdir -p /tmp/fc-sleep

@@ -1,7 +1,7 @@
 # The Go relay in vm mode, as make conformance builds it into
-# dist/conformance/relay (docs/design/seam-specs.md, The harness). Its build
-# link is a kernel interface the sandbox creates in the relay's network
-# namespace. A program path is relative to this file's directory.
+# dist/conformance/relay. Its build link is a kernel interface the sandbox
+# creates in the relay's network namespace. A program path is relative to this
+# file's directory.
 role = "relay"
 os = ["linux"]
 launcher = "exec"

@@ -1,6 +1,6 @@
 # Tier 1's golangci-lint config: the rules a stock linter already expresses.
 # tier1 runs it from the repo root with --new-from-merge-base, so only lines
-# the diff touched are checked (LINT-04). The root .golangci.yml is separate
+# the diff touched are checked (docs/development/tier1.md). The root .golangci.yml is separate
 # and whole-repo.
 version: "2"
 

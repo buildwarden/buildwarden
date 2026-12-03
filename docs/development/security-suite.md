@@ -1,4 +1,4 @@
-# Security Testing Suite (Deep-dive #1)
+# Security Testing Suite
 
 The design behind TEST-08: how BuildWarden security-tests a release that trips a
 security boundary (GLOBAL-06). This document is the full form of the TEST-08 stub.
@@ -118,7 +118,7 @@ human-reviewed proposals, never agent self-service.
 Arm A all-green is a hard gate. An Arm-B confirmed (evident, ledger-checked)
 finding hard-blocks the release until fixed. Arm-B "no finding" is necessary but
 not sufficient: it is human-signed and never auto-rendered as "secure." Agent
-silence is not a security proof. This is the SEC-specific form of LINT-03: the
+silence is not a security proof. Here as everywhere, deterministic checks block and a human signs off: the
 agent holds neither the veto nor the guarantee.
 
 ---

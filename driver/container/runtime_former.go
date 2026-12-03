@@ -3,8 +3,7 @@
 // runtime_former_test.go, the "A path, or another runtime" subsection of the
 // configuration reference (guide/configuration.md) and the upgrade note in
 // getting-started/installation.md that links to it. A search for the marker
-// finds all five. It also finds docs/design/runtime-cli-project-path.md, the
-// archived design that records them, which is kept.
+// finds all five.
 //
 // Until the container runtime was limited to runtimes, warden ran
 // whatever program the setting named, and four forms of that were in use: a

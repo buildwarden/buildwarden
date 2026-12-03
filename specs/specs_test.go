@@ -160,8 +160,8 @@ func headerSchemas(t *testing.T) []string {
 	return h.Meta.Schemas
 }
 
-// draftMark opens a working draft's status block (FLOW-20).
-const draftMark = "> **Working draft, unreleased (FLOW-20).**"
+// draftMark opens a working draft's status block (specs/README.md).
+const draftMark = "> **Working draft, unreleased.**"
 
 // draftListed is how the index names a working draft.
 const draftListed = "(working draft, unreleased)"
@@ -169,7 +169,7 @@ const draftListed = "(working draft, unreleased)"
 // checkDrafts fails a specs/ document that opens with a working draft's
 // status block when the index does not list it as unreleased, or when base,
 // the branch a pull request targets or a push is to, is main: a draft
-// reaches main only finalized, when the program lands (FLOW-20, RELAY-05).
+// reaches main only finalized, when the program lands (RELAY-05).
 func checkDrafts(fsys fs.FS, base string) error {
 	docs, err := fs.Glob(fsys, "specs/*/v*.md")
 	if err != nil {
@@ -189,7 +189,7 @@ func checkDrafts(fsys fs.FS, base string) error {
 		}
 		if base == "main" {
 			return fmt.Errorf("%s is a working draft: it reaches main only "+
-				"finalized, when the program lands (FLOW-20)", doc)
+				"finalized, when the program lands", doc)
 		}
 		link := "(" + strings.TrimPrefix(doc, "specs/") + ")"
 		listed := false
@@ -215,8 +215,7 @@ func ciBase() string {
 	return os.Getenv("GITHUB_REF_NAME")
 }
 
-// TestDrafts: a working draft is listed as unreleased and kept off main
-// (FLOW-20).
+// TestDrafts: a working draft is listed as unreleased and kept off main.
 func TestDrafts(t *testing.T) {
 	const draftDoc = "specs/build-ledger/v2.md"
 	draft := file("# Ledger wire format, v2\n\n" + draftMark + " Not a released version " +
@@ -364,8 +363,7 @@ func TestChecks(t *testing.T) {
 }
 
 // The seam specifications this repository pins, each in its own module
-// tools/conformance/<directory>/go.mod (Decision 7 of
-// docs/design/seam-specs.md), and the book page that links them.
+// tools/conformance/<directory>/go.mod, and the book page that links them.
 const (
 	specsRepo = "github.com/buildwarden/buildwarden-specs"
 	seamsPage = "docs/book/src/concepts/seams.md"

@@ -1,9 +1,8 @@
 #!/bin/sh
-# Builds the Firecracker direct-boot base initramfs (Decision 6 of
-# docs/design/firecracker-driver.md): Alpine's static busybox and the launcher
-# (tools/firecracker-vm/init). No warden-io, no modules: the driver appends
-# warden-io per build as a second cpio at /bin/warden-io, and the guest
-# kernel (build-kernel.sh) has everything built in.
+# Builds the Firecracker direct-boot base initramfs: Alpine's static busybox
+# and the launcher (tools/firecracker-vm/init). No warden-io, no modules: the
+# driver appends warden-io per build as a second cpio at /bin/warden-io, and
+# the guest kernel (build-kernel.sh) has everything built in.
 #
 # Output: tools/firecracker-vm/output/initramfs.cpio.gz and its link-channel
 # stamp

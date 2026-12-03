@@ -1,8 +1,7 @@
 #!/bin/sh
-# Builds the pinned x86_64 guest kernel both Firecracker VMs boot (Decision 10
-# of docs/design/firecracker-driver.md): Linux 6.1 LTS from kernel.org with
-# Firecracker's published microVM guest config, plus kernel-required.config
-# built in. The kernel loads no modules.
+# Builds the pinned x86_64 guest kernel both Firecracker VMs boot: Linux 6.1
+# LTS from kernel.org with Firecracker's published microVM guest config, plus
+# kernel-required.config built in. The kernel loads no modules.
 #
 # Output: tools/firecracker-vm/output/vmlinux (uncompressed, for Firecracker)
 #         tools/firecracker-vm/kernel.config (the resolved config; check it in

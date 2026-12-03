@@ -1,8 +1,8 @@
 # How It Works
 
 This page describes each core component as pseudocode: what it does, in what
-order, and what it talks to. It is kept in step with the code (FLOW-15 in
-`docs/development/process.md`), so you can read how a build runs without reading
+order, and what it talks to. It is kept in step with the code: a change to a component's flow updates its
+pseudocode here in the same change, so you can read how a build runs without reading
 the source. [Architecture](./architecture.md) has the topology diagrams and the
 endpoint tables.
 

@@ -1,6 +1,6 @@
 // Package diff resolves tier 1's base and reads what the diff from that base
 // to HEAD changed: paths, added and changed lines, and Tier1-Allow trailers
-// (LINT-04, LINT-05). Paths stay /-separated as git prints them.
+// (LINT-05). Paths stay /-separated as git prints them.
 package diff
 
 import (
@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/buildwarden/buildwarden/tools/tier1/report"
-	"github.com/buildwarden/buildwarden/tools/workflow/check"
 )
 
 // File is one changed path. Status is git's letter: A, M, D, R, C or T. Old
@@ -26,10 +25,6 @@ type File struct {
 
 // Range is an inclusive span of HEAD line numbers the diff added or changed.
 type Range struct{ Start, End int }
-
-// Allow is one Tier1-Allow trailer, parsed by wf's suppression check
-// (tools/workflow/check, LINT-05).
-type Allow = check.Allow
 
 // Diff is the change from Base (the merge base) to Head.
 type Diff struct {
@@ -62,10 +57,12 @@ func (e *BaseError) Fix() string { return e.fix }
 
 // Load resolves the merge base of rev and HEAD in dir and reads the diff.
 func Load(dir, rev string) (*Diff, error) {
-	d, err := Open(dir)
+	d := &Diff{Dir: dir, lines: map[string][]Range{}, paths: map[string]bool{}}
+	head, err := d.git("rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s is not a git checkout with a commit: %w", dir, err)
 	}
+	d.Head = strings.TrimSpace(head)
 	if _, err := d.git("rev-parse", "--verify", "--quiet", rev+"^{commit}"); err != nil {
 		return nil, &BaseError{Rev: rev, Cause: "no such commit in this checkout",
 			fix: fetchFix(rev)}
@@ -83,18 +80,6 @@ func Load(dir, rev string) (*Diff, error) {
 		return nil, err
 	}
 	return d, d.readTrailers()
-}
-
-// Open returns a Diff with no base and no changed files, for reading the tree
-// at HEAD with Show and List (tier1 designs -all).
-func Open(dir string) (*Diff, error) {
-	d := &Diff{Dir: dir, lines: map[string][]Range{}, paths: map[string]bool{}}
-	head, err := d.git("rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return nil, fmt.Errorf("%s is not a git checkout with a commit: %w", dir, err)
-	}
-	d.Head = strings.TrimSpace(head)
-	return d, nil
 }
 
 func fetchFix(rev string) string {
@@ -184,13 +169,9 @@ func (d *Diff) readTrailers() error {
 		if !ok {
 			continue
 		}
-		allows, bad := check.Trailers(sha, body)
+		allows, bad := trailers(sha, body)
 		d.Allows = append(d.Allows, allows...)
-		for _, f := range bad {
-			d.Bad = append(d.Bad, report.Finding{Rule: f.Rule,
-				Severity: report.Severity(f.Severity), Check: f.Check,
-				Message: f.Message})
-		}
+		d.Bad = append(d.Bad, bad...)
 	}
 	return nil
 }
@@ -226,7 +207,7 @@ func (d *Diff) List(rev, dir string) []string {
 }
 
 // OnChangedLines keeps the findings that are file-level or fall on a line the
-// diff added or changed (LINT-04).
+// diff added or changed: tier 1 is scoped to the change.
 func (d *Diff) OnChangedLines(fs []report.Finding) []report.Finding {
 	var out []report.Finding
 	for _, f := range fs {

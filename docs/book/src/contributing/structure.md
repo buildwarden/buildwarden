@@ -164,20 +164,16 @@ buildwarden/
 │   │   ├── cmd/tier1/            # Entry point: flags, stages, exit codes
 │   │   ├── diff/                 # Base, changed paths and lines, Tier1-Allow trailers
 │   │   ├── rules/                # Rule index from docs/development/, rules.yaml self-check
-│   │   ├── coupling/             # Path-set checks; design front-matter (FLOW-02)
+│   │   ├── coupling/             # Path-set checks
 │   │   ├── surface/              # Cobra flags and toml keys at base and HEAD
 │   │   ├── analyzers/            # go/analysis passes for the relay and the executor
 │   │   ├── golangci/             # Runs golangci.yml on changed lines, maps issues to rules
 │   │   ├── rules.yaml            # Every automated rule: check, owner or follow-up
 │   │   └── report.schema.json    # The -json output
-│   └── workflow/             # Feature-loop tooling (own Go module; FLOW-03, FLOW-18)
-│       ├── cmd/wf/               # Queue tool: next step, leases, done-when checks, native gate
-│       ├── native/               # Scheduled native sessions: wrapper, installers, permissions, the native-run.sh launcher and their test
-│       └── flow18-check.sh       # Sessions stay out of the public repo
 ├── docs/
 │   ├── book/               # mdBook documentation (guide, concepts, contributing)
-│   ├── design/             # Design documents: the archive, plus TEMPLATE.md
-│   └── development/        # Development standards and process (the rulebook)
+│   ├── design/             # Design documents of open work (draft or active)
+│   └── development/        # Development standards (the rulebook) and the loop's profile
 ├── Dockerfile.relay        # Multi-arch relay container image
 ├── Makefile                # build, test, lint, codesign
 ├── .goreleaser.yaml        # Release configuration

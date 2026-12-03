@@ -103,7 +103,7 @@ func onlyOnPath(t *testing.T, dir string) {
 // The probe asks each runtime for its engine's version, not for `info`,
 // and counts it up only when the query succeeds within the timeout and
 // prints a version (Decision 26, r4); finch with a VM, its VM's state,
-// up only when it is Running (finch-version-starts-vm, Decision 1).
+// up only when it is Running.
 func TestRuntimeAnswersItsVersionQuery(t *testing.T) {
 	for _, hasVM := range []bool{false, true} {
 		t.Run(fmt.Sprintf("finch with a VM %v", hasVM), func(t *testing.T) {

@@ -1,17 +1,13 @@
 package coupling
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
-	"github.com/buildwarden/buildwarden/tools/tier1"
-	"github.com/buildwarden/buildwarden/tools/tier1/diff"
-	"github.com/buildwarden/buildwarden/tools/tier1/internal/gittest"
 	"github.com/buildwarden/buildwarden/tools/tier1/report"
 	"github.com/buildwarden/buildwarden/tools/tier1/rules"
 )
-
-func d(drivers []string, rs ...string) string { return design("f", drivers, nil, rs) }
 
 const pkg = "package x\n"
 
@@ -22,33 +18,14 @@ func TestCouplingChecks(t *testing.T) {
 		check  func(*Checker) []report.Finding
 		want   []string // a substring of each finding's message, in order
 	}{
-		{"driver claimed", map[string]string{"docs/design/f.md": d([]string{"qemu"}),
-			"driver/qemu/x.go": pkg}, (*Checker).DriversClaim, nil},
-		{"driver not claimed", map[string]string{"docs/design/f.md": d([]string{"qemu"}),
-			"driver/vz/x.go": pkg}, (*Checker).DriversClaim,
-			[]string{"reaches driver/vz/"}},
-		{"shared with too few drivers", map[string]string{
-			"docs/design/f.md": d([]string{"qemu", "vz"}), "relay/x.go": pkg},
-			(*Checker).DriversClaim, []string{"must also declare [container hyperv " +
-				"firecracker]"}},
-		{"shared with every driver", map[string]string{
-			"docs/design/f.md": d([]string{"container", "qemu", "vz", "hyperv",
-				"firecracker"}),
-			"driver/session.go": pkg}, (*Checker).DriversClaim, nil},
-		{"shared under interface", map[string]string{
-			"docs/design/f.md": d([]string{"interface"}), "driver/vz/x.go": pkg,
-			"ledger/x.go": pkg}, (*Checker).DriversClaim, nil},
-		{"surface without bootstrap.md", map[string]string{"docs/design/f.md": d(nil),
+		{"surface without bootstrap.md", map[string]string{
 			"cmd/warden-io/trust_linux.go": pkg}, (*Checker).BootstrapSurface,
 			[]string{"is on the bootstrap surface"}},
 		{"surface with bootstrap.md", map[string]string{
-			"docs/design/f.md":              d(nil, "BOOT-07"),
 			"docs/development/bootstrap.md": "m\n", "bootstrap/x.go": pkg},
 			(*Checker).BootstrapSurface, nil},
-		{"bootstrap.md with no design citing BOOT-07", map[string]string{
-			"docs/design/f.md":              d(nil, "BOOT-01"),
-			"docs/development/bootstrap.md": "m\n"},
-			(*Checker).BootstrapSurface, []string{"no design in the diff cites"}},
+		{"bootstrap.md alone", map[string]string{
+			"docs/development/bootstrap.md": "m\n"}, (*Checker).BootstrapSurface, nil},
 		{"test changed with code", map[string]string{"relay/x.go": pkg,
 			"relay/x_test.go": pkg}, (*Checker).TestsWithChange, nil},
 		{"code without test", map[string]string{"relay/x.go": pkg, "relay/a/y.go": pkg,
@@ -71,48 +48,41 @@ func TestCouplingChecks(t *testing.T) {
 }
 
 func TestSeverities(t *testing.T) {
-	c := checker(t, map[string]string{"docs/design/f.md": d(nil),
-		"cmd/warden-io/jks.go": pkg, "relay/x.go": pkg})
-	for _, f := range c.All() {
+	c := checker(t, map[string]string{"cmd/warden-io/jks.go": pkg, "relay/x.go": pkg})
+	got := c.All()
+	if len(got) != 4 {
+		t.Errorf("%d findings, want BOOT-07, GLOBAL-08 and two GLOBAL-04: %+v",
+			len(got), got)
+	}
+	for _, f := range got {
 		want := map[string]report.Severity{"BOOT-07": report.Hint,
-			"ORCH-01": report.Must, "GLOBAL-04": report.Hint,
-			"GLOBAL-08": report.Must}[f.Rule]
+			"GLOBAL-04": report.Hint, "GLOBAL-08": report.Must}[f.Rule]
 		if f.Severity != want {
 			t.Errorf("%s: severity %q, want %q", f.Rule, f.Severity, want)
 		}
 	}
 }
 
-func TestBootstrapDocSeverity(t *testing.T) {
-	c := checker(t, map[string]string{"docs/design/f.md": d(nil),
-		"docs/development/bootstrap.md": "m\n"})
-	got := c.BootstrapSurface()
-	if len(got) != 1 || got[0].Severity != report.MustReview {
-		t.Errorf("bootstrap.md with no BOOT-07 design must stay MUST-review: %+v", got)
-	}
-}
-
+// TestCommentOnlyChange: a Go file whose change is only comments or layout
+// is not a changed path for the coupling checks.
 func TestCommentOnlyChange(t *testing.T) {
-	r := gittest.New(t, map[string]string{"docs/design/TEMPLATE.md": tmpl,
-		"driver/fixable.go": "package driver\n\n// Old says.\nfunc F() {}\n",
-		"driver/vz/a.go":    "package vz\n\nfunc G() {}\n"})
-	r.Commit("comments", map[string]string{"docs/design/f.md": d(nil),
-		"driver/fixable.go": "package driver\n\n// New says, at length.\nfunc F() {\n}\n",
-		"driver/vz/a.go":    "package vz\n\nfunc G() { _ = 1 }\n"})
-	dd, err := diff.Load(r.Dir, "origin/main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, _ := rules.ParseConfig(tier1.RulesYAML)
-	c := &Checker{Diff: dd, Cfg: cfg, Index: &rules.Index{}, Designs: LoadDesigns(dd, nil)}
-	got := c.DriversClaim()
-	if len(got) != 1 || got[0].File != "driver/vz/a.go" {
-		t.Errorf("a comment-only change reached the shared package: %+v", got)
+	c := checkerOn(t, map[string]string{
+		"relaycfg/a.go": "package relaycfg\n\n// Old says.\nfunc F() {}\n",
+		"relaycfg/b.go": "package relaycfg\n\nfunc G() {}\n",
+	}, "comments", map[string]string{
+		"relaycfg/a.go": "package relaycfg\n\n// New says, at length.\nfunc F() {\n}\n",
+		"relaycfg/b.go": "package relaycfg\n\nfunc G() { _ = 1 }\n",
+	})
+	c.Cfg.Seams = []rules.Seam{{Name: "claim", Code: []string{"relaycfg/"},
+		Contract: "docs/claim.md"}}
+	got := c.SeamContract()
+	if len(got) != 1 || got[0].File != "relaycfg/b.go" {
+		t.Errorf("want one finding, on the file whose code changed: %+v", got)
 	}
 }
 
 func TestSeamContract(t *testing.T) {
-	c := checker(t, map[string]string{"docs/design/f.md": d(nil), "relaycfg/x.go": pkg})
+	c := checker(t, map[string]string{"relaycfg/x.go": pkg})
 	if got := c.SeamContract(); len(got) != 0 {
 		t.Errorf("no seam has a contract document yet: %+v", got)
 	}
@@ -127,7 +97,6 @@ func TestSeamContract(t *testing.T) {
 // specsBase is a well-formed specs/ tree: the index, the conformance test,
 // a prose-only ledger spec and one schema with its document.
 var specsBase = map[string]string{
-	"docs/design/TEMPLATE.md":         tmpl,
 	"specs/README.md":                 "index\n",
 	"specs/specs_test.go":             "package specs_test\n",
 	"specs/build-ledger/v1.md":        "wire\n",
@@ -140,17 +109,7 @@ var specsBase = map[string]string{
 // off a repo holding specsBase.
 func specsChecker(t *testing.T, msg string, change map[string]string) *Checker {
 	t.Helper()
-	r := gittest.New(t, specsBase)
-	r.Commit(msg, change)
-	dd, err := diff.Load(r.Dir, "origin/main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := rules.ParseConfig(tier1.RulesYAML)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &Checker{Diff: dd, Cfg: cfg, Index: &rules.Index{}, Designs: LoadDesigns(dd, nil)}
+	return checkerOn(t, specsBase, msg, change)
 }
 
 func TestSchemaDoc(t *testing.T) {
@@ -220,24 +179,11 @@ func TestSchemaDocAllowed(t *testing.T) {
 
 // TestSchemaDocWholeTree: the specs/ layout is checked on HEAD's tree only
 // when the diff touches specs/, unless WholeTree (`tier1 -all`) asks for an
-// audit of the tree as it stands (design specs-migration, Decision 6).
+// audit of the tree as it stands.
 func TestSchemaDocWholeTree(t *testing.T) {
-	bad := map[string]string{}
-	for k, v := range specsBase {
-		bad[k] = v
-	}
+	bad := maps.Clone(specsBase)
 	bad["specs/stray.md"] = "s\n"
-	r := gittest.New(t, bad)
-	r.Commit("unrelated", map[string]string{"README.md": "r\n"})
-	dd, err := diff.Load(r.Dir, "origin/main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := rules.ParseConfig(tier1.RulesYAML)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := &Checker{Diff: dd, Cfg: cfg, Index: &rules.Index{}, Designs: LoadDesigns(dd, nil)}
+	c := checkerOn(t, bad, "unrelated", map[string]string{"README.md": "r\n"})
 	if got := c.SchemaDoc(); len(got) != 0 {
 		t.Errorf("diff mode, specs/ untouched: %+v, want none", got)
 	}
