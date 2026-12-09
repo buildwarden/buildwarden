@@ -86,7 +86,9 @@ The build environment's only network path is the relay before any code from the
 build environment runs: the launcher, the executor and the build script alike.
 Topological isolation satisfies this by construction. Isolation applied to an
 environment that is already running does not, unless nothing in it can run until
-the isolation is in place.
+the isolation is in place. The isolation this requires is the build-link guarantee
+of the driver contract (DRV-79), and each driver states in its own documentation
+whether it keeps it by construction or by configuration (DRV-81).
 
 This is a security boundary (GLOBAL-06).
 

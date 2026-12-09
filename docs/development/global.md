@@ -148,7 +148,10 @@ intentional.
   the driver conformance suite (`conformance/driver/`, TEST-05). A driver the
   project did not write is a supported consumer of this contract. What such
   a driver must do to the relay and the executor is theirs to state, in the
-  two seams above, and not this contract's. The Go packages under `driver/`
+  two seams above, and not this contract's. The contract also states the
+  build-link guarantee (seam 7, DRV-79 to DRV-83): the isolation every
+  driver keeps between the build and anything but its relay, and proves in
+  its own native validation. The Go packages under `driver/`
   are a kit for writing a driver and are not part of the seam.
 
 Pre-1.0 these seams may still move. Post-1.0 they are stable and change rarely and
