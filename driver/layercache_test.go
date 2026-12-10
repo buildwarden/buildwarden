@@ -1,6 +1,8 @@
 package driver
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,6 +137,39 @@ func TestLayerCacheVerify(t *testing.T) {
 	}
 	if info, _ := c.Lookup(drift, ""); info.SHA256 == same {
 		t.Error("verify did not update the drifted entry")
+	}
+}
+
+// Report prints image verify's line for each layer under the driver's name
+// and counts the ones that drifted; a cache never written has no layers.
+func TestLayerCacheReport(t *testing.T) {
+	dir := t.TempDir()
+	c := newTestCache(t, dir)
+	var out bytes.Buffer
+	if checked, drift, err := c.Report(&out, "vz"); err != nil || checked != 0 ||
+		drift != 0 || out.Len() != 0 {
+		t.Fatalf("no cache: %d checked, %d drifted, %v, output %q; want nothing",
+			checked, drift, err, out.String())
+	}
+	keep, gone := filepath.Join(dir, "keep.img"), filepath.Join(dir, "gone.img")
+	for _, p := range []string{keep, gone} {
+		writeFile(t, p, "same")
+		if err := c.Record(p, hashString(t, "same"), "", localSource); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.Remove(gone)
+	checked, drift, err := c.Report(&out, "vz")
+	if err != nil || checked != 2 || drift != 1 {
+		t.Fatalf("Report = %d checked, %d drifted, %v; want 2, 1, nil", checked, drift, err)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("%-7s %-8s %s\n", "vz", "ok", keep),
+		fmt.Sprintf("%-7s %-8s %s\n", "vz", "missing", gone),
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q lacks the line %q", out.String(), want)
+		}
 	}
 }
 

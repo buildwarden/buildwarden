@@ -9,6 +9,11 @@
 // code as the contract gives them. For run it speaks the message stream on
 // standard input and output, and gives the driver a driver.Host over it.
 //
+// Main calls every command's function, run's Preflight and Run included, on
+// the goroutine Main itself runs on. A driver whose platform needs one
+// thread, the process's main thread, locks it in an init of its package main
+// (runtime.LockOSThread) and may rely on that: the vz driver does.
+//
 // The Go types are not the contract: they may change with the kit, and the
 // specification and its conformance suite are what a driver is held to.
 package drivercmd

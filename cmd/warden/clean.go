@@ -67,8 +67,8 @@ func runClean(cmd *cobra.Command, args []string) error {
 	case "hyperv":
 		clean = hyperv.Clean
 	}
-	// qemu and vz have no clean of their own beyond dead builds; the
-	// container runtime is not theirs to clean (Decision 16).
+	// qemu has no clean of its own beyond dead builds; the container
+	// runtime is not a linked driver's to clean (Decision 16).
 	if clean != nil {
 		tempDir, err := resolveTempDir(cfg)
 		if err != nil {

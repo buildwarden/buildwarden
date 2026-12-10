@@ -17,8 +17,9 @@ import (
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// bin holds warden-driver-fake, stubrelay and warden-driver-container, built
-// once for the package's tests with the toolchain that runs them (TEST-01).
+// bin holds warden-driver-fake, stubrelay, warden-driver-container and
+// warden-driver-vz, built once for the package's tests with the toolchain
+// that runs them (TEST-01).
 var bin string
 
 func exe(name string) string {
@@ -56,6 +57,7 @@ func build(dir string) int {
 		{exe("warden-driver-fake"), "./fake"},
 		{exe("stubrelay"), "./stubrelay"},
 		{exe("warden-driver-container"), "../../cmd/warden-driver-container"},
+		{exe("warden-driver-vz"), "../../cmd/warden-driver-vz"},
 	} {
 		cmd := exec.Command(goTool(), "build", "-o", filepath.Join(dir, b.out), b.pkg)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -125,6 +127,26 @@ func TestStaticContainer(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The static tier passes against the vz driver built for the host (TEST-05):
+// off an Apple Silicon Mac that is the build with the stand-ins for its
+// bindings, and on one a build that is not signed, so every probe of a
+// command that checks the platform is a fixable error, and nothing is
+// created.
+func TestStaticVZ(t *testing.T) {
+	t.Parallel()
+	s, err := New(filepath.Join(bin, exe("warden-driver-vz")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	for _, r := range s.Static() {
+		if r.Failure != "" {
+			t.Errorf("%s (%s): %s", r.Check, strings.Join(r.Requirements, ", "),
+				r.Failure)
+		}
 	}
 }
 

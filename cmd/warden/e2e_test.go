@@ -28,8 +28,8 @@ var e2eBin struct {
 	err  error
 }
 
-// e2eBinaries is the directory holding warden, warden-driver-fake and
-// stubrelay, built once for the package's tests with the toolchain that runs
+// e2eBinaries is the directory holding warden, the container and vz drivers,
+// warden-driver-fake and stubrelay, built once for the package's tests with the toolchain that runs
 // them.
 func e2eBinaries(t *testing.T) string {
 	t.Helper()
@@ -46,6 +46,7 @@ func e2eBinaries(t *testing.T) string {
 		}
 		for _, b := range []struct{ out, pkg string }{
 			{driverFileName("container", isWindows), "../warden-driver-container"},
+			{driverFileName("vz", isWindows), "../warden-driver-vz"},
 			{driverFileName("fake", isWindows), "../../conformance/driver/fake"},
 			{exeName("stubrelay"), "../../conformance/driver/stubrelay"},
 		} {
@@ -106,8 +107,8 @@ func newE2E(t *testing.T) *e2e {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(k) {
-		case "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "XDG_CACHE_HOME", "LOCALAPPDATA",
-			"WARDEN_CONFIG", "WARDEN_DRIVER":
+		case "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "USERPROFILE", "XDG_CACHE_HOME",
+			"LOCALAPPDATA", "WARDEN_CONFIG", "WARDEN_DRIVER":
 			continue
 		}
 		if strings.HasPrefix(k, "WARDEN_") {
@@ -119,6 +120,7 @@ func newE2E(t *testing.T) *e2e {
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"TMPDIR="+e.tmp, "TMP="+e.tmp, "TEMP="+e.tmp,
 		"HOME="+filepath.Join(root, "home"),
+		"USERPROFILE="+filepath.Join(root, "home"),
 		"XDG_CACHE_HOME="+filepath.Join(root, "cache"),
 		"LOCALAPPDATA="+filepath.Join(root, "cache"))
 	e.script("output started")
@@ -315,8 +317,8 @@ func TestE2EDriverByPath(t *testing.T) {
 	}
 }
 
-// driver list shows the container driver and the fake beside warden, the
-// linked drivers, and with --driver a path, that path selected (DRV-4).
+// driver list shows the container driver, the vz driver and the fake beside
+// warden, the linked drivers, and with --driver a path, that path selected (DRV-4).
 func TestE2EDriverList(t *testing.T) {
 	e := newE2E(t)
 	stdout, stderr, code := e.run("", nil, "driver", "list")
@@ -331,6 +333,7 @@ func TestE2EDriverList(t *testing.T) {
 		"container": "* " + filepath.Join(e.bin, driverFileName("container", isWindows)) +
 			" beside warden",
 		"qemu": "(linked into warden) linked",
+		"vz":   filepath.Join(e.bin, driverFileName("vz", isWindows)) + " beside warden",
 		"fake": filepath.Join(e.bin, driverFileName("fake", isWindows)) +
 			" beside warden",
 	} {

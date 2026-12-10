@@ -8,7 +8,7 @@ EXE := $(shell go env GOEXE)
 
 build:
 	@mkdir -p dist
-	go build -o dist/warden ./cmd/warden/
+	CGO_ENABLED=0 go build -o dist/warden ./cmd/warden/
 	go build -o dist/warden-driver-container$(EXE) ./cmd/warden-driver-container/
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/warden-relay-linux-amd64 ./cmd/relay/
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-relay-linux-arm64 ./cmd/relay/
@@ -18,17 +18,21 @@ ifeq ($(UNAME_S),Darwin)
 ifeq ($(UNAME_M),arm64)
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-io-darwin-arm64 ./cmd/warden-io/
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-relay-darwin-arm64 ./cmd/relay/
+	CGO_ENABLED=1 go build -o dist/warden-driver-vz ./cmd/warden-driver-vz/
 	@$(MAKE) sign
 endif
 endif
 
+# The vz driver is the one binary that needs cgo and the virtualization
+# entitlement, so it is built on an Apple Silicon Mac only and signed there;
+# warden itself is built without cgo on every host and is not signed.
 # Use CODESIGN_IDENTITY=- for ad-hoc signing (contributors without a Developer ID).
 CODESIGN_IDENTITY ?= -
 
 sign:
 ifeq ($(UNAME_S),Darwin)
-	@if codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements entitlements.plist dist/warden 2>/dev/null; then \
-		echo "Signed warden with virtualization entitlement (identity: $(CODESIGN_IDENTITY))"; \
+	@if codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements entitlements.plist dist/warden-driver-vz 2>/dev/null; then \
+		echo "Signed warden-driver-vz with virtualization entitlement (identity: $(CODESIGN_IDENTITY))"; \
 	else \
 		echo "WARNING: codesign failed; VZ driver will not work without entitlement"; \
 	fi
@@ -62,17 +66,6 @@ DRIVER ?= dist/warden-driver-container$(EXE)
 driver-conformance:
 	go run ./conformance/driver/cmd/driver-conformance --driver $(DRIVER) \
 		$(DRIVER_CONFORMANCE_FLAGS)
-
-integration-test-vz:
-ifeq ($(UNAME_S),Darwin)
-	@mkdir -p dist
-	go test -c -tags integration -o dist/vz-test ./driver/vz/
-	codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements entitlements.plist dist/vz-test
-	dist/vz-test -test.v -test.run TestRelayVMBoot -test.timeout 60s
-	@rm -f dist/vz-test
-else
-	@echo "VZ integration tests require macOS/arm64"
-endif
 
 relay-vm:
 	./tools/relay-vm/build-initramfs.sh

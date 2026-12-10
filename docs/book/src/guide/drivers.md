@@ -29,10 +29,12 @@ driver = "qemu"
 A driver is a program named `warden-driver-<name>` (`warden-driver-<name>.exe`
 on Windows) that warden runs through the driver contract
 (`specs/driver-contract/v1.md`), or a driver linked into warden itself. In
-this release `container` is a binary, `warden-driver-container`, installed
-beside warden, and `qemu`, `vz`, `hyperv` and `firecracker` are linked. A
-name is looked up once
-per command, and the first match wins:
+this release `container` and `vz` are binaries, `warden-driver-container` and
+`warden-driver-vz`, found beside warden, and `qemu`, `hyperv` and
+`firecracker` are linked. A release installs `warden-driver-container`;
+`warden-driver-vz` is built and signed by `make build` on an Apple Silicon
+Mac, and no release has it ([VZ Driver](#vz-driver)). A name is looked up
+once per command, and the first match wins:
 
 1. `PATH`, in order;
 2. the directory warden itself is installed in (symbolic links resolved),
@@ -341,15 +343,29 @@ relay — no vmnet entitlement is needed.
 ### Requirements
 
 - macOS on Apple Silicon (arm64)
-- A `warden` built from source with cgo (`make build`, which needs the Xcode
-  Command Line Tools). A released binary is built without cgo and has no vz
-  driver: `--driver vz` stops with
-  `ERROR: this warden was built without cgo, so it has no vz driver (released binaries are built this way)`
-  and a `To fix:` line naming the build from source, and exits 1
-- The `warden` binary must be codesigned with the
-  `com.apple.security.virtualization` entitlement
-- `make build` handles codesigning automatically if you have a Developer ID
-  certificate
+- The vz driver, the program `warden-driver-vz`, beside `warden` or on
+  `PATH`. `make build` in the source tree builds it with cgo (which needs the
+  Xcode Command Line Tools) on an Apple Silicon Mac, and nowhere else. A
+  release has no vz driver, and neither has a build on Linux, Windows or an
+  Intel Mac: `--driver vz` stops there with
+  `ERROR: driver "vz" not found (searched PATH, then <directory>, where warden is installed)`
+  and a `To fix:` line, and exits 1; `warden driver list` shows `vz` as
+  `not found`, and `warden image list` and `warden image verify` with no
+  `--driver` pass it over
+- `warden-driver-vz` must be codesigned with the
+  `com.apple.security.virtualization` entitlement. `make build` signs it,
+  ad hoc unless `CODESIGN_IDENTITY` names a certificate, and prints
+  `Signed warden-driver-vz with virtualization entitlement (identity: <identity>)`.
+  A driver without it is refused:
+  `ERROR: vz driver requires warden-driver-vz to be signed with the com.apple.security.virtualization entitlement`,
+  with `To fix: sign it: codesign --sign - --entitlements entitlements.plist <the driver's path> (make build does this)`
+- A `warden-driver-vz` built without cgo is refused:
+  `ERROR: this warden-driver-vz was built without cgo, so it cannot run vz builds`,
+  with `To fix: build it from source on this Mac (xcode-select --install, then make build), or use --driver container or --driver qemu`
+
+`warden` itself needs neither cgo nor a signature. An error of the driver's
+is preceded on standard error by the line `[warden] driver vz: <message>`;
+warden's `ERROR:` and `To fix:` lines follow.
 
 ### First-Time Setup
 

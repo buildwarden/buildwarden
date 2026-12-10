@@ -10,10 +10,10 @@ import (
 	"github.com/buildwarden/buildwarden/driver/firecracker"
 	"github.com/buildwarden/buildwarden/driver/hyperv"
 	"github.com/buildwarden/buildwarden/driver/qemu"
-	"github.com/buildwarden/buildwarden/driver/vz"
 )
 
-// The four VM drivers, linked into warden until each becomes a binary (K2).
+// The three VM drivers still linked into warden, until each becomes a binary
+// (K2), as the vz driver has.
 // This is the one file besides their doctor, setup, image and clean code
 // that names them. A linked driver takes part in the
 // same build sequence as a driver binary (buildseq.go), with the messages as
@@ -111,19 +111,6 @@ var linkedDrivers = map[string]*linkedDriver{
 		Run: func(ctx context.Context, cfg *Config, req *driver.BuildRequest,
 			start *driver.Start, host driver.Host) ([]string, error) {
 			d := qemu.New()
-			d.Verbose = cfg.Output.Verbose
-			return d.Run(ctx, req, start, host)
-		}},
-	"vz": {Capabilities: capabilities{VM: true, Keep: keepStopped,
-		Containerfile: containerfileIgnore, GuestOS: []string{"linux"}},
-		Commands: vmCommands, ImageOS: []string{"macos"}, Settings: vz.Settings,
-		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
-			_ *driver.Start) error {
-			return vz.New().Preflight(req)
-		},
-		Run: func(ctx context.Context, cfg *Config, req *driver.BuildRequest,
-			start *driver.Start, host driver.Host) ([]string, error) {
-			d := vz.New()
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},

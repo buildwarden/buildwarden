@@ -5,7 +5,8 @@ the working directory).
 
   container  a container runtime (finch, podman, docker) is available
   qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
-  vz         Apple Silicon macOS; warden signed with the virtualization entitlement
+  vz         Apple Silicon macOS; warden-driver-vz built with cgo and signed
+             with the virtualization entitlement
   hyperv     hypervisor and management stack present; which privilege tier this
              process holds and which operations run, delegate, or are blocked
   firecracker  /dev/kvm, the firecracker binary and boot assets, network slots

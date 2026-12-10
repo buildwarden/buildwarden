@@ -14,6 +14,9 @@ buildwarden/
 │   │   ├── ingress_fd.go      # gvisor netstack: Ethernet frames → TCP/UDP
 │   │   └── ingress_dhcp.go    # Host mode's DHCP framing around dhcp.go
 │   ├── warden-driver-container/ # The container driver's binary: drivercmd.Main(container.Driver())
+│   ├── warden-driver-vz/   # The vz driver's binary: drivercmd.Main(vz.Command()); cgo and signed on darwin/arm64
+│   │   ├── main.go
+│   │   └── main_darwin_arm64.go # Locks the main thread for Virtualization.framework
 │   ├── warden/             # Host binary (CLI + driver dispatch)
 │   │   ├── main.go            # Cobra commands: build, shell
 │   │   ├── config.go          # Config loading (TOML), runtime detection, validation
@@ -85,6 +88,9 @@ buildwarden/
 │   │   ├── winacq.go             # Windows media acquisition + unattended install
 │   │   └── autounattend.go       # Autounattend.xml generation
 │   ├── vz/                    # VZ driver (macOS Apple Silicon)
+│   │   ├── command.go            # The driver's commands for the kit: describe, run, doctor, image prepare/list/verify
+│   │   ├── reap.go               # The state file and reap: the run process, the relay, the work directories
+│   │   ├── procs_darwin.go       # The process table reap reads (sysctl); procs_other.go refuses elsewhere
 │   │   ├── driver.go             # StartBuild: host relay, boot macOS VM, wait
 │   │   ├── image.go              # IPSW restore, image preparation, personalization
 │   │   ├── network.go            # Socketpair networking for build VM
@@ -175,7 +181,7 @@ buildwarden/
 │   ├── design/             # Design documents of open work (draft or active)
 │   └── development/        # Development standards (the rulebook) and the loop's profile
 ├── Dockerfile.relay        # Multi-arch relay container image
-├── Makefile                # build, test, lint, codesign
+├── Makefile                # build, test, lint, codesign of the vz driver
 ├── .goreleaser.yaml        # Release configuration
 ├── AGENTS.md               # Agent context: a map into docs/development and the book
 └── CLAUDE.md               # Imports AGENTS.md for Claude Code
@@ -183,7 +189,7 @@ buildwarden/
 
 ## Package Boundaries
 
-- **`cmd/warden/`** — Host-side binary. CLI, driver dispatch, config, inspect, image management, doctor/setup. Finds the driver `--driver` names (a `warden-driver-<name>` binary, or a driver linked into it: qemu, vz, hyperv, firecracker) and runs every build through one build sequence.
+- **`cmd/warden/`** — Host-side binary. CLI, driver dispatch, config, inspect, image management, doctor/setup. Finds the driver `--driver` names (a `warden-driver-<name>` binary, or a driver linked into it: qemu, hyperv, firecracker) and runs every build through one build sequence.
 - **`cmd/warden-io/`** — Build-environment agent, and the only thing the host puts in the build environment. Bootstraps itself from the relay (CA and trust policy, the baseline, the build script), runs the build, fetches context files, posts artifacts. Cross-compiled for linux (containers, QEMU VMs), darwin (VZ macOS VMs), and windows (QEMU and Hyper-V VMs).
 - **`cmd/warden-pause/`** — The container driver's namespace holder: owns the build's network namespace while it is isolated, and does nothing else.
 - **`cmd/relay/`** — Relay binary. Thin mode-based main that selects container/vm/host mode and calls into the `relay/` library. Cross-compiled for linux (container/VM relay) or built natively (host-mode relay for VZ).
@@ -193,9 +199,11 @@ buildwarden/
 - **`bootstrap/`** — The bootstrap config: the declarative trust policy the executor fetches from the relay (BOOT-05). Policy only; no paths, contents or commands. Run in-process by every driver (`driver.Session`) and standalone by `cmd/collector`.
 - **`relaycfg/`** — The claim protocol: a relay boots unconfigured, the orchestrator pushes the per-build config over a host-initiated tunnel and receives the relay's identity (MITM CA cert + ledger key).
 - **`cmd/warden-driver-container/`** — The container driver as a binary that speaks the driver contract; warden finds it beside itself.
+- **`cmd/warden-driver-vz/`** — The vz driver as a binary that speaks the driver contract. It is the one program built with cgo and signed with the virtualization entitlement, by `make build` on darwin/arm64 only; elsewhere it compiles with stub bindings, for tests and lint. `cmd/warden` imports nothing under `driver/vz`.
 - **`driver/`** — The kit for writing a driver, warden's session (`Session`: collector, claim, wait, output finalize), and the drivers. A driver is a binary that speaks the driver contract (`specs/driver-contract/`), or, until each becomes one, linked into warden; either runs through warden's one build sequence.
 - **`driver/drivercmd/`** — The driver contract for a driver written in Go: command dispatch, `describe` from the `Setting` declarations, reading the driver's configuration (`Resolve`), the result file and the run dialogue.
 - **`driver/relaysource/`** — The relay a driver runs, in seam 8's vocabulary: shapes (`<name>/v<N>`) and binary entries (`binary:<os>/<arch>`); the files beside the binary or in the source tree, or a path or an image the user named; the `Check` that `relay_verify` configures, which `Relay.Verify` applies and nothing else; the `Release` interface of what a source carries, a single binary read by its header, and the resolver that tries `relay_shapes` in order with no fallback.
+- **The kit boundary.** A driver (`driver/container`, `driver/qemu`, `driver/vz`, `driver/hyperv`, `driver/firecracker`) may import, of this module, exactly `driver`, `driver/buildlink`, `driver/drivercmd`, `driver/linuxguest`, `driver/relaysource`, `driver/relayvm`, `driver/resolvers`, `driver/winguest`, `ledger` and `relaycfg`, and its own package. That is what a driver takes with it when it leaves this repository. No check enforces the list yet: the tier-1 check comes with the split into modules.
 - **`conformance/driver/`** — The driver contract's conformance suite: its static tier runs under `make test`, its lifecycle tier with `make driver-conformance`; the reference fake and `stubrelay`.
 - **`specs/driver-contract/`** — The driver contract's specification and its machine schema.
 - **`driver/container/`** — Container driver. Namespace holder isolated by the iptables sidecar before the build container exists; build container created with `warden-io initialize` as its entrypoint; relay as container.

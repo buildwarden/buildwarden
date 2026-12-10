@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/buildlink"
 )
 
 // inConfigFiles runs the test from a fresh working directory, with body as
@@ -206,27 +205,5 @@ func TestSetupSlots(t *testing.T) {
 			!strings.Contains(f.Usage, want) {
 			t.Errorf("--driver %s: --slots help %v does not say %q", drv, f, want)
 		}
-	}
-}
-
-func TestDoctorResolvers(t *testing.T) {
-	ok := func(buildlink.Link, []netip.Addr) ([]netip.Addr, string, error) {
-		return addrList("10.20.0.53", "10.20.0.54"), "[vm] dns", nil
-	}
-	refused := func(buildlink.Link, []netip.Addr) ([]netip.Addr, string, error) {
-		return nil, "/etc/resolv.conf", driver.Fixable("set [vm] dns",
-			"the host has only resolvers it cannot reach")
-	}
-	var out strings.Builder
-	if doctorResolvers(&out, ok, buildlink.Link{}, nil) ||
-		out.String() != "relay resolvers: 10.20.0.53, 10.20.0.54 (from [vm] dns)\n" {
-		t.Errorf("usable list: %q", out.String())
-	}
-	out.Reset()
-	if !doctorResolvers(&out, refused, buildlink.Link{}, nil) ||
-		out.String() != "relay resolvers (from /etc/resolv.conf): BLOCKED: the "+
-			"host has only resolvers it cannot reach\n"+
-			"relay resolvers: to fix: set [vm] dns\n" {
-		t.Errorf("refusal: %q", out.String())
 	}
 }

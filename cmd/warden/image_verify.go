@@ -2,9 +2,7 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
-	"runtime"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -13,7 +11,6 @@ import (
 	"github.com/buildwarden/buildwarden/driver/firecracker"
 	"github.com/buildwarden/buildwarden/driver/hyperv"
 	"github.com/buildwarden/buildwarden/driver/qemu"
-	"github.com/buildwarden/buildwarden/driver/vz"
 )
 
 var imageVerifyCmd = &cobra.Command{
@@ -45,9 +42,6 @@ func layerCaches(drv string) (map[string]*driver.LayerCache, error) {
 		"hyperv":      hyperv.LayerCache(),
 		"firecracker": firecracker.LayerCache(),
 	}
-	if runtime.GOOS == "darwin" {
-		all["vz"] = (&vz.ImageCache{CacheDir: vz.DefaultCacheDir()}).LayerCache()
-	}
 	if drv == "" {
 		return all, nil
 	}
@@ -60,44 +54,45 @@ func layerCaches(drv string) (map[string]*driver.LayerCache, error) {
 	return map[string]*driver.LayerCache{drv: c}, nil
 }
 
+// runImageVerify asks each driver in turn, in the bundled drivers' order
+// (qemu, vz, hyperv, firecracker): its binary's image-verify, or for a
+// driver linked into warden its layer cache. With --driver it asks that one
+// alone.
 func runImageVerify(_ *cobra.Command, _ []string) error {
 	bins, err := verifyBinaries()
 	if err != nil {
 		return err
 	}
+	// A linked driver's cache is read here; a driver binary that keeps no
+	// layer cache, the container driver's, gets layerCaches' refusal.
+	var caches map[string]*driver.LayerCache
+	if bin := bins[flagDriver]; bin == nil || !bin.desc.lists("image-verify") {
+		if caches, err = layerCaches(flagDriver); err != nil {
+			return err
+		}
+	}
+	names := bundledDrivers
+	if flagDriver != "" {
+		names = []string{flagDriver}
+	}
 	drift := 0
-	for _, name := range append(append([]string{}, bundledDrivers...), flagDriver) {
-		bin := bins[name]
-		if bin == nil || !bin.desc.lists("image-verify") {
-			continue
+	for _, name := range names {
+		bin, cache := bins[name], caches[name]
+		switch {
+		case bin != nil && bin.desc.lists("image-verify"):
+			res, err := bin.call("image-verify", withConfig(map[string]any{
+				"contract": bin.contract}, unparsedConfigFile()), callOpts{})
+			if err != nil {
+				return err
+			}
+			drift += resultInt(res, "drift")
+		case bin == nil && cache != nil:
+			_, n, err := cache.Report(os.Stdout, name)
+			if err != nil {
+				return err
+			}
+			drift += n
 		}
-		res, err := bin.call("image-verify", withConfig(map[string]any{
-			"contract": bin.contract}, unparsedConfigFile()), callOpts{})
-		if err != nil {
-			return err
-		}
-		drift += resultInt(res, "drift")
-	}
-	// A driver binary that keeps no layer cache, the container driver's, gets
-	// layerCaches' refusal.
-	if bin := bins[flagDriver]; flagDriver != "" && bin != nil &&
-		bin.desc.lists("image-verify") {
-		return finishVerify(drift)
-	}
-	caches, err := layerCaches(flagDriver)
-	if err != nil {
-		return err
-	}
-	for _, name := range []string{"qemu", "vz", "hyperv", "firecracker"} {
-		c, ok := caches[name]
-		if !ok || bins[name] != nil {
-			continue
-		}
-		n, err := verifyLayerCache(os.Stdout, name, c)
-		if err != nil {
-			return err
-		}
-		drift += n
 	}
 	return finishVerify(drift)
 }
@@ -128,24 +123,4 @@ func verifyBinaries() (map[string]*execDriver, error) {
 		return nil, err
 	}
 	return map[string]*execDriver{flagDriver: bin}, nil
-}
-
-// verifyLayerCache re-hashes one driver's cache, printing a line per layer,
-// and returns how many drifted.
-func verifyLayerCache(w io.Writer, name string, c *driver.LayerCache) (int, error) {
-	if _, err := os.Stat(c.Path); err != nil {
-		return 0, nil
-	}
-	results, err := c.Verify()
-	if err != nil {
-		return 0, fmt.Errorf("%s: %w", name, err)
-	}
-	drift := 0
-	for _, r := range results {
-		fmt.Fprintf(w, "%-7s %-8s %s\n", name, r.Status, r.Path)
-		if r.Status != "ok" {
-			drift++
-		}
-	}
-	return drift, nil
 }

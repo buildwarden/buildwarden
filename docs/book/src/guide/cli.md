@@ -237,8 +237,9 @@ which config file was read and how it was chosen, the same `config:` line
 the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
 (container), `qemu-system-*` + `qemu-img` and relay VM assets (qemu), Apple
-Silicon macOS, a `warden` built with cgo (a released binary is not, and has no
-vz driver) and the virtualization entitlement (vz), or the hypervisor and
+Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
+virtualization entitlement (vz; where there is no `warden-driver-vz`, as in
+a release, the driver is not found), or the hypervisor and
 management stack and the privilege tier this process holds (hyperv). For
 firecracker it checks `/dev/kvm`, the `firecracker` binary (v1.17.0 or later),
 the boot assets, the disk-image tools (`qemu-img`, `genisoimage`; a warning
@@ -429,6 +430,15 @@ whose driver still waits on its `warden-build-<id>` container. A build whose
 still be running. On Windows, which has no `ps`, only the lock keeps a
 running build, so another user's running build there is removed.
 
+With `--driver vz` it removes what a vz build left when it was killed: for
+each build whose warden is gone, the driver's `run` process if it survives,
+the build's relay process, and its `warden-vz-<id>-*` work directory with
+the build's disk clones (in `[build] tmpdir` when set, else the OS temp
+dir). Each is counted in `Removed <n> resource(s).`. One that cannot be
+removed is reported, the build's record is kept for the next `warden clean`,
+and the command exits 1. What a `--keep-vms` build kept stays until you
+remove it.
+
 With `--driver firecracker` it needs no container runtime: it kills VMMs
 recorded on a network slot that no build holds (left by a warden that was
 killed, or by `--keep-vms`), and removes the work dirs and per-build rootfs
@@ -469,6 +479,7 @@ NAME          RUNS                                        FOUND
 container  *  /home/ana/bin/warden-driver-container       PATH
                 shadows /home/ana/.local/bin/warden-driver-container (beside warden)
 qemu          (linked into warden)                        linked
+vz            -                                           not found
 ```
 
 With `--json` it prints one object:

@@ -132,8 +132,8 @@ for cmd in build clean doctor; do
     rt_warden "$cmd"
     assert_runtime_refused "warden $cmd refuses cli = \"./rt\" and does not run it"
 done
-rt_warden clean --driver vz
-assert_runtime_ignored "warden clean --driver vz does not read it and does not run it"
+rt_warden clean --driver qemu
+assert_runtime_ignored "warden clean --driver qemu does not read it and does not run it"
 
 printf '[Runtime]\nCLI = "./rt"\n' > "$RT_PROJECT/warden.toml"
 rt_warden clean

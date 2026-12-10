@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/drivercmd"
+	"github.com/buildwarden/buildwarden/driver/relaysource"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -37,6 +39,9 @@ type Driver struct {
 	Cache *ImageCache
 	// Verbose echoes the host relay's log to stderr as well as relay.log.
 	Verbose bool
+	// procs is the process table the state file is written from; nil is the
+	// host's.
+	procs *processes
 }
 
 // New returns a Driver whose image cache is the default cache directory's.
@@ -57,7 +62,7 @@ func (d *Driver) cache() *ImageCache {
 // that needs no restore, the image, its link stamp, the host link and the
 // relay's resolvers (which replace req.DNS). An IPSW URL is restored, and
 // so checked, only by Run. It fails with a fixable platform error on any
-// host but macOS/arm64, and on macOS/arm64 when the binary was built without
+// host but macOS/arm64, and on macOS/arm64 when the driver was built without
 // the Virtualization.framework bindings (cgo) or lacks the virtualization
 // entitlement (see checkPlatform).
 func (d *Driver) Preflight(req *driver.BuildRequest) error {
@@ -81,7 +86,8 @@ func (d *Driver) Preflight(req *driver.BuildRequest) error {
 // host.Wait returns. Its work directory and relay child are named from the
 // build ID; the relay writes relay.log into the diagnostics directory. Under
 // --keep-vms it leaves the work directory, with the disk clones, and returns
-// it as kept.
+// it as kept. It saves the state file, which reap works from, after its
+// checks and before it creates anything (newWorkDir).
 func (d *Driver) Run(ctx context.Context, req *driver.BuildRequest, start *driver.Start,
 	host driver.Host) (kept []string, err error) {
 	if err := checkPlatform(); err != nil {
@@ -96,7 +102,7 @@ func (d *Driver) Run(ctx context.Context, req *driver.BuildRequest, start *drive
 		return nil, err
 	}
 
-	workDir, err := driver.NewWorkDir(req, "vz-"+start.BuildID)
+	workDir, err := d.newWorkDir(req, start)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +155,46 @@ func (d *Driver) Run(ctx context.Context, req *driver.BuildRequest, start *drive
 		return func() { _ = buildVM.Stop() }, nil
 	}
 	return kept, runVMs(ctx, host, relayStep, buildStep)
+}
+
+// newWorkDir saves the build's state file and only then makes the build's
+// work directory, the first thing a build creates (DRV-61): the state names
+// this process and the directory the work directory is made in, which reap
+// needs and the build ID does not give.
+func (d *Driver) newWorkDir(req *driver.BuildRequest, start *driver.Start) (string,
+	error) {
+	if start.StateFile != "" {
+		ps := d.procs
+		if ps == nil {
+			ps = &hostProcesses
+		}
+		self, err := ps.self()
+		if err != nil {
+			return "", err
+		}
+		root, err := tmpRoot(req.TempDir)
+		if err != nil {
+			return "", err
+		}
+		err = drivercmd.SaveState(start.StateFile, state{Run: self, TmpRoot: root})
+		if err != nil {
+			return "", err
+		}
+	}
+	return driver.NewWorkDir(req, workDirName(start.BuildID))
+}
+
+// tmpRoot is the directory a build's work directory is made in, absolute:
+// tempDir, the request's, else the system's.
+func tmpRoot(tempDir string) (string, error) {
+	if tempDir == "" {
+		tempDir = os.TempDir()
+	}
+	root, err := filepath.Abs(tempDir)
+	if err != nil {
+		return "", fmt.Errorf("the temporary directory %s: %w", tempDir, err)
+	}
+	return root, nil
 }
 
 // runVMs runs the host relay step (virtual network, relay, claim) and only
@@ -223,7 +269,7 @@ func (d *Driver) setupNetworkAndRelay(
 		_ = vnet.Close()
 		return nil, nil, err
 	}
-	relayProc, err := d.startHostRelay(workDir, start, vnet, claimPort)
+	relayProc, err := d.startHostRelay(ctx, workDir, start, vnet, claimPort)
 	if err != nil {
 		_ = vnet.Close()
 		return nil, nil, fmt.Errorf("starting relay: %w", err)
@@ -291,22 +337,42 @@ func (rp *RelayProcess) Stop() {
 	}
 }
 
+// relaySource is where the driver takes its relay from: the kit's bundled
+// source, with one built file, the relay's native binary for the Mac, and
+// no override.
+var relaySource = relaysource.Bundled("", relaysource.File{
+	Role:  relaysource.RelayBinary,
+	Build: &relaysource.GoBuild{Package: "relay", GOOS: "darwin", GOARCH: "arm64"}})
+
+// copyRelay resolves the relay from src, verifies it, and only then copies
+// its binary to dst, the build's own copy. The driver declares no relay key,
+// so nothing asks for a digest and Verify hashes nothing; it is called here
+// so that a check a later item configures holds before the copy.
+func copyRelay(ctx context.Context, src relaysource.RelaySource, dst string) error {
+	relay, err := src.Relay(ctx)
+	if err != nil {
+		return err
+	}
+	if err := relay.Verify(); err != nil {
+		return err
+	}
+	return driver.CopyFile(relay.Files[relaysource.RelayBinary].Path, dst)
+}
+
 // startHostRelay starts the relay as a host process in fd-ingress mode, named
 // warden-relay-<build ID>, with the claim token. It reads raw Ethernet frames
 // from vnet.RelaySocketFD (gvisor netstack) and waits, unconfigured, for the
 // claim on 127.0.0.1:claimPort. Its log is relay.log in the diagnostics
 // directory.
 func (d *Driver) startHostRelay(
-	workDir string, start *driver.Start, vnet *VirtualNetwork, claimPort int,
+	ctx context.Context, workDir string, start *driver.Start, vnet *VirtualNetwork,
+	claimPort int,
 ) (*RelayProcess, error) {
-	built, err := driver.GuestBinary("relay", "darwin", "arm64")
-	if err != nil {
-		return nil, err
-	}
 	// macOS may block unsigned binaries from network operations via Endpoint
-	// Security, so run an ad-hoc signed copy.
-	relayBin := filepath.Join(workDir, "warden-relay-"+start.BuildID)
-	if err := driver.CopyFile(built, relayBin); err != nil {
+	// Security, so run an ad-hoc signed copy. reap finds the relay by this
+	// path.
+	relayBin := filepath.Join(workDir, relayName(start.BuildID))
+	if err := copyRelay(ctx, relaySource, relayBin); err != nil {
 		return nil, err
 	}
 	_ = exec.Command("codesign", "--force", "--sign", "-", relayBin).Run()
@@ -378,9 +444,11 @@ func (d *Driver) bootBuildVM(
 }
 
 // checkPlatform refuses the driver unless this host and this build can run
-// it: macOS on Apple Silicon, a build with the bindings, and a warden signed
-// with the virtualization entitlement. It is the first thing every entry
-// point runs, before any relay, download or VM.
+// it: macOS on Apple Silicon, a build with the bindings, and a driver binary
+// signed with the virtualization entitlement, read from the signature of the
+// driver's own executable. run, its probe, doctor and image-prepare run it
+// first, before any relay, download or VM. A driver that cannot find its own
+// executable path passes the entitlement check.
 func checkPlatform() error {
 	if err := platformError(runtime.GOOS, runtime.GOARCH, hasBindings); err != nil {
 		return err
@@ -396,7 +464,7 @@ func checkPlatform() error {
 		return driver.Fixable(
 			"sign it: codesign --sign - --entitlements entitlements.plist "+exe+
 				" (make build does this)",
-			"vz driver requires warden to be signed with the "+
+			"vz driver requires warden-driver-vz to be signed with the "+
 				"com.apple.security.virtualization entitlement")
 	}
 	return nil
@@ -412,11 +480,10 @@ func platformError(goos, goarch string, bindings bool) error {
 			"vz driver requires macOS on Apple Silicon (got %s/%s)", goos, goarch)
 	}
 	if !bindings {
-		return driver.Fixable("build warden from source on this Mac "+
+		return driver.Fixable("build it from source on this Mac "+
 			"(xcode-select --install, then make build), "+
 			"or use --driver container or --driver qemu",
-			"this warden was built without cgo, so it has no vz driver "+
-				"(released binaries are built this way)")
+			"this warden-driver-vz was built without cgo, so it cannot run vz builds")
 	}
 	return nil
 }
@@ -524,9 +591,3 @@ func launcherStamps(cache *ImageCache) []driver.LauncherStamp {
 	}
 	return []driver.LauncherStamp{imageStamp(dir, cache)}
 }
-
-// Preflight checks the host can run vz builds (Apple Silicon macOS, a build
-// with the Virtualization.framework bindings (cgo), and a binary signed with
-// the virtualization entitlement); checkPlatform is the check. It is
-// `warden doctor --driver vz`.
-func Preflight() error { return checkPlatform() }

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"time"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/buildwarden/buildwarden/driver/hyperv"
 	"github.com/buildwarden/buildwarden/driver/linuxguest"
 	"github.com/buildwarden/buildwarden/driver/qemu"
-	"github.com/buildwarden/buildwarden/driver/vz"
 )
 
 // `warden image` prepares and lists build-guest base images. One verb,
@@ -37,7 +35,7 @@ var (
 // flags and keys as the kit resolves them; a driver that does not declare
 // one leaves it at its zero value.
 type prepareOptions struct {
-	force, update, keepVMs      bool
+	force, keepVMs              bool
 	sha256, name, edition       string
 	virtio, arch                string
 	windowsImage, windowsUpdate string
@@ -49,7 +47,6 @@ type prepareOptions struct {
 func prepareOptionsFrom(set driver.Settings) prepareOptions {
 	var o prepareOptions
 	o.force, _ = set.Bool("force")
-	o.update, _ = set.Bool("update")
 	o.keepVMs, _ = set.Bool("keep-vms")
 	o.sha256, _ = set.String("sha256")
 	o.name, _ = set.String("name")
@@ -193,8 +190,6 @@ func runImagePrepare(cmd *cobra.Command, args []string) error {
 
 	var path string
 	switch drv + "/" + osName {
-	case "vz/macos":
-		path, err = prepareVZMacos(source, opts.update)
 	case "qemu/linux":
 		path, err = linuxguest.PrepareImage(source)
 	case "firecracker/linux":
@@ -228,22 +223,6 @@ func imageSource(args []string) (string, error) {
 		source = args[0]
 	}
 	return source, nil
-}
-
-// prepareVZMacos restores or refreshes a macOS base image for the vz driver
-// and makes it the active image (vz.ImageCache.Prepare).
-func prepareVZMacos(source string, update bool) (string, error) {
-	// Every vz prepare path writes root-owned files into the image, and
-	// restoring needs the virtualization entitlement: check both before
-	// anything is downloaded.
-	if err := vz.Preflight(); err != nil {
-		return "", err
-	}
-	if err := vz.RequireRoot(); err != nil {
-		return "", err
-	}
-	cache := &vz.ImageCache{CacheDir: vz.DefaultCacheDir()}
-	return cache.Prepare(source, update)
 }
 
 // prepareQemuWindows readies the qemu Windows image in its two stages: the
@@ -391,35 +370,9 @@ func runImageList(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// formatVZImages renders image list's vz lines: the active image first, then
-// the others newest prepared first, each with the IPSW it was restored from
-// when that was recorded.
-func formatVZImages(imgs []vz.Image) []string {
-	sorted := append([]vz.Image(nil), imgs...)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		a, b := sorted[i], sorted[j]
-		if a.Active != b.Active {
-			return a.Active
-		}
-		if !a.Prepared.Equal(b.Prepared) {
-			return a.Prepared.After(b.Prepared)
-		}
-		return a.Dir < b.Dir
-	})
-	lines := make([]string, 0, len(sorted))
-	for _, img := range sorted {
-		state := "older"
-		if img.Active {
-			state = "active"
-		}
-		line := fmt.Sprintf("vz      macos    %s  %-6s  %s", img.Dir, state, img.IPSW)
-		lines = append(lines, strings.TrimRight(line, " "))
-	}
-	return lines
-}
-
 // prepareBinary is image prepare for a driver binary: --os defaults to the
-// driver's default_image_os.
+// driver's default_image_os, and a bundled driver is refused a guest it
+// lists no image for before it is run.
 func prepareBinary(cfg *Config, sd *selectedDriver, args []string) error {
 	bin := sd.bin
 	if !bin.desc.lists("image-prepare") && contains(bundledDrivers, sd.name()) {
@@ -435,6 +388,10 @@ func prepareBinary(cfg *Config, sd *selectedDriver, args []string) error {
 	osName := flagImgOS
 	if osName == "" {
 		osName = bin.desc.Capabilities.DefaultImageOS
+	}
+	if contains(bundledDrivers, sd.name()) &&
+		!contains(bin.desc.Capabilities.ImageOS, osName) {
+		return noImageFor(osName, sd.name())
 	}
 	source, err := imageSource(args)
 	if err != nil {
@@ -497,13 +454,6 @@ func unparsedConfigFile() string {
 // binary answers for, and reports whether there were any.
 func listLinkedImages(bins map[string]*execDriver) bool {
 	found := false
-	if bins["vz"] == nil && runtime.GOOS == "darwin" {
-		cache := &vz.ImageCache{CacheDir: vz.DefaultCacheDir()}
-		for _, line := range formatVZImages(cache.Images()) {
-			fmt.Println(line)
-			found = true
-		}
-	}
 	qemuImages, _ := filepath.Glob(filepath.Join(driver.CacheDir(), "images", "*.qcow2"))
 	if bins["qemu"] != nil {
 		qemuImages = nil
