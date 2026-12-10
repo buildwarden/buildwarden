@@ -6,8 +6,8 @@ tool github.com/buildwarden/buildwarden-specs/collector-outputs/cmd/bw-conforman
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
-	github.com/buildwarden/buildwarden-specs/collector-outputs v0.1.0 // indirect
-	github.com/buildwarden/buildwarden-specs/conformance v0.1.0 // indirect
+	github.com/buildwarden/buildwarden-specs/collector-outputs v0.2.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.2 // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/miekg/dns v1.1.73 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
