@@ -42,38 +42,46 @@ func TestMain(m *testing.M) {
 	if err := copyFile(os.Args[0], testDriverPath, 0o755); err != nil {
 		panic(err)
 	}
-	container, built, err := buildContainerDriver()
-	if err != nil {
-		panic(err)
+	var builtDrivers []string
+	for _, name := range []string{"container", "vz"} {
+		file, built, err := buildDriver(name)
+		if err != nil {
+			panic(err)
+		}
+		if built {
+			builtDrivers = append(builtDrivers, file)
+		}
 	}
 	if err := isolateCache(filepath.Join(dir, "cache")); err != nil {
 		panic(err)
 	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
-	if built {
-		_ = os.Remove(container)
+	for _, file := range builtDrivers {
+		_ = os.Remove(file)
 	}
 	os.Exit(code)
 }
 
-// buildContainerDriver builds warden-driver-container beside the test binary,
-// where warden finds its bundled drivers, so that the commands the tests run
-// in this process find the default driver as an installed warden does. It
-// returns the file's path, and whether it built it: a test's child process,
-// the same binary, finds the parent's.
-func buildContainerDriver() (string, bool, error) {
+// buildDriver builds warden-driver-<name>, the container driver's or the vz
+// driver's, beside the test binary, where warden finds its bundled drivers,
+// so that the commands the tests run in this process find it as a warden
+// built from source on a Mac does. The vz driver is built for the host: off
+// an Apple Silicon Mac, with the stand-ins for its bindings. It returns the
+// file's path, and whether it built it: a test's child process, the same
+// binary, finds the parent's.
+func buildDriver(name string) (string, bool, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", false, err
 	}
-	path := filepath.Join(filepath.Dir(self), driverFileName("container", isWindows))
+	path := filepath.Join(filepath.Dir(self), driverFileName(name, isWindows))
 	if _, err := os.Stat(path); err == nil {
 		return path, false, nil
 	}
-	cmd := exec.Command(goCommand(), "build", "-o", path, "../warden-driver-container")
+	cmd := exec.Command(goCommand(), "build", "-o", path, "../warden-driver-"+name)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", false, fmt.Errorf("building warden-driver-container: %w\n%s", err,
+		return "", false, fmt.Errorf("building warden-driver-%s: %w\n%s", name, err,
 			out)
 	}
 	return path, true, nil

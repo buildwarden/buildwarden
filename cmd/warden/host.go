@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -17,8 +16,6 @@ import (
 	"github.com/buildwarden/buildwarden/driver/firecracker"
 	"github.com/buildwarden/buildwarden/driver/hyperv"
 	"github.com/buildwarden/buildwarden/driver/qemu"
-	"github.com/buildwarden/buildwarden/driver/resolvers"
-	"github.com/buildwarden/buildwarden/driver/vz"
 )
 
 // Host commands, the same shape for every driver:
@@ -39,7 +36,8 @@ the working directory).
 
   container  a container runtime (finch, podman, docker) is available
   qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
-  vz         Apple Silicon macOS; warden signed with the virtualization entitlement
+  vz         Apple Silicon macOS; warden-driver-vz built with cgo and signed
+             with the virtualization entitlement
   hyperv     hypervisor and management stack present; which privilege tier this
              process holds and which operations run, delegate, or are blocked
   firecracker  /dev/kvm, the firecracker binary and boot assets, network slots
@@ -104,11 +102,13 @@ or agent gate.`,
 		var link buildlink.Link
 		var vmDNS []netip.Addr
 		if isVMDriver(drv) {
-			var linkBlocked bool
-			if link, linkBlocked, err = doctorBuildLink(out, cfg); err != nil {
+			var source string
+			if link, source, err = resolveBuildLink(cfg); err != nil {
 				return err
 			}
-			blocked = blocked || linkBlocked
+			if driver.ReportBuildLink(out, link, source, launcherStamps(drv)) {
+				blocked = true
+			}
 			vmDNS = cfg.VM.DNSAddrs
 		}
 		switch drv {
@@ -125,12 +125,7 @@ or agent gate.`,
 			return nil
 		case "qemu":
 			if err = qemu.Preflight(); err == nil &&
-				doctorResolvers(out, qemu.Resolvers, link, vmDNS) {
-				blocked = true
-			}
-		case "vz":
-			if err = vz.Preflight(); err == nil &&
-				doctorResolvers(out, vz.Resolvers, link, vmDNS) {
+				driver.ReportResolvers(out, qemu.Resolvers, link, vmDNS) {
 				blocked = true
 			}
 		}
@@ -277,68 +272,7 @@ func init() {
 	rootCmd.AddCommand(hypervCmd)
 }
 
-// doctorBuildLink reports a VM driver's build link and where it came from,
-// whether a host interface overlaps it, and each launcher stamp's state.
-// blocked is true when a host interface holds a link address, or an asset
-// every build needs has a missing or stale stamp: either refuses every build.
-func doctorBuildLink(out io.Writer, cfg *Config) (buildlink.Link, bool, error) {
-	link, source, err := resolveBuildLink(cfg)
-	if err != nil {
-		return buildlink.Link{}, false, err
-	}
-	fmt.Fprintf(out, "build link %s (%s)\n", link, source)
-	blocked := false
-	if host, err := driver.HostPrefixes(); err != nil {
-		fmt.Fprintf(out, "build link: cannot list host interfaces: %v\n", err)
-	} else {
-		refuse, warn := link.HostOverlap(host)
-		for _, p := range refuse {
-			fmt.Fprintf(out,
-				"build link: BLOCKED: host interface address %s is inside "+
-					"the link; %s\n", p, driver.LinkFix)
-			blocked = true
-		}
-		for _, p := range warn {
-			fmt.Fprintf(out, "build link: warning: host network %s contains the link "+
-				"(only the link's four addresses are shadowed)\n", p)
-		}
-		if len(refuse)+len(warn) == 0 {
-			fmt.Fprintln(out, "build link: no host interface overlaps it")
-		}
-	}
-	for _, st := range launcherStamps(cfg.Runtime.Driver) {
-		fmt.Fprintln(out, st.Report())
-		if st.Blocks() {
-			blocked = true
-		}
-	}
-	return link, blocked, nil
-}
-
-// doctorResolvers prints the relay's upstream resolvers and their source, as
-// resolve (a driver's Resolvers) chooses them from link and vmDNS ([vm] dns),
-// or the refusal a build would get, and reports whether it refused.
-func doctorResolvers(out io.Writer,
-	resolve func(buildlink.Link, []netip.Addr) ([]netip.Addr, string, error),
-	link buildlink.Link, vmDNS []netip.Addr) (blocked bool) {
-	list, source, err := resolve(link, vmDNS)
-	if err == nil {
-		fmt.Fprintf(out, "relay resolvers: %s (from %s)\n", resolvers.Join(list), source)
-		return false
-	}
-	from := ""
-	if source != "" {
-		from = " (from " + source + ")"
-	}
-	fmt.Fprintf(out, "relay resolvers%s: BLOCKED: %v\n", from, err)
-	var fe *driver.FixableError
-	if errors.As(err, &fe) && fe.Fix != "" {
-		fmt.Fprintf(out, "relay resolvers: to fix: %s\n", fe.Fix)
-	}
-	return true
-}
-
-// launcherStamps lists the driver's launcher assets that carry a
+// launcherStamps lists the linked driver's launcher assets that carry a
 // link-channel stamp.
 func launcherStamps(drv string) []driver.LauncherStamp {
 	switch drv {
@@ -348,8 +282,6 @@ func launcherStamps(drv string) []driver.LauncherStamp {
 		return firecracker.LauncherStamps()
 	case "hyperv":
 		return hyperv.LauncherStamps()
-	case "vz":
-		return vz.LauncherStamps()
 	}
 	return nil
 }
@@ -395,7 +327,9 @@ func runServiceOp(out io.Writer, label, okMsg string, op func() error) error {
 }
 
 // hostRequest is the request of doctor and setup for a driver binary:
-// {contract, vm, config_file, args, verbose}.
+// {contract, vm, config_file, args, verbose}. vm carries the build link and
+// [vm] dns, so that the driver's doctor reports the link and the resolvers a
+// build would use.
 func hostRequest(cfg *Config, sd *selectedDriver, command string) (map[string]any,
 	error) {
 	req := withConfig(map[string]any{"contract": sd.bin.contract,
@@ -406,7 +340,8 @@ func hostRequest(cfg *Config, sd *selectedDriver, command string) (map[string]an
 		if err != nil {
 			return nil, err
 		}
-		vm := map[string]any{"build_link": link.String(), "build_link_source": source}
+		vm := map[string]any{"build_link": link.String(), "build_link_source": source,
+			"dns": vmDNSStrings(cfg)}
 		if source == "default" {
 			vm["build_link"] = ""
 		}
@@ -441,10 +376,15 @@ func doctorBinary(out io.Writer, cfg *Config, sd *selectedDriver, blocked bool) 
 	return blocked, nil
 }
 
-// setupBinary runs a driver binary's setup.
+// setupBinary runs a driver binary's setup. A driver that lists none needs
+// no host setup, and one that prepares images is pointed at image prepare.
 func setupBinary(cfg *Config, sd *selectedDriver) error {
 	if !sd.bin.desc.lists("setup") {
-		fmt.Printf("--driver %s needs no host setup\n", sd.name())
+		line := fmt.Sprintf("--driver %s needs no host setup", sd.name())
+		if sd.bin.desc.lists("image-prepare") {
+			line += "; prepare a base image with 'warden image prepare'"
+		}
+		fmt.Println(line)
 		return nil
 	}
 	req, err := hostRequest(cfg, sd, "setup")
@@ -453,4 +393,14 @@ func setupBinary(cfg *Config, sd *selectedDriver) error {
 	}
 	_, err = sd.bin.call("setup", req, callOpts{})
 	return err
+}
+
+// vmDNSStrings is [vm] dns as a request's vm.dns carries it: the addresses
+// in order, and an empty list when none is set.
+func vmDNSStrings(cfg *Config) []string {
+	dns := []string{}
+	for _, a := range cfg.VM.DNSAddrs {
+		dns = append(dns, a.String())
+	}
+	return dns
 }

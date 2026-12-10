@@ -15,9 +15,8 @@ import (
 func TestPlatformError(t *testing.T) {
 	const (
 		otherFix = "use --driver qemu or --driver container on this host"
-		noCgo    = "this warden was built without cgo, so it has no vz driver " +
-			"(released binaries are built this way)"
-		noCgoFix = "build warden from source on this Mac " +
+		noCgo    = "this warden-driver-vz was built without cgo, so it cannot run vz builds"
+		noCgoFix = "build it from source on this Mac " +
 			"(xcode-select --install, then make build), " +
 			"or use --driver container or --driver qemu"
 	)

@@ -88,8 +88,10 @@ mv warden warden-driver-container warden-io /usr/local/bin/
 Keep `warden-driver-container` in the same directory as `warden`: warden
 looks for its drivers on `PATH`, then beside itself ([Drivers](../guide/drivers.md#where-a-driver-comes-from)).
 
-These are the same binaries the one-liner installs, so the macOS one has no vz
-driver either.
+These are the same binaries the one-liner installs, so the macOS archive has
+no vz driver either: the vz driver is a program of its own,
+`warden-driver-vz`, which only a build from source on an Apple Silicon Mac
+produces, and `--driver vz` is not found without it.
 
 ## From Source
 
@@ -100,15 +102,18 @@ make build
 ```
 
 Requires Go 1.26+ (managed via [mise](https://mise.jdx.dev/) if present). On
-a Mac it also needs the Xcode Command Line Tools: `make build` compiles the vz
-driver with cgo, which a release does not.
+an Apple Silicon Mac it also needs the Xcode Command Line Tools: `make build`
+compiles the vz driver, `warden-driver-vz`, with cgo and signs it with the
+virtualization entitlement, which a release does not. `warden` itself is
+built without cgo on every host and is not signed.
 
 The build produces the following binaries in `dist/`:
 
 | Binary | Description |
 |--------|-------------|
-| `dist/warden` | Host binary (codesigned on macOS for VZ entitlement) |
+| `dist/warden` | Host binary |
 | `dist/warden-driver-container` | The container driver, which warden runs from beside itself (`warden-driver-container.exe` on Windows) |
+| `dist/warden-driver-vz` | The vz driver, which warden runs from beside itself; built on an Apple Silicon Mac only, with cgo, and codesigned with the virtualization entitlement |
 | `dist/warden-relay-linux-arm64` | Relay binary for VM/container use |
 | `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
 | `dist/warden-io-darwin-arm64` | Agent binary for macOS VZ builds |
@@ -118,7 +123,7 @@ The build produces the following binaries in `dist/`:
 After building from source on macOS Apple Silicon:
 
 ```sh
-make build                                # Builds + codesigns with virtualization entitlement
+make build                                # Builds warden and warden-driver-vz, and signs the driver with the virtualization entitlement
 sudo warden image prepare --driver vz     # Downloads macOS IPSW, restores VM, installs warden-io
 ```
 
@@ -281,7 +286,10 @@ lists every value that stopped working and the message each one gets.
 The container driver is now a binary of its own, `warden-driver-container`,
 which warden runs from beside itself. The one-liner and the release archives
 install it; if you copy `warden` by hand, copy `warden-driver-container` into
-the same directory. `warden driver list` shows which file each driver name
+the same directory. The vz driver is one too, `warden-driver-vz`: `make build`
+on an Apple Silicon Mac writes it beside `dist/warden` and signs it, and
+`warden` no longer needs cgo or the virtualization entitlement itself; if you
+copy a source-built `warden` elsewhere, copy `warden-driver-vz` with it. `warden driver list` shows which file each driver name
 runs and where it was found, and a build records the same in its output's
 [`driver.json`](../guide/output.md#driverjson).
 

@@ -352,7 +352,7 @@ func TestCharacterizeRequests(t *testing.T) {
 }
 
 // parsedRequest parses a build command line as warden does and returns the
-// request a linked driver is handed, without running the build: warden's
+// request a driver is handed, without running the build: warden's
 // request, with the settings the driver resolves in its probe from the
 // line's driver flags and the config file put in it, as the kit does.
 func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
@@ -374,6 +374,11 @@ func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	req, err := newRequest(cfg, sd, c.Flags().Args())
 	if err != nil {
 		return nil, err
+	}
+	if sd.linked == nil && sd.name() != "container" {
+		// The vz driver's binary: its run reads no setting, and the request
+		// it builds from start holds nothing of its own (vz.run).
+		return req, nil
 	}
 	if sd.linked == nil {
 		// The container driver's binary: the request its run builds from

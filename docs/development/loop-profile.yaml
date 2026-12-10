@@ -21,7 +21,7 @@ native:
     macos-finch: [[sh, -c, "finch vm status | grep -qx Running"]]
     macos-qemu: [[qemu-system-aarch64, --version]]
     qemu-any: [[qemu-system-aarch64, --version]]
-    macos-vz: [[sh, -c, "codesign -d --entitlements - dist/warden 2>&1 | grep -q com.apple.security.virtualization"]]
+    macos-vz: [[sh, -c, "codesign -d --entitlements - dist/warden-driver-vz 2>&1 | grep -q com.apple.security.virtualization"]]
   # Per host, the paths that cannot reach it: a fix confined to them does not
   # send the host again (the loop's LOOP.md, "Native validation"). Each
   # list is the driver packages the host's driver does not import, and docs/.
@@ -35,7 +35,6 @@ native:
       - driver/linuxguest/
       - driver/winguest/
       - driver/relayvm/
-      - driver/relaysource/
       - docs/
     macos-qemu:
       - driver/container/

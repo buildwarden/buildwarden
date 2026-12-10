@@ -140,8 +140,9 @@ warden driver list            # Which driver binary each --driver name runs
 A driver can be a binary of its own, `warden-driver-<name>`, which warden
 finds on `PATH` or beside itself, the way git finds its subcommands;
 `--driver` also takes a driver's path. The container driver is one,
-`warden-driver-container`, installed beside `warden`; the VM drivers are
-linked into `warden`. See
+`warden-driver-container`, installed beside `warden`, and the vz driver
+another, `warden-driver-vz`, built from source on an Apple Silicon Mac; the
+other VM drivers are linked into `warden`. See
 [Drivers](docs/book/src/guide/drivers.md#where-a-driver-comes-from).
 
 ## Configuration

@@ -19,9 +19,10 @@ changes, lives in
 **VZ driver (macOS 13+ on Apple Silicon):**
 
 - Xcode Command Line Tools, for cgo and Objective-C
-- The host binary needs the virtualization entitlement. `make build` signs it
-  ad hoc; to sign by hand:
-  `codesign --sign - --entitlements entitlements.plist dist/warden`
+- The vz driver's binary, `dist/warden-driver-vz`, needs the virtualization
+  entitlement; `warden` does not. `make build` builds the driver on
+  macOS/arm64 only and signs it ad hoc; to sign by hand:
+  `codesign --sign - --entitlements entitlements.plist dist/warden-driver-vz`
 
 **QEMU driver (any platform):**
 
@@ -62,13 +63,13 @@ make driver-conformance  # The driver suite's both tiers against DRIVER (default
                          #   a case still running after the slowest case's
                          #   worst path (3 h) fails as hung and ends the tier;
                          #   --case-deadline <duration> changes it
-make integration-test-vz # VZ end to end; needs macOS/arm64 and a prepared image
 make clean               # Remove built binaries
 ```
 
 `make build` cross-compiles the relay and `warden-io` for linux/amd64 and
-linux/arm64; on macOS/arm64 it also builds `warden-io` for darwin/arm64 and signs
-the host binary. Run a development `warden` from its tree as `dist/warden`: it
+linux/arm64; on macOS/arm64 it also builds `warden-io` and the relay for
+darwin/arm64, and the vz driver `dist/warden-driver-vz` with cgo, which it
+signs. `warden` is built without cgo on every host. Run a development `warden` from its tree as `dist/warden`: it
 finds its source only from where its executable is, never from the working
 directory, so `go run ./cmd/warden` or a copy elsewhere stops at the first
 thing it would build from source. Platform-specific code has build-tagged
