@@ -108,6 +108,7 @@ func TestE2EImageVerifyOrder(t *testing.T) {
 	e := newE2E(t)
 	home, cache := filepath.Join(e.root, "home"), filepath.Join(e.root, "cache")
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("LOCALAPPDATA", cache)
 	record := func(c *driver.LayerCache, name string) string {

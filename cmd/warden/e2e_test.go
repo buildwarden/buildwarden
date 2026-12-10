@@ -107,8 +107,8 @@ func newE2E(t *testing.T) *e2e {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(k) {
-		case "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "XDG_CACHE_HOME", "LOCALAPPDATA",
-			"WARDEN_CONFIG", "WARDEN_DRIVER":
+		case "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "USERPROFILE", "XDG_CACHE_HOME",
+			"LOCALAPPDATA", "WARDEN_CONFIG", "WARDEN_DRIVER":
 			continue
 		}
 		if strings.HasPrefix(k, "WARDEN_") {
@@ -120,6 +120,7 @@ func newE2E(t *testing.T) *e2e {
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"TMPDIR="+e.tmp, "TMP="+e.tmp, "TEMP="+e.tmp,
 		"HOME="+filepath.Join(root, "home"),
+		"USERPROFILE="+filepath.Join(root, "home"),
 		"XDG_CACHE_HOME="+filepath.Join(root, "cache"),
 		"LOCALAPPDATA="+filepath.Join(root, "cache"))
 	e.script("output started")

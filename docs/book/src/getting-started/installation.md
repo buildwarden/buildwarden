@@ -58,8 +58,9 @@ relay boot disk from a source tree also needs Git Bash and WSL.
 ### VZ driver
 
 Requires macOS on Apple Silicon. Virtualization.framework is built into macOS,
-but the vz driver is only in a `warden` you build [from source](#from-source)
-on the Mac: a released `warden` has none, and `--driver vz` says so (see the
+but the vz driver, `warden-driver-vz`, comes only from a build
+[from source](#from-source) on the Mac: a release ships none, and
+`--driver vz` is not found without it (see the
 [drivers guide](../guide/drivers.md#vz-driver)). The build also needs the
 Xcode Command Line Tools (`xcode-select --install`).
 
@@ -69,7 +70,7 @@ Xcode Command Line Tools (`xcode-select --install`).
 curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
 ```
 
-This detects your OS and architecture, downloads the latest release, and installs `warden`, the container driver `warden-driver-container` and `warden-io` to `/usr/local/bin/`. The container driver is a program of its own, which warden finds beside itself; with it, the release is ready for the container driver out of the box. It is built without cgo, so it has no vz driver: for vz, build `warden` from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
+This detects your OS and architecture, downloads the latest release, and installs `warden`, the container driver `warden-driver-container` and `warden-io` to `/usr/local/bin/`. The container driver is a program of its own, which warden finds beside itself; with it, the release is ready for the container driver out of the box. It ships no vz driver: the vz driver is a program of its own, `warden-driver-vz`, and `--driver vz` is not found without it. For vz, build from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
 
 ## From Releases
 

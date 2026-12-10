@@ -211,7 +211,8 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
    Run `make release-build` too: it compiles each
    program a release builds, for each release target, without cgo, as
    GoReleaser does (CI's `release` job runs it on every PR that changes code).
-   A released macOS arm64 `warden` therefore has no vz driver, and says so.
+   A release ships no `warden-driver-vz`, which needs cgo and signing: with a
+   released macOS arm64 `warden`, `--driver vz` is not found.
 2. Tag the commit and push the tag: `git tag v0.x.y && git push origin v0.x.y`.
 3. GoReleaser, run by GitHub Actions, builds and publishes the binaries.
 
