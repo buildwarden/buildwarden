@@ -3,7 +3,9 @@
 # "Configuration", has the format).
 version: 1
 trunk: main                   # must equal the loop's config.yaml entry for this repository
-# Run in the checkout on the host platform; each must exit 0.
+# Run in the checkout on the host platform; each must exit 0. The loop sets
+# WF_TRUNK to the item's trunk for each, which the Makefile takes as tier 1's
+# default base.
 fast_gate:
   - [make, lint]
   - [make, test]

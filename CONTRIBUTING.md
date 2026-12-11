@@ -82,7 +82,7 @@ The `warden-io` keytool comparison skips where no JDK's `keytool` runs; CI's
 ### Tier-1 checks
 
 `make lint` ends by building `dist/tier1` from `tools/tier1/` and running it
-over the diff from `origin/main` to `HEAD` (committed changes only). These are
+over the diff from the base (below) to `HEAD` (committed changes only). These are
 the deterministic checks on a change (LINT-02,
 [`tier1.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/tier1.md)): the coupling
 checks (the bootstrap surface, the ledger schemas and their spec, the seams
@@ -91,7 +91,11 @@ and their contracts, the CLI and config surface and its guide pages),
 config limited to the lines you changed.
 
 - **The base** is the merge base of `TIER1_BASE` (default `origin/main`) and
-  `HEAD`. If it cannot be resolved, tier 1 exits 2 and prints the fix,
+  `HEAD`. On a branch for another trunk, name it: `make lint
+  TIER1_BASE=origin/<trunk>`, or set `WF_TRUNK=<trunk>`, which the
+  development loop sets for the gates it runs and which makes the default
+  `origin/<trunk>`. That is the diff CI checks, from the pull request's
+  base. If it cannot be resolved, tier 1 exits 2 and prints the fix,
   usually `git fetch origin main`. It never falls back to checking the whole
   repository. Use `make tier1 TIER1_BASE=v0.5.0` to check everything since a
   release.

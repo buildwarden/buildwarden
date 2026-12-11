@@ -76,8 +76,11 @@ lint:
 	@$(MAKE) --no-print-directory tier1
 
 # Tier-1 static checks over the diff from TIER1_BASE to HEAD (LINT-02).
-# TIER1_FLAGS are tier1's other flags (-json, -all).
-TIER1_BASE ?= origin/main
+# TIER1_FLAGS are tier1's other flags (-json, -all). The default base is
+# origin/main, or origin/$(WF_TRUNK) when WF_TRUNK is set: the development
+# loop sets it to the trunk an item targets when it runs a gate, so the diff
+# is the one CI measures from the pull request's base on any trunk.
+TIER1_BASE ?= $(if $(WF_TRUNK),origin/$(WF_TRUNK),origin/main)
 TIER1_FLAGS ?=
 # tier1 is built for the host, whatever GOOS the caller set, and then run with
 # that GOOS, so `GOOS=<os> make lint` checks <os>'s build-tagged files.
