@@ -40,4 +40,4 @@
 == --script and Dockerfile
   error: --script requires a VM driver (--driver qemu, vz, hyperv or firecracker)
 == windows build.ps1
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "container" takes linux)

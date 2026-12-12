@@ -195,19 +195,21 @@ func writeFake(t *testing.T, file, script string) {
 func TestSelfTest(t *testing.T) {
 	t.Parallel()
 	for fault, check := range map[string]string{
-		"stray-stdout":               "run with no start",
-		"wrong-exit-code":            "invalid request",
-		"undeclared-command":         "unlisted commands",
-		"accept-undeclared-argument": "undeclared argument",
-		"read-cwd-warden-toml":       "only the named file",
-		"read-warden-config":         "only the named file",
-		"refuse-unowned-table":       "tables it does not own",
-		"read-unlisted-common-key":   "tables it does not own",
-		"accept-wrong-type":          "config file and key refused",
-		"reap-fails-config-gone":     "reap with its config file gone",
-		"accept-another-case":        "a listed key in another letter case",
-		"accept-any-relay-value":     "relay keys refused",
-		"unknown-os-relay-shape":     "relay shapes",
+		"stray-stdout":                "run with no start",
+		"wrong-exit-code":             "invalid request",
+		"undeclared-command":          "unlisted commands",
+		"accept-undeclared-argument":  "undeclared argument",
+		"read-cwd-warden-toml":        "only the named file",
+		"read-warden-config":          "only the named file",
+		"refuse-unowned-table":        "tables it does not own",
+		"read-unlisted-common-key":    "tables it does not own",
+		"accept-wrong-type":           "config file and key refused",
+		"reap-fails-config-gone":      "reap with its config file gone",
+		"accept-another-case":         "a listed key in another letter case",
+		"accept-any-relay-value":      "relay keys refused",
+		"unknown-os-relay-shape":      "relay shapes",
+		"accept-unlisted-guest":       "guests",
+		"listed-guest-internal-error": "guests",
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()

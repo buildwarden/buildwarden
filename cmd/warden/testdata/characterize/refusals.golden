@@ -20,11 +20,13 @@ warden build --driver firecracker --network x
   error: unknown flag --network for driver "firecracker"
   fix:   see 'warden build --driver firecracker --help' for the flags this driver takes
 warden build --driver vz --guest-os windows
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "vz" takes darwin)
+warden build --driver vz --guest-os linux
+  error: invalid --guest-os "linux" (driver "vz" takes darwin)
 warden build --driver firecracker --guest-os windows
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "firecracker" takes linux)
 warden build --guest-os plan9
-  error: invalid --guest-os "plan9" (want "linux" or "windows")
+  error: invalid --guest-os "plan9" (driver "container" takes linux)
 warden build --driver nomad
   error: driver "nomad" not found (searched PATH, then $WARDEN_DIR, where warden is installed)
   fix:   put warden-driver-nomad on PATH or beside warden, or name its file: --driver /path/to/warden-driver-nomad. `warden driver list` shows the drivers warden can find

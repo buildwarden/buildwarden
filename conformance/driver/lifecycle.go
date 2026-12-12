@@ -32,6 +32,11 @@ type LifecycleOptions struct {
 	// BaseImage and Image say what the build runs in (start.base_image and
 	// start.image).
 	BaseImage, Image string
+	// Guests are the guests whose lifecycle runs, each one the driver lists,
+	// with --guest; with none, the first listed guest under Smoke and every
+	// listed guest otherwise. Smoke runs the smoke set of cases only.
+	Guests []string
+	Smoke  bool
 	// StubRelay skips the checks that need a ledger: the relay is stubrelay,
 	// which writes none.
 	StubRelay bool
@@ -60,9 +65,9 @@ type lifecycleCase struct {
 
 // lifecycleCases are the lifecycle tier's cases, in order.
 var lifecycleCases = []lifecycleCase{
-	{"probe", []string{"DRV-30", "DRV-32", "DRV-33"}, (*lifecycle).caseProbe},
-	{"sequence", []string{"DRV-16", "DRV-20", "DRV-39", "DRV-42", "DRV-45", "DRV-46",
-		"DRV-47", "DRV-49"}, (*lifecycle).caseSequence},
+	{"probe", []string{"DRV-30", "DRV-32", "DRV-33", "DRV-84"}, (*lifecycle).caseProbe},
+	{"sequence", []string{"DRV-16", "DRV-20", "DRV-39", "DRV-42", "DRV-44", "DRV-45",
+		"DRV-46", "DRV-47", "DRV-49"}, (*lifecycle).caseSequence},
 	{"success", []string{"DRV-14", "DRV-15", "DRV-43", "DRV-45"}, (*lifecycle).caseSuccess},
 	{"inputs", []string{"DRV-45"}, (*lifecycle).caseInputs},
 	{"failure", []string{"DRV-45"}, (*lifecycle).caseFailure},
@@ -80,11 +85,16 @@ var lifecycleCases = []lifecycleCase{
 	{"doctor", []string{"DRV-25"}, (*lifecycle).caseDoctor},
 }
 
-// lifecycle is one run of the lifecycle tier.
+// lifecycle is one guest's run of the lifecycle tier.
 type lifecycle struct {
-	s   *Suite
-	o   LifecycleOptions
-	dir string // the build context, holding input.txt
+	s *Suite
+	o LifecycleOptions
+	// guest is the guest every start asks for.
+	guest string
+	dir   string // the build context, holding input.txt
+	// notRun is set by the probe case when the driver refused the guest's
+	// probe with a fixable error: its message and fix.
+	notRun string
 	// held are the builds whose locks the suite holds, by ID.
 	mu   sync.Mutex
 	held map[string]*buildRun
@@ -92,14 +102,27 @@ type lifecycle struct {
 
 // Lifecycle runs the lifecycle tier: real builds on this host, with the
 // suite in the orchestrator's place (its own implementation of that side,
-// from the specification). It needs a static tier's describe, which it runs
-// first when the static tier has not run.
-func (s *Suite) Lifecycle(o LifecycleOptions) []Result {
+// from the specification), once for each guest o selects. It needs a static
+// tier's describe, which it runs first when the static tier has not run. It
+// returns one result per case run and one verdict per guest the driver
+// lists.
+//
+// A guest whose probe the driver refuses with a fixable error is not run:
+// the contract gives no way to tell a host that cannot run the guest from a
+// flag, a config file or an image to fix, so the verdict carries the
+// driver's message. A case that hangs ends the tier for every guest after
+// it.
+func (s *Suite) Lifecycle(o LifecycleOptions) ([]Result, []Verdict) {
 	if s.desc == nil {
 		if _, failure := s.checkDescribe(); failure != "" {
 			return []Result{{Check: "describe", Requirements: []string{"DRV-36"},
-				Failure: failure}}
+				Failure: failure}}, nil
 		}
+	}
+	listed := s.desc.Capabilities.GuestOS
+	selected, err := selectGuests(listed, o)
+	if err != nil {
+		return []Result{{Check: "setup", Failure: err.Error()}}, nil
 	}
 	if o.Teardown == 0 {
 		o.Teardown = 60 * time.Second
@@ -107,17 +130,43 @@ func (s *Suite) Lifecycle(o LifecycleOptions) []Result {
 	if o.CaseDeadline == 0 {
 		o.CaseDeadline = DefaultCaseDeadline(o.Teardown)
 	}
-	l := &lifecycle{s: s, o: o, dir: filepath.Join(s.scratch, "context"),
-		held: map[string]*buildRun{}}
-	var out []Result
-	if err := l.prepare(); err != nil {
-		return []Result{{Check: "setup", Failure: err.Error()}}
+	dir := filepath.Join(s.scratch, "context")
+	if err := prepareContext(dir); err != nil {
+		return []Result{{Check: "setup", Failure: err.Error()}}, nil
 	}
+	var out []Result
+	var verdicts []Verdict
 	hung := ""
+	for _, g := range listed {
+		if !slices.Contains(selected, g) {
+			verdicts = append(verdicts, Verdict{Guest: g, Verdict: VerdictNotSelected})
+			continue
+		}
+		l := &lifecycle{s: s, o: o, guest: g, dir: dir, held: map[string]*buildRun{}}
+		var results []Result
+		results, hung = l.runCases(hung)
+		out = append(out, results...)
+		verdicts = append(verdicts, l.verdict(results))
+	}
+	return out, verdicts
+}
+
+// runCases runs the cases of l's guest: the smoke set under Smoke, else
+// every case, less the ones --skip names. hung is the case that hung for an
+// earlier guest, or ""; it returns the one that hung by its end. When the
+// probe case finds the guest not run, no other case is started.
+func (l *lifecycle) runCases(hung string) ([]Result, string) {
+	var out []Result
 	for _, c := range lifecycleCases {
-		r := Result{Check: c.name, Requirements: c.reqs}
+		if l.o.Smoke && !slices.Contains(smokeCases, c.name) {
+			continue
+		}
+		if l.notRun != "" {
+			break
+		}
+		r := Result{Check: c.name, Guest: l.guest, Requirements: c.reqs}
 		switch {
-		case slices.Contains(o.Skip, c.name):
+		case slices.Contains(l.o.Skip, c.name):
 			r.Skipped = "skipped with --skip"
 		case hung != "":
 			r.Failure = "not run: the " + hung + " case hung"
@@ -126,12 +175,34 @@ func (s *Suite) Lifecycle(o LifecycleOptions) []Result {
 			if r.Skipped, r.Failure, finished = l.runCase(c); !finished {
 				hung = c.name
 				r.Failure = fmt.Sprintf("the case did not finish within %s: "+
-					"it hung; %s", o.CaseDeadline, l.killHeld())
+					"it hung; %s", l.o.CaseDeadline, l.killHeld())
 			}
 		}
 		out = append(out, r)
 	}
-	return out
+	return out, hung
+}
+
+// verdict is the guest's verdict from the results of its cases.
+func (l *lifecycle) verdict(results []Result) Verdict {
+	v := Verdict{Guest: l.guest, Verdict: VerdictPass}
+	var skipped []string
+	for _, r := range results {
+		if r.Failure != "" {
+			v.Verdict = VerdictFail
+			return v
+		}
+		if slices.Contains(l.o.Skip, r.Check) {
+			skipped = append(skipped, r.Check)
+		}
+	}
+	switch {
+	case l.notRun != "":
+		v.Verdict, v.Detail = VerdictNotRun, l.notRun
+	case len(skipped) > 0:
+		v.Detail = "skipped with --skip: " + strings.Join(skipped, ", ")
+	}
+	return v
 }
 
 // DefaultCaseDeadline is the case deadline under the teardown wait
@@ -215,35 +286,25 @@ const (
 	inputFile = "conformance-input.txt"
 )
 
-// script is a build script for both a real guest and stubrelay, which reads
-// only its "# stub:" lines. With sleep it waits mid-build after the marker;
-// it exits with code.
-func script(code int, sleep bool) string {
-	var b strings.Builder
-	b.WriteString("#!/bin/sh\n# stub: output " + marker + "\necho " + marker + "\n")
-	// A build reads its context only through the relay (http://cwd/), so
-	// the input is fetched as a translated COPY fetches it, and the ledger
-	// records it (the Inputs case).
-	b.WriteString("warden-io fetch " + inputFile + " -o /tmp/" + inputFile +
-		" >/dev/null 2>&1 || true\n")
-	if sleep {
-		b.WriteString("# stub: sleep 1h\nsleep 3600\n")
-	}
-	fmt.Fprintf(&b, "# stub: exit %d\nexit %d\n", code, code)
-	return b.String()
-}
-
-func (l *lifecycle) prepare() error {
-	if err := os.MkdirAll(l.dir, 0o700); err != nil {
+// prepareContext makes the build context dir, holding the input.
+func prepareContext(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(l.dir, inputFile), []byte("an input\n"), 0o600)
+	return os.WriteFile(filepath.Join(dir, inputFile), []byte("an input\n"), 0o600)
+}
+
+// script is the build script for l's guest (script).
+func (l *lifecycle) script(code int, sleep bool) string {
+	return script(l.guest, code, sleep)
 }
 
 // buildRun is one build the suite runs.
 type buildRun struct {
-	l          *lifecycle
-	id         string
+	l  *lifecycle
+	id string
+	// guest is the guest its start asks for.
+	guest      string
 	work       string // the suite's directory for the build
 	stateFile  string
 	configFile string
@@ -286,9 +347,17 @@ func newID() string {
 	return string(b)
 }
 
-// start starts a build with body as its script, in mode, with keep.
+// start starts a build of l's guest with body as its script, in mode, with
+// keep.
 func (l *lifecycle) start(body, mode string, keep bool) (*buildRun, error) {
-	b := &buildRun{l: l, id: newID(), token: newID() + newID(), exited: make(chan struct{}),
+	return l.startFor(l.guest, body, mode, keep)
+}
+
+// startFor is start with guest in the start message; the script is staged
+// under the name of l's guest.
+func (l *lifecycle) startFor(guest, body, mode string, keep bool) (*buildRun, error) {
+	b := &buildRun{l: l, id: newID(), guest: guest, token: newID() + newID(),
+		exited:  make(chan struct{}),
 		outDone: make(chan struct{}), errDone: make(chan struct{}),
 		msgs: make(chan map[string]any, 16)}
 	b.work = filepath.Join(l.s.scratch, "builds", b.id)
@@ -317,7 +386,7 @@ func (l *lifecycle) start(body, mode string, keep bool) (*buildRun, error) {
 			return nil, err
 		}
 	}
-	scriptPath := filepath.Join(b.work, "build.sh")
+	scriptPath := filepath.Join(b.work, scriptName(l.guest))
 	if err := os.WriteFile(scriptPath, []byte(body), 0o600); err != nil {
 		return nil, err
 	}
@@ -334,7 +403,7 @@ func (l *lifecycle) start(body, mode string, keep bool) (*buildRun, error) {
 // startMessage is the start of b, or a probe's with probe and b nil.
 func (l *lifecycle) startMessage(b *buildRun, mode string, keep, probe bool) map[string]any {
 	m := map[string]any{"type": "start", "contract": 1, "mode": mode,
-		"guest_os": l.s.desc.Capabilities.GuestOS[0], "image": l.o.Image,
+		"guest_os": l.guest, "image": l.o.Image,
 		"base_image": l.o.BaseImage, "context_dir": l.dir, "tmpdir": l.s.tmp,
 		"keep": keep, "verbose": false, "args": nonNil(l.o.DriverArgs),
 		// A field the driver does not know, which it ignores (DRV-20).
@@ -349,6 +418,7 @@ func (l *lifecycle) startMessage(b *buildRun, mode string, keep, probe bool) map
 		}
 		return m
 	}
+	m["guest_os"] = b.guest
 	m["build_id"], m["claim_token"] = b.id, b.token
 	m["diagnostics_dir"], m["state_file"] = b.diag, b.stateFile
 	if b.configFile != "" {
@@ -569,10 +639,18 @@ func (b *buildRun) claim(started map[string]any) error {
 
 // upTo runs b to the point named: "relay" (relay-started), "environment"
 // (environment-started) or "mid-build" (the marker in the build's output).
+// The guest relay-started reports must be the one asked for (DRV-44).
 func (b *buildRun) upTo(point string) error {
 	started, err := b.expect("relay-started", b.l.o.Teardown)
-	if err != nil || point == "relay" {
+	if err != nil {
 		return err
+	}
+	if got, _ := started["guest_os"].(string); got != b.guest {
+		return fmt.Errorf("relay-started reports guest_os %q, not the %q start asked "+
+			"for (DRV-44)", got, b.guest)
+	}
+	if point == "relay" {
+		return nil
 	}
 	if err := b.claim(started); err != nil {
 		return err
@@ -715,9 +793,18 @@ func (l *lifecycle) leftIn(b *buildRun) string {
 	return ""
 }
 
+// caseProbe probes run for the guest, which decides whether the guest is
+// run at all: a probe refused with exit 1 and a fixable error makes it not
+// run, with the driver's message, and the case is skipped. When the probe
+// passes, a real start for a guest the driver does not list must be refused
+// before anything is created (DRV-84).
 func (l *lifecycle) caseProbe() (string, string) {
 	data, _ := json.Marshal(l.startMessage(nil, "build", false, true))
 	o := l.s.run(call{command: "run", request: append(data, '\n')})
+	if o.code == 1 && o.errCode() == "fixable" {
+		l.notRun = o.refusal()
+		return "the driver refused the guest's probe: " + l.notRun, ""
+	}
 	if o.code != 0 {
 		return "", fmt.Sprintf("the probe of run exited %d on this host: %s %s", o.code,
 			o.errText(), o.stderr)
@@ -725,13 +812,51 @@ func (l *lifecycle) caseProbe() (string, string) {
 	if made := l.s.created(); made != "" {
 		return "", "the probe created " + made
 	}
-	return "", ""
+	return "", l.startUnlisted()
+}
+
+// startUnlisted starts a build for a guest the driver does not list, and
+// fails unless the driver refuses it with exit 1 and a fixable error naming
+// the guest, sends no relay-started and leaves nothing (DRV-84).
+func (l *lifecycle) startUnlisted() string {
+	b, err := l.startFor(unlistedGuest, l.script(0, false), "build", false)
+	if err != nil {
+		return err.Error()
+	}
+	defer b.end()
+	what := "a start for guest " + unlistedGuest + ", which the driver does not list"
+	o := &outcome{}
+	refused := time.After(l.o.Teardown)
+	for open := true; open; {
+		var m map[string]any
+		select {
+		case m, open = <-b.msgs:
+		case <-refused:
+			return fmt.Sprintf("%s, was not refused within %s", what, l.o.Teardown)
+		}
+		if m["type"] == "relay-started" {
+			return what + ", started a relay"
+		}
+		if open {
+			o.result = m
+		}
+	}
+	select {
+	case <-b.exited:
+		o.code = b.exitCode()
+	case <-refused:
+		return fmt.Sprintf("%s: the driver did not exit within %s", what, l.o.Teardown)
+	}
+	if msg := refusedUnlisted(o); msg != "" {
+		return what + ": " + msg
+	}
+	return l.leftIn(b)
 }
 
 // success runs a build of a script that exits code to its completion and
 // stop, and returns it.
 func (l *lifecycle) success(code int) (*buildRun, collector.CompletionSignal, string) {
-	b, err := l.start(script(code, false), "build", false)
+	b, err := l.start(l.script(code, false), "build", false)
 	if err != nil {
 		return nil, collector.CompletionSignal{}, err.Error()
 	}
@@ -849,7 +974,7 @@ var points = []string{"relay", "environment", "mid-build"}
 // atEachPoint runs end on a build brought to each point, and reaps it after.
 func (l *lifecycle) atEachPoint(end func(b *buildRun) string) string {
 	for _, p := range points {
-		b, err := l.start(script(0, true), "build", false)
+		b, err := l.start(l.script(0, true), "build", false)
 		if err != nil {
 			return err.Error()
 		}
@@ -1059,12 +1184,12 @@ func (l *lifecycle) caseClean() (string, string) {
 	if !l.s.lists("clean") {
 		return "clean is not listed", ""
 	}
-	live, err := l.start(script(0, true), "build", false)
+	live, err := l.start(l.script(0, true), "build", false)
 	if err != nil {
 		return "", err.Error()
 	}
 	defer live.end()
-	dead, err := l.start(script(0, true), "build", false)
+	dead, err := l.start(l.script(0, true), "build", false)
 	if err != nil {
 		return "", err.Error()
 	}
@@ -1108,7 +1233,7 @@ func (l *lifecycle) caseKeep() (string, string) {
 	if l.s.desc.Capabilities.Keep == "none" || l.s.desc.Capabilities.Keep == "" {
 		return "capabilities.keep is none", ""
 	}
-	b, err := l.start(script(0, false), "build", true)
+	b, err := l.start(l.script(0, false), "build", true)
 	if err != nil {
 		return "", err.Error()
 	}
@@ -1152,7 +1277,7 @@ func (l *lifecycle) caseShell() (string, string) {
 		return "", fmt.Sprintf("attach of an ID that does not exist wrote no error "+
 			"(exit %d)", o.code)
 	}
-	b, err := l.start(script(0, true), "shell", false)
+	b, err := l.start(l.script(0, true), "shell", false)
 	if err != nil {
 		return "", err.Error()
 	}
@@ -1208,16 +1333,31 @@ func (s *Suite) attach(req []byte, input string) *outcome {
 	return o
 }
 
+// exitScript is the script of the Exited case, which ends the environment
+// without completing: the one given with --exit-script, or the suite's own
+// for a linux or darwin guest. It has none for a windows guest, where the
+// case fails without --exit-script; and under stubrelay, which plays no
+// environment that can end, the case is skipped.
+func (l *lifecycle) exitScript() (body, skipped, failure string) {
+	switch {
+	case l.o.ExitScript != "":
+		return l.o.ExitScript, "", ""
+	case l.o.StubRelay:
+		return "", "stubrelay plays no environment that can end", ""
+	case l.guest == "windows":
+		return "", "", "the suite has no script that ends a windows guest; give " +
+			"--exit-script, or --skip exited"
+	}
+	return "#!/bin/sh\nkill -9 1\npoweroff -f\n", "", ""
+}
+
 func (l *lifecycle) caseExited() (string, string) {
 	if !l.s.desc.Capabilities.Exited {
 		return "capabilities.exited is false", ""
 	}
-	body := l.o.ExitScript
+	body, skipped, failure := l.exitScript()
 	if body == "" {
-		if l.o.StubRelay {
-			return "stubrelay plays no environment that can end", ""
-		}
-		body = "#!/bin/sh\nkill -9 1\npoweroff -f\n"
+		return skipped, failure
 	}
 	b, err := l.start(body, "build", false)
 	if err != nil {

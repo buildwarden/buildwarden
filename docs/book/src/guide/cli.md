@@ -21,7 +21,7 @@ rejects only the flags it genuinely cannot use.
 - `--timeout <duration>` — Maximum build duration (e.g. "10m", "1h"); all drivers
 - `--script <path>` — Build script to run (VM drivers)
 - `--image <path>` — Base disk image for the build VM (VM drivers)
-- `--guest-os <os>` — Guest OS for VM drivers: `linux` (default) or `windows`
+- `--guest-os <os>` — Guest OS for VM drivers: `linux`, `windows` (qemu, hyperv) or `darwin` (vz); default per driver
 - `--cpus <n>` — Build VM vCPUs (VM drivers; default per driver)
 - `--memory <MiB>` — Build VM memory in MiB (VM drivers; default per driver)
 - `--network <name>` — Pre-provisioned network to reuse (hyperv: the durable network from `warden setup`, whose build switches are `<name>-0` and up)
@@ -40,8 +40,13 @@ that driver is selected, and `--help` lists the selected driver's under
 flag --network for driver "vz"`, with the fix `see 'warden build --driver vz
 --help' for the flags this driver takes` (firecracker builds take a network
 slot made by `warden setup`).
-`--guest-os windows` is supported by `--driver qemu` and `--driver hyperv`;
-`--driver firecracker` runs Linux guests only.
+`--guest-os` takes the guests the selected driver lists: `linux` or `windows`
+for `--driver qemu` and `--driver hyperv`, `linux` alone for `--driver
+firecracker` and `--driver container`, and `darwin` alone for `--driver vz`,
+which runs `darwin` guests only. With none given, the build asks for the
+first the driver lists. Any other value is refused before anything is made,
+with exit 1, for example `invalid --guest-os "linux" (driver "vz" takes
+darwin)`.
 
 Defaults for `--cpus` and `--memory` come from the `[vm]` section of
 `warden.toml`, and for `--network` from `[driver.hyperv] network` (old name

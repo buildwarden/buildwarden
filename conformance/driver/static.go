@@ -33,6 +33,8 @@ type Suite struct {
 type Result struct {
 	// Check names the check.
 	Check string
+	// Guest is the guest a lifecycle case ran for, or "".
+	Guest string
 	// Requirements are the requirements of v1.md it holds the driver to.
 	Requirements []string
 	// Skipped says why the check did not apply, or is "".
@@ -93,6 +95,7 @@ var staticChecks = []check{
 		(*Suite).checkAnotherCase},
 	{"reap with its config file gone", []string{"DRV-C10"}, (*Suite).checkReapFileGone},
 	{"probes", []string{"DRV-30", "DRV-31"}, (*Suite).checkProbes},
+	{"guests", []string{"DRV-84", "DRV-30", "DRV-31"}, (*Suite).checkGuests},
 	{"unlisted commands", []string{"DRV-21", "DRV-23"}, (*Suite).checkUnlisted},
 	{"contract version", []string{"DRV-69"}, (*Suite).checkContractVersion},
 	{"invalid request", []string{"DRV-70"}, (*Suite).checkInvalidRequest},

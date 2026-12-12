@@ -12,6 +12,11 @@
 // shape, conformance-shape/v1, and binary:linux/native; it runs no relay of
 // seam 8, so it resolves nothing from them.
 //
+// It lists one guest, linux. WARDEN_FAKE_SECOND_GUEST names a second one it
+// lists after it, and WARDEN_FAKE_CANNOT_RUN a listed guest it refuses with a
+// fixable error, in a probe and in a build, as a host that cannot run that
+// guest does: the suite's tests of more than one guest use both.
+//
 // WARDEN_FAKE_FAULT names one fault for the suite's self-test (faults.go).
 // WARDEN_FAKE_TEARDOWN, a Go duration, makes run's teardown take that long
 // after it has stopped the relay, so that a test can signal warden again
@@ -45,7 +50,7 @@ func describe() map[string]any {
 		"commands": commands,
 		"capabilities": map[string]any{"vm": false, "shell": true, "keep": "stopped",
 			"exited": true, "containerfile": "translate",
-			"guest_os": []string{"linux"},
+			"guest_os": guests(),
 			"image_os": []string{"linux"}, "default_image_os": "linux",
 			"relay_shapes": relayShapes()},
 		"flags": []map[string]any{
@@ -81,6 +86,37 @@ func describe() map[string]any {
 		"help": map[string]string{
 			"doctor": "Checks nothing; a fake host is always ready."},
 	}
+}
+
+// guests are the guests the fake lists: linux, and the one
+// WARDEN_FAKE_SECOND_GUEST names.
+func guests() []string {
+	if second := os.Getenv("WARDEN_FAKE_SECOND_GUEST"); second != "" {
+		return []string{"linux", second}
+	}
+	return []string{"linux"}
+}
+
+// checkGuest checks start's guest against the list by hand (DRV-84): one the
+// fake does not list is refused by name, and the listed one
+// WARDEN_FAKE_CANNOT_RUN names is refused as a host that cannot run it.
+func checkGuest(st *start) error {
+	accept := fault == faultAcceptGuest || (fault == faultAcceptGuestBuild && !st.Probe)
+	switch {
+	case !slices.Contains(guests(), st.GuestOS):
+		if accept {
+			return nil
+		}
+		return &fixable{msg: fmt.Sprintf("guest_os %q is not one the fake runs (%s)",
+			st.GuestOS, strings.Join(guests(), ", ")),
+			fix: "ask for a guest the fake lists"}
+	case fault == faultGuestInternal:
+		return fmt.Errorf("the fake broke checking guest %q", st.GuestOS)
+	case st.GuestOS == os.Getenv("WARDEN_FAKE_CANNOT_RUN"):
+		return &fixable{msg: fmt.Sprintf("this host cannot run a %s guest", st.GuestOS),
+			fix: "run it on a host that can, or unset WARDEN_FAKE_CANNOT_RUN"}
+	}
+	return nil
 }
 
 // compatible are the fake's compatible entries.

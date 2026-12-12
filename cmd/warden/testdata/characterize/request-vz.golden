@@ -305,4 +305,28 @@ warden.toml:
   DNS               []
   Env               map[]
 == windows guest: warden build --driver vz --guest-os windows $CTX
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "vz" takes darwin)
+== darwin guest: warden build --driver vz --guest-os darwin $CTX
+  Script            
+  ContextDir        $CTX
+  Image             
+  GuestOS           darwin
+  Containerfile     $CTX/Dockerfile
+  OutputDir         warden-output
+  CaptureMode       
+  Compress          true
+  Quiet             false
+  Timeout           0s
+  CPUs              0
+  MemoryMB          0
+  Network           
+  KeepVMs           false
+  ImageRefreshAfter 0s
+  ImageMinGrace     0s
+  TempDir           
+  RelayImage        
+  UpstreamCACerts   0 bytes
+  UpstreamSystemCA  true
+  BuildLink         $DEFAULT_LINK
+  DNS               []
+  Env               map[]

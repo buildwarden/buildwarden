@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,12 +26,23 @@ func hermetic(t *testing.T) {
 func TestLifecycleFake(t *testing.T) {
 	hermetic(t)
 	s := fakeSuite(t)
-	for _, r := range s.Lifecycle(LifecycleOptions{StubRelay: true,
-		Teardown: 20 * time.Second, CaseDeadline: 2 * time.Minute}) {
+	results, verdicts := s.Lifecycle(LifecycleOptions{StubRelay: true,
+		Teardown: 20 * time.Second, CaseDeadline: 2 * time.Minute})
+	for _, r := range results {
 		if r.Failure != "" {
 			t.Errorf("%s (%s): %s", r.Check, strings.Join(r.Requirements, ", "),
 				r.Failure)
 		}
+		if r.Guest != "linux" {
+			t.Errorf("%s ran for guest %q, want linux", r.Check, r.Guest)
+		}
+	}
+	if len(results) != len(lifecycleCases) {
+		t.Errorf("%d cases ran, want every one of %d", len(results), len(lifecycleCases))
+	}
+	if want := []Verdict{{Guest: "linux", Verdict: VerdictPass}}; !slices.Equal(verdicts,
+		want) {
+		t.Errorf("verdicts %v, want %v", verdicts, want)
 	}
 }
 
@@ -57,8 +69,9 @@ func TestLifecycleSelfTest(t *testing.T) {
 					skip = append(skip, c.name)
 				}
 			}
-			for _, r := range s.Lifecycle(LifecycleOptions{StubRelay: true, Skip: skip,
-				Teardown: 3 * time.Second, CaseDeadline: time.Minute}) {
+			results, _ := s.Lifecycle(LifecycleOptions{StubRelay: true, Skip: skip,
+				Teardown: 3 * time.Second, CaseDeadline: time.Minute})
+			for _, r := range results {
 				if r.Check == check && r.Failure == "" {
 					t.Errorf("%s passed under fault %s", check, fault)
 				}
@@ -123,11 +136,12 @@ func TestKillHeldReaps(t *testing.T) {
 		t.Fatal(failure)
 	}
 	l := &lifecycle{s: s, o: LifecycleOptions{StubRelay: true, Teardown: 3 * time.Second},
-		dir: filepath.Join(s.scratch, "context"), held: map[string]*buildRun{}}
-	if err := l.prepare(); err != nil {
+		guest: "linux", dir: filepath.Join(s.scratch, "context"),
+		held: map[string]*buildRun{}}
+	if err := prepareContext(l.dir); err != nil {
 		t.Fatal(err)
 	}
-	b, err := l.start(script(0, true), "build", false)
+	b, err := l.start(l.script(0, true), "build", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -181,14 +181,15 @@ func newSequenceTest(run fakeRun, timeout time.Duration) *sequenceTest {
 	st := &sequenceTest{tr: tr, sess: newFakeSession(tr), clock: newFakeClock(),
 		signals: make(chan os.Signal, 1), signalsStopped: make(chan struct{}),
 		out: make(chan buildOutcome, 1)}
-	d := &linkedDriver{Commands: []string{"run"}, Run: func(_ context.Context, _ *Config,
-		_ *driver.BuildRequest,
-		start *driver.Start, h driver.Host) ([]string, error) {
-		return run(tr, start, h)
-	}}
+	d := &linkedDriver{Commands: []string{"run"},
+		Capabilities: capabilities{GuestOS: []string{"linux"}},
+		Run: func(_ context.Context, _ *Config, _ *driver.BuildRequest,
+			start *driver.Start, h driver.Host) ([]string, error) {
+			return run(tr, start, h)
+		}}
 	st.seq = &buildSequence{
 		start: &driver.Start{Contract: 1, BuildID: "k3v9x2ab", Mode: driver.ModeBuild,
-			ClaimToken: "token"},
+			ClaimToken: "token", GuestOS: "linux"},
 		peer:    newLinkedPeer(d, "fake", &Config{}, &driver.BuildRequest{}),
 		session: st.sess,
 		timeout: timeout, signals: st.signals, after: st.clock.after,

@@ -176,6 +176,7 @@ var refusals = []struct {
 	{args: []string{"build", "--driver", "qemu", "--network", "x"}},
 	{args: []string{"build", "--driver", "firecracker", "--network", "x"}},
 	{args: []string{"build", "--driver", "vz", "--guest-os", "windows"}},
+	{args: []string{"build", "--driver", "vz", "--guest-os", "linux"}},
 	{args: []string{"build", "--driver", "firecracker", "--guest-os", "windows"}},
 	{args: []string{"build", "--guest-os", "plan9"}},
 	{args: []string{"build", "--driver", "nomad"}},
@@ -313,6 +314,7 @@ var requestCases = []struct {
 		conf: "[vm]\nWINDOWS_IMAGE_UPDATE = \"reuse\"\n"},
 	{name: "windows guest", args: []string{"--guest-os", "windows"},
 		files: map[string]string{"build.ps1": "exit 0\r\n"}},
+	{name: "darwin guest", args: []string{"--guest-os", "darwin"}},
 }
 
 // requestDrivers are the drivers whose requests are characterized.

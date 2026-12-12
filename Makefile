@@ -61,7 +61,12 @@ integration-test:
 # binary DRIVER. The lifecycle tier runs real builds, so it needs a host the
 # driver runs on; DRIVER_CONFORMANCE_FLAGS are driver-conformance's flags for
 # that host (--driver-arg, --config-file, --base-image, --skip,
-# --case-deadline, ...).
+# --case-deadline, ...). With none it is the qualification tier: every case
+# for every guest OS the driver lists. --smoke runs the smoke tier, five
+# cases for the first listed guest, and --guest <os> names the guests. go run
+# exits 1 for any failure of the command, so through make a guest not run
+# (the command's exit 3) and a failed check (1) are told apart by the verdict
+# lines only; a caller that needs the code builds the command and runs it.
 DRIVER ?= dist/warden-driver-container$(EXE)
 driver-conformance:
 	go run ./conformance/driver/cmd/driver-conformance --driver $(DRIVER) \

@@ -16,4 +16,4 @@
   staged/build.sh:
     echo own
 == windows build.ps1
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "vz" takes darwin)

@@ -570,7 +570,7 @@ func TestCallWarnings(t *testing.T) {
 			var host driver.Host
 			if tc.command == CmdRun {
 				req.Start = &driver.Start{Contract: 1, Probe: tc.probe,
-					ConfigFile: file}
+					ConfigFile: file, GuestOS: "linux"}
 				host = &nullHost{}
 			}
 			if _, err := Call(context.Background(), d, tc.command, req,

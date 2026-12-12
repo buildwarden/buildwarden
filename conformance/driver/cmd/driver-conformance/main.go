@@ -2,15 +2,27 @@
 // (specs/driver-contract/v1.md) against a driver binary:
 //
 //	driver-conformance --driver <path> [--tier static|lifecycle|all]
+//	    [--smoke] [--guest <os>]...
 //	    [--driver-arg <flag>]... [--config-file <file>]
 //	    [--base-image <ref>] [--image <image>] [--stub-relay]
 //	    [--skip <case>]... [--exit-script <file>] [--case-deadline <duration>]
 //
 // The static tier needs nothing of the host; the lifecycle tier runs real
 // builds, so it needs a host the driver runs on, and takes the driver's
-// flags and a config file for that host. It prints one line per check, with
-// the requirements the check holds the driver to, and exits 1 when a check
-// failed.
+// flags and a config file for that host. The lifecycle runs once for each
+// guest OS selected: with --guest the ones named, otherwise every guest the
+// driver lists, or under --smoke the first. A run of both tiers is the
+// qualification tier when it runs every case for every listed guest, and the
+// smoke tier under --smoke, which runs five cases: probe, sequence, success,
+// stop and kill.
+//
+// It prints the run's line, one line per check with the requirements the
+// check holds the driver to, and one verdict line per guest the driver
+// lists: pass, fail, not run (the driver refused the guest's probe with
+// something the caller can fix, such as a host that cannot run it) or not
+// selected. It exits 0 when no check failed and every selected guest passed,
+// 1 when a check failed, 2 for a command line it refuses, and 3 when no
+// check failed and a selected guest was not run.
 package main
 
 import (
@@ -33,7 +45,11 @@ func main() {
 	path := flag.String("driver", "", "the driver binary, warden-driver-<name>")
 	tier := flag.String("tier", "all", "the tiers to run: static, lifecycle or all")
 	var o driverconformance.LifecycleOptions
-	var args, skip list
+	var args, skip, guests list
+	flag.BoolVar(&o.Smoke, "smoke", false, "run the smoke set of the lifecycle tier: "+
+		"probe, sequence, success, stop, kill")
+	flag.Var(&guests, "guest", "a guest OS whose lifecycle runs (repeated; default: "+
+		"with --smoke the first the driver lists, otherwise every one it lists)")
 	flag.Var(&args, "driver-arg", "a flag of the driver's, passed on in args (repeated)")
 	flag.StringVar(&o.ConfigFile, "config-file", "", "a config file for this host, "+
 		"passed on as config_file")
@@ -53,7 +69,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "driver-conformance: --driver is required")
 		os.Exit(2)
 	}
-	o.DriverArgs, o.Skip = args, skip
+	o.DriverArgs, o.Skip, o.Guests = args, skip, guests
 	if *exitScript != "" {
 		data, err := os.ReadFile(*exitScript)
 		if err != nil {
@@ -67,36 +83,54 @@ func main() {
 		fmt.Fprintln(os.Stderr, "driver-conformance:", err)
 		os.Exit(2)
 	}
-	failed := false
-	if *tier == "static" || *tier == "all" {
-		failed = report("static", s.Static()) || failed
+	plan, err := s.Plan(*tier, o)
+	if err != nil {
+		_ = s.Close()
+		fmt.Fprintln(os.Stderr, "driver-conformance:", err)
+		os.Exit(2)
 	}
-	if *tier == "lifecycle" || *tier == "all" {
-		failed = report("lifecycle", s.Lifecycle(o)) || failed
+	if label := plan.Label(); label != "" {
+		fmt.Println("run: " + label)
+	}
+	var results []driverconformance.Result
+	var verdicts []driverconformance.Verdict
+	if *tier == driverconformance.TierStatic || *tier == driverconformance.TierAll {
+		results = s.Static()
+		report("static", results)
+	}
+	if *tier == driverconformance.TierLifecycle || *tier == driverconformance.TierAll {
+		var cases []driverconformance.Result
+		cases, verdicts = s.Lifecycle(o)
+		report("lifecycle", cases)
+		results = append(results, cases...)
+	}
+	for _, v := range verdicts {
+		fmt.Println(v)
 	}
 	_ = s.Close()
-	if failed {
-		os.Exit(1)
-	}
+	os.Exit(driverconformance.ExitCode(results, verdicts))
 }
 
-// report prints one line per result of tier, and returns whether one failed.
-func report(tier string, results []driverconformance.Result) bool {
-	failed := false
+// report prints one line per result of tier, a lifecycle case's with its
+// guest.
+func report(tier string, results []driverconformance.Result) {
 	for _, r := range results {
 		status := "ok  "
 		switch {
 		case r.Failure != "":
-			status, failed = "FAIL", true
+			status = "FAIL"
 		case r.Skipped != "":
 			status = "skip"
 		}
-		fmt.Printf("%s %s: %s (%s)", status, tier, r.Check, strings.Join(r.Requirements,
+		name := tier
+		if r.Guest != "" {
+			name += "[" + r.Guest + "]"
+		}
+		fmt.Printf("%s %s: %s (%s)", status, name, r.Check, strings.Join(r.Requirements,
 			", "))
 		if msg := r.Failure + r.Skipped; msg != "" {
 			fmt.Printf(": %s", msg)
 		}
 		fmt.Println()
 	}
-	return failed
 }

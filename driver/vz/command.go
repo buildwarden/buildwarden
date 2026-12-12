@@ -34,7 +34,7 @@ func Command() *drivercmd.Driver {
 		Describe: drivercmd.Describe{Name: "vz", Version: Version,
 			Vendor: "buildwarden", BugURL: BugURL,
 			Capabilities: drivercmd.Capabilities{VM: true, Keep: "stopped",
-				Containerfile: "ignore", GuestOS: []string{"linux"},
+				Containerfile: "ignore", GuestOS: []string{"darwin"},
 				ImageOS: []string{imageOS}, DefaultImageOS: imageOS},
 			Settings: Settings},
 		Preflight: preflight,

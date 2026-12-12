@@ -25,6 +25,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
@@ -372,12 +373,28 @@ func checkContract(v int, command string) error {
 	return nil
 }
 
+// checkGuest refuses a start whose guest_os the driver does not list, in a
+// probe and in a build alike, before any function of the driver's runs and
+// so before any check of the host (DRV-84). An empty value is not listed.
+func checkGuest(d *Driver, guest string) error {
+	listed := d.Describe.Capabilities.GuestOS
+	if slices.Contains(listed, guest) {
+		return nil
+	}
+	return driver.Fixable("ask for a guest the driver lists in capabilities.guest_os",
+		"guest_os %q is not one this driver runs (%s)", guest,
+		strings.Join(listed, ", "))
+}
+
 func dispatch(ctx context.Context, d *Driver, command string, req *Request,
 	set driver.Settings, host driver.Host) (*Result, error) {
 	res := &Result{}
 	var err error
 	switch command {
 	case CmdRun:
+		if err := checkGuest(d, req.Start.GuestOS); err != nil {
+			return nil, err
+		}
 		req.Start.Settings = set
 		if req.Start.Probe {
 			if d.Preflight != nil {

@@ -148,6 +148,19 @@ language, has something to verify against. Its static tier runs in tier 0
 against every driver binary this repository builds; its lifecycle tier runs
 real builds on a host that can run the driver (TEST-02).
 
+A run of both has two tiers of its own, named as the relay's are. The
+**smoke** tier (`--smoke`) is for a pull request: the static tier, whose
+`guests` check probes every guest OS the driver lists without booting
+anything, and five lifecycle cases (probe, sequence, success, stop, kill)
+for the first guest the driver lists. The **qualification** tier, the
+default, is for a release: the static tier and every lifecycle case, once
+for each guest the driver lists. A guest the host cannot run is reported
+`not run`, neither a pass nor a fail, and the command exits 3; a release
+needs a pass for every listed guest, combined across the hosts that can run
+them. Both tiers run in tier 0 against the reference fake; the `integration`
+workflow runs the smoke tier and then the qualification tier against the
+container driver.
+
 ---
 
 ### TEST-06 — Coverage is signal, not a target
