@@ -57,7 +57,9 @@ warden build <context>:
                 100.127.255.252/30, disjoint from BuildWarden's own ranges;
                 req.DNS := [vm] dns (checked as the file loads), else none
     probe `driver run`                      # the driver reads and checks its
-                                            # own flags and keys, then makes
+                                            # own flags and keys, then the
+                                            # guest asked for against the ones
+                                            # it lists (DRV-84), then makes
                                             # its preflight
     lock build-<driver>-<id>; write the build record beside the lock
     write <output>/driver.json

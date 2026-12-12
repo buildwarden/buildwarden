@@ -241,4 +241,6 @@ warden.toml:
   DNS               []
   Env               map[]
 == windows guest: warden build --driver container --guest-os windows $CTX
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "container" takes linux)
+== darwin guest: warden build --driver container --guest-os darwin $CTX
+  error: invalid --guest-os "darwin" (driver "container" takes linux)

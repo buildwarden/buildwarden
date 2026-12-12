@@ -305,4 +305,6 @@ warden.toml:
   DNS               []
   Env               map[]
 == windows guest: warden build --driver firecracker --guest-os windows $CTX
-  error: --guest-os windows is currently only supported by --driver qemu or --driver hyperv
+  error: invalid --guest-os "windows" (driver "firecracker" takes linux)
+== darwin guest: warden build --driver firecracker --guest-os darwin $CTX
+  error: invalid --guest-os "darwin" (driver "firecracker" takes linux)

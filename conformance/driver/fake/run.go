@@ -24,6 +24,7 @@ type start struct {
 	BuildID        string   `json:"build_id"`
 	Mode           string   `json:"mode"`
 	ClaimToken     string   `json:"claim_token"`
+	GuestOS        string   `json:"guest_os"`
 	TempDir        string   `json:"tmpdir"`
 	DiagnosticsDir string   `json:"diagnostics_dir"`
 	StateFile      string   `json:"state_file"`
@@ -82,6 +83,10 @@ func run() int {
 	}
 	cfg, err := readConfig("run", st.ConfigFile, st.Args, st.Probe)
 	if err != nil {
+		return failed(err)
+	}
+	// The guest is checked before anything of the host (DRV-84).
+	if err := checkGuest(&st); err != nil {
 		return failed(err)
 	}
 	relay, err := stubRelay()
@@ -150,9 +155,13 @@ func build(st *start, cfg *config, relayPath string, in <-chan map[string]any) i
 				"detail": "the stub relay exited"})
 		}
 	}()
+	reported := st.GuestOS
+	if fault == faultReportLinux {
+		reported = "linux"
+	}
 	send(map[string]any{"type": "relay-started",
 		"claim":        map[string]any{"network": "tcp", "address": addr},
-		"claim_values": map[string]any{}, "guest_os": "linux",
+		"claim_values": map[string]any{}, "guest_os": reported,
 		"old_relay_fix": "rebuild stubrelay beside warden-driver-fake"})
 	stopped := false
 messages:

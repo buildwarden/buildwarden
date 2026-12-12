@@ -114,7 +114,8 @@ func init() {
 		f.StringVar(&flagImage, "image", "",
 			"base disk image for the build VM (VM drivers)")
 		f.StringVar(&flagGuestOS, "guest-os", "",
-			"guest OS for VM drivers: linux (default) or windows")
+			"guest OS for VM drivers: linux, windows (qemu, hyperv) or darwin (vz); "+
+				"default per driver")
 		f.IntVar(&flagCPUs, "cpus", 0,
 			"build VM vCPUs (VM drivers; default per driver)")
 		f.IntVar(&flagMemoryMB, "memory", 0,
@@ -215,28 +216,14 @@ func announcedConfig() (*Config, error) {
 	return cfg, nil
 }
 
-// validateGuestOS refuses a --guest-os the driver does not take: the bundled
-// drivers with today's messages, another driver by its describe's list.
+// validateGuestOS refuses a --guest-os the driver does not list: one rule
+// for every driver, by its describe's list or its linked row's.
 func validateGuestOS(guestOS, driverName string, caps capabilities) error {
-	if guestOS != "" && !contains(bundledDrivers, driverName) {
-		if !contains(caps.GuestOS, guestOS) {
-			return driver.Fixable("", "invalid --guest-os %q (driver %q takes %s)",
-				guestOS, driverName, strings.Join(caps.GuestOS, ", "))
-		}
+	if guestOS == "" || contains(caps.GuestOS, guestOS) {
 		return nil
 	}
-	switch guestOS {
-	case "", "linux", "windows":
-	default:
-		return driver.Fixable("",
-			"invalid --guest-os %q (want \"linux\" or \"windows\")", guestOS)
-	}
-	if guestOS == "windows" && driverName != "qemu" && driverName != "hyperv" {
-		return driver.Fixable("",
-			"--guest-os windows is currently only supported by "+
-				"--driver qemu or --driver hyperv")
-	}
-	return nil
+	return driver.Fixable("", "invalid --guest-os %q (driver %q takes %s)",
+		guestOS, driverName, strings.Join(caps.GuestOS, ", "))
 }
 
 // newRequest resolves config and flags into the BuildRequest every driver

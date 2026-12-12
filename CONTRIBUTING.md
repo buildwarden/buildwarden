@@ -60,6 +60,11 @@ make integration-test    # Real builds plus ledger checks; needs a container run
 make driver-conformance  # The driver suite's both tiers against DRIVER (default:
                          #   dist/warden-driver-container, .exe on Windows); the lifecycle tier runs
                          #   real builds; DRIVER_CONFORMANCE_FLAGS for the host;
+                         #   with none it is the qualification tier, every case for
+                         #   every guest OS the driver lists; --smoke runs the smoke
+                         #   tier, five cases for the first listed guest; --guest <os>
+                         #   names the guests; a guest the host cannot run is "not run"
+                         #   (exit 3 from the built command, a failure through make);
                          #   a case still running after the slowest case's
                          #   worst path (3 h) fails as hung and ends the tier;
                          #   --case-deadline <duration> changes it

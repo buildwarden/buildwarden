@@ -21,7 +21,7 @@ Flags:
       --build-link string   advanced: the VM drivers' relay-to-build link, a /30 (default: [vm] build_link, then $DEFAULT_LINK)
       --capture string      capture payloads (none, headers, bodies, all)
       --cpus int            build VM vCPUs (VM drivers; default per driver)
-      --guest-os string     guest OS for VM drivers: linux (default) or windows
+      --guest-os string     guest OS for VM drivers: linux, windows (qemu, hyperv) or darwin (vz); default per driver
   -h, --help                help for build
       --image string        base disk image for the build VM (VM drivers)
       --keep-vms            leave VMs, disks and the work dir in place for inspection (VM drivers)

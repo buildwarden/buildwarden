@@ -401,7 +401,7 @@ takes is refused as an unknown flag for that driver.
 | `--timeout` | build/shell | Maximum build duration (all drivers) |
 | `--image` | build/shell | Base disk image for the build VM (VM drivers) |
 | `--script` | build/shell | Build script (VM drivers) |
-| `--guest-os` | build/shell | Guest OS: linux (default) or windows (qemu, hyperv) |
+| `--guest-os` | build/shell | Guest OS: linux, windows (qemu, hyperv) or darwin (vz); default per driver |
 | `--cpus` | build/shell | Build VM vCPUs (VM drivers) |
 | `--memory` | build/shell | Build VM memory in MiB (VM drivers) |
 | `--network` | hyperv driver: build/shell/doctor/setup | Durable switch to reuse |

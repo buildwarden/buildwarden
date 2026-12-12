@@ -814,3 +814,56 @@ func TestRelayKeys(t *testing.T) {
 		writeFile(t, "[driver]\nrelay_shapes = [\"binary:linux/native\"]\n"), nil)
 	fixable(t, err, "(none)")
 }
+
+// DRV-84: a start whose guest_os the driver does not list, or that carries
+// none, is refused with a fixable error naming the value, in a probe and in
+// a build, before Preflight and Run are called; a listed one reaches them;
+// and a flag the driver does not declare is still reported first.
+func TestCallChecksGuest(t *testing.T) {
+	for _, tc := range []struct {
+		name, guest string
+		probe       bool
+		args        []string
+		want        string // "" when the driver's function is reached
+	}{
+		{"listed, probe", "linux", true, nil, ""},
+		{"listed, build", "linux", false, nil, ""},
+		{"unlisted, probe", "plan9", true, nil,
+			`guest_os "plan9" is not one this driver runs (linux)`},
+		{"unlisted, build", "plan9", false, nil,
+			`guest_os "plan9" is not one this driver runs (linux)`},
+		{"none, probe", "", true, nil, `guest_os "" is not one this driver runs (linux)`},
+		{"none, build", "", false, nil, `guest_os "" is not one this driver runs (linux)`},
+		{"a bad flag comes first", "plan9", true, []string{"--undeclared=1"},
+			"--undeclared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			d := kitDriver(t)
+			d.Preflight = func(context.Context, *driver.Start) error {
+				called = true
+				return nil
+			}
+			d.Run = func(context.Context, *driver.Start, driver.Host) ([]string, error) {
+				called = true
+				return nil, nil
+			}
+			req := &Request{Environ: []string{}, Start: &driver.Start{Contract: 1,
+				Probe: tc.probe, GuestOS: tc.guest, Args: tc.args}}
+			_, err := Call(context.Background(), d, CmdRun, req, &nullHost{})
+			if tc.want == "" {
+				if err != nil || !called {
+					t.Fatalf("Call = %v, the driver called: %v", err, called)
+				}
+				return
+			}
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, tc.want) {
+				t.Fatalf("Call = %v, want a fixable error holding %q", err, tc.want)
+			}
+			if called {
+				t.Error("the driver's function was called")
+			}
+		})
+	}
+}

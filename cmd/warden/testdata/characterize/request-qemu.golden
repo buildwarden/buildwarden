@@ -286,3 +286,5 @@ warden.toml:
   BuildLink         $DEFAULT_LINK
   DNS               []
   Env               map[]
+== darwin guest: warden build --driver qemu --guest-os darwin $CTX
+  error: invalid --guest-os "darwin" (driver "qemu" takes linux, windows)

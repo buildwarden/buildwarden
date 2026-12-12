@@ -66,7 +66,14 @@ To write a driver, implement the commands of the driver contract
 and check it from a source tree with `make driver-conformance
 DRIVER=<path>`, which runs the contract's suite against it, real builds
 included ([CONTRIBUTING.md](https://github.com/buildwarden/buildwarden/blob/main/CONTRIBUTING.md)
-lists its options). Put the program on `PATH` and `--driver <name>` runs it;
+lists its options). That run is the suite's qualification tier: every case,
+once for each guest OS the driver lists in `capabilities.guest_os`, with one
+verdict line per guest (`pass`, `fail`, `not run` where the driver refused
+the guest on this host, or `not selected`). A driver lists only the guests
+it runs: it refuses any other `guest_os`, and reports the one it was asked
+for. `DRIVER_CONFORMANCE_FLAGS=--smoke` runs the smoke tier instead, five
+cases for the first listed guest, and `--guest <os>` names the guests to
+run. Put the program on `PATH` and `--driver <name>` runs it;
 `[driver.<name>]` in `warden.toml` holds its settings.
 
 ---
@@ -339,6 +346,12 @@ Virtualization.framework. The relay runs as a host process using gvisor
 netstack, reading Ethernet frames from a socketpair. The build VM boots
 macOS with a single network interface that connects exclusively to the
 relay — no vmnet entitlement is needed.
+
+The driver lists one guest OS, `darwin`, the guest it runs, and a build asks
+for it with no `--guest-os`. `--guest-os darwin` is accepted; any other value
+is refused before anything is made, exit 1, for example `invalid --guest-os
+"linux" (driver "vz" takes darwin)`. `warden-driver-vz describe` prints
+`"guest_os":["darwin"]`; the image it prepares is still named `macos`.
 
 ### Requirements
 

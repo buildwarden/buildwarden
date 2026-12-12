@@ -4,7 +4,8 @@ import "os"
 
 // The faults WARDEN_FAKE_FAULT may name, each a way a driver can break the
 // contract. The suite's self-test checks that the check of each fails under
-// it; the last five are the lifecycle tier's.
+// it; the five from no-teardown on are the lifecycle tier's, and the last
+// four the guest's (DRV-84, DRV-44).
 const (
 	faultStrayStdout       = "stray-stdout"
 	faultWrongExit         = "wrong-exit-code"
@@ -29,6 +30,14 @@ const (
 	// the build lives, as the container driver's scan once counted any
 	// process that named a build.
 	faultOrphanAlive = "orphan-counts-as-alive"
+	// faultAcceptGuest accepts a guest the fake does not list, in a probe and
+	// in a build; faultAcceptGuestBuild in a build only.
+	faultAcceptGuest      = "accept-unlisted-guest"
+	faultAcceptGuestBuild = "accept-unlisted-guest-in-build"
+	// faultGuestInternal refuses a listed guest with an internal error.
+	faultGuestInternal = "listed-guest-internal-error"
+	// faultReportLinux reports linux in relay-started whatever was asked.
+	faultReportLinux = "report-linux-guest"
 )
 
 // fault is the fault this process plays, or "".
