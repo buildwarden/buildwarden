@@ -21,8 +21,8 @@ ALPINE_VERSION="3.21"
 ALPINE_MIRROR="https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main/x86_64"
 # Pinned for reproducible assets. Alpine keeps only a branch's current
 # package, so when it moves the download fails: set both from the new one.
-BUSYBOX_VERSION="1.37.0-r14"
-BUSYBOX_SHA256="feef45f02f31ee30b6b47eed9b643a0f99e63a21a08a90e7c680066a712405bd"
+BUSYBOX_VERSION="1.37.0-r15"
+BUSYBOX_SHA256="70b3e33622ef605102f3d0d589ff8bc3aa7f7b10438348f7e78b867225f5f92c"
 BUSYBOX_APK="busybox-static-${BUSYBOX_VERSION}.apk"
 
 mkdir -p "$OUTPUT_DIR" "$CACHE_DIR"
