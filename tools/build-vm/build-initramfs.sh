@@ -24,8 +24,8 @@ ALPINE_MIRROR="https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main/aar
 # package, so when it moves the download fails: set both from the new one.
 # ALPINE_VERSION and BUSYBOX_VERSION match tools/firecracker-vm/build-initramfs.sh
 # (a tier-0 test checks); the checksum is aarch64's.
-BUSYBOX_VERSION="1.37.0-r14"
-BUSYBOX_SHA256="6fd7ea97062beb51fa785ba858f823e1dfe4daf6bfa91ff4d5359b1061988c69"
+BUSYBOX_VERSION="1.37.0-r15"
+BUSYBOX_SHA256="47e3f057ab7742f95245a61d9bd0908f67bcb5660777b9dbab03de1c8eb51b76"
 BUSYBOX_APK="busybox-static-${BUSYBOX_VERSION}.apk"
 
 if [ ! -f "$RELAY_CACHE/linux-virt.apk" ]; then
