@@ -1,6 +1,6 @@
 ---
 feature: driver-registry
-status: draft
+status: active
 drivers: [container, qemu, vz, hyperv, firecracker]
 seams: [driver-contract, driver-registry]
 surfaces: [cli, config, output]
@@ -17,9 +17,9 @@ related: [platform-compatibility.md]
 
 # Driver registry, selection and install
 
-A first draft, from the 2026-12-14 discussion. It states the ideal user
-experience and the formats behind it; it is not yet cut into items, and the
-front matter above is a best guess until it is.
+From the 2026-12-14 discussion, and approved by Jeff that day. It states the
+ideal user experience and the formats behind it; it is not yet cut into
+items, and the front matter above is a best guess until it is.
 
 ## Problem
 
@@ -425,8 +425,8 @@ Named selections and fallbacks (GLOBAL-10, GLOBAL-11):
 - **Registries are not merged.** The first that has a name owns it.
 - **No fallback after selection**, as stated under Selection.
 
-Verification on by default (GLOBAL-12): **one, for approval with this
-design.** A digest in a `location` is enforced whenever it is present.
+Verification on by default (GLOBAL-12): **one, approved with this design
+on 2026-12-14.** A digest in a `location` is enforced whenever it is present.
 GLOBAL-12's default is that not even a digest the configured source supplies
 is checked unless a design the human approved says otherwise; this design
 says otherwise, for this digest. It is the operator's to omit: an entry
