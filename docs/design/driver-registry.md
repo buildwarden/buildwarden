@@ -19,8 +19,7 @@ related: [platform-compatibility.md]
 
 A first draft, from the 2026-12-14 discussion. It states the ideal user
 experience and the formats behind it; it is not yet cut into items, and the
-front matter above is a best guess until it is. Open questions are collected
-at the end, and each is marked **(open)** where it arises.
+front matter above is a best guess until it is.
 
 ## Problem
 
@@ -60,8 +59,8 @@ Three things make drivers unlike runtimes:
 5. A **registry** is a directory or URL of static JSON files, specified as a
    seam (`driver-registry`, in `buildwarden/buildwarden-specs`).
 6. **Install** fetches a file into a managed directory, lazily by default.
-7. A build's **script** is configured explicitly; a Containerfile is input to
-   container guests only.
+7. A build's **input** is configured explicitly: a Containerfile, or an image
+   and a script. A Containerfile is input to container guests only.
 
 ## Guest specs
 
@@ -209,11 +208,9 @@ the driver (Decision 4). It fits the same model:
 - registering it stays an elevated step the user runs. Install never
   elevates.
 
-**(open)** Whether the registry also carries the service binary, as a
-`companions` list on the driver's entry (files fetched beside the driver,
-each a name and a `location`), so that the one elevated command has
-everything it needs locally. The alternative is that the instructions say
-where to download it.
+The registry does not carry the service binary. Because it needs elevated
+privileges to install, the user fetches and installs it as the driver's
+instructions say.
 
 ## The registry
 
@@ -262,7 +259,8 @@ reads two kinds of file under it:
   form as well as platform, and a driver consumes it, not `warden`.
 
 This client view is the specification. How a registry is put together is its
-operator's business. BuildWarden's own is a repository of one file per entry,
+operator's business. BuildWarden's own is the repository
+`buildwarden/buildwarden-registry`, one file per entry,
 
 ```
 drivers/<name>/<version>/<os>-<arch>.json
@@ -270,7 +268,9 @@ drivers/<name>/<version>/<os>-<arch>.json
 
 so that the file system enforces uniqueness, and a check on each submission
 compiles the per-name files, requires a digest, and requires the location to
-resolve to a file that matches it.
+resolve to a file that matches it. The compiled files are published from
+that repository, and their URL is the built-in default registry; the exact
+form (a branch or a pages site) is settled in the step that creates it.
 
 **Several registries** may be configured, in order. The first that has a
 name owns that name: entries for it in later registries are not read, so a
@@ -290,7 +290,13 @@ prefer     = ["vz", "hyperv", "firecracker", "qemu", "finch", "podman", "docker"
 install    = "auto"        # auto | never
 registries = ["<BuildWarden's registry>"]
 dir        = ""            # default: the per-user data directory, warden/drivers
+
+[drivers.guest.windows]    # optional: the list for one guest OS
+prefer     = ["qemu", "hyperv"]
 ```
+
+`[drivers] prefer` is the list for every guest. `[drivers.guest.<os>] prefer`
+replaces it whole for builds whose guest is that OS; the two are not merged.
 
 - **`auto`** (default): when the selected driver is not installed, `warden`
   fetches it, saying so on stderr before the download, and records the entry
@@ -326,22 +332,31 @@ Commands:
 | `warden driver outdated` | Installed drivers with a newer fitting entry in the cache |
 | `warden driver upgrade [<name>...]` | Install those |
 
-## The build script
+## The build input
 
 Translating a Containerfile into a script for a VM guest was not intended
-and is removed. A Containerfile is the input of a `container:` guest; a
-script is the input of a `vm:` guest.
+and is removed, and so is finding a build's input by looking for files. A
+build's input is configured explicitly, in one of two forms:
 
-A `vm:` build's script is required and explicitly configured. The highest of
-these that is set is the script, used exclusively:
+| Form | Keys | Guests that take it |
+|---|---|---|
+| A Containerfile | `dockerfile` | `container:` |
+| An image and a script | `image`, `script` | `container:` and `vm:` |
+
+For a `container:` guest the image is an OCI image reference and the script
+runs in it; for a `vm:` guest the image is the base disk image, as today.
+
+Each key may be set at five levels, and the highest level that sets any of
+the three is the build's input, used exclusively: nothing of a lower level's
+input is kept beside it.
 
 | Level | Where |
 |---|---|
-| command line | `--script <path>` |
-| environment | `WARDEN_SCRIPT` |
-| driver | `[build.driver.<name>] script` |
-| guest OS | `[build.guest.<os>] script` |
-| project | `[build] script` |
+| command line | `--dockerfile`, `--image`, `--script` |
+| environment | `WARDEN_DOCKERFILE`, `WARDEN_IMAGE`, `WARDEN_SCRIPT` |
+| driver | `[build.driver.<name>]` |
+| guest OS | `[build.guest.<os>]` |
+| project | `[build]` |
 
 ```toml
 [build]
@@ -350,19 +365,26 @@ script = "build.sh"            # runs on linux and darwin guests alike
 [build.guest.windows]
 script = "build.ps1"
 
-[build.driver.firecracker]
-script = "build-minimal.sh"
+[build.driver.docker]
+dockerfile = "Dockerfile"
 ```
 
-With none set, a `vm:` build stops and names the five places. Default file
-names that a project would not have to configure are a later discussion.
+- A level that sets both `dockerfile` and `script` is an error that names
+  it.
+- A build with no input at any level stops and names the levels.
+- A Containerfile that reaches a `vm:` guest is an error with the two fixes:
+  `--guest container:<os>`, or an image and a script.
+- A level may set `script` alone; the image is then the driver's default
+  one, as today.
+
+Default file names that a project would not have to configure are a later
+discussion.
 
 The per-guest and per-driver tables sit under `[build]`, not `[driver.<name>]`,
 because a `[driver.<name>]` table holds the keys that driver declares
-(DRV-C4), and the script is the orchestrator's.
-
-**(open)** Whether a `container:` build's Containerfile becomes explicit in
-the same way, or keeps today's discovery.
+(DRV-C4), and the build's input is the orchestrator's. "Project" here means
+the top level of the one config file `warden` reads: the levels are sections
+of that file, and no second file is added.
 
 ## Drivers
 
@@ -388,7 +410,8 @@ only `guests` and `external`.
 | Guest: the host's platform, as a VM | A build with nothing said builds for the machine it is on, in the stronger isolation | `--guest`, `WARDEN_GUEST`, `[runtime] guest` |
 | Kind `vm`, arch the host's, in a partial spec | The same reasoning, per part | Writing the part |
 | Driver: the first of the preference list that fits | It replaces the fixed default `container` | `--driver`, `WARDEN_DRIVER`, `[runtime] driver` |
-| Preference list: the built-in one | Native hypervisor first; container order as today | `[drivers] prefer`, `WARDEN_DRIVER_PREFER`, replacing it whole |
+| Preference list: the built-in one | Native hypervisor first; container order as today | `[drivers] prefer`, then `[drivers.guest.<os>] prefer`, then `WARDEN_DRIVER_PREFER`, each replacing it whole |
+| Build input: none | Nothing is discovered; a build with no input stops | The five levels of The build input |
 | `install = "auto"` | A fresh machine works without a setup step | `[drivers] install`, `WARDEN_DRIVER_INSTALL` |
 | Registries: BuildWarden's | A default source, not a preferred one (GLOBAL-12) | `[drivers] registries`, `WARDEN_REGISTRIES`, replacing it whole |
 | Version: installed, else newest fitting | Nothing changes under a user unasked | `name@version` |
@@ -412,8 +435,8 @@ BuildWarden's own registry requires one of its submissions. No key,
 signature or allow list is involved.
 
 Configuration levels: `warden` reads one config file, and this design adds
-none. A machine-wide or per-user preference is the environment variable, or
-a config file named by `WARDEN_CONFIG`. **(open)**
+none. Its levels are sections of that file: the top level, a guest OS's
+section, a driver's section.
 
 ## Rules
 
@@ -450,7 +473,7 @@ container micro-drivers on each host it is released for.
 | `--runtime`, `WARDEN_CTR_CLI`, `[driver.container] cli` | `--driver <runtime>` |
 | `--guest-os <os>` | `--guest <spec>` |
 | A Containerfile with a `vm:` guest | `--guest container:linux`, or a script and where to configure it |
-| A `vm:` build with no script configured | The five places a script is set |
+| A build whose input was discovered (`Dockerfile`, `build.sh` or `build.ps1` in the directory) | The levels at which an input is set |
 | `contract` in `describe` | n/a (drivers; the kit carries it) |
 | The default build, formerly a Linux container | Not an error: the selection line on every build says what was chosen |
 
@@ -460,7 +483,7 @@ Each step is useful alone, and none before the last needs a network:
 
 1. Guest specs, the new `describe` fields and selection, over installed
    drivers only.
-2. The explicit build script, and the Containerfile limited to container
+2. The explicit build input, and the Containerfile limited to container
    guests.
 3. The container driver as micro-drivers.
 4. The `driver-registry` specification and its conformance check.
@@ -472,15 +495,8 @@ Each step is useful alone, and none before the last needs a network:
 
 ## Open questions
 
-1. **Companions.** Does a driver's entry carry extra files (the Hyper-V
-   service binary) for install to fetch beside it?
-2. **Containerfile.** Explicit like the script, or discovered as today?
-3. **Config levels.** Is the environment enough for a machine-wide or
-   per-user preference list, given `warden` reads one config file?
-4. **The default on Linux and Windows hosts.** A bare `warden build` there
-   now wants a VM driver, its externals, a base image and a script, where
-   today it wants a container runtime and a Dockerfile. Is that the intended
-   first-run experience, or should the default kind stay `container` where a
-   host has no native guest of its own?
-5. **Where BuildWarden's registry lives**: its repository and the URL built
-   in as the default.
+None from the discussion so far. Settled on 2026-12-14: the default guest is
+the host's platform as a VM on every host; the preference list and the build
+input have levels inside the one config file; a Containerfile is explicit and
+is one of two input forms; the registry carries no companion files; and
+BuildWarden's registry is `buildwarden/buildwarden-registry`.
