@@ -25,9 +25,13 @@ func freePorts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := ln.Addr().(*net.TCPAddr).Port
-		pc, err := net.ListenPacket("udp", ":"+strconv.Itoa(p))
+		a, ok := ln.Addr().(*net.TCPAddr)
 		_ = ln.Close()
+		if !ok {
+			t.Fatalf("a TCP listener's address is a %T", ln.Addr())
+		}
+		p := a.Port
+		pc, err := net.ListenPacket("udp", ":"+strconv.Itoa(p))
 		if err != nil {
 			continue
 		}
