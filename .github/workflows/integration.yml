@@ -50,12 +50,25 @@ jobs:
       - run: ln -sf dist/warden warden
       # The container driver builds its relay image FROM alpine:latest and
       # drops the runtime's output when that fails. Build the same base here
-      # first, so a failure of the registry or of the Alpine mirror shows its
-      # own error in this log.
+      # first, so that a failure shows its own error in this log, and so that
+      # the driver's build finds both of its layers local: alpine:latest
+      # pulled from mirror.gcr.io, Google's cache of Docker Hub, so that the
+      # job does not depend on Docker Hub for it; and the apk layer cached,
+      # its fetch from the Alpine mirror tried up to three times.
       - name: build the relay image's base
         run: |
-          printf 'FROM alpine:latest\nRUN apk add --no-cache ca-certificates\n' |
-            docker image build --progress=plain -t warden-relay-base -
+          for attempt in 1 2 3; do
+            if docker pull mirror.gcr.io/library/alpine:latest &&
+              docker tag mirror.gcr.io/library/alpine:latest alpine:latest &&
+              printf 'FROM alpine:latest\nRUN apk add --no-cache ca-certificates\n' |
+              docker image build --progress=plain -t warden-relay-base -; then
+              exit 0
+            fi
+            echo "::warning::the relay image's base did not build (attempt $attempt of 3)"
+            sleep 15
+          done
+          echo "::error::the relay image's base did not build in 3 attempts: the error is above"
+          exit 1
       - run: make integration-test
       # The driver suite against the container driver binary make build
       # left in dist: first its smoke tier, then both tiers in full, which
