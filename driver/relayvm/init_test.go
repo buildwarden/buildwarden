@@ -197,3 +197,34 @@ func TestRelayBuildShipsSeedModules(t *testing.T) {
 		last = i
 	}
 }
+
+// TestRelayInitUpstreamInput: on the upstream interface the init accepts
+// established traffic and new TCP 8301 (the claim), and drops every other
+// inbound flow, in that order and before the relay starts, so another
+// build's relay on a shared upstream network reaches none of the relay's
+// services (GUEST-57).
+func TestRelayInitUpstreamInput(t *testing.T) {
+	s := code(readTool(t, "tools/relay-vm/init"))
+	rules := []string{
+		`iptables -A INPUT -i "$NAT_IF" -m state --state ESTABLISHED,RELATED -j ACCEPT`,
+		`iptables -A INPUT -i "$NAT_IF" -p tcp --dport 8301 -m state --state NEW -j ACCEPT`,
+		`iptables -A INPUT -i "$NAT_IF" -j DROP`,
+	}
+	last := -1
+	for _, r := range rules {
+		i := strings.Index(s, r)
+		if i < 0 {
+			t.Fatalf("the init does not run %s", r)
+		}
+		if i < last {
+			t.Errorf("the init runs %s before the rule above it", r)
+		}
+		last = i
+	}
+	if start := strings.Index(s, "/sbin/relay -mode vm"); start < last {
+		t.Error("the relay starts before the upstream INPUT rules are set")
+	}
+	if n := strings.Count(s, `INPUT -i "$NAT_IF"`); n != len(rules) {
+		t.Errorf("the init has %d INPUT rules on the upstream interface, want exactly %d", n, len(rules))
+	}
+}

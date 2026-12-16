@@ -14,8 +14,6 @@ import (
 func (r *Relay) runDNS() error {
 	handler := r.newDNSHandler()
 
-	addr := net.TCPAddr{IP: net.IPv4zero, Port: 53}
-
 	if r.cfg.DNSPacketConn != nil {
 		// Injected PacketConn (host mode): serve UDP only via netstack.
 		// No TCP DNS needed since the netstack handles all traffic.
@@ -26,13 +24,14 @@ func (r *Relay) runDNS() error {
 	}
 
 	// Interface mode: bind UDP and TCP on port 53.
+	addr := r.listenAddr(dnsPort)
 	udpServer := &dns.Server{
-		Addr: addr.String(), Net: "udp", Handler: handler,
+		Addr: addr, Net: "udp", Handler: handler,
 	}
 	go udpServer.ListenAndServe() //nolint:errcheck
 
 	tcpServer := &dns.Server{
-		Addr: addr.String(), Net: "tcp", Handler: handler,
+		Addr: addr, Net: "tcp", Handler: handler,
 	}
 	return tcpServer.ListenAndServe()
 }
@@ -121,7 +120,7 @@ func (r *Relay) runHTTP() error {
 	if r.cfg.HTTPListener != nil {
 		listener = r.cfg.HTTPListener
 	} else {
-		listener, err = net.Listen("tcp", ":80")
+		listener, err = net.Listen("tcp", r.listenAddr(httpPort))
 		if err != nil {
 			return err
 		}
@@ -144,7 +143,7 @@ func (r *Relay) runHTTPS() error {
 	if r.cfg.HTTPSListener != nil {
 		listener = r.cfg.HTTPSListener
 	} else {
-		listener, err = net.Listen("tcp", ":443")
+		listener, err = net.Listen("tcp", r.listenAddr(httpsPort))
 		if err != nil {
 			return err
 		}
