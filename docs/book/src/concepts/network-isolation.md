@@ -90,6 +90,12 @@ process before reaching the internet:
 - `FORWARD DROP`: prevents any unproxied egress from the build VM
 - `POSTROUTING MASQUERADE`: NAT for the relay's own upstream connections
 - `INPUT`: the build VM may reach the relay control plane (`:8300`) but is dropped from the claim port (`:8301`), so it cannot claim or re-claim the relay
+- `INPUT` on the upstream interface: established traffic (the replies to the relay's own connections, and their ICMP errors) and new connections to the claim port (`:8301`) are accepted; everything else is dropped, so from the upstream network a relay VM answers nothing but its claim port, and that only until the claim
+
+The relay itself, in vm mode, binds its DNS, proxy, interception and control
+plane ports at its build-link address alone, not on its upstream interface
+(GUEST-57 in `relay-guest-api`): either layer alone keeps another build's
+relay, reached through the upstream network, from answering.
 
 ## VZ Driver — Topological Isolation
 
@@ -127,11 +133,18 @@ only path is the relay; before it starts, the driver refuses a slot that holds
 any adapter but the relay's build NIC and its own.
 
 The same relay-VM iptables rules apply (the init script is shared with QEMU):
-`PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, and an `INPUT`
+`PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, an `INPUT`
 rule that lets the build VM reach the control plane but drops it from the claim
-port. The claim endpoint lives only on the host-only NAT switch, so the build
-VM cannot reach it even before iptables, and it accepts only the build's
-token.
+port, and the upstream `INPUT` rules. The claim endpoint lives only on the
+host-only NAT switch, so the build VM cannot reach it even before iptables, and
+it accepts only the build's token.
+
+Every build's relay VM is on the one Internal NAT switch, so a build that sends
+a request through its own relay to another relay's NAT address would reach
+that relay's upstream interface. No relay serves anything there but its claim
+port until its claim: its services are bound at its build-link address, and
+its init drops every other new flow on the NAT interface. Such a request is
+answered `502 upstream unreachable` by the build's own relay.
 
 ## Firecracker Driver — Topological Isolation
 

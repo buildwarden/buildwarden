@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,12 @@ type Config struct {
 
 	CaptureMode string
 	SelfIP      net.IP
+	// BindSelfIP binds the listeners the relay opens itself (DNS, HTTP,
+	// HTTPS and the control plane, those not injected below) at SelfIP
+	// alone. vm mode sets it, so that a relay VM serves the build on its
+	// build link and on no address of its upstream interface (GUEST-57);
+	// false binds every address, as container mode does.
+	BindSelfIP bool
 
 	// UpstreamDNS is the relay's resolver list, fixed for its life and asked
 	// in order on port 53: the guest's forwarded queries and the relay's own
@@ -82,7 +89,7 @@ type Config struct {
 	HTTPSListener net.Listener
 
 	// ControlListener, when non-nil, is used for the control plane HTTP
-	// server instead of binding :8300. Used in FD mode where the control
+	// server instead of binding port 8300. Used in FD mode where the control
 	// plane is served through the netstack.
 	ControlListener net.Listener
 }
@@ -248,13 +255,43 @@ func Start(cfg Config) (*Relay, error) {
 	go func() { r.errs <- r.runHTTPS() }()
 	go func() { r.errs <- r.runControlPlane() }()
 
-	log.Printf("relay: listening on :53/udp :80/tcp :443/tcp :8300/tcp")
+	log.Print(r.listeningLine())
 
 	if err := r.sink.postReady(); err != nil {
 		log.Printf("relay: PostReady failed: %v", err)
 	}
 
 	return r, nil
+}
+
+// The ports the relay serves the build on; variables so a test can bind
+// them unprivileged.
+var (
+	dnsPort     = 53
+	httpPort    = 80
+	httpsPort   = 443
+	controlPort = 8300
+)
+
+// listenAddr is the address the relay binds its own listener for port at:
+// SelfIP with BindSelfIP, and every address without.
+func (r *Relay) listenAddr(port int) string {
+	host := ""
+	if r.cfg.BindSelfIP {
+		host = r.selfIP.String()
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+// listeningLine is the start line that names where the relay listens: at its
+// own address with BindSelfIP (vm mode), on every address without.
+func (r *Relay) listeningLine() string {
+	if r.cfg.BindSelfIP {
+		return fmt.Sprintf("relay: listening on %s: %d/udp %d/tcp %d/tcp %d/tcp %d/tcp",
+			r.selfIP, dnsPort, dnsPort, httpPort, httpsPort, controlPort)
+	}
+	return fmt.Sprintf("relay: listening on :%d/udp :%d/tcp :%d/tcp :%d/tcp",
+		dnsPort, httpPort, httpsPort, controlPort)
 }
 
 // Wait blocks until any listener fails.

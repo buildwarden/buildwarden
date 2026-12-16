@@ -237,7 +237,7 @@ strictly ordered without locks. The rule is RELAY-01 in
 
 The relay binary detects its mode at startup:
 - **Container mode**: binds :53, :80, :443, :8300 directly (isolation via iptables)
-- **VM mode**: same as container but the relay runs in its own Alpine VM, and addresses its build interface from the claim and serves the build VM's DHCP lease there
+- **VM mode**: the relay runs in its own Alpine VM, addresses its build interface from the claim and serves the build VM's DHCP lease there, and binds :53, :80, :443, :8300 at its build-link address alone, so its upstream interface serves none of them (GUEST-57)
 - **Host mode**: receives connections via gvisor netstack on an inherited FD (no port binding on host); SSRF filtering active
 
 ### Trust and the baseline

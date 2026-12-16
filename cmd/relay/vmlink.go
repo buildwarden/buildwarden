@@ -71,7 +71,9 @@ func (v vmLink) start(c relaycfg.Config) (relay.Config, func(), error) {
 	}
 	log.Printf("relay: build-if %s %s from the claim; DHCP offers %s",
 		v.iface.Name(), self, seg.guest)
-	return relay.Config{SelfIP: net.IP(seg.relay.AsSlice()), BuildLink: seg.prefix}, stop, nil
+	return relay.Config{
+		SelfIP: net.IP(seg.relay.AsSlice()), BindSelfIP: true, BuildLink: seg.prefix,
+	}, stop, nil
 }
 
 func (v vmLink) startUnlinked() (relay.Config, func(), error) {
@@ -86,7 +88,9 @@ func (v vmLink) startUnlinked() (relay.Config, func(), error) {
 	}
 	a := addrs[0]
 	log.Printf("relay: build-if %s keeps %s (no build_link in the claim)", v.iface.Name(), a)
-	return relay.Config{SelfIP: net.IP(a.Addr().AsSlice()), BuildLink: a.Masked()}, nil, nil
+	return relay.Config{
+		SelfIP: net.IP(a.Addr().AsSlice()), BindSelfIP: true, BuildLink: a.Masked(),
+	}, nil, nil
 }
 
 // linkCollision refuses a link another interface already uses: an address
