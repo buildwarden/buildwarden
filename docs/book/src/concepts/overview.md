@@ -507,7 +507,11 @@ to `http://artifacts/<name>`).
 
 ```
 relay --mode=container|vm|host:
-    bind DNS (:53), HTTP (:80), HTTPS (:443), control plane (:8300)
+    bind DNS (:53), HTTP (:80), HTTPS (:443), control plane (:8300):
+        container: on every address
+        vm:        at the relay's build-link address only, none on the
+                   upstream interface (GUEST-57)
+        host:      no kernel port; the netstack serves them on the frame link
     accept ONE claim on :8301:
         open the tunnel; take the config; invalid build_link -> 400, still
         claimable

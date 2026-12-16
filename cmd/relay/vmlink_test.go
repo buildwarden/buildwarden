@@ -141,6 +141,9 @@ func TestVMLinkStart(t *testing.T) {
 				cfg.BuildLink.String() != tt.wantBlock {
 				t.Fatalf("SelfIP %s BuildLink %s", cfg.SelfIP, cfg.BuildLink)
 			}
+			if !cfg.BindSelfIP {
+				t.Fatal("vm mode does not bind its listeners at SelfIP alone")
+			}
 			got, want := strings.Join(ev.list(), ","), strings.Join(tt.wantEvents, ",")
 			if got != want {
 				t.Fatalf("events = %v, want %v", got, want)
