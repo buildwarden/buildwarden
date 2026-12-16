@@ -80,7 +80,7 @@ buildwarden/
 │   │   ├── images.go             # Holder + sidecar images: by digest, or built for dev
 │   │   ├── images/               # holder.Containerfile, netns.Containerfile
 │   │   └── environment.go        # OCI manifest extraction, environment record
-│   ├── qemu/                  # QEMU driver (cross-platform VM)
+│   ├── qemu/                  # QEMU driver (cross-platform VM), linked; frozen
 │   │   ├── driver.go             # Run: prepare, boot relay VM, boot build VM, wait
 │   │   ├── vm.go                 # QEMU subprocess management (relay VM + build VM args)
 │   │   ├── seedfat.go            # FAT seed image for Windows guests
@@ -157,14 +157,14 @@ buildwarden/
 │   │   ├── build-initramfs.sh    # Direct-boot base initramfs (busybox + launcher)
 │   │   ├── init                  # Direct-boot launcher (exec warden-io initialize)
 │   │   └── slots.sh              # Hand-made slots for debugging (warden setup does this)
-│   ├── build-vm/             # Build VM initramfs builder (direct-boot testing)
+│   ├── build-vm/             # Build VM initramfs builder (direct-boot testing); frozen
 │   │   ├── build-initramfs.sh
 │   │   └── init                  # Build VM init script (exec warden-io initialize)
 │   ├── vz-image-prep/        # Standalone VZ image preparation tools
 │   │   ├── personalize.go        # 4-phase macOS image prep pipeline
 │   │   ├── netfwd.go             # Transparent TCP/UDP forwarder (image prep)
 │   │   └── uv-build-test.go      # End-to-end build validation
-│   ├── win-image-prep/       # Windows image preparation notes/tools
+│   ├── win-image-prep/       # Windows image preparation notes/tools; frozen
 │   │   └── README.md
 │   ├── tier1/                # Tier-1 static checks, run by make lint (own Go module; LINT-02)
 │   │   ├── cmd/tier1/            # Entry point: flags, stages, exit codes
@@ -207,7 +207,7 @@ buildwarden/
 - **`conformance/driver/`** — The driver contract's conformance suite: its static tier runs under `make test`, its lifecycle tier with `make driver-conformance`, once per guest OS the driver lists (the qualification tier) or, with `--smoke`, five cases for the first; the reference fake and `stubrelay`.
 - **`specs/driver-contract/`** — The driver contract's specification and its machine schema.
 - **`driver/container/`** — Container driver. Namespace holder isolated by the iptables sidecar before the build container exists; build container created with `warden-io initialize` as its entrypoint; relay as container.
-- **`driver/qemu/`** — QEMU driver. Two-VM topology with cloud images, cross-platform; Linux and Windows guests.
+- **`driver/qemu/`** — QEMU driver, linked into warden. Two-VM topology with cloud images, cross-platform; Linux and Windows guests. With its direct-boot initramfs builder in `tools/build-vm/` and its Windows notes in `tools/win-image-prep/`, frozen: no change, fixes and security fixes included, until a later step (K3b) removes it; the driver is developed in [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu). A `warden-driver-qemu` from there, beside warden or on `PATH`, runs in place of this copy.
 - **`driver/vz/`** — VZ driver. Host relay with gvisor netstack, macOS build VM.
 - **`driver/hyperv/`** — Hyper-V driver. Two-VM topology with a host-only NAT switch; Windows guests (a Linux guest seed is not yet implemented). Includes host setup, doctor, and the privileged helper service.
 - **`ledger/`** — Shared wire format library. Binary ledger types, reader, verifier. Used by `warden inspect` and the relay's test suite.

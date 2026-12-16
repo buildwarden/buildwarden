@@ -58,3 +58,8 @@ readings of it decide most cases:
   pull request is the human's call.
 - A user-facing change updates its reference docs in the same change (UX-01), and
   a change to a component's flow updates its pseudocode in `overview.md`.
+- The qemu driver's copy here (`driver/qemu/`, `tools/build-vm/`,
+  `tools/win-image-prep/`, its row in `cmd/warden/linked.go`) is frozen: no
+  change, fixes and security fixes included, until a later step removes it.
+  The driver is developed in
+  [`buildwarden/buildwarden-driver-qemu`](https://github.com/buildwarden/buildwarden-driver-qemu).

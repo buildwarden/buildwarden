@@ -33,8 +33,12 @@ this release `container` and `vz` are binaries, `warden-driver-container` and
 `warden-driver-vz`, found beside warden, and `qemu`, `hyperv` and
 `firecracker` are linked. A release installs `warden-driver-container`;
 `warden-driver-vz` is built and signed by `make build` on an Apple Silicon
-Mac, and no release has it ([VZ Driver](#vz-driver)). A name is looked up
-once per command, and the first match wins:
+Mac, and no release has it ([VZ Driver](#vz-driver)). The `qemu` linked
+into warden is frozen: the driver is developed in
+[buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) as the binary
+`warden-driver-qemu`, which, put beside warden or on `PATH`, runs in its
+place ([QEMU Driver](#qemu-driver)). A name is looked up once per command,
+and the first match wins:
 
 1. `PATH`, in order;
 2. the directory warden itself is installed in (symbolic links resolved),
@@ -236,104 +240,43 @@ warden build ./examples/Dockerfile.pip
 `--driver qemu`
 
 The QEMU driver runs builds inside a full virtual machine using QEMU's
-system emulation. It uses a two-VM topology: a relay VM (Alpine Linux)
-provides the network bridge, and a build VM (your target OS) connects only
-through the relay. Network isolation is topological — the build VM's sole
-network path passes through the relay.
+system emulation, in the same two-VM topology as the other VM drivers: a
+relay VM (Alpine Linux) and a build VM whose sole network path passes through
+it. It is developed in
+[buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) as the binary
+`warden-driver-qemu`, which warden runs in place of the copy linked into it;
+that copy is frozen. The driver's [guide](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md)
+and its [installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md) cover it.
 
 ### Requirements
 
-- `qemu-system-aarch64` and `qemu-img`
-- Works on arm64 hosts: macOS (HVF acceleration), Linux (KVM), or any host
-  with TCG emulation (slow). x86_64 guests are not supported yet: the VMs use
-  the arm64 `virt` machine type.
+QEMU's system emulator and `qemu-img` on an arm64 host: the driver's
+[Requirements](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#requirements).
 
 ### Installation
 
-macOS:
-```sh
-brew install qemu
-```
-
-Linux (Debian/Ubuntu):
-```sh
-apt install qemu-system-arm qemu-utils
-```
-
-Linux (Fedora/RHEL):
-```sh
-dnf install qemu-system-aarch64 qemu-img
-```
+Installing QEMU on macOS and Linux: the driver's
+[Installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#installation).
 
 ### Setup
 
-Build the relay VM assets (kernel + initramfs):
-```sh
-tools/relay-vm/build-initramfs.sh
-```
-
-Build the build VM assets (for direct-boot mode):
-```sh
-tools/build-vm/build-initramfs.sh
-```
-
-The relay's DNS resolvers go in its claim: `[vm] dns` when set, else the
-host's `/etc/resolv.conf` (the primary resolvers macOS writes there, or a
-Linux host's), leaving out loopback and link-local servers (they would be the
-relay VM's own), QEMU user-mode NAT's `10.0.2.0/24` and the build link. With
-none left the build is refused before any VM boots, naming each server, with
-the fix (an off-host DNS server, or `[vm] dns`). The relay initramfs needs no
-rebuild for this.
+The relay VM's and the build VM's boot assets (`make assets`), and the
+relay's DNS resolvers: the driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup).
 
 ### Cloud Images
 
-The QEMU driver uses QCOW2 cloud images as the build environment. Supported
-FROM image names that auto-resolve to cloud images:
-
-| FROM value | Image |
-|---|---|
-| `alpine` | Alpine latest |
-| `alpine:3.21` | Alpine 3.21 |
-| `ubuntu` | Ubuntu latest LTS |
-| `ubuntu:24.04` | Ubuntu 24.04 |
-| `debian` | Debian stable |
-| `debian:bookworm` | Debian Bookworm |
-
-Images are cached in `~/.cache/warden/images/` after first download.
+The `FROM` names that resolve to cloud images, and where they are cached:
+the driver's [Cloud Images](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#cloud-images).
 
 ### Examples
 
-Build with an explicit image path:
-```sh
-warden build --driver qemu --image ~/.cache/warden/images/alpine.qcow2 .
-```
-
-Build using a Dockerfile with FROM auto-resolution:
-```sh
-warden build --driver qemu examples/Dockerfile.apk
-```
-
-The Dockerfile's `FROM alpine:3.21` line resolves to the cached Alpine QCOW2
-image automatically.
+Builds with an image path and with a Dockerfile's `FROM`: the driver's
+[Examples](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#examples).
 
 ### Windows guests
 
-```sh
-warden image prepare --driver qemu --os windows --source Win11_Arm64.iso
-```
-
-Windows images are made in two stages. The install stage runs an unattended
-install from the ISO with no network and ends in `sysprep /generalize`, leaving
-a generalized base like Microsoft's evaluation VHDs; it is redone only with
-`--force` or a new ISO. The prepare stage then boots an overlay of that base
-once with no network through OOBE and the same tuning as Hyper-V, registers
-the `warden-run` startup task, and powers off; builds boot a throwaway child of
-that layer as SYSTEM. With no `--source`, `image prepare` only re-prepares,
-and builds start that in the background once the layer is
-`[driver] image_refresh_after` old, or `[driver.qemu] image_refresh_after`
-for this driver alone (see the Hyper-V section for the evaluation grace
-rules, which are the same, and the same report of a re-prepare that cannot
-start).
+Preparing a Windows image and its background refresh: the driver's
+[Windows guests](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#windows-guests).
 
 ---
 

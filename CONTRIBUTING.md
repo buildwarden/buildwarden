@@ -29,6 +29,13 @@ changes, lives in
 - `qemu-system-aarch64` or `qemu-system-x86_64`, plus `qemu-img`
   (`brew install qemu` on macOS, `apt install qemu-system` on Linux)
 
+The QEMU driver is developed in
+[buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu), as the binary
+`warden-driver-qemu`; changes to it, its tests and its direct-boot initramfs
+go there. Its copy here (`driver/qemu/`, `tools/build-vm/`,
+`tools/win-image-prep/`, and its row in `cmd/warden/linked.go`) is frozen: no
+change, fixes and security fixes included, until a later step removes it.
+
 **Hyper-V driver (Windows):**
 
 - Hyper-V and its management stack enabled

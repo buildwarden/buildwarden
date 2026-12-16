@@ -21,15 +21,8 @@ takes one of the three names, not a path.
 
 ### QEMU driver
 
-Requires `qemu-system-{arch}` and `qemu-img`:
-
-```sh
-# macOS
-brew install qemu
-
-# Linux (Debian/Ubuntu)
-apt install qemu-system
-```
+Requires `qemu-system-{arch}` and `qemu-img`; the driver's
+[installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#qemu-driver) says how to install them.
 
 ### Firecracker driver
 
@@ -151,17 +144,11 @@ every option.
 
 ## First-time QEMU Setup
 
-```sh
-brew install qemu                           # macOS (or apt install qemu-system on Linux)
-make build                                  # dist/warden and the guest binaries
-tools/relay-vm/build-initramfs.sh           # Build relay VM kernel + initramfs
-tools/build-vm/build-initramfs.sh           # Build test VM initramfs (includes warden-io)
-dist/warden doctor --driver qemu
-```
-
-Run the VM drivers as `dist/warden` from this tree: `warden` finds the relay
-VM assets and the source it builds guest binaries from only in the tree its
-executable is in.
+The QEMU driver is built, with a `warden` beside it, in
+[buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu): its
+[installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#first-time-qemu-setup) builds the driver and its boot
+assets (`make build`, `make assets`) and runs doctor. The copy linked into
+warden is frozen.
 
 ## First-time Firecracker Setup
 

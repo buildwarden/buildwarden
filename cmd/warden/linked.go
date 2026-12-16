@@ -100,6 +100,10 @@ func (l *linkedDriver) description(name string) (*drivercmd.Description, error) 
 
 // linkedDrivers are the drivers linked into warden, by name.
 var linkedDrivers = map[string]*linkedDriver{
+	// qemu's row is frozen: no changes, security fixes included, until K3b
+	// removes it. The driver is developed in buildwarden/buildwarden-driver-qemu,
+	// and its binary warden-driver-qemu, when warden finds it, runs in this
+	// row's place.
 	"qemu": {Capabilities: capabilities{VM: true, Keep: keepStopped,
 		Containerfile: containerfileTranslate, GuestOS: []string{"linux", "windows"}},
 		Commands: vmCommands, ImageOS: []string{"linux", "windows"},
