@@ -582,6 +582,8 @@ upstream: static -> nat_ip/nat_prefix via nat_gw, all three required, else stop
                     lease -> stop
 iptables: redirect 80/443/53 from the build link; masquerade upstream; drop
           forwarding
+          upstream interface: accept established traffic and new TCP 8301
+          (the claim), drop every other inbound flow (GUEST-57)
 resolv.conf: not written by the init itself
 WARDEN_CLAIM_TOKEN=<token> relay --mode=vm --build-if=<build link interface>
 stop: a console line (COM1 on Hyper-V), no relay; the claim times out
