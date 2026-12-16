@@ -27,6 +27,7 @@ on:
       - 'test-integration.sh'
       - 'Dockerfile*'
       - 'go.mod'
+      - '.github/workflows/integration.yml'
 
 permissions:
   contents: read
@@ -47,6 +48,43 @@ jobs:
       - run: docker version
       # Refs older than the dist/warden fix in test-integration.sh call ./warden.
       - run: ln -sf dist/warden warden
+      # The container driver builds its relay image FROM alpine:latest and
+      # drops the runtime's output when that fails. Build the same base here
+      # first, in each runtime the job builds with: the one make
+      # integration-test detects (podman on this runner, which detection
+      # prefers to docker), found as its named-runtime case finds it, and
+      # docker, which the driver-conformance steps name. A failure shows its
+      # own error in this log, and the driver's builds find both of their
+      # layers in that runtime's store: alpine:latest pulled from
+      # mirror.gcr.io, Google's cache of Docker Hub, and tagged with the name
+      # the short name resolves to, so that the job does not depend on Docker
+      # Hub for it; and the apk layer cached, its fetch from the Alpine
+      # mirror tried up to three times.
+      - name: build the relay image's base
+        run: |
+          make build
+          detected=$(env -u WARDEN_CTR_CLI -u WARDEN_DRIVER dist/warden doctor 2>/dev/null |
+            sed -n 's/^container runtime: //p') || true
+          if [ -z "$detected" ]; then
+            echo "::error::warden doctor detected no container runtime: make integration-test would have none"
+            exit 1
+          fi
+          echo "make integration-test builds with $detected"
+          base=$(mktemp -d)
+          printf 'FROM alpine:latest\nRUN apk add --no-cache ca-certificates\n' > "$base/Containerfile"
+          for rt in $(printf '%s\n' "$detected" docker | sort -u); do
+            for attempt in 1 2 3; do
+              if "$rt" pull mirror.gcr.io/library/alpine:latest &&
+                "$rt" tag mirror.gcr.io/library/alpine:latest docker.io/library/alpine:latest &&
+                "$rt" image build -t warden-relay-base -f "$base/Containerfile" "$base"; then
+                continue 2
+              fi
+              echo "::warning::the relay image's base did not build with $rt (attempt $attempt of 3)"
+              sleep 15
+            done
+            echo "::error::the relay image's base did not build with $rt in 3 attempts: the error is above"
+            exit 1
+          done
       - run: make integration-test
       # The driver suite against the container driver binary make build
       # left in dist: first its smoke tier, then both tiers in full, which
