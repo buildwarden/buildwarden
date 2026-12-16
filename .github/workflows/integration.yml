@@ -27,6 +27,7 @@ on:
       - 'test-integration.sh'
       - 'Dockerfile*'
       - 'go.mod'
+      - '.github/workflows/integration.yml'
 
 permissions:
   contents: read
@@ -47,6 +48,14 @@ jobs:
       - run: docker version
       # Refs older than the dist/warden fix in test-integration.sh call ./warden.
       - run: ln -sf dist/warden warden
+      # The container driver builds its relay image FROM alpine:latest and
+      # drops the runtime's output when that fails. Build the same base here
+      # first, so a failure of the registry or of the Alpine mirror shows its
+      # own error in this log.
+      - name: build the relay image's base
+        run: |
+          printf 'FROM alpine:latest\nRUN apk add --no-cache ca-certificates\n' |
+            docker image build --progress=plain -t warden-relay-base -
       - run: make integration-test
       # The driver suite against the container driver binary make build
       # left in dist: first its smoke tier, then both tiers in full, which
