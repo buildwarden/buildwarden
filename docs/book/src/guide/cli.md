@@ -277,7 +277,7 @@ doctor, as it would fail the build; a VM that does not exist
 (`Nonexistent`), or a state finch does not give, fails it either way.
 A stopped VM whose state finch gave only after detection's 3 seconds fails
 doctor with the fix to name finch, as builds that name no runtime skip it
-([Configuration](configuration.md#finchs-vm)).
+([finch's VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm), in the container driver's guide).
 
 With upstream CA paths configured (`WARDEN_UPSTREAM_CA_CERTS`, else `[relay]
 upstream_ca_certs`), every driver's doctor reads them as a build would and

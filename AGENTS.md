@@ -58,3 +58,8 @@ readings of it decide most cases:
   pull request is the human's call.
 - A user-facing change updates its reference docs in the same change (UX-01), and
   a change to a component's flow updates its pseudocode in `overview.md`.
+- The container driver's copy here (`driver/container/`,
+  `cmd/warden-driver-container/`, `cmd/warden-pause/`) is frozen: no change,
+  fixes and security fixes included, until a later step removes it. The
+  driver is developed in
+  [`buildwarden/buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container).
