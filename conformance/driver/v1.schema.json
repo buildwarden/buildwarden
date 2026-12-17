@@ -70,6 +70,11 @@
       "type": "string",
       "pattern": "^[a-z0-9]{8}$"
     },
+    "claim-token": {
+      "description": "64 lowercase hexadecimal digits (DRV-85).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "driver-name": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9]{0,31}$"
@@ -434,8 +439,7 @@
           ]
         },
         "claim_token": {
-          "type": "string",
-          "minLength": 1
+          "$ref": "#/$defs/claim-token"
         },
         "guest_os": {
           "type": "string"
