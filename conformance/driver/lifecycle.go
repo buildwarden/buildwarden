@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -347,6 +348,16 @@ func newID() string {
 	return string(b)
 }
 
+// newToken is a claim token: 32 bytes of crypto/rand as 64 lowercase hex
+// digits (DRV-85), which the suite, as the orchestrator, must send.
+func newToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
 // start starts a build of l's guest with body as its script, in mode, with
 // keep.
 func (l *lifecycle) start(body, mode string, keep bool) (*buildRun, error) {
@@ -356,10 +367,10 @@ func (l *lifecycle) start(body, mode string, keep bool) (*buildRun, error) {
 // startFor is start with guest in the start message; the script is staged
 // under the name of l's guest.
 func (l *lifecycle) startFor(guest, body, mode string, keep bool) (*buildRun, error) {
-	b := &buildRun{l: l, id: newID(), guest: guest, token: newID() + newID(),
-		exited:  make(chan struct{}),
-		outDone: make(chan struct{}), errDone: make(chan struct{}),
-		msgs: make(chan map[string]any, 16)}
+	b, err := l.newBuild(guest)
+	if err != nil {
+		return nil, err
+	}
 	b.work = filepath.Join(l.s.scratch, "builds", b.id)
 	b.diag, b.out = filepath.Join(b.work, "diagnostics"), filepath.Join(b.work, "out")
 	for _, d := range []string{b.diag, b.out} {
@@ -398,6 +409,19 @@ func (l *lifecycle) startFor(guest, body, mode string, keep bool) (*buildRun, er
 	msg := l.startMessage(b, mode, keep, false)
 	msg["build_script"] = scriptPath
 	return b, b.run(msg)
+}
+
+// newBuild is a build of guest with a fresh build ID and claim token, not
+// yet started.
+func (l *lifecycle) newBuild(guest string) (*buildRun, error) {
+	token, err := newToken()
+	if err != nil {
+		return nil, err
+	}
+	return &buildRun{l: l, id: newID(), guest: guest, token: token,
+		exited:  make(chan struct{}),
+		outDone: make(chan struct{}), errDone: make(chan struct{}),
+		msgs: make(chan map[string]any, 16)}, nil
 }
 
 // startMessage is the start of b, or a probe's with probe and b nil.
