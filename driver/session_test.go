@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +75,28 @@ func guestClient(addr string) *http.Client {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 		},
 	}}
+}
+
+// RandomToken makes the claim token DRV-85 requires of the orchestrator: 64
+// lowercase hex digits, fresh each time.
+func TestRandomTokenForm(t *testing.T) {
+	form := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	a, err := RandomToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := RandomToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{a, b} {
+		if !form.MatchString(tok) {
+			t.Errorf("RandomToken() = %q, not 64 lowercase hex digits", tok)
+		}
+	}
+	if a == b {
+		t.Errorf("RandomToken() returned %q twice", a)
+	}
 }
 
 func TestSessionClaimAndWait(t *testing.T) {
