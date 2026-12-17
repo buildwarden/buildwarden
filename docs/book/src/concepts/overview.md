@@ -288,34 +288,14 @@ setup is done; the session ends when warden stops it.
 ## VM drivers (`driver/qemu`, `driver/hyperv`, `driver/vz`, `driver/firecracker`)
 
 qemu, hyperv and firecracker are linked into warden. vz is the binary
-`cmd/warden-driver-vz`, the kit's `drivercmd.Main` over `vz.Command()`, with
-the main thread locked on darwin/arm64 for Virtualization.framework; it is
-built with cgo and signed with the virtualization entitlement, and warden
-is neither.
+`warden-driver-vz`, developed in its own repository,
+[buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz),
+whose [How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md)
+has its `run` and `reap`; the copy here, `cmd/warden-driver-vz` over
+`driver/vz`, is frozen. The steps below are every VM driver's, vz's
+included.
 
 ```
-vz run (warden-driver-vz, one process per build):
-    refuse a host that is not Apple Silicon macOS, a driver built without
-        cgo, and a driver without the virtualization entitlement
-    write the state file: this process's ID, start time and executable,
-        and the resolved temporary root, before anything is created
-    make the work directory warden-vz-<id>-* under that root
-    the steps below; the host relay is the kit's relay source (the relay
-        built for darwin/arm64, beside the driver, else the per-tree cache,
-        else built): resolve it, verify it, copy it into the work directory
-        as warden-relay-<id>, sign the copy ad hoc, start it
-
-vz reap <id> (warden clean, and warden after it kills a driver):
-    no state file -> removed 0: run made nothing
-    off macOS, a state naming a process -> an error: nothing is looked up
-    the run process: alive with the recorded start time and executable ->
-        SIGKILL, wait up to 10 s; the ID reused by another process -> left
-    the relay: every process whose executable is the build's own copy,
-        warden-relay-<id> in a work directory of the build -> SIGKILL, wait
-    the work directories warden-vz-<id>-* under the recorded root -> removed
-    -> removed: one for each; what cannot be looked up, killed or removed
-       is an error naming it, and the build's record is kept
-
 before anything boots:
     vz base image: --image, else the image cache's active image (the one
     `image prepare` made active last; with no pointer, the newest prepared)

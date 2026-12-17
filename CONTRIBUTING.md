@@ -18,6 +18,9 @@ changes, lives in
 
 **VZ driver (macOS 13+ on Apple Silicon):**
 
+- The vz driver here is a frozen copy: no change, fixes and security fixes
+  included, until a later step removes it. It is developed in
+  [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz).
 - Xcode Command Line Tools, for cgo and Objective-C
 - The vz driver's binary, `dist/warden-driver-vz`, needs the virtualization
   entitlement; `warden` does not. `make build` builds the driver on

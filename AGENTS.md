@@ -58,3 +58,7 @@ readings of it decide most cases:
   pull request is the human's call.
 - A user-facing change updates its reference docs in the same change (UX-01), and
   a change to a component's flow updates its pseudocode in `overview.md`.
+- The vz driver's copy here (`driver/vz/`, `cmd/warden-driver-vz/`,
+  `tools/vz-image-prep/`) is frozen: no change, fixes and security fixes
+  included, until a later step removes it. The driver is developed in
+  [`buildwarden/buildwarden-driver-vz`](https://github.com/buildwarden/buildwarden-driver-vz).
