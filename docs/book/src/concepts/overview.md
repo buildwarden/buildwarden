@@ -463,6 +463,9 @@ bring the build link's interface up (the relay addresses it from the claim)
 upstream: static -> nat_ip/nat_prefix via nat_gw, all three required, else stop
           dhcp   -> udhcpc (its script writes the lease's resolv.conf); no
                     lease -> stop
+          then announce the address set on it: arping -U -c 3, in the
+          background, nothing waits on it (a host whose lookup of it failed
+          before it was set resolves it now, not after its own backoff)
 iptables: redirect 80/443/53 from the build link; masquerade upstream; drop
           forwarding
           upstream interface: accept established traffic and new TCP 8301
