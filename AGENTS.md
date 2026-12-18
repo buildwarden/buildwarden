@@ -68,6 +68,10 @@ readings of it decide most cases:
   fixes and security fixes included, until a later step removes it. The
   driver is developed in
   [`buildwarden/buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container).
+- The vz driver's copy here (`driver/vz/`, `cmd/warden-driver-vz/`,
+  `tools/vz-image-prep/`) is frozen: no change, fixes and security fixes
+  included, until a later step removes it. The driver is developed in
+  [`buildwarden/buildwarden-driver-vz`](https://github.com/buildwarden/buildwarden-driver-vz).
 - The qemu driver's copy here (`driver/qemu/`, `tools/build-vm/`,
   `tools/win-image-prep/`, its row in `cmd/warden/linked.go`) is frozen: no
   change, fixes and security fixes included, until a later step removes it.

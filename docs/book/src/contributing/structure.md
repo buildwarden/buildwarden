@@ -14,7 +14,7 @@ buildwarden/
 │   │   ├── ingress_fd.go      # gvisor netstack: Ethernet frames → TCP/UDP
 │   │   └── ingress_dhcp.go    # Host mode's DHCP framing around dhcp.go
 │   ├── warden-driver-container/ # The container driver's binary: drivercmd.Main(container.Driver()); frozen
-│   ├── warden-driver-vz/   # The vz driver's binary: drivercmd.Main(vz.Command()); cgo and signed on darwin/arm64
+│   ├── warden-driver-vz/   # The vz driver's binary: drivercmd.Main(vz.Command()); cgo and signed on darwin/arm64; frozen
 │   │   ├── main.go
 │   │   └── main_darwin_arm64.go # Locks the main thread for Virtualization.framework
 │   ├── warden/             # Host binary (CLI + driver dispatch)
@@ -87,7 +87,7 @@ buildwarden/
 │   │   ├── windows.go            # Windows guest support
 │   │   ├── winacq.go             # Windows media acquisition + unattended install
 │   │   └── autounattend.go       # Autounattend.xml generation
-│   ├── vz/                    # VZ driver (macOS Apple Silicon)
+│   ├── vz/                    # VZ driver (macOS Apple Silicon); frozen
 │   │   ├── command.go            # The driver's commands for the kit: describe, run, doctor, image prepare/list/verify
 │   │   ├── reap.go               # The state file and reap: the run process, the relay, the work directories
 │   │   ├── procs_darwin.go       # The process table reap reads (sysctl); procs_other.go refuses elsewhere
@@ -160,7 +160,7 @@ buildwarden/
 │   ├── build-vm/             # Build VM initramfs builder (direct-boot testing); frozen
 │   │   ├── build-initramfs.sh
 │   │   └── init                  # Build VM init script (exec warden-io initialize)
-│   ├── vz-image-prep/        # Standalone VZ image preparation tools
+│   ├── vz-image-prep/        # Standalone VZ image preparation tools; frozen
 │   │   ├── personalize.go        # 4-phase macOS image prep pipeline
 │   │   ├── netfwd.go             # Transparent TCP/UDP forwarder (image prep)
 │   │   └── uv-build-test.go      # End-to-end build validation
@@ -199,7 +199,7 @@ buildwarden/
 - **`bootstrap/`** — The bootstrap config: the declarative trust policy the executor fetches from the relay (BOOT-05). Policy only; no paths, contents or commands. Run in-process by every driver (`driver.Session`) and standalone by `cmd/collector`.
 - **`relaycfg/`** — The claim protocol: a relay boots unconfigured, the orchestrator pushes the per-build config over a host-initiated tunnel and receives the relay's identity (MITM CA cert + ledger key).
 - **`cmd/warden-driver-container/`** — The container driver as a binary that speaks the driver contract; warden finds it beside itself. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
-- **`cmd/warden-driver-vz/`** — The vz driver as a binary that speaks the driver contract. It is the one program built with cgo and signed with the virtualization entitlement, by `make build` on darwin/arm64 only; elsewhere it compiles with stub bindings, for tests and lint. `cmd/warden` imports nothing under `driver/vz`.
+- **`cmd/warden-driver-vz/`** — The vz driver as a binary that speaks the driver contract. It is the one program built with cgo and signed with the virtualization entitlement, by `make build` on darwin/arm64 only; elsewhere it compiles with stub bindings, for tests and lint. `cmd/warden` imports nothing under `driver/vz`. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz).
 - **`driver/`** — The kit for writing a driver, warden's session (`Session`: collector, claim, wait, output finalize), and the drivers. A driver is a binary that speaks the driver contract (`specs/driver-contract/`), or, until each becomes one, linked into warden; either runs through warden's one build sequence.
 - **`driver/drivercmd/`** — The driver contract for a driver written in Go: command dispatch, `describe` from the `Setting` declarations, reading the driver's configuration (`Resolve`), the result file and the run dialogue.
 - **`driver/relaysource/`** — The relay a driver runs, in seam 8's vocabulary: shapes (`<name>/v<N>`) and binary entries (`binary:<os>/<arch>`); the files beside the binary or in the source tree, or a path or an image the user named; the `Check` that `relay_verify` configures, which `Relay.Verify` applies and nothing else; the `Release` interface of what a source carries, a single binary read by its header, and the resolver that tries `relay_shapes` in order with no fallback.
@@ -208,7 +208,7 @@ buildwarden/
 - **`specs/driver-contract/`** — The driver contract's specification and its machine schema.
 - **`driver/container/`** — Container driver. Namespace holder isolated by the iptables sidecar before the build container exists; build container created with `warden-io initialize` as its entrypoint; relay as container. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
 - **`driver/qemu/`** — QEMU driver, linked into warden. Two-VM topology with cloud images, cross-platform; Linux and Windows guests. With its direct-boot initramfs builder in `tools/build-vm/` and its Windows notes in `tools/win-image-prep/`, frozen: no change, fixes and security fixes included, until a later step (K3b) removes it; the driver is developed in [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu). A `warden-driver-qemu` from there, beside warden or on `PATH`, runs in place of this copy.
-- **`driver/vz/`** — VZ driver. Host relay with gvisor netstack, macOS build VM.
+- **`driver/vz/`** — VZ driver. Host relay with gvisor netstack, macOS build VM. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz).
 - **`driver/hyperv/`** — Hyper-V driver. Two-VM topology with a host-only NAT switch; Windows guests (a Linux guest seed is not yet implemented). Includes host setup, doctor, and the privileged helper service.
 - **`driver/firecracker/`** — Firecracker driver, linked into warden, and its boot assets in `tools/firecracker-vm/`. Frozen: no change, fixes and security fixes included, until a later step (K3b) removes it; the driver is developed in [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker). A `warden-driver-firecracker` from there, beside warden or on `PATH`, runs in place of this copy.
 - **`ledger/`** — Shared wire format library. Binary ledger types, reader, verifier. Used by `warden inspect` and the relay's test suite.
