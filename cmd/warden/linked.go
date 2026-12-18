@@ -131,6 +131,11 @@ var linkedDrivers = map[string]*linkedDriver{
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},
+	// firecracker's row is frozen: no changes, security fixes included,
+	// until K3b removes it. The driver is developed in
+	// buildwarden/buildwarden-driver-firecracker, and its binary
+	// warden-driver-firecracker, when warden finds it, runs in this row's
+	// place.
 	"firecracker": {Capabilities: capabilities{VM: true, Keep: keepRunning, Exited: true,
 		Containerfile: containerfileTranslate, GuestOS: []string{"linux"}},
 		Commands: vmCommands, ImageOS: []string{"linux"}, Settings: firecracker.Settings,

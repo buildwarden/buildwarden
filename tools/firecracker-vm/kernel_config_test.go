@@ -1,5 +1,10 @@
 // Package firecrackervm holds the Firecracker guest boot-asset scripts; its
 // test checks the pinned kernel config without building a kernel.
+//
+// Frozen, with the driver linked into warden: no changes, security fixes
+// included, until K3b removes them. The scripts are developed in
+// buildwarden/buildwarden-driver-firecracker, which builds them with make
+// assets.
 package firecrackervm
 
 import (
