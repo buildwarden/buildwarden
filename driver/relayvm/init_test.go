@@ -239,10 +239,23 @@ func TestRelayInitAnnouncesUpstream(t *testing.T) {
 	if fn == nil {
 		t.Fatal("the init defines no announce_upstream")
 	}
-	if !regexp.MustCompile(`(?m)^\s*arping -U -c 3 -I "\$NAT_IF" "\$addr" [^\n]*&$`).
-		MatchString(fn[1]) {
-		t.Error("announce_upstream does not run arping -U -c 3 on the upstream " +
+	arping := regexp.MustCompile(`(?m)^\s*arping -U -c 3 -I "\$NAT_IF" "\$addr" [^\n]*&$`).
+		FindStringIndex(fn[1])
+	if arping == nil {
+		t.Fatal("announce_upstream does not run arping -U -c 3 on the upstream " +
 			"interface for its address in the background")
+	}
+	// One console line says what was sent, after the arping is started.
+	if i := strings.Index(fn[1], `say "announcing $addr on $NAT_IF `); i < arping[1] {
+		t.Error("announce_upstream does not say it is announcing the address " +
+			"after starting the arping")
+	}
+	// An interface with no address gets a console line and no arping.
+	guard := regexp.MustCompile(`(?s)if \[ -z "\$addr" \]; then\s*say "[^"\n]+"\s*return\s*fi`).
+		FindStringIndex(fn[1])
+	if guard == nil || guard[1] > arping[0] {
+		t.Error("announce_upstream does not say and return before the arping " +
+			"when the upstream interface has no address")
 	}
 	if !strings.Contains(fn[1], `ip -4 addr show dev "$NAT_IF"`) {
 		t.Error("announce_upstream does not read the address set on the upstream interface")
