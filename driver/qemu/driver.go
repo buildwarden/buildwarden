@@ -1,3 +1,9 @@
+// Package qemu is the qemu driver linked into warden.
+//
+// Frozen: this copy, linked into warden, gets no changes, security fixes
+// included, until K3b removes it. The driver is developed in
+// buildwarden/buildwarden-driver-qemu, as the binary warden-driver-qemu,
+// which warden runs in this copy's place when it finds it.
 package qemu
 
 import (
