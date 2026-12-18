@@ -14,7 +14,8 @@
 #   eth0 = private link to the build VM (the build link). This init only
 #          brings it up; the relay addresses it from the claim's build_link
 #          and serves the build VM's DHCP lease on it (cmd/relay vmlink.go)
-#   eth1 = upstream link to the host/internet
+#   eth1 = upstream link to the host/internet; once addressed, the init
+#          announces its address (a gratuitous ARP, in the background)
 #   iptables: PREROUTING REDIRECT 80/443/53 on eth0; POSTROUTING MASQUERADE
 #             eth1; FORWARD DROP (no un-proxied egress from the build VM);
 #             INPUT on eth1 accepts established traffic and new TCP 8301
@@ -211,6 +212,21 @@ static_upstream() {
     ip addr add "$NAT_IP/$NAT_PREFIX" dev "$NAT_IF"
     ip route add default via "$NAT_GW"
 }
+# announce_upstream sends a gratuitous ARP for the upstream address once it is
+# set (static or DHCP), in the background: nothing waits on it. The claimant's
+# first attempt can reach the address before it exists, and a host whose
+# lookup failed then can hold the entry unresolved for its own backoff (~60 s
+# on Hyper-V) although the relay is up; the announcement resolves it at once.
+announce_upstream() {
+    addr=$(ip -4 addr show dev "$NAT_IF" 2>/dev/null |
+        sed -n 's/^ *inet \([0-9.]*\)\/.*/\1/p' | head -1)
+    if [ -z "$addr" ]; then
+        say "nat-if=$NAT_IF has no address to announce"
+        return
+    fi
+    arping -U -c 3 -I "$NAT_IF" "$addr" > /dev/null 2>&1 &
+    say "announcing $addr on $NAT_IF (gratuitous ARP x3, in the background)"
+}
 NAT_IF=$(echo "$IFACES" | sed -n '2p')
 if [ -n "$NAT_IF" ]; then
     ip link set "$NAT_IF" up
@@ -236,6 +252,7 @@ DHCP
     else
         static_upstream
     fi
+    announce_upstream
     say "nat-if=$NAT_IF $(ip addr show "$NAT_IF" 2>/dev/null | grep 'inet ' | tr '\n' ' ')"
 fi
 

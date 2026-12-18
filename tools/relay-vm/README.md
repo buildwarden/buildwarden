@@ -3,7 +3,9 @@
 `init` is the init of every vm-mode relay VM: the qemu and Firecracker relay
 initramfs (`build-initramfs.sh`) and the Hyper-V relay boot VHDX
 (`hyperv/build.sh`, `hyperv/refresh-cache.sh`). It brings the relay VM's two
-interfaces up, installs the iptables rules that force the build VM through
+interfaces up, announces the upstream address with a gratuitous ARP (in the
+background, so a host whose lookup of it failed before it was set resolves
+it at once), installs the iptables rules that force the build VM through
 the relay, and starts `/sbin/relay -mode vm` unconfigured, waiting for one
 claim on port 8301 (`relaycfg`). This page is the boot channel for an
 orchestrator other than warden that boots these assets itself.
