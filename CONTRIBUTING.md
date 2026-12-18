@@ -48,6 +48,13 @@ changes, lives in
 - Boot assets and network slots, re-created after each host boot:
   [installation.md](https://github.com/buildwarden/buildwarden/blob/main/docs/book/src/getting-started/installation.md#first-time-firecracker-setup)
 
+The Firecracker driver is developed in
+[buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker), as the binary
+`warden-driver-firecracker`; changes to it, its tests and its boot assets go
+there. Its copy here (`driver/firecracker/`, `tools/firecracker-vm/`, and its
+row in `cmd/warden/linked.go`) is frozen: no change, fixes and security fixes
+included, until a later step removes it.
+
 ## Building and testing
 
 ```sh
