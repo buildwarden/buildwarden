@@ -1,6 +1,7 @@
 package driverconformance
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -77,6 +78,35 @@ func TestLifecycleSelfTest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The suite's start for a build is valid against the schema's start, so its
+// claim token has the form DRV-85 gives, and each build has a token of its own.
+func TestStartClaimToken(t *testing.T) {
+	l := &lifecycle{s: &Suite{desc: &description{}, tmp: t.TempDir()},
+		guest: "linux", dir: t.TempDir()}
+	tokens := map[string]bool{}
+	for range 2 {
+		b, err := l.newBuild(l.guest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// What startFor sets once the build's directories and lock exist.
+		b.diag, b.stateFile = filepath.Join(l.dir, "diag"), filepath.Join(l.dir, "state")
+		msg := l.startMessage(b, "build", false, false)
+		msg["build_script"] = filepath.Join(l.dir, "build.sh")
+		data, err := json.Marshal(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := validate("start", data); err != nil {
+			t.Errorf("the suite's start: %v", err)
+		}
+		if tokens[b.token] {
+			t.Errorf("two builds were given the claim token %s", b.token)
+		}
+		tokens[b.token] = true
 	}
 }
 

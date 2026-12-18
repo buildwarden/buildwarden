@@ -68,7 +68,7 @@ func (r *Relay) runControlPlane() error {
 		ln = r.cfg.ControlListener
 	} else {
 		var err error
-		ln, err = net.Listen("tcp", ":8300")
+		ln, err = net.Listen("tcp", r.listenAddr(controlPort))
 		if err != nil {
 			return err
 		}

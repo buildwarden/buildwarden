@@ -106,7 +106,7 @@ buildwarden/
 │   │   ├── service.go            # Privileged helper service (network standup)
 │   │   ├── evalimage.go          # Windows Server eval VHD fetch + pin
 │   │   └── relayvm.go            # Relay VM lifecycle
-│   ├── firecracker/           # Firecracker driver (x86_64 Linux with KVM)
+│   ├── firecracker/           # Firecracker driver (x86_64 Linux with KVM), linked; frozen
 │   │   ├── driver_linux.go       # StartBuild: slot, relay VM + claim, build VM, wait, teardown
 │   │   ├── deliver_linux.go      # Both delivery paths: raw rootfs + CIDATA seed, or direct boot
 │   │   ├── vm.go, vm_linux.go    # Firecracker config JSON; --no-api process start, pids
@@ -151,7 +151,7 @@ buildwarden/
 │   │   ├── init                  # ONE relay VM init script (qemu, hyperv, firecracker)
 │   │   └── hyperv/               # Hyper-V UKI boot-disk build (/sbin/relay baked in)
 │   │       └── build.sh
-│   ├── firecracker-vm/       # Firecracker boot assets (x86_64)
+│   ├── firecracker-vm/       # Firecracker boot assets (x86_64); frozen
 │   │   ├── build-kernel.sh       # Pinned 6.1 guest kernel (vmlinux) for both VMs
 │   │   ├── kernel-required.config # Options that must be built in (checked by a test)
 │   │   ├── build-initramfs.sh    # Direct-boot base initramfs (busybox + launcher)
@@ -210,6 +210,7 @@ buildwarden/
 - **`driver/qemu/`** — QEMU driver. Two-VM topology with cloud images, cross-platform; Linux and Windows guests.
 - **`driver/vz/`** — VZ driver. Host relay with gvisor netstack, macOS build VM.
 - **`driver/hyperv/`** — Hyper-V driver. Two-VM topology with a host-only NAT switch; Windows guests (a Linux guest seed is not yet implemented). Includes host setup, doctor, and the privileged helper service.
+- **`driver/firecracker/`** — Firecracker driver, linked into warden, and its boot assets in `tools/firecracker-vm/`. Frozen: no change, fixes and security fixes included, until a later step (K3b) removes it; the driver is developed in [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker). A `warden-driver-firecracker` from there, beside warden or on `PATH`, runs in place of this copy.
 - **`ledger/`** — Shared wire format library. Binary ledger types, reader, verifier. Used by `warden inspect` and the relay's test suite.
 - **`specs/`** — The ledger format's documents, not code: one wire-format spec per ledger major version and each schema's document beside its machine schema (RELAY-05). `docs/book/src/specs/` mirrors it with one-line includes. Its only Go file is a test.
 - **`specs/specs_test.go`** — Besides the ledger documents, holds the seams page to the pins: a tier-0 test fails when a row of `docs/book/src/concepts/seams.md` links a specification at a ref other than the version its module in `tools/conformance/` pins.
@@ -236,7 +237,7 @@ strictly ordered without locks. The rule is RELAY-01 in
 
 The relay binary detects its mode at startup:
 - **Container mode**: binds :53, :80, :443, :8300 directly (isolation via iptables)
-- **VM mode**: same as container but the relay runs in its own Alpine VM, and addresses its build interface from the claim and serves the build VM's DHCP lease there
+- **VM mode**: the relay runs in its own Alpine VM, addresses its build interface from the claim and serves the build VM's DHCP lease there, and binds :53, :80, :443, :8300 at its build-link address alone, so its upstream interface serves none of them (GUEST-57)
 - **Host mode**: receives connections via gvisor netstack on an inherited FD (no port binding on host); SSRF filtering active
 
 ### Trust and the baseline

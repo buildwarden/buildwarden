@@ -7,6 +7,12 @@
 //
 // Linux (x86_64) only: the build and process code is in *_linux.go, and other
 // hosts get a stub whose Preflight and Run return a fixable error.
+//
+// Frozen: this copy, linked into warden, gets no changes, security fixes
+// included, until K3b removes it. The driver is developed in
+// buildwarden/buildwarden-driver-firecracker, as the binary
+// warden-driver-firecracker, which warden runs in this copy's place when it
+// finds it.
 package firecracker
 
 import (

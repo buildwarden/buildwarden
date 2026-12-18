@@ -745,9 +745,13 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		  "context_dir": "/c", "probe": true, "claim_token": "t"}`},
 		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
 		  "context_dir": "/c", "probe": true, "collector": {}}`},
-		{"start", `{"type": "start", "contract": 1, "build_id": "ABC", "mode": "build",
-		  "claim_token": "t", "guest_os": "linux", "context_dir": "/c",
-		  "build_script": "/s", "diagnostics_dir": "/o", "state_file": "/f"}`},
+		{"start", startWithToken("ABC", hexToken)},
+		// The claim token's form (DRV-85): the suite's old 16 characters,
+		// upper-case hex, and one digit short and over.
+		{"start", startWithToken("k3v9x2ab", "a1b2c3d4e5f6g7h8")},
+		{"start", startWithToken("k3v9x2ab", strings.ToUpper(hexToken))},
+		{"start", startWithToken("k3v9x2ab", hexToken[1:])},
+		{"start", startWithToken("k3v9x2ab", hexToken+"0")},
 		{"relay-started", `{"type": "relay-started", "guest_os": "linux",
 		  "claim": {"network": "unix", "address": "/s"}}`},
 		{"stop", `{"type": "stop", "reason": "bored"}`},
@@ -768,6 +772,37 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		if sch.Validate(v) == nil {
 			t.Errorf("%s accepted %s", tc.def, tc.doc)
 		}
+	}
+}
+
+// hexToken is a claim token of the form DRV-85 gives.
+const hexToken = "9f2c4e7a1b3d5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8"
+
+// startWithToken is a start message for a build, valid but for what its build
+// ID and claim token make it.
+func startWithToken(id, token string) string {
+	return fmt.Sprintf(`{"type": "start", "contract": 1, "build_id": %q, "mode": "build",
+	  "claim_token": %q, "guest_os": "linux", "context_dir": "/c",
+	  "build_script": "/s", "diagnostics_dir": "/o", "state_file": "/f"}`, id, token)
+}
+
+// The start the refusals above alter is valid as it is, so each is refused
+// for its build ID or its claim token alone.
+func TestDriverContractSchemaAcceptsStart(t *testing.T) {
+	c, id, err := driverContractCompiler(repo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sch, err := c.Compile(id + "#/$defs/start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := jsonschema.UnmarshalJSON(strings.NewReader(startWithToken("k3v9x2ab", hexToken)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sch.Validate(v); err != nil {
+		t.Errorf("start refused: %v", err)
 	}
 }
 

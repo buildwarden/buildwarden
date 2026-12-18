@@ -57,8 +57,10 @@ func run() int {
 	case "host":
 		return runHostMode(*fdNum, *subnet, *claimAddr)
 	case "vm":
-		// Binds the standard ports directly. No SSRF filter: isolation comes
-		// from the relay VM's iptables; the build link is still blocked.
+		// Binds the standard ports at its build-link address alone, so the
+		// upstream interface serves none of them (GUEST-57). No SSRF filter:
+		// isolation comes from the relay VM's iptables; the build link is
+		// still blocked.
 		iface, err := openBuildIface(*buildIf)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "relay: build interface: %v\n", err)
