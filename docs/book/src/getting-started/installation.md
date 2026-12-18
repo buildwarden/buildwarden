@@ -10,7 +10,7 @@ A container runtime is required. Any of the following will work:
 
 - [Finch](https://github.com/runfinch/finch) (preferred on macOS; a build
   starts its VM when it is stopped, see
-  [finch's VM](../guide/configuration.md#finchs-vm))
+  [finch's VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm))
 - [Podman](https://podman.io/)
 - [Docker](https://docs.docker.com/get-docker/)
 
@@ -216,7 +216,7 @@ Two kinds of value have a replacement:
   set those variables in the environment `warden` runs in.
 
 `nerdctl`, and a wrapper that added `sudo` or arguments, have none.
-[A path, or another runtime](../guide/configuration.md#a-path-or-another-runtime)
+[A path, or another runtime](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#a-path-or-another-runtime)
 lists every value that stopped working and the message each one gets.
 
 ## Upgrading: Driver Binaries and Renamed Keys
@@ -260,4 +260,4 @@ warden --help
 warden driver list   # the drivers warden finds, and the file each one runs
 ```
 
-BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running; on macOS and Windows a finch whose VM is stopped is passed over for one that is up, and its VM is started only when none is, see [finch's VM](../guide/configuration.md#finchs-vm)). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).
+BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running; on macOS and Windows a finch whose VM is stopped is passed over for one that is up, and its VM is started only when none is, see [finch's VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm)). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).

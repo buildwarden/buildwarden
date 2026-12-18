@@ -63,6 +63,11 @@ readings of it decide most cases:
   change, fixes and security fixes included, until a later step removes it.
   The driver is developed in
   [`buildwarden/buildwarden-driver-firecracker`](https://github.com/buildwarden/buildwarden-driver-firecracker).
+- The container driver's copy here (`driver/container/`,
+  `cmd/warden-driver-container/`, `cmd/warden-pause/`) is frozen: no change,
+  fixes and security fixes included, until a later step removes it. The
+  driver is developed in
+  [`buildwarden/buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container).
 - The vz driver's copy here (`driver/vz/`, `cmd/warden-driver-vz/`,
   `tools/vz-image-prep/`) is frozen: no change, fixes and security fixes
   included, until a later step removes it. The driver is developed in
