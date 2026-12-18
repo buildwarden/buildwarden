@@ -63,6 +63,11 @@ readings of it decide most cases:
   change, fixes and security fixes included, until a later step removes it.
   The driver is developed in
   [`buildwarden/buildwarden-driver-firecracker`](https://github.com/buildwarden/buildwarden-driver-firecracker).
+- The container driver's copy here (`driver/container/`,
+  `cmd/warden-driver-container/`, `cmd/warden-pause/`) is frozen: no change,
+  fixes and security fixes included, until a later step removes it. The
+  driver is developed in
+  [`buildwarden/buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container).
 - The qemu driver's copy here (`driver/qemu/`, `tools/build-vm/`,
   `tools/win-image-prep/`, its row in `cmd/warden/linked.go`) is frozen: no
   change, fixes and security fixes included, until a later step removes it.

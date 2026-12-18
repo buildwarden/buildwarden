@@ -59,7 +59,7 @@ INFO[0000] Starting existing Finch virtual machine...
 The VM stays running after the build. To have finch's VM started only by
 hand, set `start_finch_vm = false` under `[driver.container]`; a build then
 fails with the fix to run `finch vm start`. [finch's
-VM](../guide/configuration.md#finchs-vm) has the details.
+VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm) has the details.
 
 Built from its own directory, a repository's `warden.toml` is the config
 file, and it chooses more than the runtime: the driver, the relay image and

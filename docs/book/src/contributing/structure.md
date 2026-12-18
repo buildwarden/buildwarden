@@ -13,7 +13,7 @@ buildwarden/
 │   │   ├── chanlistener.go    # Channel-based net.Listener (for host mode)
 │   │   ├── ingress_fd.go      # gvisor netstack: Ethernet frames → TCP/UDP
 │   │   └── ingress_dhcp.go    # Host mode's DHCP framing around dhcp.go
-│   ├── warden-driver-container/ # The container driver's binary: drivercmd.Main(container.Driver())
+│   ├── warden-driver-container/ # The container driver's binary: drivercmd.Main(container.Driver()); frozen
 │   ├── warden-driver-vz/   # The vz driver's binary: drivercmd.Main(vz.Command()); cgo and signed on darwin/arm64
 │   │   ├── main.go
 │   │   └── main_darwin_arm64.go # Locks the main thread for Virtualization.framework
@@ -37,7 +37,7 @@ buildwarden/
 │   │   ├── platform_darwin.go # macOS: keychain CA install, network config
 │   │   ├── platform_linux.go  # Linux: CA install, resolv.conf
 │   │   └── platform_windows.go # Windows: cert store, network config
-│   ├── warden-pause/       # Container driver's namespace holder (blocks until signalled)
+│   ├── warden-pause/       # Container driver's namespace holder (blocks until signalled); frozen
 │   │   └── main.go
 │   └── warden-vmnet/       # macOS vmnet.framework helper (C, for future use)
 │       └── main.c
@@ -72,7 +72,7 @@ buildwarden/
 │   ├── compress.go            # Zstd compression of ledger + CA cert (all drivers)
 │   ├── hostutil.go            # Host-side helpers
 │   ├── subnet.go              # Address constants, utilities
-│   ├── container/             # Container driver (iptables isolation)
+│   ├── container/             # Container driver (iptables isolation); frozen
 │   │   ├── command.go            # Driver(): probe, run, reap, doctor, clean, attach
 │   │   ├── runtime.go            # The runtime: finch, podman or docker, and detection
 │   │   ├── container.go          # Run/Attach: holder, sidecar, create, copy, start
@@ -191,14 +191,14 @@ buildwarden/
 
 - **`cmd/warden/`** — Host-side binary. CLI, driver dispatch, config, inspect, image management, doctor/setup. Finds the driver `--driver` names (a `warden-driver-<name>` binary, or a driver linked into it: qemu, hyperv, firecracker) and runs every build through one build sequence.
 - **`cmd/warden-io/`** — Build-environment agent, and the only thing the host puts in the build environment. Bootstraps itself from the relay (CA and trust policy, the baseline, the build script), runs the build, fetches context files, posts artifacts. Cross-compiled for linux (containers, QEMU VMs), darwin (VZ macOS VMs), and windows (QEMU and Hyper-V VMs).
-- **`cmd/warden-pause/`** — The container driver's namespace holder: owns the build's network namespace while it is isolated, and does nothing else.
+- **`cmd/warden-pause/`** — The container driver's namespace holder: owns the build's network namespace while it is isolated, and does nothing else. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
 - **`cmd/relay/`** — Relay binary. Thin mode-based main that selects container/vm/host mode and calls into the `relay/` library. Cross-compiled for linux (container/VM relay) or built natively (host-mode relay for VZ).
 - **`cmd/collector/`** — Standalone collector for third-party orchestrators: claims an already-running relay, serves inputs, lands outputs, exits with the build result.
 - **`relay/`** — Relay library. All core logic: DNS, HTTP/HTTPS MITM proxy, ledger writer, control plane, heartbeat, fairness scheduling, capture. Keeps no build state on disk; streams every output to, and pulls every input from, the collector. Used by `cmd/relay/` in all modes.
 - **`collector/`** — The host side of the relay's single output path and the source of its build inputs (artifacts, captures, ledger, build output, build script, bootstrap config, context).
 - **`bootstrap/`** — The bootstrap config: the declarative trust policy the executor fetches from the relay (BOOT-05). Policy only; no paths, contents or commands. Run in-process by every driver (`driver.Session`) and standalone by `cmd/collector`.
 - **`relaycfg/`** — The claim protocol: a relay boots unconfigured, the orchestrator pushes the per-build config over a host-initiated tunnel and receives the relay's identity (MITM CA cert + ledger key).
-- **`cmd/warden-driver-container/`** — The container driver as a binary that speaks the driver contract; warden finds it beside itself.
+- **`cmd/warden-driver-container/`** — The container driver as a binary that speaks the driver contract; warden finds it beside itself. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
 - **`cmd/warden-driver-vz/`** — The vz driver as a binary that speaks the driver contract. It is the one program built with cgo and signed with the virtualization entitlement, by `make build` on darwin/arm64 only; elsewhere it compiles with stub bindings, for tests and lint. `cmd/warden` imports nothing under `driver/vz`.
 - **`driver/`** — The kit for writing a driver, warden's session (`Session`: collector, claim, wait, output finalize), and the drivers. A driver is a binary that speaks the driver contract (`specs/driver-contract/`), or, until each becomes one, linked into warden; either runs through warden's one build sequence.
 - **`driver/drivercmd/`** — The driver contract for a driver written in Go: command dispatch, `describe` from the `Setting` declarations, reading the driver's configuration (`Resolve`), the result file and the run dialogue.
@@ -206,7 +206,7 @@ buildwarden/
 - **The kit boundary.** A driver (`driver/container`, `driver/qemu`, `driver/vz`, `driver/hyperv`, `driver/firecracker`) may import, of this module, exactly `driver`, `driver/buildlink`, `driver/drivercmd`, `driver/linuxguest`, `driver/relaysource`, `driver/relayvm`, `driver/resolvers`, `driver/winguest`, `ledger` and `relaycfg`, and its own package. That is what a driver takes with it when it leaves this repository. No check enforces the list yet: the tier-1 check comes with the split into modules.
 - **`conformance/driver/`** — The driver contract's conformance suite: its static tier runs under `make test`, its lifecycle tier with `make driver-conformance`, once per guest OS the driver lists (the qualification tier) or, with `--smoke`, five cases for the first; the reference fake and `stubrelay`.
 - **`specs/driver-contract/`** — The driver contract's specification and its machine schema.
-- **`driver/container/`** — Container driver. Namespace holder isolated by the iptables sidecar before the build container exists; build container created with `warden-io initialize` as its entrypoint; relay as container.
+- **`driver/container/`** — Container driver. Namespace holder isolated by the iptables sidecar before the build container exists; build container created with `warden-io initialize` as its entrypoint; relay as container. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
 - **`driver/qemu/`** — QEMU driver, linked into warden. Two-VM topology with cloud images, cross-platform; Linux and Windows guests. With its direct-boot initramfs builder in `tools/build-vm/` and its Windows notes in `tools/win-image-prep/`, frozen: no change, fixes and security fixes included, until a later step (K3b) removes it; the driver is developed in [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu). A `warden-driver-qemu` from there, beside warden or on `PATH`, runs in place of this copy.
 - **`driver/vz/`** — VZ driver. Host relay with gvisor netstack, macOS build VM.
 - **`driver/hyperv/`** — Hyper-V driver. Two-VM topology with a host-only NAT switch; Windows guests (a Linux guest seed is not yet implemented). Includes host setup, doctor, and the privileged helper service.
