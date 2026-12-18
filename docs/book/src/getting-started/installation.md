@@ -44,12 +44,12 @@ relay boot disk from a source tree also needs Git Bash and WSL.
 
 ### VZ driver
 
-Requires macOS on Apple Silicon. Virtualization.framework is built into macOS,
-but the vz driver, `warden-driver-vz`, comes only from a build
-[from source](#from-source) on the Mac: a release ships none, and
-`--driver vz` is not found without it (see the
-[drivers guide](../guide/drivers.md#vz-driver)). The build also needs the
-Xcode Command Line Tools (`xcode-select --install`).
+Requires macOS on Apple Silicon. The vz driver, `warden-driver-vz`, is built
+and signed in its own repository,
+[buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz):
+a release ships none, and `--driver vz` is not found without it. Its
+[guide](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#requirements)
+has the requirements, the Xcode Command Line Tools among them.
 
 ## One-liner Install
 
@@ -101,40 +101,18 @@ The build produces the following binaries in `dist/`:
 |--------|-------------|
 | `dist/warden` | Host binary |
 | `dist/warden-driver-container` | The container driver, which warden runs from beside itself (`warden-driver-container.exe` on Windows) |
-| `dist/warden-driver-vz` | The vz driver, which warden runs from beside itself; built on an Apple Silicon Mac only, with cgo, and codesigned with the virtualization entitlement |
+| `dist/warden-driver-vz` | The frozen copy of the vz driver, which warden runs from beside itself; built on an Apple Silicon Mac only, with cgo, and codesigned with the virtualization entitlement. The driver is developed in [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz), whose `warden-driver-vz`, beside `warden` or earlier on `PATH`, replaces it |
 | `dist/warden-relay-linux-arm64` | Relay binary for VM/container use |
 | `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
 | `dist/warden-io-darwin-arm64` | Agent binary for macOS VZ builds |
 
 ## First-time VZ Setup
 
-After building from source on macOS Apple Silicon:
-
-```sh
-make build                                # Builds warden and warden-driver-vz, and signs the driver with the virtualization entitlement
-sudo warden image prepare --driver vz     # Downloads macOS IPSW, restores VM, installs warden-io
-```
-
-The first `image prepare` downloads the latest supported macOS restore image
-(about 25 GB), creates a VM disk, boots it, and installs the warden-io agent;
-it runs under `sudo` because it writes root-owned files into the image. The
-image it prepares becomes the *active* image, which builds use.
-
-Later, the same command refreshes the active image's warden boot agent in
-place, with no download, and warns when Apple has published a newer macOS.
-Moving to that macOS is a separate step you choose:
-
-```sh
-sudo warden image prepare --driver vz            # refresh the active image in place
-sudo warden image prepare --driver vz --update   # restore the latest supported macOS and make it active
-warden image list                                # every prepared image, the active one first
-```
-
-You can also prepare from a `.ipsw` file you already have; it is read where it
-is and not copied. The [drivers guide](../guide/drivers.md#first-time-setup)
-covers sources, disk use and what to do when a build refuses an out-of-date
-image, and the [CLI reference](../guide/cli.md#warden-image-prepare) lists
-every option.
+The vz driver is built, and its macOS build image prepared, as its own
+repository says: the
+[first-time VZ setup](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#first-time-vz-setup)
+in [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz),
+whose `make build` builds `warden` beside the driver.
 
 ## First-time QEMU Setup
 
