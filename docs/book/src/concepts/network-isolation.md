@@ -146,7 +146,9 @@ port until its claim: its services are bound at its build-link address, and
 its init drops every other new flow on the NAT interface. Such a request is
 answered `502 upstream unreachable` by the build's own relay.
 
-## Firecracker Driver — Topological Isolation
+## Firecracker Driver — Isolation by Configuration
+
+The build link's class, its parts and their checks are in the driver's guide, [The build link](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/program/componentization/docs/driver.md#the-build-link).
 
 The Firecracker driver uses the same two VMs and the same relay init as QEMU,
 but the link between them is on the host: a network slot that `sudo warden
