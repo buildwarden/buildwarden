@@ -228,3 +228,54 @@ func TestRelayInitUpstreamInput(t *testing.T) {
 		t.Errorf("the init has %d INPUT rules on the upstream interface, want exactly %d", n, len(rules))
 	}
 }
+
+// TestRelayInitAnnouncesUpstream: once the upstream address is set, static or
+// by DHCP, the init announces it with a gratuitous ARP that nothing waits on,
+// before the rules and the relay, so a host whose first lookup of the address
+// failed resolves it then and not after its own backoff.
+func TestRelayInitAnnouncesUpstream(t *testing.T) {
+	s := code(readTool(t, "tools/relay-vm/init"))
+	fn := regexp.MustCompile(`(?s)\nannounce_upstream\(\) \{\n(.*?)\n\}\n`).FindStringSubmatch(s)
+	if fn == nil {
+		t.Fatal("the init defines no announce_upstream")
+	}
+	arping := regexp.MustCompile(`(?m)^\s*arping -U -c 3 -I "\$NAT_IF" "\$addr" [^\n]*&$`).
+		FindStringIndex(fn[1])
+	if arping == nil {
+		t.Fatal("announce_upstream does not run arping -U -c 3 on the upstream " +
+			"interface for its address in the background")
+	}
+	// One console line says what was sent, after the arping is started.
+	if i := strings.Index(fn[1], `say "announcing $addr on $NAT_IF `); i < arping[1] {
+		t.Error("announce_upstream does not say it is announcing the address " +
+			"after starting the arping")
+	}
+	// An interface with no address gets a console line and no arping.
+	guard := regexp.MustCompile(`(?s)if \[ -z "\$addr" \]; then\s*say "[^"\n]+"\s*return\s*fi`).
+		FindStringIndex(fn[1])
+	if guard == nil || guard[1] > arping[0] {
+		t.Error("announce_upstream does not say and return before the arping " +
+			"when the upstream interface has no address")
+	}
+	if !strings.Contains(fn[1], `ip -4 addr show dev "$NAT_IF"`) {
+		t.Error("announce_upstream does not read the address set on the upstream interface")
+	}
+	if regexp.MustCompile(`\bwait\b`).MatchString(s) {
+		t.Error("the init waits on a background job")
+	}
+	if n := strings.Count(s, "\n    announce_upstream\n"); n != 1 {
+		t.Fatalf("the init calls announce_upstream %d times, want once", n)
+	}
+	call := strings.Index(s, "\n    announce_upstream\n")
+	for _, before := range []string{"\n        static_upstream\n", "udhcpc -i \"$NAT_IF\""} {
+		if i := strings.Index(s, before); i < 0 || i > call {
+			t.Errorf("the upstream address is not set (%q) before it is announced",
+				strings.TrimSpace(before))
+		}
+	}
+	for _, after := range []string{"iptables -P FORWARD DROP", "/sbin/relay -mode vm"} {
+		if i := strings.Index(s, after); i < call {
+			t.Errorf("%q comes before the announcement", after)
+		}
+	}
+}
