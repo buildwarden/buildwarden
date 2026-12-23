@@ -8,9 +8,12 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"io"
 	"math/big"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -99,5 +102,41 @@ func TestReadUpstreamCAs(t *testing.T) {
 	}
 	if got, err := readUpstreamCAs(&out, ""); got != nil || err != nil {
 		t.Errorf("an empty list read something: %q, %v", got, err)
+	}
+}
+
+// The claim has the host's certificates unless --system-ca-bundle is false,
+// and a host that gives none is an error that says what to do. Read through
+// SSL_CERT_FILE, so on Linux only: elsewhere it would read this host's own.
+func TestReadRoots(t *testing.T) {
+	req := &driver.BuildRequest{}
+	if err := readRoots(io.Discard, req, ""); err != nil || req.HostRoots != nil ||
+		req.UpstreamCACerts != nil {
+		t.Errorf("--system-ca-bundle=false: %+v, %v", req.HostRoots, err)
+	}
+	if runtime.GOOS != "linux" {
+		return
+	}
+	file := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", file)
+	t.Setenv("SSL_CERT_DIR", "")
+	req.UpstreamSystemCA = true
+	err := readRoots(io.Discard, req, "")
+	var fe *driver.FixableError
+	if !errors.As(err, &fe) || !strings.Contains(fe.Fix, "--system-ca-bundle=false") {
+		t.Errorf("a host with no certificate: %v", err)
+	}
+	srv := httptest.NewTLSServer(nil)
+	defer srv.Close()
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	if err := os.WriteFile(file, cert, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := readRoots(io.Discard, req, ""); err != nil ||
+		!bytes.Equal(req.HostRoots.PEM(), cert) {
+		t.Errorf("a host with one: %v, %q", err, req.HostRoots.PEM())
 	}
 }
