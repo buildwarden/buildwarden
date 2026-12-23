@@ -58,6 +58,7 @@ func TestUpstreamRootsFile(t *testing.T) {
 			{Cert: gone, From: "the store", Reason: "Windows disallows it"},
 			{Name: "certificate 4 there", From: "the store", Reason: "it does not parse"},
 		},
+		Warnings: []string{"warning: a list is not there"},
 	}
 	hostPEM := string(join(aPEM.pem, bPEM.pem))
 	for _, tc := range []struct {
@@ -109,6 +110,7 @@ func TestUpstreamRootsFile(t *testing.T) {
 			}
 			for line, want := range map[string]bool{
 				"# None: the relay was given no CA certificate.\n":                                       len(claim) == 0,
+				"#\n# warning: a list is not there\n":                                                    tc.req.HostRoots != nil,
 				"# From: the bundle\n":                                                                   tc.req.HostRoots != nil,
 				"# From: " + tc.req.UpstreamCASource + "\n":                                              tc.req.UpstreamCASource != "",
 				"# 2 of the host's CA certificates were not sent:\n":                                     tc.req.HostRoots != nil,

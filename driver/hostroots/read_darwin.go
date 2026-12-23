@@ -18,7 +18,8 @@ func runSecurity(args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, &toolError{args: args, stderr: stderr.String(), err: err}
+		return nil, &toolError{args: args, stdout: string(out), stderr: stderr.String(),
+			err: err}
 	}
 	return out, nil
 }

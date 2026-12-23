@@ -52,6 +52,11 @@ func TestReadBundlesVariables(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(certs, "below"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// A link to nothing: said, and no reason to stop.
+	gone := filepath.Join(certs, "gone.pem")
+	if err := os.Symlink(filepath.Join(dir, "absent"), gone); err != nil {
+		gone = "" // Windows without the right to make one
+	}
 	for _, tc := range []struct {
 		file, dirs string
 		want       []string // nil for an error
@@ -77,5 +82,9 @@ func TestReadBundlesVariables(t *testing.T) {
 			t.Fatal(err)
 		}
 		wantSent(t, r, tc.want...)
+		if gone != "" && strings.Contains(tc.dirs, certs) &&
+			(len(r.LeftOut) != 1 || r.LeftOut[0].Name != gone) {
+			t.Errorf("%+v: left out %s", tc, leftOut(r))
+		}
 	}
 }

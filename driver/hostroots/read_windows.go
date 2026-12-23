@@ -210,6 +210,9 @@ func downloadFullList() ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The file gives each certificate the properties of the list certutil has
+	// just downloaded. They are not kept: Windows goes by the copy of that list
+	// in its registry, which every build reads again.
 	ders := make([][]byte, len(certs))
 	for i, c := range certs {
 		ders[i] = c.der

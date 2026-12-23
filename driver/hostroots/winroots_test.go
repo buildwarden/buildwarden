@@ -9,8 +9,10 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -328,6 +330,28 @@ func TestWindowsRules(t *testing.T) {
 	}
 }
 
+// The user's store is several stores seen as one, and gives a root once for
+// each that holds it, each copy with properties of its own. A limit on any copy
+// counts, whichever comes first.
+func TestWindowsCopiesInTheStore(t *testing.T) {
+	der, good := newRoot(t, "root"), newRoot(t, "good")
+	plain := winCert{der: der}
+	limited := winCert{der: der, props: props{propUsages: usages(usageEmail)}}
+	for name, store := range map[string][]winCert{
+		"the limited one first": {limited, plain, {der: good}},
+		"the limited one last":  {plain, {der: good}, limited},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeWin()
+			f.list(listed(der, nil), listed(good, nil))
+			f.store, f.full = store, [][]byte{der, good}
+			r := f.read(t, t.TempDir())
+			wantSent(t, r, "good")
+			wantLeftOut(t, r, "root", "Windows does not trust it for TLS")
+		})
+	}
+}
+
 // A certificate of the store with no entry in the list is sent, as a
 // company's own root is; one of the full list without an entry is not.
 func TestWindowsWithoutEntry(t *testing.T) {
@@ -465,13 +489,58 @@ func TestWindowsStoreAlone(t *testing.T) {
 			}
 		})
 	}
-	// A Windows that has not downloaded its list yet.
-	f := newFakeWin()
-	f.authRoot, f.disallowedList = nil, nil
-	f.store = []winCert{{der: good}}
-	r := f.read(t, t.TempDir())
-	wantSent(t, r, "good")
-	if len(r.Warnings) != 1 || f.calls != 0 {
-		t.Errorf("no list: warnings %q, certutil ran %d times", r.Warnings, f.calls)
+}
+
+// Where Windows has no copy of one of its lists, or of either, what is
+// installed is sent, and one line on every build names what it was not held
+// to, whatever else is turned off. The list that is there is still held to.
+func TestWindowsMissingLists(t *testing.T) {
+	bad, good := newRoot(t, "bad"), newRoot(t, "good")
+	const roots, disallowed = "(EncodedCtl)", "(DisallowedCertEncodedCtl)"
+	for _, updatesOff := range []bool{false, true} {
+		for _, tc := range []struct {
+			name    string
+			edit    func(*fakeWin)
+			missing []string
+			sent    []string
+		}{
+			{"both", func(f *fakeWin) { f.authRoot, f.disallowedList = nil, nil },
+				[]string{roots, disallowed}, []string{"bad", "good"}},
+			{"the roots", func(f *fakeWin) {
+				f.authRoot, f.disallowedList = nil, disallowing(t, 0, bad)
+			}, []string{roots}, []string{"good"}},
+			{"the disallowed", func(f *fakeWin) {
+				f.list(listed(bad, props{propUsages: usages(usageEmail)}))
+				f.disallowedList = nil
+			}, []string{disallowed}, []string{"good"}},
+		} {
+			t.Run(fmt.Sprintf("%s, updates off %v", tc.name, updatesOff), func(t *testing.T) {
+				f := newFakeWin()
+				f.updatesOff = updatesOff
+				f.store = []winCert{{der: bad}, {der: good}}
+				f.full = [][]byte{good}
+				tc.edit(f)
+				cache := t.TempDir()
+				for range 2 {
+					r := f.read(t, cache)
+					wantSent(t, r, tc.sent...)
+					if f.authRoot == nil && f.calls != 0 {
+						t.Error("certutil ran for a list that is not there")
+					}
+					if len(r.Warnings) != 1 {
+						t.Fatalf("warnings %q, want one line", r.Warnings)
+					}
+					line := r.Warnings[0]
+					if !strings.Contains(line, "could not be checked") {
+						t.Errorf("the warning is %q", line)
+					}
+					for _, list := range []string{roots, disallowed} {
+						if strings.Contains(line, list) != slices.Contains(tc.missing, list) {
+							t.Errorf("%q, want it to name %v", line, tc.missing)
+						}
+					}
+				}
+			})
+		}
 	}
 }

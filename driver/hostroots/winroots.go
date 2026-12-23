@@ -4,12 +4,14 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
 )
 
 // Where a Windows certificate was read, as messages name it.
@@ -57,13 +59,25 @@ func (h *winHost) roots(cacheDir string, now time.Time) (*Roots, error) {
 		return nil, err
 	}
 	b := newBuilder(now)
+	if warning := h.unchecked(); warning != "" {
+		b.Warnings = append(b.Warnings, warning)
+	}
+	// The store is a collection of several, the user's and the machine's among
+	// them, and gives a certificate once for each that holds it, with that
+	// one's properties. It is sent once, and a limit on any copy counts.
+	copies := map[string][]props{}
+	for _, c := range h.store {
+		copies[string(c.der)] = append(copies[string(c.der)], c.props)
+	}
 	for i, c := range h.store {
 		b.add(c.der, fromStore, fmt.Sprintf("certificate %d there", i+1),
 			func(cert *x509.Certificate) string {
 				// What the store holds for it counts too: it is where a
 				// user or an administrator limits a root.
-				if why := c.props.limit(now); why != "" {
-					return why
+				for _, p := range copies[string(c.der)] {
+					if why := p.limit(now); why != "" {
+						return why
+					}
 				}
 				return j.refuse(cert, false)
 			})
@@ -81,8 +95,36 @@ func (h *winHost) roots(cacheDir string, now time.Time) (*Roots, error) {
 	return &b.Roots, nil
 }
 
+// unchecked is the warning of a build whose Windows has no copy of one of the
+// lists its roots are held to, or "" when it has both. That happens where it
+// never fetched them: offline, or with root updating turned off from the
+// start.
+//
+// This is the one place that decides what such a build does: it goes on, with
+// what the lists that are there allow, and says so each time. To stop it
+// instead, roots would return this text as its error.
+func (h *winHost) unchecked() string {
+	var missing []string
+	which := "they"
+	if h.authRoot == nil {
+		missing = append(missing, "Windows' list of roots (EncodedCtl)")
+		which = "the installed ones" // full gives none without that list
+	}
+	if h.disallowedList == nil {
+		missing = append(missing, "Windows' list of disallowed certificates "+
+			"(DisallowedCertEncodedCtl)")
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("warning: the host's CA certificates could not be checked against "+
+		"%s, which this host does not have: %s are sent without that check",
+		strings.Join(missing, " and "), which)
+}
+
 // full is the certificates of the full list, or none where the host's
-// policy turns root updates off, which a note says.
+// policy turns root updates off, which a note says, and where Windows has no
+// list of roots to hold them to, which unchecked says.
 func (h *winHost) full(b *builder, cacheDir string) ([][]byte, error) {
 	if h.updatesOff {
 		b.Notes = append(b.Notes, "Windows' root updates are turned off "+
@@ -90,7 +132,7 @@ func (h *winHost) full(b *builder, cacheDir string) ([][]byte, error) {
 		return nil, nil
 	}
 	if h.authRoot == nil {
-		return nil, errors.New("it has not been downloaded yet")
+		return nil, nil
 	}
 	return h.cachedFullList(cacheDir)
 }
@@ -119,7 +161,13 @@ func (h *winHost) cachedFullList(cacheDir string) ([][]byte, error) {
 	for _, der := range ders {
 		bundle = append(bundle, encodePEM(der)...)
 	}
-	if err := writeWhole(dir, path, bundle); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := wholefile.Write(path, 0o644, func(w io.Writer) error {
+		_, err := w.Write(bundle)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	// Another list's certificates are of no more use.
@@ -130,26 +178,6 @@ func (h *winHost) cachedFullList(cacheDir string) ([][]byte, error) {
 		}
 	}
 	return ders, nil
-}
-
-// writeWhole writes path by a rename, so that no build reads half of it.
-func writeWhole(dir, path string, data []byte) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, "partial-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(data)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
 }
 
 // winJudge holds a certificate to Windows' own lists.

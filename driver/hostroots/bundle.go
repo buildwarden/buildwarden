@@ -73,10 +73,14 @@ func (b *builder) addDir(dir string) error {
 	}
 	for _, e := range entries {
 		p := filepath.Join(dir, e.Name())
-		if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() {
+		info, err := os.Stat(p)
+		if err == nil && !info.Mode().IsRegular() {
 			continue
 		}
-		data, err := os.ReadFile(p)
+		var data []byte
+		if err == nil {
+			data, err = os.ReadFile(p)
+		}
 		if err != nil {
 			b.LeftOut = append(b.LeftOut, LeftOut{Name: p, From: dir,
 				Reason: "it cannot be read: " + err.Error()})

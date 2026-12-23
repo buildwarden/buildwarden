@@ -8,9 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
 )
 
 // Request is what Get needs to get a build's relay.
@@ -81,7 +83,7 @@ func Get(ctx context.Context, q Request) (*Relay, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.Version, r.ManifestDigest = rel.manifest.Version, rel.digest
+	r.Version, r.ManifestDigest = rel.manifest.version, rel.digest
 	get := &getter{q: q, base: src.base, version: r.Version,
 		cache: filepath.Join(q.CacheDir, "relay", cacheKey(q.Source, rel.digest))}
 	if err := get.files(ctx, r); err != nil {
@@ -137,9 +139,32 @@ type getter struct {
 	cached  []string
 }
 
+// roleForm is a role as seam 8's schema has it. A role is a part of a file's
+// name here.
+var roleForm = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// staysInside reports whether a release's file name, joined to the release's
+// base, stays below it: a relative path of slash-separated segments, none of
+// them empty, "." or ".." (FORM-4), and no backslash, which separates them on
+// Windows.
+func staysInside(name string) bool {
+	return fs.ValidPath(name) && name != "." && !strings.Contains(name, `\`)
+}
+
 // files puts the files of r into the request's directory and points r at
-// them.
+// them. It holds each role and name to its form itself, before anything is
+// written or asked for, and does not lean on the manifest's schema for it.
 func (g *getter) files(ctx context.Context, r *Relay) error {
+	for _, role := range sortedRoles(r.Files) {
+		name := r.Files[role].Name
+		if !roleForm.MatchString(string(role)) {
+			return g.q.unreadable(name, fmt.Errorf(
+				"the role %q leaves the build's directory", role))
+		}
+		if !staysInside(name) {
+			return g.q.unreadable(name, errors.New("the name leaves the release"))
+		}
+	}
 	for _, role := range sortedRoles(r.Files) {
 		f := r.Files[role]
 		dst := filepath.Join(g.q.Dir, "relay-"+string(role))
@@ -232,31 +257,10 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 	if info, err := in.Stat(); err == nil && !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a file", src)
 	}
-	return writeWhole(dst, mode, func(w io.Writer) error {
+	return wholefile.Write(dst, mode, func(w io.Writer) error {
 		_, err := io.Copy(w, in)
 		return err
 	})
-}
-
-// writeWhole writes the file path through a temporary file beside it, so
-// that path is never a part of what fill writes.
-func writeWhole(path string, mode fs.FileMode, fill func(io.Writer) error) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".part-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err := fill(tmp); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 // isURL reports whether a source is meant as a URL and not as a path.

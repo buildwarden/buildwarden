@@ -41,7 +41,8 @@ func setUpstreamRoots(cfg *relaycfg.Config, req *BuildRequest) {
 // writeUpstreamRoots writes upstream-roots.pem: every certificate of the
 // claim, in the claim's order and with the same bytes, each under comment
 // lines that describe it, then the host's certificates that were left out,
-// as comments alone.
+// as comments alone. What the host's could not be checked against or read
+// from, which the build has warned of, is said above them all.
 func writeUpstreamRoots(outputDir string, req *BuildRequest) error {
 	var b bytes.Buffer
 	b.WriteString("" +
@@ -51,6 +52,11 @@ func writeUpstreamRoots(outputDir string, req *BuildRequest) error {
 		// TRANSITIONAL(go-relay)
 		"# A relay that has CA certificates of its own (the Go relay) trusts those\n" +
 		"# too, unless system_ca_bundle = false is set together with upstream_ca_certs.\n")
+	if req.HostRoots != nil {
+		for _, line := range req.HostRoots.Warnings {
+			fmt.Fprintf(&b, "#\n# %s\n", EscapeOutside(line))
+		}
+	}
 	sent := 0
 	write := func(cert *x509.Certificate, from string) {
 		sent++

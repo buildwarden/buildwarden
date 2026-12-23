@@ -103,7 +103,7 @@ func isJSONObject(path string) (bool, error) {
 func readManifest(r io.Reader) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxManifest+1))
 	if err == nil && len(data) > maxManifest {
-		err = errors.New("its manifest is longer than 1 MiB")
+		err = finalError{errors.New("its manifest is longer than 1 MiB")}
 	}
 	return data, err
 }
@@ -174,8 +174,8 @@ func checkURL(q Request) error {
 	return nil
 }
 
-// escapeName is a manifest's file name as the end of a URL's path. The
-// schema has refused a name with an empty, "." or ".." segment.
+// escapeName is a manifest's file name as the end of a URL's path. It is
+// given a name that staysInside has passed: "." and ".." are not escaped.
 func escapeName(name string) string {
 	segments := strings.Split(name, "/")
 	for i, s := range segments {

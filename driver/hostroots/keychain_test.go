@@ -1,6 +1,7 @@
 package hostroots
 
 import (
+	"cmp"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -17,6 +18,12 @@ type fakeKeychain struct {
 	system, own [][]byte
 	user, admin string
 	fail        string // the command that fails, for a reason of its own
+	// exportError is what the export of a domain without settings says
+	// after the name of the call, noSettings unless it is set.
+	exportError string
+	// noSettings is this Mac's message for errSecNoTrustSettings, in its
+	// user's language; English unless it is set.
+	noSettings string
 }
 
 func (f *fakeKeychain) run(args ...string) ([]byte, error) {
@@ -34,13 +41,23 @@ func (f *fakeKeychain) run(args ...string) ([]byte, error) {
 		}
 		return out, nil
 	}
+	none := cmp.Or(f.noSettings, "No Trust Settings were found.")
+	if args[0] == "error" {
+		if !slices.Equal(args, []string{"error", "-25263"}) {
+			return nil, fmt.Errorf("asked for %q", args)
+		}
+		// It exits with 1 although it did what was asked.
+		return nil, &toolError{args: args, err: errors.New("exit status 1"),
+			stdout: "Error: 0xFFFF9D51 -25263 " + none + "\n"}
+	}
 	settings := f.user
 	if slices.Contains(args, "-d") {
 		settings = f.admin
 	}
 	if settings == "" {
 		return nil, &toolError{args: args, err: errors.New("exit status 1"),
-			stderr: "SecTrustSettingsCreateExternalRepresentation: No Trust Settings were found."}
+			stderr: "SecTrustSettingsCreateExternalRepresentation: " +
+				cmp.Or(f.exportError, none) + "\n"}
 	}
 	return nil, os.WriteFile(args[len(args)-1], []byte(settings), 0o600)
 }
@@ -84,16 +101,20 @@ func constraint(policy []byte, result int, more string) string {
 }
 
 // A Mac with no settings of its own sends the system's roots and nothing of
-// the keychains.
+// the keychains. macOS answers that there are none with an error or, as macOS
+// 26 mostly does, with an empty list.
 func TestReadKeychainsPlain(t *testing.T) {
-	f := &fakeKeychain{system: [][]byte{newRoot(t, "apple")}, own: [][]byte{newRoot(t, "mine")}}
-	r, err := readKeychains(f.run, testNow)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantSent(t, r, "apple")
-	if len(r.LeftOut) != 0 {
-		t.Errorf("left out %s", leftOut(r))
+	for _, none := range []string{"", settings()} {
+		f := &fakeKeychain{system: [][]byte{newRoot(t, "apple")},
+			own: [][]byte{newRoot(t, "mine")}, user: none, admin: none}
+		r, err := readKeychains(f.run, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantSent(t, r, "apple")
+		if len(r.LeftOut) != 0 {
+			t.Errorf("left out %s", leftOut(r))
+		}
 	}
 }
 
@@ -103,6 +124,9 @@ func TestReadKeychainsSettings(t *testing.T) {
 	email := []byte{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x63, 0x64, 0x01, 0x08}
 	host := "<key>kSecTrustSettingsPolicyString</key><string>a.example</string>"
 	app := "<key>kSecTrustSettingsApplication</key><data>AA==</data>"
+	named := func(name string) string {
+		return "<key>kSecTrustSettingsPolicyName</key><string>" + name + "</string>"
+	}
 	for _, tc := range []struct {
 		name        string
 		constraints string
@@ -123,6 +147,25 @@ func TestReadKeychainsSettings(t *testing.T) {
 		{"trust for one host", constraint(sslPolicy, resultTrustRoot, host), true, false},
 		{"trust for one app", constraint(sslPolicy, resultTrustRoot, app), true, false},
 		{"unspecified", constraint(sslPolicy, 4, ""), true, false},
+		// TLS's servers and its clients share one policy, and its name tells
+		// them apart: macOS writes it into every setting of it.
+		{"trust for TLS servers", constraint(sslPolicy, resultTrustRoot, named("sslServer")),
+			true, true},
+		{"trust for TLS clients", constraint(sslPolicy, resultTrustRoot, named("sslClient")),
+			true, false},
+		{"trust for TLS clients and servers",
+			constraint(sslPolicy, resultTrustRoot, named("sslClient")) +
+				constraint(sslPolicy, resultTrustRoot, named("sslServer")), true, true},
+		{"trust for a name that is no text", constraint(sslPolicy, resultTrustRoot,
+			"<key>kSecTrustSettingsPolicyName</key><integer>1</integer>"), true, false},
+		{"never trust for TLS clients", constraint(sslPolicy, resultDeny, named("sslClient")),
+			false, false},
+		// An error to pass over widens trust; a member that is not known may
+		// narrow it.
+		{"trust with an error allowed", constraint(sslPolicy, resultTrustRoot,
+			"<key>kSecTrustSettingsAllowedError</key><integer>-2147409654</integer>"), true, true},
+		{"trust under what is not known", constraint(sslPolicy, resultTrustRoot,
+			"<key>kSecTrustSettingsNew</key><true/>"), true, false},
 	} {
 		for _, domain := range []string{"user", "admin"} {
 			t.Run(tc.name+", "+domain, func(t *testing.T) {
@@ -185,10 +228,35 @@ func TestReadKeychainsErrors(t *testing.T) {
 		"not a property list": {user: "nonsense"},
 		"no trust list":       {user: "<plist><dict></dict></plist>"},
 		"cut short":           {user: settings(entry{sys, ""})[:300]},
+		// The call that fails when there are no settings fails with others too.
+		"a malformed record": {exportError: "The trust settings record was corrupted."},
+		// No message: nothing tells it from any other failure.
+		"no message for having none": {fail: "error"},
+		"a result that is no number": {user: settings(entry{sys,
+			"<dict><key>kSecTrustSettingsResult</key><string>3</string></dict>"})},
+		"a certificate given twice": {user: settings(entry{sys, constraint(nil, resultDeny, "")},
+			entry{sys, ""})},
+		// The settings of every root that has none of its own.
+		"settings of no certificate": {user: strings.Replace(settings(entry{sys, ""}),
+			thumbprint(sys), "kSecTrustRecordDefaultRootCert", 1)},
 	} {
 		f.system = [][]byte{sys}
 		if r, err := readKeychains(f.run, testNow); err == nil {
 			t.Errorf("%s: sent %q", name, sentNames(r))
 		}
+	}
+}
+
+// That a domain has no settings is told by the message of that one status,
+// which security prints in the user's language.
+func TestReadKeychainsNoSettingsInAnyLanguage(t *testing.T) {
+	for _, message := range []string{"No Trust Settings were found.",
+		"Es wurden keine Vertrauenseinstellungen gefunden."} {
+		f := &fakeKeychain{system: [][]byte{newRoot(t, "apple")}, noSettings: message}
+		r, err := readKeychains(f.run, testNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantSent(t, r, "apple")
 	}
 }

@@ -41,6 +41,24 @@ func newCert(t *testing.T, name, issuer string, until time.Time) []byte {
 	return der
 }
 
+// newRootWith is newRoot with the template changed by edit.
+func newRootWith(t *testing.T, name string, edit func(*x509.Certificate)) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1),
+		Subject:   pkix.Name{CommonName: name},
+		NotBefore: testNow.AddDate(-1, 0, 0), NotAfter: testNow.AddDate(10, 0, 0)}
+	edit(tmpl)
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
 // sentNames are the common names of the certificates to send, in order.
 func sentNames(r *Roots) []string {
 	var names []string

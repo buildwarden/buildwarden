@@ -21,6 +21,7 @@ on:
       - 'driver/buildlink/**'
       - 'driver/drivercmd/**'
       - 'driver/hostroots/**'
+      - 'driver/internal/**'
       - 'driver/relaysource/**'
       - 'conformance/driver/**'
       - 'specs/driver-contract/**'

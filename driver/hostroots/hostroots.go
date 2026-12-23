@@ -8,7 +8,8 @@
 // the host trusts for TLS with no condition is given, and every other
 // certificate is left out with its reason:
 //
-//   - on any host, one that has expired or does not parse;
+//   - on any host, one that has expired or does not parse, and one that says
+//     itself that it is not for TLS servers or is not a CA (ownLimit);
 //   - on macOS, a system root whose trust was removed, and a certificate of
 //     the user's or the administrator's that is not trusted for TLS
 //     (keychain.go);
@@ -24,9 +25,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -145,11 +149,35 @@ func (b *builder) add(der []byte, from, name string, refuse func(*x509.Certifica
 	} else if refuse != nil {
 		reason = refuse(cert)
 	}
+	if reason == "" {
+		reason = ownLimit(cert)
+	}
 	if reason != "" {
 		b.LeftOut = append(b.LeftOut, LeftOut{Cert: cert, From: from, Reason: reason})
 		return
 	}
 	b.Sent = append(b.Sent, Root{Cert: cert, From: from})
+}
+
+// oidExtKeyUsage is the extended key usage extension.
+var oidExtKeyUsage = asn1.ObjectIdentifier{2, 5, 29, 37}
+
+// ownLimit says why a certificate is no root for TLS servers by what it says
+// of itself, or "". The host holds a chain to that beside its own trust, and a
+// relay does not: it takes any root it is given as able to sign for any site.
+// One that does not say, as none of X.509 version 1 can, is not limited.
+func ownLimit(cert *x509.Certificate) string {
+	limited := slices.ContainsFunc(cert.Extensions, func(e pkix.Extension) bool {
+		return e.Id.Equal(oidExtKeyUsage)
+	})
+	switch {
+	case limited && !slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageServerAuth) &&
+		!slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageAny):
+		return "its own extended key usages leave out TLS server authentication"
+	case cert.BasicConstraintsValid && !cert.IsCA:
+		return "its own basic constraints say that it is not a CA"
+	}
+	return ""
 }
 
 // addPEM takes every certificate of a PEM bundle, by the rule of Go's

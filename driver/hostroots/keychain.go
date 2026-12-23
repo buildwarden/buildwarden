@@ -24,9 +24,9 @@ const systemRoots = "/System/Library/Keychains/SystemRootCertificates.keychain"
 type securityTool func(args ...string) ([]byte, error)
 
 type toolError struct {
-	args   []string
-	stderr string
-	err    error
+	args           []string
+	stdout, stderr string
+	err            error
 }
 
 func (e *toolError) Error() string {
@@ -125,6 +125,12 @@ const (
 	resultDeny        = 3
 )
 
+// The members of a usage constraint that hold its policy and its result.
+const (
+	policyKey = "kSecTrustSettingsPolicy"
+	resultKey = "kSecTrustSettingsResult"
+)
+
 // sslPolicy is kSecPolicyAppleSSL, 1.2.840.113635.100.1.3, as the settings
 // hold it: the identifier's bytes without a DER header.
 var sslPolicy = []byte{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x63, 0x64, 0x01, 0x03}
@@ -151,18 +157,23 @@ func tlsTrust(s trustSettings, id string, selfIssued bool) trust {
 	return got
 }
 
+// sslServer is the name the settings give sslPolicy for TLS's servers. Its
+// clients have the same identifier and another name, sslClient.
+const sslServer = "sslServer"
+
 // constraintTrust reads one usage constraint. One to a host, an application
 // or a key use cannot be told to a relay, so trust given under it is not
-// trust; a denial under it is still a denial.
+// trust; neither is trust for TLS's clients, or under anything not known
+// here. A denial under any of them is still a denial.
 func constraintTrust(c map[string]any, selfIssued bool) trust {
-	policy, limited := c["kSecTrustSettingsPolicy"]
+	policy, limited := c[policyKey]
 	oid, readable := policy.([]byte)
 	if limited && readable && !bytes.Equal(oid, sslPolicy) {
 		return trustUnset
 	}
 	result := int64(resultTrustRoot)
-	if v, ok := c["kSecTrustSettingsResult"]; ok {
-		result, _ = v.(int64)
+	if v, ok := c[resultKey]; ok {
+		result, _ = v.(int64) // parseTrustSettings has seen that it is one
 	}
 	if result == resultDeny {
 		return trustDenied
@@ -170,11 +181,8 @@ func constraintTrust(c map[string]any, selfIssued bool) trust {
 	if limited && !readable {
 		return trustUnset
 	}
-	for _, narrower := range []string{"kSecTrustSettingsPolicyString",
-		"kSecTrustSettingsApplication", "kSecTrustSettingsKeyUsage"} {
-		if _, ok := c[narrower]; ok {
-			return trustUnset
-		}
+	if narrowed(c) {
+		return trustUnset
 	}
 	if result == resultTrustAsRoot || result == resultTrustRoot && selfIssued {
 		return trustGiven
@@ -182,10 +190,71 @@ func constraintTrust(c map[string]any, selfIssued bool) trust {
 	return trustUnset
 }
 
-// noTrustSettings is the call security names when a domain's settings cannot
-// be exported, which is how it reports that there are none. The words after
-// it follow the user's language, so they are not read.
-const noTrustSettings = "SecTrustSettingsCreateExternalRepresentation"
+// narrowed reports whether a usage constraint for TLS has a condition that a
+// relay cannot be told: another use than a server's, a host, an application,
+// a key use, or a member that is not known here.
+func narrowed(c map[string]any) bool {
+	for key, value := range c {
+		switch key {
+		case policyKey, resultKey:
+		case "kSecTrustSettingsAllowedError": // an error to pass over: no limit
+		case "kSecTrustSettingsPolicyName":
+			if value != sslServer {
+				return true
+			}
+		default: // kSecTrustSettingsPolicyString, ...Application, ...KeyUsage
+			return true
+		}
+	}
+	return false
+}
+
+// security reports a domain that has no trust settings as an empty list or as
+// an export that failed: exportCall, then the message of the status errNoTrustSettings
+// (errSecNoTrustSettings). It does the same, with another message, for a
+// record that is there and is damaged or cannot be read, so the message is
+// what tells the two apart.
+const (
+	exportCall         = "SecTrustSettingsCreateExternalRepresentation"
+	errNoTrustSettings = "-25263"
+)
+
+// hasNone reports whether err, a failed export, says that the domain has no
+// trust settings. The message is in the user's language, so security is asked
+// for its own words for that status.
+func hasNone(run securityTool, err error) (bool, error) {
+	var te *toolError
+	if !errors.As(err, &te) {
+		return false, nil
+	}
+	said, ok := strings.CutPrefix(strings.TrimSpace(te.stderr), exportCall+": ")
+	if !ok {
+		return false, nil
+	}
+	message, err := noSettingsMessage(run)
+	return err == nil && said == message, err
+}
+
+// noSettingsMessage is the message of errNoTrustSettings. security error
+// prints "Error: 0xFFFF9D51 -25263 No Trust Settings were found." and, though
+// it did what was asked, exits with 1.
+func noSettingsMessage(run securityTool) (string, error) {
+	out, err := run("error", errNoTrustSettings)
+	text := string(out)
+	var te *toolError
+	switch {
+	case errors.As(err, &te):
+		text = te.stdout
+	case err != nil:
+		return "", err
+	}
+	_, message, ok := strings.Cut(strings.TrimSpace(text), " "+errNoTrustSettings+" ")
+	if ok && message != "" {
+		return message, nil
+	}
+	return "", fmt.Errorf("security error %s gives no message for that status: %q",
+		errNoTrustSettings, text)
+}
 
 // readTrustSettings exports one domain's trust settings: the user's, or the
 // administrator's with -d.
@@ -198,11 +267,10 @@ func readTrustSettings(run securityTool, domain ...string) (trustSettings, error
 	file := filepath.Join(dir, "settings.plist")
 	args := append([]string{"trust-settings-export"}, domain...)
 	if _, err := run(append(args, file)...); err != nil {
-		var te *toolError
-		if errors.As(err, &te) && strings.Contains(te.stderr, noTrustSettings) {
-			return nil, nil
+		if none, herr := hasNone(run, err); herr != nil || none {
+			return nil, herr
 		}
-		return nil, err
+		return nil, fmt.Errorf("the keychain's trust settings: %w", err)
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
@@ -227,28 +295,54 @@ func parseTrustSettings(data []byte) (trustSettings, error) {
 	}
 	s := trustSettings{}
 	for id, v := range list {
+		// Such as the settings of every root that has none of its own, which
+		// cannot be passed over: they may take trust away.
+		if sum, err := hex.DecodeString(id); err != nil || len(sum) != sha1.Size {
+			return nil, fmt.Errorf(
+				"they have an entry %q, which names no certificate", id)
+		}
 		entry, ok := v.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("the entry of %s is not a dictionary", id)
 		}
-		constraints := []map[string]any{}
-		if raw, ok := entry["trustSettings"]; ok {
-			items, ok := raw.([]any)
-			if !ok {
-				return nil, fmt.Errorf("the settings of %s are not an array", id)
-			}
-			for _, it := range items {
-				c, ok := it.(map[string]any)
-				if !ok {
-					return nil, fmt.Errorf(
-						"a setting of %s is not a dictionary", id)
-				}
-				constraints = append(constraints, c)
-			}
+		constraints, err := parseConstraints(entry)
+		if err != nil {
+			return nil, fmt.Errorf("the settings of %s: %w", id, err)
 		}
-		s[strings.ToUpper(id)] = constraints
+		key := strings.ToUpper(id)
+		if _, twice := s[key]; twice {
+			return nil, fmt.Errorf("they have two entries for %s", id)
+		}
+		s[key] = constraints
 	}
 	return s, nil
+}
+
+// parseConstraints is a certificate's usage constraints; none, and not nil,
+// where its entry has none.
+func parseConstraints(entry map[string]any) ([]map[string]any, error) {
+	constraints := []map[string]any{}
+	raw, ok := entry["trustSettings"]
+	if !ok {
+		return constraints, nil
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, errors.New("they are not an array")
+	}
+	for _, it := range items {
+		c, ok := it.(map[string]any)
+		if !ok {
+			return nil, errors.New("one is not a dictionary")
+		}
+		if r, ok := c[resultKey]; ok {
+			if _, ok := r.(int64); !ok {
+				return nil, errors.New("a result is not a number")
+			}
+		}
+		constraints = append(constraints, c)
+	}
+	return constraints, nil
 }
 
 // parsePlist reads an XML property list into Go values: map[string]any,
@@ -313,6 +407,9 @@ func plistContainer(d *xml.Decoder, dict bool) (any, error) {
 			case t.Name.Local == "key":
 				key, _ = v.(string)
 			case dict:
+				if _, twice := m[key]; twice {
+					return nil, fmt.Errorf("a dictionary has %q twice", key)
+				}
 				m[key] = v
 			default:
 				items = append(items, v)

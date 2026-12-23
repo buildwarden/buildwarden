@@ -400,6 +400,14 @@ func TestGetRefusesManifests(t *testing.T) {
 	named := func(name string) string {
 		return strings.Replace(good, `"relay_linux_amd64"`, encode(t, name), 1)
 	}
+	// beside puts a second member before or after the first one's text.
+	beside := func(member, other string, before bool) string {
+		if before {
+			return strings.Replace(good, member, other+","+member, 1)
+		}
+		return strings.Replace(good, member, member+","+other, 1)
+	}
+	size := fmt.Sprintf(`"size":%d`, len(releaseFiles["relay_linux_amd64"]))
 	for name, tc := range map[string]struct{ manifest, want string }{
 		"not JSON":        {`{"manifest_version": 1`, "is not JSON"},
 		"two values":      {good + good, "is not JSON"},
@@ -414,17 +422,29 @@ func TestGetRefusesManifests(t *testing.T) {
 		"an absolute name": {named("/etc/passwd"), "name"},
 		"a backslash":      {named(`..\relay`), "name"},
 		"too long":         {strings.Repeat(" ", maxManifest) + good, "1 MiB"},
+		// What one reader takes from the first of two members and another from
+		// the last, or from either, is refused wherever it is, in an entry that
+		// is not used and in a member the schema does not know too.
+		"a version twice":     {beside(`"version":"1.2.3"`, `"version":"6.6.6"`, true), `"version" twice`},
+		"a version in a case": {beside(`"version":"1.2.3"`, `"Version":"6.6.6"`, false), `"version" twice`},
+		// Go's own reader takes U+017F for an s.
+		"a version in another letter": {beside(`"version":"1.2.3"`, `"ver\u017fion":"6.6.6"`, false),
+			`"version" twice`},
+		"binaries twice": {beside(`"relay":"test-relay"`, `"Binaries":[]`, false), `"binaries" twice`},
+		"twice in what is not known": {beside(`"relay":"test-relay"`, `"more":[{"a":1,"a":1}]`, false),
+			`"a" twice`},
+		"a size no file has": {strings.Replace(good, size, `"size":1e30`, 1), "size"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := serveRelease(t, tc.manifest)
 			src := s.URL + "/rel"
-			q, _ := request(t, src, linuxNative)
+			q, lines := request(t, src, linuxNative)
 			_, err := Get(context.Background(), q)
 			wantFixable(t, err, tc.want, src)
-			for _, p := range s.took() {
-				if p != "/rel/"+manifestName {
-					t.Errorf("asked for %s", p)
-				}
+			// Asked for once: what was sent would only be sent again.
+			if got := s.took(); !slices.Equal(got, []string{"/rel/" + manifestName}) ||
+				len(*lines) != 0 {
+				t.Errorf("asked for %v and said %q", got, *lines)
 			}
 			if name == "too long" {
 				return // spaces before a file's "{" make it no manifest to a path
@@ -434,6 +454,75 @@ func TestGetRefusesManifests(t *testing.T) {
 			_, err = Get(context.Background(), q)
 			wantFixable(t, err, tc.want, dir)
 		})
+	}
+}
+
+// A manifest whose shape gives its files twice, once with roles that leave the
+// directory: the schema judges one of the two and must not leave the other to
+// be used. Nothing is written or asked for.
+func TestGetRefusesFilesGivenTwice(t *testing.T) {
+	good := encode(t, testManifest())
+	bad := encode(t, map[string]any{"x/../../evil": map[string]any{
+		"name": "vm/vmlinuz", "size": 8, "sha256": strings.Repeat("0", 64)}})
+	const files = `"files":{"initramfs"`
+	for name, member := range map[string]string{"twice": "files", "in another case": "Files"} {
+		t.Run(name, func(t *testing.T) {
+			m := strings.Replace(good, files, encode(t, member)+":"+bad+","+files, 1)
+			if m == good {
+				t.Fatal("the manifest was not changed")
+			}
+			s := serveRelease(t, m)
+			for _, src := range []string{writeRelease(t, m), s.URL + "/rel"} {
+				q, _ := request(t, src, twoRoles)
+				// The directory from which the role leads out of q.Dir.
+				if err := os.Mkdir(filepath.Join(q.Dir, "relay-x"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				_, err := Get(context.Background(), q)
+				wantFixable(t, err, `"`+member+`" twice`, src)
+				if _, err := os.Stat(filepath.Join(filepath.Dir(q.Dir), "evil")); err == nil {
+					t.Error("a file was written outside the build's directory")
+				}
+			}
+			if got := s.took(); !slices.Equal(got, []string{"/rel/" + manifestName}) {
+				t.Errorf("asked %v", got)
+			}
+		})
+	}
+}
+
+// A member that is alone in another letter case is one the schema does not
+// know: it is ignored, as any other, and not read as the one it resembles.
+func TestGetMembersByExactName(t *testing.T) {
+	m := strings.Replace(encode(t, testManifest()), `"shapes":`, `"Shapes":`, 1)
+	q, _ := request(t, writeRelease(t, m), twoRoles, linuxNative)
+	r, err := Get(context.Background(), q)
+	if err != nil || r.Entry != linuxNative {
+		t.Errorf("%+v, %v", r, err)
+	}
+}
+
+// A role or a name that leaves its directory is refused where the file is
+// written or asked for, whatever has read the manifest: here nothing has.
+func TestGetterRefusesNamesThatLeave(t *testing.T) {
+	s := serveRelease(t, encode(t, testManifest()))
+	dir := writeRelease(t, encode(t, testManifest()))
+	for _, tc := range []struct{ role, name string }{
+		{"x/../../evil", "vm/vmlinuz"}, {`x\..\..\evil`, "vm/vmlinuz"}, {"..", "vm/vmlinuz"},
+		{"", "vm/vmlinuz"}, {"Kernel", "vm/vmlinuz"},
+		{"kernel", "../other"}, {"kernel", "vm/../../other"}, {"kernel", "/etc/passwd"},
+		{"kernel", `..\other`}, {"kernel", "vm//vmlinuz"}, {"kernel", "."}, {"kernel", ""},
+	} {
+		for _, b := range []base{{dir: dir}, {url: s.URL + "/rel"}} {
+			q, _ := request(t, "the source", twoRoles)
+			g := &getter{q: q, base: b, cache: t.TempDir()}
+			err := g.files(context.Background(), &Relay{Files: map[RelayRole]RelayFile{
+				RelayRole(tc.role): {Name: tc.name}}})
+			wantFixable(t, err, "leaves", "the source")
+			if left, _ := os.ReadDir(q.Dir); len(left) != 0 || len(s.took()) != 0 {
+				t.Errorf("%+v: wrote %v, or asked for it", tc, left)
+			}
+		}
 	}
 }
 

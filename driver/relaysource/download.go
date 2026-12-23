@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
 )
 
 // attempts is how often a download is tried: the first and two more, after a
@@ -68,7 +70,7 @@ func fetch(ctx context.Context, q Request, url string, read func(io.Reader) erro
 }
 
 // finalError is a failure that another attempt would only repeat: a redirect
-// that is refused, or this host's own disk.
+// that is refused, a manifest that is too long, or this host's own disk.
 type finalError struct{ error }
 
 func (e finalError) Unwrap() error { return e.error }
@@ -138,7 +140,7 @@ func (s *stallReader) Read(p []byte) (int, error) {
 func downloadTo(ctx context.Context, q Request, url, path string) error {
 	return fetch(ctx, q, url, func(body io.Reader) error {
 		var readErr error
-		err := writeWhole(path, 0o755, func(w io.Writer) error {
+		err := wholefile.Write(path, 0o755, func(w io.Writer) error {
 			_, err := io.Copy(w, readError{body, &readErr})
 			return err
 		})

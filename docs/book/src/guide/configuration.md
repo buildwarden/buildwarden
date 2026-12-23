@@ -277,7 +277,8 @@ How a driver that reads these keys takes a release:
   password, a query or a fragment, which would show in messages.
 - A path is a directory that holds `relay-release.json`, that file, or one
   relay binary, whose platform is read from its header.
-- The manifest is read on every build. The files the build uses are copied
+- The manifest is read on every build. One in which an object has a member
+  twice, or two that differ only in letter case, is refused. The files the build uses are copied
   into its own directory and checked there, as `relay_verify` asks, so a file
   that changes later is not what runs.
 - A download goes through the proxy that `HTTPS_PROXY` and `NO_PROXY` name,
@@ -333,7 +334,12 @@ certificates of the host that runs `warden`: what this machine trusts, a
 company proxy's CA included, the build's upstream connections trust. They are
 read on each build, before anything is created, and sent to the relay when it
 is claimed, with those of [Upstream CA paths](#upstream-ca-paths). Expired
-ones are left out. Each build saves what was sent, and what was left out and
+ones are left out, and so are, on every system, two kinds that the relay would
+take for more than they are: one whose own extended key usages leave out TLS
+server authentication, such as a code-signing certificate, and one whose basic
+constraints say that it is not a CA, such as a development server's own
+certificate. To trust one of these all the same, list it in
+`upstream_ca_certs`. Each build saves what was sent, and what was left out and
 why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
 
 - **Linux**: the first of the bundles that Go programs look for, such as
@@ -343,8 +349,9 @@ why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
 - **macOS**: the system's roots, and the certificates of the user and the
   administrator that their trust settings in the keychain allow for TLS. A
   root set to "never trust", for everything or for TLS, is left out, and so
-  is one of your own that is trusted only for one host or one program, which
-  a relay cannot be told.
+  is one of your own that is trusted only for TLS clients, or only for one
+  host or one program, which a relay cannot be told. Trust settings that are
+  there and cannot be read stop the build.
 - **Windows**: the installed roots (the user's `ROOT` store, which includes
   the machine's) and the rest of the list Windows trusts. Windows installs
   many of its roots only when a program first needs one, so `certutil`
@@ -357,7 +364,10 @@ why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
   signing or email, is sent. Where the list cannot be downloaded, a warning
   says that only the installed roots are sent; where `DisableRootAutoUpdate`
   turns Windows' own updating off, only those are sent and `--verbose` and
-  `doctor` say so.
+  `doctor` say so. A Windows that never fetched its list of roots or its list
+  of disallowed certificates (`EncodedCtl` and `DisallowedCertEncodedCtl` in
+  the registry) has nothing to hold its roots to: they are sent without that
+  check, and a warning on every build names the list that is not there.
 
 A root that the system withdraws is gone from the next build: on Linux and
 macOS once a system update removes it from the bundle or the keychain, on
