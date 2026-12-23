@@ -91,7 +91,7 @@ func fetchOnce(ctx context.Context, link string, read func(io.Reader) error) err
 	if resp.StatusCode != http.StatusOK {
 		return statusError(resp.StatusCode)
 	}
-	body := &stallReader{r: resp.Body,
+	body := &stallReader{ctx: ctx, r: resp.Body,
 		timer: time.AfterFunc(stall, func() { cancel(errStalled) })}
 	defer body.timer.Stop()
 	err = read(body)
@@ -121,8 +121,12 @@ func withoutURL(err error) error {
 	return err
 }
 
-// stallReader puts the timer back at each byte that arrives.
+// stallReader puts the timer back at each byte that arrives. An end that comes
+// after ctx was canceled is that cancellation and not the body's end: a server
+// that sees its client go can still end its answer in good order, and what had
+// arrived would pass for the whole.
 type stallReader struct {
+	ctx   context.Context
 	r     io.Reader
 	timer *time.Timer
 }
@@ -131,6 +135,9 @@ func (s *stallReader) Read(p []byte) (int, error) {
 	n, err := s.r.Read(p)
 	if n > 0 {
 		s.timer.Reset(stall)
+	}
+	if errors.Is(err, io.EOF) && s.ctx.Err() != nil {
+		err = context.Cause(s.ctx)
 	}
 	return n, err
 }

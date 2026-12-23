@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -647,6 +648,28 @@ func TestGetRetries(t *testing.T) {
 	q, _ := request(t, s.URL+"/rel", linuxNative)
 	_, err := Get(context.Background(), q)
 	wantFixable(t, err, errStalled.Error())
+}
+
+// A body that ends in good order only because the download was given up on is
+// not taken as whole, and one that ends by itself is. (TestGetRetries' server
+// that stops sending ends its answer so, now and then.)
+func TestCanceledDownloadIsNotWhole(t *testing.T) {
+	for _, canceled := range []bool{false, true} {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		defer cancel(nil)
+		var want error
+		if canceled {
+			want = errStalled
+			cancel(want)
+		}
+		timer := time.NewTimer(time.Hour)
+		defer timer.Stop()
+		data, err := io.ReadAll(&stallReader{ctx: ctx, r: strings.NewReader("half"),
+			timer: timer})
+		if string(data) != "half" || !errors.Is(err, want) {
+			t.Errorf("canceled %v: read %q, %v, want %v", canceled, data, err, want)
+		}
+	}
 }
 
 // A redirect is followed to https and to nothing else, once; and a failure
