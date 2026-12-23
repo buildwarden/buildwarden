@@ -1,6 +1,7 @@
 package hostroots
 
 import (
+	"bytes"
 	"encoding/hex"
 	"slices"
 	"testing"
@@ -44,7 +45,7 @@ func TestLiveWindowsLists(t *testing.T) {
 		t.Log("Windows has no list of disallowed certificates")
 		return
 	}
-	bad, err := parseTrustList(h.disallowedList, oidSignatureHash)
+	bad, err := parseTrustList(h.disallowedList, oidDisallowedHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,22 +59,41 @@ func TestLiveWindowsLists(t *testing.T) {
 	for _, c := range append(h.store, h.disallowed...) {
 		ders = append(ders, c.der)
 	}
-	hits, comparable := 0, 0
+	hits := 0
+	comparable := make([]int, len(disallowedProps))
 	for _, der := range ders {
-		sum, err := h.signatureHash(der)
+		sums, err := h.disallowedHashes(der)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if lengths[len(sum)] > 0 {
-			comparable++
-		}
-		if _, ok := bad.entries[hex.EncodeToString(sum)]; ok {
-			hits++
+		for i, sum := range sums {
+			if lengths[len(sum)] > 0 {
+				comparable[i]++
+			}
+			if _, ok := bad.entries[hex.EncodeToString(sum)]; ok {
+				hits++
+			}
 		}
 	}
-	t.Logf("%d certificates here: %d have a signature hash as long as some entry's, and %d "+
-		"are on the list of the disallowed", len(ders), comparable, hits)
-	if comparable == 0 {
-		t.Error("the list names certificates by another hash than the one compared")
+	t.Logf("%d certificates here: with a hash as long as some entry's, %v for the "+
+		"properties %v; %d are on the list of the disallowed", len(ders), comparable,
+		disallowedProps, hits)
+	for i, n := range comparable {
+		if n == 0 {
+			t.Errorf("no entry is as long as property %d", disallowedProps[i])
+		}
 	}
+	// TEMPORARY: which properties the entries of the list of roots have.
+	count := map[string]int{}
+	prefix, _ := hex.DecodeString("2b060104018237"+"0a0b")
+	for rest := h.authRoot; ; {
+		i := bytes.Index(rest, prefix)
+		if i < 1 {
+			break
+		}
+		end := i + int(rest[i-1])
+		count[hex.EncodeToString(rest[i+len(prefix):end])]++
+		rest = rest[end:]
+	}
+	t.Logf("TEMPORARY properties %v", count)
 }

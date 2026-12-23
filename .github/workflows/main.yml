@@ -150,20 +150,6 @@ jobs:
         env:
           WARDEN_LIVE_TESTS: '1'
           WARDEN_LIVE_ROOTS_OUT: ${{ runner.temp }}/host-roots.pem
-      # TEMPORARY: what the 16-byte names in Windows' list of the disallowed
-      # are; removed with the commit that answers it.
-      - name: how Windows names what it disallows
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $h = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include\*\um\wincrypt.h" | Select-Object -Last 1
-          $h.FullName
-          Select-String -Path $h.FullName -Pattern 'disallow','PUBLIC_KEY_MD5','SIGNATURE_HASH_PROP' -Context 6,6 | Out-String -Width 200
-          $k = 'HKLM:\SOFTWARE\Microsoft\SystemCertificates\AuthRoot\AutoUpdate'
-          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\d.stl", (Get-ItemProperty $k).DisallowedCertEncodedCtl)
-          certutil -v -dump "$env:RUNNER_TEMP\d.stl" | Select-Object -First 160
-          certutil -v -verifyCTL Disallowed | Select-Object -First 80
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'windows-latest'
         with:

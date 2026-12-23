@@ -38,8 +38,9 @@ type winHost struct {
 	// updatesOff is DisableRootAutoUpdate, the policy that turns Windows'
 	// own updating of its roots off.
 	updatesOff bool
-	// signatureHash is a certificate's CERT_SIGNATURE_HASH_PROP_ID.
-	signatureHash func(der []byte) ([]byte, error)
+	// disallowedHashes are the hashes a list of disallowed certificates can
+	// name a certificate by, as Windows gives them.
+	disallowedHashes func(der []byte) ([][]byte, error)
 	// fullList downloads the certificates of Windows' full list. Windows
 	// installs many of its roots only when a program first meets one, so
 	// the store alone is not what it trusts.
@@ -155,14 +156,14 @@ func writeWhole(dir, path string, data []byte) error {
 type winJudge struct {
 	now        time.Time
 	known      map[string]props // by SHA-1 thumbprint
-	disallowed map[string]bool  // by signature hash
+	disallowed map[string]bool  // by either of its disallowed hashes
 	distrusted map[string]bool  // the Disallowed store, by SHA-1 thumbprint
-	hash       func(der []byte) ([]byte, error)
+	hashes     func(der []byte) ([][]byte, error)
 }
 
 func (h *winHost) judge(now time.Time) (*winJudge, error) {
 	j := &winJudge{now: now, disallowed: map[string]bool{}, distrusted: map[string]bool{},
-		hash: h.signatureHash}
+		hashes: h.disallowedHashes}
 	// A list that is there and cannot be read stops the build: a root it
 	// withdraws would be sent.
 	if h.authRoot != nil {
@@ -173,7 +174,7 @@ func (h *winHost) judge(now time.Time) (*winJudge, error) {
 		j.known = l.entries
 	}
 	if h.disallowedList != nil {
-		l, err := parseTrustList(h.disallowedList, oidSignatureHash)
+		l, err := parseTrustList(h.disallowedList, oidDisallowedHash)
 		if err != nil {
 			return nil, fmt.Errorf("the list of what Windows disallows "+
 				"(DisallowedCertEncodedCtl): %w", err)
@@ -184,12 +185,13 @@ func (h *winHost) judge(now time.Time) (*winJudge, error) {
 	}
 	for _, c := range h.disallowed {
 		j.distrusted[thumbprint(c.der)] = true
-		sum, err := h.signatureHash(c.der)
+		sums, err := h.disallowedHashes(c.der)
 		if err != nil {
-			return nil, fmt.Errorf("the signature hash of a certificate in the "+
-				"Disallowed store: %w", err)
+			return nil, fmt.Errorf("a certificate in the Disallowed store: %w", err)
 		}
-		j.disallowed[hex.EncodeToString(sum)] = true
+		for _, sum := range sums {
+			j.disallowed[hex.EncodeToString(sum)] = true
+		}
 	}
 	return j, nil
 }
@@ -198,12 +200,16 @@ func (h *winHost) judge(now time.Time) (*winJudge, error) {
 // or "". One that Windows' list has no entry for is refused when mustKnow is
 // set.
 func (j *winJudge) refuse(cert *x509.Certificate, mustKnow bool) string {
-	sum, err := j.hash(cert.Raw)
+	sums, err := j.hashes(cert.Raw)
 	if err != nil {
-		return "its signature hash cannot be read: " + err.Error()
+		return "whether Windows disallows it cannot be told: " + err.Error()
 	}
 	id := thumbprint(cert.Raw)
-	if j.distrusted[id] || j.disallowed[hex.EncodeToString(sum)] {
+	bad := j.distrusted[id]
+	for _, sum := range sums {
+		bad = bad || j.disallowed[hex.EncodeToString(sum)]
+	}
+	if bad {
 		return "Windows disallows it"
 	}
 	entry, ok := j.known[strings.ToLower(id)]

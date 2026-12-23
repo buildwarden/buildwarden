@@ -33,7 +33,7 @@ func read(cacheDir string, now time.Time) (*Roots, error) {
 }
 
 func readWinHost() (*winHost, error) {
-	h := &winHost{signatureHash: signatureHash, fullList: downloadFullList}
+	h := &winHost{disallowedHashes: disallowedHashes, fullList: downloadFullList}
 	var err error
 	if h.store, err = systemStore("ROOT"); err != nil {
 		return nil, err
@@ -160,20 +160,27 @@ func property(c *windows.CertContext, id int) ([]byte, bool, error) {
 	return value[:n], true, nil
 }
 
-// signatureHash is the hash Windows' list of disallowed certificates names
-// der by.
-func signatureHash(der []byte) ([]byte, error) {
+// disallowedHashes are the hashes Windows' list of disallowed certificates can
+// name der by.
+func disallowedHashes(der []byte) ([][]byte, error) {
 	c, err := windows.CertCreateCertificateContext(windows.X509_ASN_ENCODING, &der[0],
 		uint32(len(der)))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = windows.CertFreeCertificateContext(c) }()
-	value, ok, err := property(c, propSignatureHash)
-	if err == nil && (!ok || len(value) == 0) {
-		err = errors.New("there is none")
+	var sums [][]byte
+	for _, id := range disallowedProps {
+		value, ok, err := property(c, id)
+		if err == nil && (!ok || len(value) == 0) {
+			err = errors.New("there is none")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("its hash (property %d): %w", id, err)
+		}
+		sums = append(sums, value)
 	}
-	return value, err
+	return sums, nil
 }
 
 // downloadFullList has certutil write every root of Windows Update's list to

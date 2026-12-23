@@ -22,6 +22,7 @@ import (
 // The certificate properties that limit a root (wincrypt.h).
 const (
 	propSignatureHash    = 15  // CERT_SIGNATURE_HASH_PROP_ID
+	propKeyMD5           = 25  // CERT_SUBJECT_PUBLIC_KEY_MD5_HASH_PROP_ID
 	propUsages           = 9   // CERT_ENHKEY_USAGE_PROP_ID
 	propDisallowedDate   = 104 // CERT_DISALLOWED_FILETIME_PROP_ID
 	propDisallowedUsages = 122 // CERT_DISALLOWED_ENHKEY_USAGE_PROP_ID
@@ -216,9 +217,16 @@ const (
 	oidPropPrefix = "1.3.6.1.4.1.311.10.11."
 )
 
-// oidSignatureHash says that a list names a certificate by its signature
-// hash (szOID_DISALLOWED_HASH).
-var oidSignatureHash = fmt.Sprint(oidPropPrefix, propSignatureHash)
+// disallowedProps are the two hashes a list of disallowed certificates names
+// them by: "The CERT_SIGNATURE_HASH_PROP_ID and
+// CERT_SUBJECT_PUBLIC_KEY_MD5_HASH_PROP_ID properties are used for disallowed
+// hashes" (wincrypt.h). The list states one algorithm for both,
+// oidDisallowedHash, and in Windows' own list most are of the public key.
+var disallowedProps = []int{propSignatureHash, propKeyMD5}
+
+// oidDisallowedHash says that a list names certificates by those
+// (szOID_DISALLOWED_HASH).
+var oidDisallowedHash = fmt.Sprint(oidPropPrefix, propSignatureHash)
 
 // parseTrustList reads a CTL that identifies certificates by algorithm. Its
 // signature is not checked: it is read from a part of the registry that only

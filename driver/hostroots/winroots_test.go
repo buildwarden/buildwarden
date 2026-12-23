@@ -1,8 +1,10 @@
 package hostroots
 
 import (
+	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/asn1"
 	"encoding/binary"
 	"encoding/hex"
@@ -126,11 +128,27 @@ func trustListDER(algorithm string, entries ...ctlEntry) []byte {
 	return b.BytesOrPanic()
 }
 
-// testHash stands in for Windows' signature hash. read_windows_test.go holds
-// the real one to Windows' own list.
-func testHash(der []byte) ([]byte, error) {
-	sum := sha256.Sum256(append([]byte("signature of "), der...))
-	return sum[:], nil
+// testHashes stand in for the two hashes Windows gives, of the signature and
+// of the public key. read_windows_test.go holds the real ones to Windows' own
+// list.
+func testHashes(der []byte) ([][]byte, error) {
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, err
+	}
+	sig, key := sha256.Sum256(cert.RawTBSCertificate), md5.Sum(cert.RawSubjectPublicKeyInfo)
+	return [][]byte{sig[:], key[:]}, nil
+}
+
+// disallowing is a list of disallowed certificates that names der by the
+// hash which: 0 for its signature's, 1 for its public key's.
+func disallowing(t *testing.T, which int, der []byte) []byte {
+	t.Helper()
+	sums, err := testHashes(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trustListDER(oidDisallowedHash, ctlEntry{id: sums[which]})
 }
 
 // fakeWin is a Windows host whose lists are empty and whose certutil writes
@@ -145,8 +163,8 @@ type fakeWin struct {
 func newFakeWin() *fakeWin {
 	f := &fakeWin{}
 	f.authRoot = trustListDER(oidSHA1)
-	f.disallowedList = trustListDER(oidSignatureHash)
-	f.signatureHash = testHash
+	f.disallowedList = trustListDER(oidDisallowedHash)
+	f.disallowedHashes = testHashes
 	f.fullList = func() ([][]byte, error) {
 		f.calls++
 		return f.full, f.err
@@ -322,21 +340,22 @@ func TestWindowsWithoutEntry(t *testing.T) {
 }
 
 // A certificate is disallowed by the list of disallowed certificates, which
-// names it by its signature hash, and by the Disallowed store, by itself or
-// by a certificate of the same signature.
+// names it by the hash of its signature or of its public key, and by the
+// Disallowed store.
 func TestWindowsDisallowed(t *testing.T) {
 	byList, byStore, good := newRoot(t, "by list"), newRoot(t, "by store"), newRoot(t, "good")
-	f := newFakeWin()
-	f.list(listed(byList, nil), listed(byStore, nil), listed(good, nil))
-	f.full = [][]byte{byList, byStore, good}
-	f.store = []winCert{{der: byList}}
-	f.disallowed = []winCert{{der: byStore}}
-	hash, _ := testHash(byList)
-	f.disallowedList = trustListDER(oidSignatureHash, ctlEntry{id: hash})
-	r := f.read(t, t.TempDir())
-	wantSent(t, r, "good")
-	wantLeftOut(t, r, "by list", "Windows disallows it")
-	wantLeftOut(t, r, "by store", "Windows disallows it")
+	for which := range 2 {
+		f := newFakeWin()
+		f.list(listed(byList, nil), listed(byStore, nil), listed(good, nil))
+		f.full = [][]byte{byList, byStore, good}
+		f.store = []winCert{{der: byList}}
+		f.disallowed = []winCert{{der: byStore}}
+		f.disallowedList = disallowing(t, which, byList)
+		r := f.read(t, t.TempDir())
+		wantSent(t, r, "good")
+		wantLeftOut(t, r, "by list", "Windows disallows it")
+		wantLeftOut(t, r, "by store", "Windows disallows it")
+	}
 }
 
 // A list that is there and cannot be read stops the build, and so does one
@@ -380,15 +399,14 @@ func TestWindowsListChangesBetweenBuilds(t *testing.T) {
 		t.Errorf("certutil ran %d times for one list", f.calls)
 	}
 
-	hash, _ := testHash(a)
-	f.disallowedList = trustListDER(oidSignatureHash, ctlEntry{id: hash})
+	f.disallowedList = disallowing(t, 1, a)
 	wantSent(t, f.read(t, cache), "b")
 	if f.calls != 1 {
 		t.Errorf("certutil ran again for a list that did not change")
 	}
 
 	f.list(listed(a, nil), listed(b, props{propDisallowedUsages: usages(usageServerAuth)}))
-	f.disallowedList = trustListDER(oidSignatureHash)
+	f.disallowedList = trustListDER(oidDisallowedHash)
 	wantSent(t, f.read(t, cache), "a")
 	sum := sha256.Sum256(f.authRoot)
 	files, _ := filepath.Glob(filepath.Join(cache, "windows-roots", "*"))
