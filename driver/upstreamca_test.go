@@ -232,7 +232,8 @@ func TestLoadUpstreamCAsMalformed(t *testing.T) {
 		pemBlock("CERTIFICATE", kinds["junk"])
 	dir := t.TempDir()
 	mixed := writeCAFile(t, dir, "mixed.pem", join(good.pem, v1))
-	bad := writeCAFile(t, dir, "\x1bbad.pem", junk)
+	// A name with a character to escape that Windows takes too.
+	bad := writeCAFile(t, dir, "\u202ebad.pem", junk)
 	const v1Reason = "it is of X.509 version 1 and has extensions or other data"
 
 	for _, paths := range [][]string{{bad, mixed}, {dir}} {
@@ -249,7 +250,7 @@ func TestLoadUpstreamCAsMalformed(t *testing.T) {
 		}
 		if lines := strings.Join(report.Lines(false), "\n"); !strings.Contains(lines,
 			mixed+": block 2 refused: a malformed CERTIFICATE ("+v1Reason) ||
-			strings.Contains(lines, "\x1b") {
+			strings.Contains(lines, "\u202e") {
 			t.Errorf("refuse: lines\n%q", lines)
 		}
 	}
