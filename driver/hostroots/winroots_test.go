@@ -178,7 +178,7 @@ func (f *fakeWin) list(entries ...ctlEntry) { f.authRoot = trustListDER(oidSHA1,
 
 func (f *fakeWin) read(t *testing.T, cache string) *Roots {
 	t.Helper()
-	r, err := f.roots(cache, testNow)
+	r, err := f.roots(cache, WarnUnchecked, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +386,9 @@ func TestWindowsDisallowed(t *testing.T) {
 }
 
 // A list that is there and cannot be read stops the build, and so does one
-// that names certificates by something else than what is compared.
+// that names certificates by something else than what is compared. That holds
+// for either value of system_ca_unchecked, which is for a list that is not
+// there.
 func TestWindowsUnreadableLists(t *testing.T) {
 	good := trustListDER(oidSHA1, listed(newRoot(t, "x"), props{propUsages: usages(usageEmail)}))
 	for name, list := range map[string][]byte{
@@ -395,17 +397,19 @@ func TestWindowsUnreadableLists(t *testing.T) {
 		"cut short":         good[:len(good)-3],
 		"another algorithm": trustListDER("2.16.840.1.101.3.4.2.1"),
 	} {
-		f := newFakeWin()
-		f.authRoot = list
-		if _, err := f.roots(t.TempDir(), testNow); err == nil ||
-			!strings.Contains(err.Error(), "(EncodedCtl)") {
-			t.Errorf("%s as the list of roots: %v", name, err)
-		}
-		f = newFakeWin()
-		f.disallowedList = list
-		if _, err := f.roots(t.TempDir(), testNow); err == nil ||
-			!strings.Contains(err.Error(), "(DisallowedCertEncodedCtl)") {
-			t.Errorf("%s as the list of the disallowed: %v", name, err)
+		for _, u := range []Unchecked{WarnUnchecked, StopUnchecked} {
+			f := newFakeWin()
+			f.authRoot = list
+			if _, err := f.roots(t.TempDir(), u, testNow); err == nil ||
+				!strings.Contains(err.Error(), "(EncodedCtl)") {
+				t.Errorf("%s as the list of roots, %s: %v", name, u, err)
+			}
+			f = newFakeWin()
+			f.disallowedList = list
+			if _, err := f.roots(t.TempDir(), u, testNow); err == nil ||
+				!strings.Contains(err.Error(), "(DisallowedCertEncodedCtl)") {
+				t.Errorf("%s as the list of the disallowed, %s: %v", name, u, err)
+			}
 		}
 	}
 }
@@ -494,6 +498,7 @@ func TestWindowsStoreAlone(t *testing.T) {
 // Where Windows has no copy of one of its lists, or of either, what is
 // installed is sent, and one line on every build names what it was not held
 // to, whatever else is turned off. The list that is there is still held to.
+// With "stop" nothing is sent or downloaded, and the error names the same.
 func TestWindowsMissingLists(t *testing.T) {
 	bad, good := newRoot(t, "bad"), newRoot(t, "good")
 	const roots, disallowed = "(EncodedCtl)", "(DisallowedCertEncodedCtl)"
@@ -520,7 +525,21 @@ func TestWindowsMissingLists(t *testing.T) {
 				f.store = []winCert{{der: bad}, {der: good}}
 				f.full = [][]byte{good}
 				tc.edit(f)
+				names := func(line string) {
+					t.Helper()
+					for _, list := range []string{roots, disallowed} {
+						if strings.Contains(line, list) != slices.Contains(tc.missing, list) {
+							t.Errorf("%q, want it to name %v", line, tc.missing)
+						}
+					}
+				}
 				cache := t.TempDir()
+				r, err := f.roots(cache, StopUnchecked, testNow)
+				var ue *UncheckedError
+				if r != nil || !errors.As(err, &ue) || f.calls != 0 {
+					t.Fatalf("stop: %v, %v, certutil ran %d times", r, err, f.calls)
+				}
+				names(err.Error())
 				for range 2 {
 					r := f.read(t, cache)
 					wantSent(t, r, tc.sent...)
@@ -534,13 +553,21 @@ func TestWindowsMissingLists(t *testing.T) {
 					if !strings.Contains(line, "could not be checked") {
 						t.Errorf("the warning is %q", line)
 					}
-					for _, list := range []string{roots, disallowed} {
-						if strings.Contains(line, list) != slices.Contains(tc.missing, list) {
-							t.Errorf("%q, want it to name %v", line, tc.missing)
-						}
-					}
+					names(line)
 				}
 			})
 		}
 	}
+}
+
+// "stop" is about a list that is not there: with both there the roots are
+// sent as ever.
+func TestWindowsStopWithBothLists(t *testing.T) {
+	f := newFakeWin()
+	f.store = []winCert{{der: newRoot(t, "good")}}
+	r, err := f.roots(t.TempDir(), StopUnchecked, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSent(t, r, "good")
 }

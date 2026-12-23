@@ -106,7 +106,7 @@ func liveRoots(t *testing.T) *hostroots.Roots {
 	t.Helper()
 	file := os.Getenv("WARDEN_LIVE_ROOTS")
 	if file == "" {
-		r, err := hostroots.Read(t.TempDir())
+		r, err := hostroots.Read(t.TempDir(), hostroots.WarnUnchecked)
 		if err != nil {
 			t.Fatal(err)
 		}

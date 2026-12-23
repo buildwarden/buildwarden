@@ -110,7 +110,7 @@ func windowsAgrees(t *testing.T, h *winHost) {
 	for range 2 { // the second from the cache
 		start := time.Now()
 		var err error
-		if r, err = h.roots(cache, time.Now()); err != nil {
+		if r, err = h.roots(cache, StopUnchecked, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		t.Logf("%v: %s; warnings %q", time.Since(start).Round(time.Millisecond),

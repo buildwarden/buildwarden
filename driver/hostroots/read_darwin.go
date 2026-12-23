@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func read(_ string, now time.Time) (*Roots, error) {
+func read(_ string, _ Unchecked, now time.Time) (*Roots, error) {
 	return readKeychains(runSecurity, now)
 }
 

@@ -74,7 +74,9 @@ func TestCertificatesOwnLimits(t *testing.T) {
 		own := &fakeKeychain{own: [][]byte{der}, user: settings(entry{der, ""})}
 		bundle := writeFile(t, t.TempDir(), "roots.pem", encodePEM(der))
 		for place, read := range map[string]func() (*Roots, error){
-			"Windows": func() (*Roots, error) { return win.roots(t.TempDir(), testNow) },
+			"Windows": func() (*Roots, error) {
+				return win.roots(t.TempDir(), WarnUnchecked, testNow)
+			},
 			"macOS's": func() (*Roots, error) { return readKeychains(mac.run, testNow) },
 			"a Mac's": func() (*Roots, error) { return readKeychains(own.run, testNow) },
 			"Linux": func() (*Roots, error) {

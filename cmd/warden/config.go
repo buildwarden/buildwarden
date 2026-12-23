@@ -60,6 +60,9 @@ type VMConfig struct {
 type RelayConfig struct {
 	UpstreamCACerts []string `toml:"upstream_ca_certs"`
 	SystemCABundle  *bool    `toml:"system_ca_bundle"`
+	// SystemCAUnchecked is checked where it is used (resolveUnchecked), and
+	// a pointer so that "" is a value, which is refused, and not unset.
+	SystemCAUnchecked *string `toml:"system_ca_unchecked"`
 }
 
 // RuntimeConfig is warden's key in [runtime]: the driver. The table's other

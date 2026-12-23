@@ -433,7 +433,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 func TestHostRootsProblems(t *testing.T) {
 	inConfigFiles(t, "")
 	t.Cleanup(func() { readHostRoots = testHostRoots })
-	readHostRoots = func(string) (*hostroots.Roots, error) {
+	readHostRoots = func(string, hostroots.Unchecked) (*hostroots.Roots, error) {
 		return nil, errors.New("no bundle")
 	}
 	captureLog(t)
@@ -455,8 +455,8 @@ func TestHostRootsProblems(t *testing.T) {
 		t.Errorf("doctor: blocked %v, %v:\n%s", blocked, err, &out)
 	}
 
-	readHostRoots = func(dir string) (*hostroots.Roots, error) {
-		r, err := testHostRoots(dir)
+	readHostRoots = func(dir string, u hostroots.Unchecked) (*hostroots.Roots, error) {
+		r, err := testHostRoots(dir, u)
 		r.Warnings = []string{"warning: only the installed ones"}
 		return r, err
 	}
@@ -470,5 +470,112 @@ func TestHostRootsProblems(t *testing.T) {
 	}
 	if stderr.String() != "[warden] warning: only the installed ones\n" {
 		t.Errorf("printed %q", stderr)
+	}
+}
+
+// system_ca_unchecked on a host that lacks a list to check its roots against:
+// unset and "warn" go on, and "stop" refuses a build and a shell before
+// anything is made, and blocks doctor. The host is a fake that answers as
+// Windows does (driver/hostroots' TestWindowsMissingLists).
+func TestSystemCAUnchecked(t *testing.T) {
+	t.Cleanup(func() { readHostRoots = testHostRoots })
+	const warning = "warning: not checked"
+	readHostRoots = func(dir string, u hostroots.Unchecked) (*hostroots.Roots, error) {
+		if u == hostroots.StopUnchecked {
+			return nil, &hostroots.UncheckedError{Missing: []string{"the list"}}
+		}
+		r, err := testHostRoots(dir, u)
+		r.Warnings = []string{warning}
+		return r, err
+	}
+	for _, conf := range []string{"", "[relay]\nsystem_ca_unchecked = \"warn\"\n"} {
+		inConfigFiles(t, conf)
+		stderr := captureLog(t)
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+		if err != nil || req.HostRoots == nil || stderr.String() != "[warden] "+warning+"\n" {
+			t.Errorf("%q: %v, printed %q", conf, err, stderr)
+		}
+	}
+	refusedUnchecked(t, "[relay]\nsystem_ca_unchecked = \"stop\"\n", func(string) string {
+		return "the host's CA certificates: they cannot be checked against the list, " +
+			"which this host does not have"
+	}, "[relay] system_ca_unchecked = \"warn\"", "upstream_ca_certs")
+}
+
+// Any other value is refused on every system, the empty string and another
+// letter case included, naming the file and the key. The host is not read. A
+// run that sends none of the host's roots does not use the key, and so does
+// not check it (UX-08).
+func TestSystemCAUncheckedRefused(t *testing.T) {
+	t.Cleanup(func() { readHostRoots = testHostRoots })
+	readHostRoots = func(string, hostroots.Unchecked) (*hostroots.Roots, error) {
+		t.Error("the host's certificates were read")
+		return nil, errors.New("read")
+	}
+	for _, value := range []string{"", "Stop", "ignore"} {
+		key := "system_ca_unchecked = \"" + value + "\"\n"
+		refusedUnchecked(t, "[relay]\n"+key, func(file string) string {
+			return "[relay] system_ca_unchecked in " + file + ": \"" + value +
+				"\" is not \"warn\" or \"stop\""
+		}, "\"warn\" or \"stop\"")
+
+		inConfigFiles(t, "[relay]\nsystem_ca_bundle = false\n"+key)
+		captureLog(t)
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)}); err != nil {
+			t.Errorf("%q with system_ca_bundle = false: %v", value, err)
+		}
+	}
+}
+
+// refusedUnchecked runs a build, a shell and doctor's CA report with conf:
+// each gives msg, for the config file's path, and a fix that has every one of
+// fixes, and nothing is made.
+func refusedUnchecked(t *testing.T, conf string, msg func(file string) string,
+	fixes ...string) {
+	t.Helper()
+	for name, run := range map[string]func(string) error{
+		"build": func(dir string) error { return runBuild(buildCmd, []string{dir}) },
+		"shell": func(dir string) error { return runShell(shellCmd, []string{dir}) },
+	} {
+		wd := inConfigFiles(t, conf)
+		captureLog(t)
+		tmp := t.TempDir()
+		flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
+		err := run(buildProject(t))
+		flagOutput = ""
+		var fe *driver.FixableError
+		if !errors.As(err, &fe) || fe.Msg != msg(configPath(t)) {
+			t.Fatalf("%s with %q: %v, want %q", name, conf, err, msg(configPath(t)))
+		}
+		for _, fix := range fixes {
+			if !strings.Contains(fe.Fix, fix) {
+				t.Errorf("%s: the fix %q does not say %q", name, fe.Fix, fix)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(wd, "out")); !os.IsNotExist(err) {
+			t.Errorf("%s made the output directory: %v", name, err)
+		}
+		if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+			t.Errorf("%s made the work directory: %v", name, entries)
+		}
+	}
+	inConfigFiles(t, conf)
+	cfg, err := resolveConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	blocked, err := doctorUpstreamCAs(&out, cfg)
+	want := "host CA certificates: BLOCKED: " + msg(configPath(t)) + "\n"
+	if err != nil || !blocked || !strings.HasPrefix(out.String(), want) {
+		t.Errorf("doctor: blocked %v, %v:\n%s\nwant %s", blocked, err, &out, want)
 	}
 }

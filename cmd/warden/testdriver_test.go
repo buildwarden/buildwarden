@@ -71,7 +71,7 @@ func TestMain(m *testing.M) {
 
 // testHostRoots stands in for the host's own CA certificates in every test,
 // so that none depends on this host's, or on Windows' certutil.
-func testHostRoots(string) (*hostroots.Roots, error) {
+func testHostRoots(string, hostroots.Unchecked) (*hostroots.Roots, error) {
 	return &hostroots.Roots{Sent: []hostroots.Root{{From: "the test's host",
 		Cert: &x509.Certificate{Raw: []byte("the host's root")}}}}, nil
 }

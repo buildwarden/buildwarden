@@ -154,6 +154,10 @@ upstream_ca_certs = []     # Files or directories of PEM certificates the relay
 system_ca_bundle = true    # Trust the CA certificates of this host upstream
                            #   (see The host's CA certificates). false: only the
                            #   listed ones, and with none listed HTTP only
+system_ca_unchecked = "warn" # Windows without one of its lists to check its roots
+                           #   against: "warn" sends them and says so on every
+                           #   build, "stop" refuses the build (see The host's CA
+                           #   certificates). No flag, no variable
 
 [vm]                       # Defaults for the VM-driver flags; a flag always wins
 cpus = 0                   # Build VM vCPUs (0 = per-driver default; vz, qemu,
@@ -366,8 +370,8 @@ why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
   turns Windows' own updating off, only those are sent and `--verbose` and
   `doctor` say so. A Windows that never fetched its list of roots or its list
   of disallowed certificates (`EncodedCtl` and `DisallowedCertEncodedCtl` in
-  the registry) has nothing to hold its roots to: they are sent without that
-  check, and a warning on every build names the list that is not there.
+  the registry) has nothing to hold its roots to, and `system_ca_unchecked`
+  decides what happens (below).
 
 A root that the system withdraws is gone from the next build: on Linux and
 macOS once a system update removes it from the bundle or the keychain, on
@@ -375,6 +379,21 @@ Windows once Windows has updated its lists. Only roots are filtered. An
 intermediate certificate that the host blocks while its root stays trusted is
 not blocked in the relay, and conditions that Apple's or a browser's own
 verifier adds are not seen.
+
+`system_ca_unchecked` is for a Windows that lacks one of those two lists, as
+one that has always been offline or had its root updating turned off can:
+
+- `"warn"`, the default, sends the roots without that check, and a warning on
+  every build names the list that is not there;
+- `"stop"` refuses the build before anything is created, `warden shell` too,
+  and `warden doctor` reports it as `host CA certificates: BLOCKED`. To build
+  there all the same, set it to `"warn"`, or list the certificates to trust in
+  `upstream_ca_certs` and set `system_ca_bundle = false`.
+
+Any other value, the empty string included, is an error that names the file
+and the key, on every system, though only Windows has such lists. A list that is
+there and cannot be read stops the build whatever the setting. With
+`system_ca_bundle = false` the setting has nothing to decide and is not read.
 
 `system_ca_bundle = false` leaves the host's certificates out. The relay then
 trusts only those of `upstream_ca_certs`. With none listed either, the

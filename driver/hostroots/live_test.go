@@ -25,7 +25,7 @@ func TestLiveRead(t *testing.T) {
 	var first *Roots
 	for _, run := range []string{"first", "second"} {
 		start := time.Now()
-		r, err := Read(cache)
+		r, err := Read(cache, WarnUnchecked)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -17,7 +17,9 @@ var readHostRoots = hostroots.Read
 // resolveHostRoots reads the host's own CA certificates, which every claim
 // carries unless system_ca_bundle is false, before anything is created. It
 // prints what could not be read; with verbose, also how many are sent, from
-// where, and how many were left out.
+// where, and how many were left out. system_ca_unchecked is read here, where
+// it is used, and refused on every system alike, so that one file means the
+// same on each.
 func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots.Roots, error) {
 	if !resolveSystemCA(cfg) {
 		if verbose {
@@ -25,7 +27,18 @@ func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots
 		}
 		return nil, nil
 	}
-	roots, err := readHostRoots(driver.CacheDir())
+	unchecked, err := resolveUnchecked(cfg)
+	if err != nil {
+		return nil, err
+	}
+	roots, err := readHostRoots(driver.CacheDir(), unchecked)
+	var ue *hostroots.UncheckedError
+	if errors.As(err, &ue) {
+		return nil, driver.Fixable("set [relay] system_ca_unchecked = \"warn\" to send "+
+			"them without that check, or list the ones to trust in [relay] "+
+			"upstream_ca_certs and set system_ca_bundle = false",
+			"the host's CA certificates: %v", err)
+	}
 	if err != nil {
 		return nil, driver.Fixable("install the system's CA certificates, or list the "+
 			"ones to trust in [relay] upstream_ca_certs and set "+
@@ -42,6 +55,20 @@ func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots
 		}
 	}
 	return roots, nil
+}
+
+// resolveUnchecked is [relay] system_ca_unchecked, else "warn".
+func resolveUnchecked(cfg *Config) (hostroots.Unchecked, error) {
+	if cfg.Relay.SystemCAUnchecked == nil {
+		return hostroots.WarnUnchecked, nil
+	}
+	u, err := hostroots.ParseUnchecked(*cfg.Relay.SystemCAUnchecked)
+	if err != nil {
+		return "", driver.Fixable("set it to \"warn\" or \"stop\", or remove it for the "+
+			"default, \"warn\"", "[relay] system_ca_unchecked in %s: %v",
+			driver.EscapeOutside(cfg.File), err)
+	}
+	return u, nil
 }
 
 // resolveUpstreamCAs reads the upstream CA paths in effect and returns the

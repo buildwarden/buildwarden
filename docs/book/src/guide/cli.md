@@ -292,7 +292,10 @@ build sends to its relay, and prints how many are sent, from where, and how
 many were left out (`host CA certificates: 142 to send (...); 4 left out`),
 or that `system_ca_bundle = false` leaves them all out. On Windows this may
 download Windows' list of roots, as the first build would. A host that has
-none to read is `host CA certificates: BLOCKED` and fails doctor
+none to read is `host CA certificates: BLOCKED` and fails doctor, and so is a
+Windows without a list to check its roots against where `[relay]
+system_ca_unchecked = "stop"`, or a value of that key that is neither `"warn"`
+nor `"stop"`
 ([Configuration](configuration.md#the-hosts-ca-certificates)).
 
 Every VM driver's doctor also prints its build link and where it came from

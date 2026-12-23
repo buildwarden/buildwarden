@@ -67,13 +67,46 @@ type Roots struct {
 // for.
 var errNone = errors.New("none could be read that is trusted for TLS")
 
+// Unchecked says what is done when Windows has no copy of a list its roots
+// are held to. The other systems have no such list, so it decides nothing
+// there.
+type Unchecked string
+
+const (
+	// WarnUnchecked sends the roots all the same, with a warning.
+	WarnUnchecked Unchecked = "warn"
+	// StopUnchecked is an *UncheckedError instead.
+	StopUnchecked Unchecked = "stop"
+)
+
+// ParseUnchecked reads a configured value; there is none but the two.
+func ParseUnchecked(s string) (Unchecked, error) {
+	switch u := Unchecked(s); u {
+	case WarnUnchecked, StopUnchecked:
+		return u, nil
+	}
+	return "", fmt.Errorf("%q is not %q or %q", s, WarnUnchecked, StopUnchecked)
+}
+
+// UncheckedError is Read's error when the host does not have a list that its
+// roots are to be held to, and StopUnchecked was asked for.
+type UncheckedError struct {
+	Missing []string // the lists, as messages name them
+}
+
+func (e *UncheckedError) Error() string {
+	return fmt.Sprintf("they cannot be checked against %s, which this host does not have",
+		strings.Join(e.Missing, " and "))
+}
+
 // Read returns the host's CA certificates that are trusted for TLS, reading
 // the host again each time it is called. cacheDir is warden's cache
 // directory; on Windows the certificates of Windows' full list are kept
-// there, and nothing on the other systems. A host that gives none is an
+// there, and nothing on the other systems. unchecked is what to do where
+// Windows has no list to check them against. A host that gives none is an
 // error.
-func Read(cacheDir string) (*Roots, error) {
-	r, err := read(cacheDir, time.Now())
+func Read(cacheDir string, unchecked Unchecked) (*Roots, error) {
+	r, err := read(cacheDir, unchecked, time.Now())
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -110,7 +111,7 @@ func TestReadUpstreamCAs(t *testing.T) {
 // SSL_CERT_FILE, so on Linux only: elsewhere it would read this host's own.
 func TestReadRoots(t *testing.T) {
 	req := &driver.BuildRequest{}
-	if err := readRoots(io.Discard, req, ""); err != nil || req.HostRoots != nil ||
+	if err := readRoots(io.Discard, req, "", "warn"); err != nil || req.HostRoots != nil ||
 		req.UpstreamCACerts != nil {
 		t.Errorf("--system-ca-bundle=false: %+v, %v", req.HostRoots, err)
 	}
@@ -124,7 +125,7 @@ func TestReadRoots(t *testing.T) {
 	t.Setenv("SSL_CERT_FILE", file)
 	t.Setenv("SSL_CERT_DIR", "")
 	req.UpstreamSystemCA = true
-	err := readRoots(io.Discard, req, "")
+	err := readRoots(io.Discard, req, "", "warn")
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) || !strings.Contains(fe.Fix, "--system-ca-bundle=false") {
 		t.Errorf("a host with no certificate: %v", err)
@@ -135,8 +136,44 @@ func TestReadRoots(t *testing.T) {
 	if err := os.WriteFile(file, cert, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := readRoots(io.Discard, req, ""); err != nil ||
+	if err := readRoots(io.Discard, req, "", "warn"); err != nil ||
 		!bytes.Equal(req.HostRoots.PEM(), cert) {
 		t.Errorf("a host with one: %v, %q", err, req.HostRoots.PEM())
+	}
+}
+
+// --system-ca-unchecked decides as [relay] system_ca_unchecked does in
+// warden, on a host that lacks a list to check its roots against, and a value
+// that is neither of the two is refused before the host is read.
+func TestReadRootsUnchecked(t *testing.T) {
+	t.Cleanup(func() { readHostRoots = hostroots.Read })
+	reads := 0
+	readHostRoots = func(_ string, u hostroots.Unchecked) (*hostroots.Roots, error) {
+		reads++
+		if u == hostroots.StopUnchecked {
+			return nil, &hostroots.UncheckedError{Missing: []string{"the list"}}
+		}
+		return &hostroots.Roots{Warnings: []string{"warning: not checked"}}, nil
+	}
+	req := &driver.BuildRequest{UpstreamSystemCA: true}
+	var out bytes.Buffer
+	if err := readRoots(&out, req, "", "warn"); err != nil ||
+		out.String() != "collector: warning: not checked\n" {
+		t.Errorf("warn: %v, printed %q", err, &out)
+	}
+	for value, want := range map[string]struct{ msg, fix string }{
+		"stop": {"the host's CA certificates: they cannot be checked against the list, " +
+			"which this host does not have", "--system-ca-unchecked=warn"},
+		"":     {`--system-ca-unchecked: "" is not "warn" or "stop"`, "warn or stop"},
+		"Warn": {`--system-ca-unchecked: "Warn" is not "warn" or "stop"`, "warn or stop"},
+	} {
+		err := readRoots(io.Discard, req, "", value)
+		var fe *driver.FixableError
+		if !errors.As(err, &fe) || fe.Msg != want.msg || !strings.Contains(fe.Fix, want.fix) {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
+	if reads != 2 {
+		t.Errorf("the host was read %d times, want 2: not for a refused value", reads)
 	}
 }

@@ -16,7 +16,9 @@
 // no build link, and the relay keeps the address already on that interface.
 //
 // The claim gives the relay the host's CA certificates for its upstream TLS,
-// and those of -upstream-ca; -system-ca-bundle=false leaves the host's out.
+// and those of -upstream-ca; -system-ca-bundle=false leaves the host's out,
+// and -system-ca-unchecked=stop refuses to claim where Windows has no list to
+// check the host's against.
 // What was sent is kept in <dir>/upstream-roots.pem.
 //
 //	collector --relay 127.0.0.1:8301 --dir out --context . --script build.sh
@@ -50,6 +52,9 @@ func main() {
 	systemCAs := flag.Bool("system-ca-bundle", true,
 		"trust the host's CA certificates upstream too; =false trusts only "+
 			"--upstream-ca's, and none without it")
+	unchecked := flag.String("system-ca-unchecked", string(hostroots.WarnUnchecked),
+		"where Windows has no list of roots or of disallowed certificates to check "+
+			"the host's against: warn sends them, stop refuses to claim")
 	quiet := flag.Bool("quiet", false, "do not echo the guest build console")
 	buildLink := flag.String("build-link", "",
 		"segment the relay serves the build on, as a CIDR (relay the first host, "+
@@ -70,7 +75,7 @@ func main() {
 		UpstreamSystemCA: *systemCAs,
 		UpstreamCASource: driver.CAFromFlag,
 	}
-	if err = readRoots(os.Stderr, req, *upstreamCAs); err != nil {
+	if err = readRoots(os.Stderr, req, *upstreamCAs, *unchecked); err != nil {
 		fmt.Fprintf(os.Stderr, "collector: %v\n", err)
 		var fe *driver.FixableError
 		if errors.As(err, &fe) && fe.Fix != "" {
@@ -89,16 +94,32 @@ func main() {
 	}
 }
 
+// readHostRoots reads the host's CA certificates; tests replace it.
+var readHostRoots = hostroots.Read
+
 // readRoots reads the CA certificates of the claim, as warden does: those of
 // --upstream-ca, and the host's unless --system-ca-bundle is false.
-func readRoots(w io.Writer, req *driver.BuildRequest, list string) (err error) {
+// unchecked is --system-ca-unchecked, refused whatever else is given.
+func readRoots(w io.Writer, req *driver.BuildRequest, list, unchecked string) (err error) {
+	u, err := hostroots.ParseUnchecked(unchecked)
+	if err != nil {
+		return driver.Fixable("give --system-ca-unchecked warn or stop, or leave it out "+
+			"for warn", "--system-ca-unchecked: %v", err)
+	}
 	if req.UpstreamCACerts, err = readUpstreamCAs(w, list); err != nil {
 		return err
 	}
 	if !req.UpstreamSystemCA {
 		return nil
 	}
-	if req.HostRoots, err = hostroots.Read(driver.CacheDir()); err != nil {
+	req.HostRoots, err = readHostRoots(driver.CacheDir(), u)
+	var ue *hostroots.UncheckedError
+	if errors.As(err, &ue) {
+		return driver.Fixable("give --system-ca-unchecked=warn to send them without that "+
+			"check, or --system-ca-bundle=false and name the ones to trust with "+
+			"--upstream-ca", "the host's CA certificates: %v", err)
+	}
+	if err != nil {
 		return driver.Fixable("install the system's CA certificates, or give "+
 			"--system-ca-bundle=false and name the ones to trust with --upstream-ca",
 			"the host's CA certificates: %v", err)

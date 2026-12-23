@@ -52,15 +52,19 @@ type winHost struct {
 // roots are the host's roots that Windows trusts for TLS without a
 // condition: those of the store and of the full list, each held to the lists
 // as they are now, so that a root Windows stops trusting is gone from the
-// next build after Windows updates them.
-func (h *winHost) roots(cacheDir string, now time.Time) (*Roots, error) {
+// next build after Windows updates them. Where one of the lists is not there,
+// unchecked decides; one that is there and cannot be read is always an error.
+func (h *winHost) roots(cacheDir string, unchecked Unchecked, now time.Time) (*Roots, error) {
 	j, err := h.judge(now)
 	if err != nil {
 		return nil, err
 	}
 	b := newBuilder(now)
-	if warning := h.unchecked(); warning != "" {
-		b.Warnings = append(b.Warnings, warning)
+	if missing := h.missingLists(); len(missing) > 0 {
+		if unchecked == StopUnchecked {
+			return nil, &UncheckedError{Missing: missing}
+		}
+		b.Warnings = append(b.Warnings, h.uncheckedWarning(missing))
 	}
 	// The store is a collection of several, the user's and the machine's among
 	// them, and gives a certificate once for each that holds it, with that
@@ -95,27 +99,26 @@ func (h *winHost) roots(cacheDir string, now time.Time) (*Roots, error) {
 	return &b.Roots, nil
 }
 
-// unchecked is the warning of a build whose Windows has no copy of one of the
-// lists its roots are held to, or "" when it has both. That happens where it
-// never fetched them: offline, or with root updating turned off from the
-// start.
-//
-// This is the one place that decides what such a build does: it goes on, with
-// what the lists that are there allow, and says so each time. To stop it
-// instead, roots would return this text as its error.
-func (h *winHost) unchecked() string {
+// missingLists names the lists its roots are held to that this Windows has no
+// copy of. That happens where it never fetched them: offline, or with root
+// updating turned off from the start.
+func (h *winHost) missingLists() []string {
 	var missing []string
-	which := "they"
 	if h.authRoot == nil {
 		missing = append(missing, "Windows' list of roots (EncodedCtl)")
-		which = "the installed ones" // full gives none without that list
 	}
 	if h.disallowedList == nil {
 		missing = append(missing, "Windows' list of disallowed certificates "+
 			"(DisallowedCertEncodedCtl)")
 	}
-	if len(missing) == 0 {
-		return ""
+	return missing
+}
+
+// uncheckedWarning is the line of each build that goes on without missing.
+func (h *winHost) uncheckedWarning(missing []string) string {
+	which := "they"
+	if h.authRoot == nil {
+		which = "the installed ones" // full gives none without that list
 	}
 	return fmt.Sprintf("warning: the host's CA certificates could not be checked against "+
 		"%s, which this host does not have: %s are sent without that check",
@@ -124,7 +127,7 @@ func (h *winHost) unchecked() string {
 
 // full is the certificates of the full list, or none where the host's
 // policy turns root updates off, which a note says, and where Windows has no
-// list of roots to hold them to, which unchecked says.
+// list of roots to hold them to, which uncheckedWarning says.
 func (h *winHost) full(b *builder, cacheDir string) ([][]byte, error) {
 	if h.updatesOff {
 		b.Notes = append(b.Notes, "Windows' root updates are turned off "+

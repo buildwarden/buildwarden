@@ -24,12 +24,12 @@ const (
 var procCertProperty = windows.NewLazySystemDLL("crypt32.dll").
 	NewProc("CertGetCertificateContextProperty")
 
-func read(cacheDir string, now time.Time) (*Roots, error) {
+func read(cacheDir string, unchecked Unchecked, now time.Time) (*Roots, error) {
 	h, err := readWinHost()
 	if err != nil {
 		return nil, err
 	}
-	return h.roots(cacheDir, now)
+	return h.roots(cacheDir, unchecked, now)
 }
 
 func readWinHost() (*winHost, error) {
