@@ -28,11 +28,12 @@ const (
 	propDisallowedUsages = 122 // CERT_DISALLOWED_ENHKEY_USAGE_PROP_ID
 	propNotBefore        = 126 // CERT_NOT_BEFORE_FILETIME_PROP_ID
 	propNotBeforeUsages  = 127 // CERT_NOT_BEFORE_ENHKEY_USAGE_PROP_ID
+	propDisallowedCADate = 128 // CERT_DISALLOWED_CA_FILETIME_PROP_ID
 )
 
 // limitProps are the properties the rule reads.
 var limitProps = []int{propUsages, propDisallowedDate, propDisallowedUsages, propNotBefore,
-	propNotBeforeUsages}
+	propNotBeforeUsages, propDisallowedCADate}
 
 // props are a certificate's properties, each its raw value. One that is
 // there with a value that cannot be read is there with none.
@@ -101,6 +102,11 @@ func (p props) disallowed(now time.Time) string {
 		if covers {
 			return "Windows disallows it for TLS"
 		}
+	}
+	if _, ok := p[propDisallowedCADate]; ok {
+		// No entry of Windows' list has one so far. Whatever its date is, it
+		// is a limit on a CA that a relay cannot be told.
+		return "Windows disallows it as a CA from a date"
 	}
 	dateRaw, ok := p[propDisallowedDate]
 	if !ok {

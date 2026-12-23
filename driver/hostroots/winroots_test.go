@@ -285,6 +285,9 @@ func TestWindowsRules(t *testing.T) {
 		{"empty disallowed date", props{propDisallowedDate: nil},
 			inList("disallowed date", "it has 0 bytes, not a date's 8")},
 
+		{"disallowed as a CA from a date", props{propDisallowedCADate: filetime("2027-02-01")},
+			"Windows disallows it as a CA from a date"},
+
 		{"a not-before date for every use", props{propNotBefore: filetime("2020-01-01")},
 			tlsOnlyBefore},
 		// Windows moves the one date when another use is cut off, so one that

@@ -1,16 +1,18 @@
 package hostroots
 
 import (
-	"bytes"
 	"encoding/hex"
 	"slices"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // What this Windows really holds is what the rules were written for: its two
-// lists parse and name certificates the way each is matched, and the
-// signature hash Windows gives is of a length its list has. The time of
+// lists parse, and the two hashes Windows gives of a certificate are of the
+// lengths its list of the disallowed has. The time of
 // certutil's first run is printed.
 func TestLiveWindowsLists(t *testing.T) {
 	needLive(t)
@@ -83,17 +85,64 @@ func TestLiveWindowsLists(t *testing.T) {
 			t.Errorf("no entry is as long as property %d", disallowedProps[i])
 		}
 	}
-	// TEMPORARY: which properties the entries of the list of roots have.
-	count := map[string]int{}
-	prefix, _ := hex.DecodeString("2b060104018237"+"0a0b")
-	for rest := h.authRoot; ; {
-		i := bytes.Index(rest, prefix)
-		if i < 1 {
-			break
-		}
-		end := i + int(rest[i-1])
-		count[hex.EncodeToString(rest[i+len(prefix):end])]++
-		rest = rest[end:]
+}
+
+// Windows' own verdict on each certificate that is sent, for a TLS server:
+// it neither distrusts one nor finds one not valid for that use. This holds
+// the rules, and what the lists were read as, to Windows itself.
+func TestLiveWindowsAgrees(t *testing.T) {
+	needLive(t)
+	r, err := Read(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("TEMPORARY properties %v", count)
+	const refused = windows.CERT_TRUST_IS_EXPLICIT_DISTRUST |
+		windows.CERT_TRUST_IS_NOT_VALID_FOR_USAGE
+	for _, c := range r.Sent {
+		if status := tlsVerdict(t, c.Cert.Raw); status&refused != 0 {
+			t.Errorf("%s is sent, and Windows says %#x", c.Cert.Subject, status)
+		}
+	}
+	agree, unexpired := 0, 0
+	for _, l := range r.LeftOut {
+		if l.Cert == nil || time.Now().After(l.Cert.NotAfter) {
+			continue
+		}
+		unexpired++
+		if tlsVerdict(t, l.Cert.Raw)&refused != 0 {
+			agree++
+		}
+	}
+	// The rest are the ones Windows trusts under a condition, or whose marks
+	// cannot be read.
+	t.Logf("%d sent, none of which Windows refuses; of %d unexpired left out it refuses %d",
+		len(r.Sent), unexpired, agree)
+}
+
+// tlsVerdict is the trust status Windows gives der as a chain of its own for
+// a TLS server, from what it has: nothing is downloaded.
+func tlsVerdict(t *testing.T, der []byte) uint32 {
+	t.Helper()
+	const cacheOnly = 0x4 // CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL
+	c, err := windows.CertCreateCertificateContext(windows.X509_ASN_ENCODING, &der[0],
+		uint32(len(der)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CertFreeCertificateContext(c) }()
+	usage, err := windows.BytePtrFromString(usageServerAuth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	para := &windows.CertChainPara{RequestedUsage: windows.CertUsageMatch{
+		Type:  windows.USAGE_MATCH_TYPE_AND,
+		Usage: windows.CertEnhKeyUsage{Length: 1, UsageIdentifiers: &usage}}}
+	para.Size = uint32(unsafe.Sizeof(*para))
+	var chain *windows.CertChainContext
+	if err := windows.CertGetCertificateChain(0, c, nil, 0, para,
+		cacheOnly, 0, &chain); err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CertFreeCertificateChain(chain)
+	return chain.TrustStatus.ErrorStatus
 }
