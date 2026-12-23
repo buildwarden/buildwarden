@@ -68,7 +68,8 @@ Where each tier runs today:
   The `ci` workflow's `test` job also runs, after `make test`, the tests that
   need a real host and the network (`WARDEN_LIVE_TESTS=1`): the CA
   certificates of the Linux, macOS and Windows runner, and the published
-  relay claimed with them.
+  relay claimed with them, and with one malformed certificate of each kind,
+  which it must refuse as `warden` does.
 - Tier 2: native sessions on the development loop's native machines, with
   the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
 

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -40,8 +41,8 @@ func setUpstreamRoots(cfg *relaycfg.Config, req *BuildRequest) {
 
 // writeUpstreamRoots writes upstream-roots.pem: every certificate of the
 // claim, in the claim's order and with the same bytes, each under comment
-// lines that describe it, then the host's certificates that were left out,
-// as comments alone. What the host's could not be checked against or read
+// lines that describe it, then the certificates that were left out, as
+// comments alone. What the host's could not be checked against or read
 // from, which the build has warned of, is said above them all.
 func writeUpstreamRoots(outputDir string, req *BuildRequest) error {
 	var b bytes.Buffer
@@ -84,7 +85,10 @@ func writeUpstreamRoots(outputDir string, req *BuildRequest) error {
 	if sent == 0 {
 		b.WriteString("\n# None: the relay was given no CA certificate.\n")
 	}
-	writeLeftOut(&b, req)
+	if req.HostRoots != nil {
+		writeLeftOut(&b, "the host's", req.HostRoots.LeftOut)
+	}
+	writeLeftOut(&b, "the configured", req.UpstreamCALeftOut)
 	path := filepath.Join(outputDir, UpstreamRootsFile)
 	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", UpstreamRootsFile, err)
@@ -92,13 +96,12 @@ func writeUpstreamRoots(outputDir string, req *BuildRequest) error {
 	return nil
 }
 
-func writeLeftOut(b *bytes.Buffer, req *BuildRequest) {
-	if req.HostRoots == nil || len(req.HostRoots.LeftOut) == 0 {
+func writeLeftOut(b *bytes.Buffer, whose string, certs []hostroots.LeftOut) {
+	if len(certs) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "\n# %d of the host's CA certificates were not sent:\n",
-		len(req.HostRoots.LeftOut))
-	for _, l := range req.HostRoots.LeftOut {
+	fmt.Fprintf(b, "\n# %d of %s CA certificates were not sent:\n", len(certs), whose)
+	for _, l := range certs {
 		b.WriteString("#\n")
 		if l.Cert == nil {
 			fmt.Fprintf(b, "# Certificate: %s\n", EscapeOutside(l.Name))

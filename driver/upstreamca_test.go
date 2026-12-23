@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/buildwarden/buildwarden/driver/hostroots"
+	"github.com/buildwarden/buildwarden/driver/internal/testcerts"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -125,8 +127,8 @@ func TestLoadUpstreamCAsFile(t *testing.T) {
 					"skipped"}},
 		{"a certificate that does not parse", join(unparsable, a.pem),
 			[][]byte{a.der}, []string{
-				": block 1 skipped: a CERTIFICATE that does not parse " +
-					"(" + parseErr.Error() + ")",
+				": block 1 skipped: a malformed CERTIFICATE (it does not parse: " +
+					parseErr.Error() + ")",
 				" ([relay] upstream_ca_certs): 1 certificate to send; 1 block " +
 					"skipped"}},
 		{"a body that is not base64, in the middle",
@@ -184,7 +186,10 @@ func TestLoadUpstreamCAsFile(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p := writeCAFile(t, t.TempDir(), "site.pem", tc.data)
-			got, report, err := LoadUpstreamCAs([]string{p}, CAFromConfig)
+			// Skip, so that the one that does not parse has its line beside
+			// the others' (TestLoadUpstreamCAsMalformed has the other values).
+			got, report, err := LoadUpstreamCAs([]string{p}, CAFromConfig,
+				hostroots.SkipMalformed)
 			if err != nil {
 				t.Fatalf("error: %v", err)
 			}
@@ -211,6 +216,66 @@ func TestLoadUpstreamCAsFile(t *testing.T) {
 	}
 }
 
+// A malformed certificate under a configured path is decided by the setting,
+// in a file named directly and in a directory: refuse is one error that names
+// each, once every path is read; skip leaves it out with its line and its
+// reason; allow sends it, but not one that does not parse. A path that gives
+// nothing else is the setting's error where that is refuse, and the path's own
+// otherwise.
+func TestLoadUpstreamCAsMalformed(t *testing.T) {
+	good := newTestCert(t, "good")
+	kinds := map[string][]byte{}
+	for _, c := range testcerts.All(t) {
+		kinds[c.Name] = c.DER
+	}
+	v1, junk := pemBlock("CERTIFICATE", kinds["version 1 with extensions"]),
+		pemBlock("CERTIFICATE", kinds["junk"])
+	dir := t.TempDir()
+	mixed := writeCAFile(t, dir, "mixed.pem", join(good.pem, v1))
+	bad := writeCAFile(t, dir, "\x1bbad.pem", junk)
+	const v1Reason = "it is of X.509 version 1 and has extensions or other data"
+
+	for _, paths := range [][]string{{bad, mixed}, {dir}} {
+		_, report, err := LoadUpstreamCAs(paths, CAFromConfig, hostroots.RefuseMalformed)
+		var me *hostroots.MalformedError
+		if !errors.As(err, &me) || len(me.Certs) != 2 {
+			t.Fatalf("refuse: %v", err)
+		}
+		for _, want := range []string{"from " + mixed + ": " + v1Reason,
+			"block 1 there, from " + bad + ": it does not parse"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("refuse: the error does not say %q: %v", want, err)
+			}
+		}
+		if lines := strings.Join(report.Lines(false), "\n"); !strings.Contains(lines,
+			mixed+": block 2 refused: a malformed CERTIFICATE ("+v1Reason) ||
+			strings.Contains(lines, "\x1b") {
+			t.Errorf("refuse: lines\n%q", lines)
+		}
+	}
+	for how, want := range map[hostroots.Malformed][]byte{
+		hostroots.SkipMalformed:  good.pem,
+		hostroots.AllowMalformed: join(good.pem, v1),
+	} {
+		got, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig, how)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s: %v, sends\n%s", how, err, got)
+		}
+		if n := len(report.LeftOut); n != 3-bytes.Count(want, []byte("BEGIN")) {
+			t.Errorf("%s: %d left out", how, n)
+		}
+		if lines := strings.Join(report.Lines(false), "\n"); !strings.Contains(lines,
+			"block 1 skipped: a malformed CERTIFICATE (it does not parse") {
+			t.Errorf("%s: lines\n%s", how, lines)
+		}
+		var fe *FixableError
+		if _, _, err = LoadUpstreamCAs([]string{bad}, CAFromConfig, how); !errors.As(err, &fe) ||
+			!strings.Contains(fe.Msg, "gives no certificate to send") {
+			t.Errorf("%s, a file with nothing else: %v", how, err)
+		}
+	}
+}
+
 func assertLines(t *testing.T, got, want []string) {
 	t.Helper()
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -229,7 +294,7 @@ func TestLoadUpstreamCAsNeverSendsAKey(t *testing.T) {
 		t.Run(typ, func(t *testing.T) {
 			key := pemBlock(typ, keyBytes)
 			p := writeCAFile(t, t.TempDir(), "bundle.pem", join(key, a.pem))
-			got, report, err := LoadUpstreamCAs([]string{p}, CAFromEnv)
+			got, report, err := LoadUpstreamCAs([]string{p}, CAFromEnv, hostroots.RefuseMalformed)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -288,7 +353,7 @@ func TestLoadUpstreamCAsFileErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p := writeCAFile(t, t.TempDir(), tc.file, tc.data)
-			got, report, err := LoadUpstreamCAs([]string{p}, CAFromConfig)
+			got, report, err := LoadUpstreamCAs([]string{p}, CAFromConfig, hostroots.RefuseMalformed)
 			var fe *FixableError
 			if !errors.As(err, &fe) {
 				t.Fatalf("error %v is not a FixableError", err)
@@ -334,7 +399,7 @@ func TestLoadUpstreamCAsDirectory(t *testing.T) {
 	symlink(t, filepath.Join(dir, "old"), filepath.Join(dir, "linked.pem"))
 	symlink(t, filepath.Join(dir, "a.pem"), filepath.Join(dir, "z.pem"))
 
-	got, report, err := LoadUpstreamCAs([]string{dir}, CAFromEnv)
+	got, report, err := LoadUpstreamCAs([]string{dir}, CAFromEnv, hostroots.RefuseMalformed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +503,7 @@ func TestLoadUpstreamCAsErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, report, err := LoadUpstreamCAs(tc.paths, tc.source)
+			got, report, err := LoadUpstreamCAs(tc.paths, tc.source, hostroots.RefuseMalformed)
 			var fe *FixableError
 			if !errors.As(err, &fe) {
 				t.Fatalf("error %v is not a FixableError", err)
@@ -465,7 +530,7 @@ func TestLoadUpstreamCAsRelativePath(t *testing.T) {
 	dir := t.TempDir()
 	writeCAFile(t, dir, "corp.pem", a.pem)
 	t.Chdir(dir)
-	got, report, err := LoadUpstreamCAs([]string{"corp.pem"}, CAFromConfig)
+	got, report, err := LoadUpstreamCAs([]string{"corp.pem"}, CAFromConfig, hostroots.RefuseMalformed)
 	if err != nil || !bytes.Equal(got, a.pem) {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -482,7 +547,7 @@ func TestLoadUpstreamCAsEscapes(t *testing.T) {
 	writeCAFile(t, dir, "$(id).cer", a.der)
 	writeCAFile(t, dir, "ok.pem", join(a.pem,
 		[]byte("-----BEGIN \x1b[2J\u202e-----\nAAAA\n-----END \x1b[2J\u202e-----\n")))
-	_, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig)
+	_, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig, hostroots.RefuseMalformed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +566,7 @@ func TestLoadUpstreamCAsEscapes(t *testing.T) {
 		t.Errorf("a control character reached a line:\n%q", lines)
 	}
 
-	_, _, err = LoadUpstreamCAs([]string{"/no/such\n\x1b[2Jpath\xff"}, CAFromConfig)
+	_, _, err = LoadUpstreamCAs([]string{"/no/such\n\x1b[2Jpath\xff"}, CAFromConfig, hostroots.RefuseMalformed)
 	var fe *FixableError
 	if !errors.As(err, &fe) {
 		t.Fatalf("error %v", err)
@@ -548,7 +613,7 @@ func TestClaimRelaySendsTheRequestsCertificates(t *testing.T) {
 	a := newTestCert(t, "a")
 	p := writeCAFile(t, t.TempDir(), "site.pem", join(a.pem, pemBlock("RSA PRIVATE "+
 		"KEY", keyBytes)))
-	certs, _, err := LoadUpstreamCAs([]string{p}, CAFromConfig)
+	certs, _, err := LoadUpstreamCAs([]string{p}, CAFromConfig, hostroots.RefuseMalformed)
 	if err != nil {
 		t.Fatal(err)
 	}

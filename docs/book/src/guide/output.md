@@ -79,7 +79,8 @@ read:
 ```
 
 After them, as comments alone, come the host's certificates that were not
-sent, each with the reason. A build that sent none says so, and one that
+sent, each with the reason, and those of `upstream_ca_certs` that
+`malformed_ca_certs` left out. A build that sent none says so, and one that
 warned that some could not be read or checked repeats the warning at the top. The relay the
 drivers run today can trust CA certificates of its own image as well, which
 are not in the file. The file is not signed and is not part of the ledger.

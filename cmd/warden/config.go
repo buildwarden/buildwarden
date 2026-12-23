@@ -63,6 +63,8 @@ type RelayConfig struct {
 	// SystemCAUnchecked is checked where it is used (resolveUnchecked), and
 	// a pointer so that "" is a value, which is refused, and not unset.
 	SystemCAUnchecked *string `toml:"system_ca_unchecked"`
+	// MalformedCACerts is the same, checked by resolveMalformed.
+	MalformedCACerts *string `toml:"malformed_ca_certs"`
 }
 
 // RuntimeConfig is warden's key in [runtime]: the driver. The table's other
@@ -355,7 +357,7 @@ func configLine(cfg *Config) string {
 // LoadConfig reads the one config file (configFile) and applies the
 // environment variables over it. It reads no other file and merges none.
 // WARDEN_UPSTREAM_CA_CERTS is not applied here: it replaces [relay]
-// upstream_ca_certs, and resolveUpstreamCAs reads both.
+// upstream_ca_certs, and upstreamCAPaths reads both.
 func LoadConfig() (*Config, error) {
 	path, source, err := configFile()
 	if err != nil {

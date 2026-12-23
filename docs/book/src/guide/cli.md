@@ -283,7 +283,8 @@ With upstream CA paths configured (`WARDEN_UPSTREAM_CA_CERTS`, else `[relay]
 upstream_ca_certs`), every driver's doctor reads them as a build would and
 prints the same lines in its report: each block or file that is skipped, with
 its reason, and each path's count of certificates to send. A CA path a build
-would refuse (it does not exist, cannot be read or gives no certificate) is
+would refuse (it does not exist, cannot be read, gives no certificate, or gives
+a malformed one where `[relay] malformed_ca_certs` is `"refuse"`, the default) is
 `upstream CA: BLOCKED` and fails doctor
 ([Configuration](configuration.md#upstream-ca-paths)).
 
@@ -295,7 +296,8 @@ download Windows' list of roots, as the first build would. A host that has
 none to read is `host CA certificates: BLOCKED` and fails doctor, and so is a
 Windows without a list to check its roots against where `[relay]
 system_ca_unchecked = "stop"`, or a value of that key that is neither `"warn"`
-nor `"stop"`
+nor `"stop"`. A malformed certificate that would be sent is `BLOCKED` too,
+unless `[relay] malformed_ca_certs` is `"skip"` or `"allow"`
 ([Configuration](configuration.md#the-hosts-ca-certificates)).
 
 Every VM driver's doctor also prints its build link and where it came from

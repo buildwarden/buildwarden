@@ -113,6 +113,10 @@ func windowsAgrees(t *testing.T, h *winHost) {
 		if r, err = h.roots(cache, StopUnchecked, time.Now()); err != nil {
 			t.Fatal(err)
 		}
+		// As a build with the default does; the error names what stops it.
+		if err := r.settle(RefuseMalformed); err != nil {
+			t.Fatal(err)
+		}
 		t.Logf("%v: %s; warnings %q", time.Since(start).Round(time.Millisecond),
 			r.Summary(), r.Warnings)
 	}

@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +42,7 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
 	"github.com/buildwarden/buildwarden/driver/hostroots"
+	"github.com/buildwarden/buildwarden/driver/internal/testcerts"
 )
 
 // The published relay, which has no roots of its own, takes this host's CA
@@ -102,11 +104,40 @@ func TestLiveClaimWithHostRoots(t *testing.T) {
 	}
 }
 
+// The published relay refuses every kind of certificate that is malformed
+// here, and takes every one that is not: hostroots.ParseRoot says before a
+// build what the relay would say of its claim, no more and no less. A
+// certificate that does not parse is never sent, so it is not tried.
+func TestLiveRelayRefusesMalformed(t *testing.T) {
+	needLive(t)
+	relay := getPublished(t, "binary:"+runtime.GOOS+"/native", runtime.GOARCH, t.TempDir())
+	for _, tc := range testcerts.All(t) {
+		if tc.Unparsed {
+			continue
+		}
+		t.Run(tc.Name, func(t *testing.T) {
+			_, malformed := hostroots.ParseRoot(tc.DER)
+			_, _, err := claimPublished(t, relay.Files[RelayBinary].Path,
+				&driver.BuildRequest{UpstreamCACerts: pem.EncodeToMemory(
+					&pem.Block{Type: "CERTIFICATE", Bytes: tc.DER})})
+			if err != nil && !strings.Contains(err.Error(),
+				"invalid claim: upstream_ca_certs[0]: ") {
+				t.Fatalf("not a refusal of the certificate: %v", err)
+			}
+			t.Logf("here: %q; the relay: %v", malformed, err)
+			if (malformed != "") != (err != nil) {
+				t.Error("they do not agree")
+			}
+		})
+	}
+}
+
 func liveRoots(t *testing.T) *hostroots.Roots {
 	t.Helper()
 	file := os.Getenv("WARDEN_LIVE_ROOTS")
 	if file == "" {
-		r, err := hostroots.Read(t.TempDir(), hostroots.WarnUnchecked)
+		r, err := hostroots.Read(t.TempDir(), hostroots.WarnUnchecked,
+			hostroots.RefuseMalformed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,9 +185,21 @@ type liveSession struct {
 	out     string
 }
 
-// startPublished runs the relay in host mode, claims it as a driver does,
-// and returns the session and a guest on the other end of its build link.
+// startPublished is claimPublished for a claim that the relay takes.
 func startPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liveSession, *liveGuest) {
+	t.Helper()
+	s, guest, err := claimPublished(t, binary, req)
+	if err != nil {
+		t.Fatalf("the claim: %v", err)
+	}
+	return s, guest
+}
+
+// claimPublished runs the relay in host mode, claims it as a driver does,
+// and returns the session and a guest on the other end of its build link, or
+// the claim's error.
+func claimPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liveSession,
+	*liveGuest, error) {
 	t.Helper()
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_DGRAM, 0)
 	if err != nil {
@@ -205,7 +248,7 @@ func startPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liv
 	start := time.Now()
 	id, err := s.ClaimRelay(context.Background(), addr, token, req, nil, link.Claim(), "")
 	if err != nil {
-		t.Fatalf("the claim: %v", err)
+		return nil, nil, err
 	}
 	t.Logf("claimed in %v", time.Since(start).Round(time.Millisecond))
 	if err := unix.SetNonblock(fds[0], true); err != nil {
@@ -216,7 +259,7 @@ func startPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liv
 	if !g.roots.AppendCertsFromPEM([]byte(id.CACert)) {
 		t.Fatal("the relay gave no CA certificate")
 	}
-	return &liveSession{session: s, out: out}, g
+	return &liveSession{session: s, out: out}, g, nil
 }
 
 // liveGuest is a build environment's network: a stack of its own at the

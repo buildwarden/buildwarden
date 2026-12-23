@@ -173,6 +173,15 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 				{name: "file", file: "[relay]\nsystem_ca_unchecked = \"stop\"\n",
 					want: "stop"},
 			}},
+		{"[relay] malformed_ca_certs", "refuse",
+			resolved(func(c *Config) (string, error) {
+				m, err := resolveMalformed(c)
+				return string(m), err
+			}),
+			[]precedenceLevel{
+				{name: "file", file: "[relay]\nmalformed_ca_certs = \"skip\"\n",
+					want: "skip"},
+			}},
 		{"[build] output_dir", "warden-output",
 			func(_ *testing.T, c *Config) string { return resolveOutputDir(c) },
 			[]precedenceLevel{

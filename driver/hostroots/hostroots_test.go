@@ -90,7 +90,7 @@ func TestCertificatesOwnLimits(t *testing.T) {
 		}, nil, noSign},
 		{"an empty key usage", extension(oidKeyUsage, true, 3, 1, 0), nil, noSign},
 		{"an unknown critical extension", extension(private, true, 5, 0), nil,
-			"it has a critical extension that is not known here: 1.2.3.4"},
+			"it has a critical extension that warden does not fully read: 1.2.3.4"},
 		{"an unknown extension", extension(private, false, 5, 0), nil, ""},
 		// The relay holds a chain to the root's name constraints.
 		{"name constraints", func(c *x509.Certificate) {

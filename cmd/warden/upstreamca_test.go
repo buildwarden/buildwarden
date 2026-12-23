@@ -433,7 +433,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 func TestHostRootsProblems(t *testing.T) {
 	inConfigFiles(t, "")
 	t.Cleanup(func() { readHostRoots = testHostRoots })
-	readHostRoots = func(string, hostroots.Unchecked) (*hostroots.Roots, error) {
+	readHostRoots = func(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
 		return nil, errors.New("no bundle")
 	}
 	captureLog(t)
@@ -455,8 +455,8 @@ func TestHostRootsProblems(t *testing.T) {
 		t.Errorf("doctor: blocked %v, %v:\n%s", blocked, err, &out)
 	}
 
-	readHostRoots = func(dir string, u hostroots.Unchecked) (*hostroots.Roots, error) {
-		r, err := testHostRoots(dir, u)
+	readHostRoots = func(dir string, u hostroots.Unchecked, _ hostroots.Malformed) (*hostroots.Roots, error) {
+		r, err := testHostRoots(dir, u, hostroots.RefuseMalformed)
 		r.Warnings = []string{"warning: only the installed ones"}
 		return r, err
 	}
@@ -480,11 +480,11 @@ func TestHostRootsProblems(t *testing.T) {
 func TestSystemCAUnchecked(t *testing.T) {
 	t.Cleanup(func() { readHostRoots = testHostRoots })
 	const warning = "warning: not checked"
-	readHostRoots = func(dir string, u hostroots.Unchecked) (*hostroots.Roots, error) {
+	readHostRoots = func(dir string, u hostroots.Unchecked, _ hostroots.Malformed) (*hostroots.Roots, error) {
 		if u == hostroots.StopUnchecked {
 			return nil, &hostroots.UncheckedError{Missing: []string{"the list"}}
 		}
-		r, err := testHostRoots(dir, u)
+		r, err := testHostRoots(dir, u, hostroots.RefuseMalformed)
 		r.Warnings = []string{warning}
 		return r, err
 	}
@@ -500,7 +500,7 @@ func TestSystemCAUnchecked(t *testing.T) {
 			t.Errorf("%q: %v, printed %q", conf, err, stderr)
 		}
 	}
-	refusedUnchecked(t, "[relay]\nsystem_ca_unchecked = \"stop\"\n", func(string) string {
+	refusedCASetting(t, "[relay]\nsystem_ca_unchecked = \"stop\"\n", func(string) string {
 		return "the host's CA certificates: they cannot be checked against the list, " +
 			"which this host does not have"
 	}, "[relay] system_ca_unchecked = \"warn\"", "upstream_ca_certs")
@@ -512,13 +512,13 @@ func TestSystemCAUnchecked(t *testing.T) {
 // not check it (UX-08).
 func TestSystemCAUncheckedRefused(t *testing.T) {
 	t.Cleanup(func() { readHostRoots = testHostRoots })
-	readHostRoots = func(string, hostroots.Unchecked) (*hostroots.Roots, error) {
+	readHostRoots = func(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
 		t.Error("the host's certificates were read")
 		return nil, errors.New("read")
 	}
 	for _, value := range []string{"", "Stop", "ignore"} {
 		key := "system_ca_unchecked = \"" + value + "\"\n"
-		refusedUnchecked(t, "[relay]\n"+key, func(file string) string {
+		refusedCASetting(t, "[relay]\n"+key, func(file string) string {
 			return "[relay] system_ca_unchecked in " + file + ": \"" + value +
 				"\" is not \"warn\" or \"stop\""
 		}, "\"warn\" or \"stop\"")
@@ -535,10 +535,10 @@ func TestSystemCAUncheckedRefused(t *testing.T) {
 	}
 }
 
-// refusedUnchecked runs a build, a shell and doctor's CA report with conf:
+// refusedCASetting runs a build, a shell and doctor's CA report with conf:
 // each gives msg, for the config file's path, and a fix that has every one of
 // fixes, and nothing is made.
-func refusedUnchecked(t *testing.T, conf string, msg func(file string) string,
+func refusedCASetting(t *testing.T, conf string, msg func(file string) string,
 	fixes ...string) {
 	t.Helper()
 	for name, run := range map[string]func(string) error{
@@ -577,5 +577,144 @@ func refusedUnchecked(t *testing.T, conf string, msg func(file string) string,
 	want := "host CA certificates: BLOCKED: " + msg(configPath(t)) + "\n"
 	if err != nil || !blocked || !strings.HasPrefix(out.String(), want) {
 		t.Errorf("doctor: blocked %v, %v:\n%s\nwant %s", blocked, err, &out, want)
+	}
+}
+
+// v2Cert is a certificate of X.509 version 2, which is malformed: caCert's
+// with its version changed, as nothing here looks at its signature.
+func v2Cert(t *testing.T, name string) (*x509.Certificate, []byte) {
+	t.Helper()
+	der, _ := caCert(t, name)
+	der = bytes.Replace(der, []byte{0xa0, 3, 2, 1, 2}, []byte{0xa0, 3, 2, 1, 1}, 1)
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+// malformed_ca_certs, for a host and a configured path that each give one
+// malformed certificate: unset and "refuse" stop a build and a shell before
+// anything is made, with one error that names both, and block doctor; "skip"
+// and "allow" go on. A certificate's own text is escaped wherever it is shown.
+func TestMalformedCACerts(t *testing.T) {
+	t.Cleanup(func() { readHostRoots = testHostRoots })
+	hosts, _ := v2Cert(t, "the host's\x1b")
+	const reason = "it is of X.509 version 2"
+	bad := []hostroots.LeftOut{{Cert: hosts, From: "the store", Reason: reason}}
+	readHostRoots = func(dir string, u hostroots.Unchecked,
+		m hostroots.Malformed) (*hostroots.Roots, error) {
+		if m == hostroots.RefuseMalformed {
+			return nil, &hostroots.MalformedError{Certs: bad}
+		}
+		r, err := testHostRoots(dir, u, m)
+		if m == hostroots.SkipMalformed {
+			r.LeftOut = bad
+			r.Warnings = []string{"warning: not sent: the host's\x1b"}
+		}
+		return r, err
+	}
+	_, mine := v2Cert(t, "mine")
+	_, good := caCert(t, "good")
+	file := filepath.Join(t.TempDir(), "corp.pem")
+	if err := os.WriteFile(file, append(bytes.Clone(good), mine...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{"", "malformed_ca_certs = \"refuse\"\n"} {
+		inConfigFiles(t, caKeyFile(file)+key)
+		captureLog(t)
+		tmp := t.TempDir()
+		flagTempDir = tmp
+		for name, err := range map[string]error{
+			"build": runBuild(buildCmd, []string{buildProject(t)}),
+			"shell": runShell(shellCmd, []string{buildProject(t)}),
+		} {
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "CN=mine (SHA-256 ") ||
+				!strings.Contains(fe.Msg, "from "+file+": "+reason) ||
+				!strings.Contains(fe.Msg, "CN=the host's\\x1b (SHA-256 ") ||
+				!strings.Contains(fe.Msg, "from the store: "+reason) ||
+				!strings.Contains(fe.Fix, "[relay] malformed_ca_certs = \"skip\"") {
+				t.Errorf("%s with %q: %v", name, key, err)
+			}
+		}
+		if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+			t.Errorf("the work directory was made: %v", entries)
+		}
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		blocked, err := doctorUpstreamCAs(&out, cfg)
+		if err != nil || !blocked ||
+			!strings.Contains(out.String(), "upstream CA: BLOCKED: malformed CA certificates: CN=mine") ||
+			!strings.Contains(out.String(), "host CA certificates: BLOCKED: malformed CA "+
+				"certificates: CN=the host's\\x1b") {
+			t.Errorf("doctor: blocked %v, %v:\n%s", blocked, err, &out)
+		}
+	}
+	for value, sent := range map[string][]byte{
+		"skip": good, "allow": append(bytes.Clone(good), mine...)} {
+		inConfigFiles(t, caKeyFile(file)+"malformed_ca_certs = \""+value+"\"\n")
+		stderr := captureLog(t)
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(req.UpstreamCACerts, sent) ||
+			(len(req.UpstreamCALeftOut) == 1) != (value == "skip") {
+			t.Errorf("%s: sends %s, leaves out %v", value, req.UpstreamCACerts,
+				req.UpstreamCALeftOut)
+		}
+		for _, line := range []string{"block 2 skipped: a malformed CERTIFICATE (" + reason,
+			"[warden] warning: not sent: the host's\\x1b\n"} {
+			if strings.Contains(stderr.String(), line) != (value == "skip") {
+				t.Errorf("%s: printed\n%q", value, stderr)
+			}
+		}
+	}
+}
+
+// Any other value is refused where there are certificates to look at, the
+// host's or configured ones, and not read where there are none (UX-08).
+func TestMalformedCACertsRefused(t *testing.T) {
+	_, good := caCert(t, "good")
+	file := filepath.Join(t.TempDir(), "corp.pem")
+	if err := os.WriteFile(file, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"", "Refuse", "warn"} {
+		key := "malformed_ca_certs = \"" + value + "\"\n"
+		msg := func(file string) string {
+			return "[relay] malformed_ca_certs in " + file + ": \"" + value +
+				"\" is not \"refuse\", \"skip\" or \"allow\""
+		}
+		refusedCASetting(t, "[relay]\n"+key, msg, "\"refuse\", \"skip\" or \"allow\"")
+
+		request := func(conf string) error {
+			inConfigFiles(t, conf)
+			captureLog(t)
+			cfg, err := resolveConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+			return err
+		}
+		const none = "system_ca_bundle = false\n"
+		var fe *driver.FixableError
+		if err := request(caKeyFile(file) + none + key); !errors.As(err, &fe) ||
+			fe.Msg != msg(configPath(t)) {
+			t.Errorf("%q with a configured path alone: %v", value, err)
+		}
+		if err := request("[relay]\n" + none + key); err != nil {
+			t.Errorf("%q with no certificate at all: %v", value, err)
+		}
 	}
 }

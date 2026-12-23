@@ -59,10 +59,12 @@ With upstream CA paths configured (WARDEN_UPSTREAM_CA_CERTS, else [relay]
 upstream_ca_certs), every driver's doctor reads them as a build would and
 prints the same lines: each block or file that is skipped, with its reason,
 and each path's count of certificates to send. A path a build would refuse
-(it does not exist, cannot be read or gives no certificate) is BLOCKED and
+(it does not exist, cannot be read, gives no certificate, or gives a malformed
+one unless [relay] malformed_ca_certs is "skip" or "allow") is BLOCKED and
 fails doctor. It also reads the host's own CA certificates, which each build
 sends to its relay, and prints how many are sent, from where, and how many
-were left out; a host that has none to read fails doctor.
+were left out; a host that has none to read, or one that is malformed, fails
+doctor.
 With the container driver, a relay image that is not shaped
 like an image reference fails doctor with the error a build would get.
 

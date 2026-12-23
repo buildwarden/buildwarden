@@ -14,12 +14,57 @@ import (
 // readHostRoots reads the host's CA certificates; tests replace it.
 var readHostRoots = hostroots.Read
 
+// caCerts is the CA certificates of a build: the configured ones, with where
+// their paths were configured and the malformed ones left out, and the host's.
+type caCerts struct {
+	upstream []byte
+	source   string
+	leftOut  []hostroots.LeftOut
+	host     *hostroots.Roots
+}
+
+// resolveCAs reads both, before anything is created. Malformed certificates
+// that stop the build are named in one error, whichever they are.
+func resolveCAs(cfg *Config, print func(string)) (*caCerts, error) {
+	c := &caCerts{}
+	paths, source, err := upstreamCAPaths(cfg)
+	if err != nil {
+		return nil, err
+	}
+	c.source = source
+	c.upstream, c.leftOut, err = readUpstreamCAs(cfg, paths, source, print)
+	var me *hostroots.MalformedError
+	if err != nil && !errors.As(err, &me) {
+		return nil, err
+	}
+	host, hostErr := resolveHostRoots(cfg, cfg.Output.Verbose, print)
+	c.host = host
+	if err := hostroots.JoinMalformed(err, hostErr); err != nil {
+		return nil, malformedFix(err)
+	}
+	return c, nil
+}
+
+// malformedFix gives a *hostroots.MalformedError its fix; any other error, and
+// nil, is returned as it is.
+func malformedFix(err error) error {
+	var me *hostroots.MalformedError
+	if !errors.As(err, &me) {
+		return err
+	}
+	return driver.Fixable("remove or replace them, or set [relay] malformed_ca_certs = "+
+		"\"skip\" to build without them, or \"allow\" to send them as they are, "+
+		"which the relay can refuse", "%s ([relay] malformed_ca_certs = \"refuse\")",
+		driver.EscapeOutside(me.Error()))
+}
+
 // resolveHostRoots reads the host's own CA certificates, which every claim
 // carries unless system_ca_bundle is false, before anything is created. It
 // prints what could not be read; with verbose, also how many are sent, from
 // where, and how many were left out. system_ca_unchecked is read here, where
 // it is used, and refused on every system alike, so that one file means the
-// same on each.
+// same on each; so is malformed_ca_certs, whose *hostroots.MalformedError is
+// returned as it is.
 func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots.Roots, error) {
 	if !resolveSystemCA(cfg) {
 		if verbose {
@@ -31,7 +76,15 @@ func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots
 	if err != nil {
 		return nil, err
 	}
-	roots, err := readHostRoots(driver.CacheDir(), unchecked)
+	malformed, err := resolveMalformed(cfg)
+	if err != nil {
+		return nil, err
+	}
+	roots, err := readHostRoots(driver.CacheDir(), unchecked, malformed)
+	var me *hostroots.MalformedError
+	if errors.As(err, &me) {
+		return nil, err
+	}
 	var ue *hostroots.UncheckedError
 	if errors.As(err, &ue) {
 		return nil, driver.Fixable("set [relay] system_ca_unchecked = \"warn\" to send "+
@@ -46,7 +99,7 @@ func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots
 			"the host's CA certificates: %v", err)
 	}
 	for _, line := range roots.Warnings {
-		print(line)
+		print(driver.EscapeOutside(line))
 	}
 	if verbose {
 		print(roots.Summary())
@@ -71,21 +124,19 @@ func resolveUnchecked(cfg *Config) (hostroots.Unchecked, error) {
 	return u, nil
 }
 
-// resolveUpstreamCAs reads the upstream CA paths in effect and returns the
-// certificates a build's claim carries from them and where the paths were
-// configured, printing through print every line
-// driver.LoadUpstreamCAs reports: each skip and each path's count always,
-// the per-file list with --verbose. It runs before anything is created, so a
-// path that a build cannot use stops it there. With no configured path it
-// reads and prints nothing.
-func resolveUpstreamCAs(cfg *Config, print func(string)) (certs []byte, source string,
-	err error) {
-	paths, source, err := upstreamCAPaths(cfg)
-	if err != nil {
-		return nil, "", err
+// resolveMalformed is [relay] malformed_ca_certs, else "refuse".
+func resolveMalformed(cfg *Config) (hostroots.Malformed, error) {
+	if cfg.Relay.MalformedCACerts == nil {
+		return hostroots.RefuseMalformed, nil
 	}
-	certs, err = readUpstreamCAs(cfg, paths, source, print)
-	return certs, source, err
+	m, err := hostroots.ParseMalformed(*cfg.Relay.MalformedCACerts)
+	if err != nil {
+		return "", driver.Fixable("set it to \"refuse\", \"skip\" or \"allow\", or "+
+			"remove it for the default, \"refuse\"",
+			"[relay] malformed_ca_certs in %s: %v",
+			driver.EscapeOutside(cfg.File), err)
+	}
+	return m, nil
 }
 
 // upstreamCAPaths returns the configured upstream CA paths and where they
@@ -104,34 +155,42 @@ func upstreamCAPaths(cfg *Config) ([]string, string, error) {
 	return filepath.SplitList(v), driver.CAFromEnv, nil
 }
 
-// readUpstreamCAs reads paths and prints the report's lines, those before an
-// error included.
+// readUpstreamCAs reads the upstream CA paths in effect and returns the
+// certificates a build's claim carries from them and the malformed ones left
+// out, printing through print every line driver.LoadUpstreamCAs reports, those
+// before an error included: each skip and each path's count always, the
+// per-file list with --verbose. With no configured path it reads and prints
+// nothing, malformed_ca_certs included.
 func readUpstreamCAs(cfg *Config, paths []string, source string,
-	print func(string)) ([]byte, error) {
+	print func(string)) ([]byte, []hostroots.LeftOut, error) {
 	if len(paths) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
-	certs, report, err := driver.LoadUpstreamCAs(paths, source)
+	malformed, err := resolveMalformed(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	certs, report, err := driver.LoadUpstreamCAs(paths, source, malformed)
 	for _, line := range report.Lines(cfg.Output.Verbose) {
 		print(line)
 	}
-	return certs, err
+	return certs, report.LeftOut, err
 }
 
-// doctorUpstreamCAs is resolveUpstreamCAs and resolveHostRoots in doctor's
-// report: the same lines on out, without the prefix, and what a build would
-// refuse reported as BLOCKED, which fails doctor. The transitional error is
-// returned as it is, as a build returns it.
+// doctorUpstreamCAs is resolveCAs in doctor's report, the two apart: the same lines
+// on out, without the prefix, and what a build would refuse reported as
+// BLOCKED, which fails doctor. The transitional error is returned as it is, as
+// a build returns it.
 func doctorUpstreamCAs(out io.Writer, cfg *Config) (blocked bool, err error) {
 	paths, source, err := upstreamCAPaths(cfg)
 	if err != nil {
 		return false, err
 	}
 	print := func(line string) { fmt.Fprintln(out, line) }
-	_, err = readUpstreamCAs(cfg, paths, source, print)
-	blocked = reportBlockedCA(out, "upstream CA", err)
+	_, _, err = readUpstreamCAs(cfg, paths, source, print)
+	blocked = reportBlockedCA(out, "upstream CA", malformedFix(err))
 	_, err = resolveHostRoots(cfg, true, print)
-	return reportBlockedCA(out, "host CA certificates", err) || blocked, nil
+	return reportBlockedCA(out, "host CA certificates", malformedFix(err)) || blocked, nil
 }
 
 // reportBlockedCA reports err, when there is one, as what blocks a build.

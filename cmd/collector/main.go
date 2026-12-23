@@ -18,7 +18,8 @@
 // The claim gives the relay the host's CA certificates for its upstream TLS,
 // and those of -upstream-ca; -system-ca-bundle=false leaves the host's out,
 // and -system-ca-unchecked=stop refuses to claim where Windows has no list to
-// check the host's against.
+// check the host's against. A malformed one, of either, is refused, or with
+// -malformed-ca-certs left out (skip) or sent as it is (allow).
 // What was sent is kept in <dir>/upstream-roots.pem.
 //
 //	collector --relay 127.0.0.1:8301 --dir out --context . --script build.sh
@@ -55,6 +56,9 @@ func main() {
 	unchecked := flag.String("system-ca-unchecked", string(hostroots.WarnUnchecked),
 		"where Windows has no list of roots or of disallowed certificates to check "+
 			"the host's against: warn sends them, stop refuses to claim")
+	malformed := flag.String("malformed-ca-certs", string(hostroots.RefuseMalformed),
+		"a CA certificate that is malformed, the host's or --upstream-ca's: refuse to "+
+			"claim, skip it, or allow it to be sent as it is")
 	quiet := flag.Bool("quiet", false, "do not echo the guest build console")
 	buildLink := flag.String("build-link", "",
 		"segment the relay serves the build on, as a CIDR (relay the first host, "+
@@ -75,7 +79,7 @@ func main() {
 		UpstreamSystemCA: *systemCAs,
 		UpstreamCASource: driver.CAFromFlag,
 	}
-	if err = readRoots(os.Stderr, req, *upstreamCAs, *unchecked); err != nil {
+	if err = readRoots(os.Stderr, req, *upstreamCAs, *unchecked, *malformed); err != nil {
 		fmt.Fprintf(os.Stderr, "collector: %v\n", err)
 		var fe *driver.FixableError
 		if errors.As(err, &fe) && fe.Fix != "" {
@@ -99,20 +103,46 @@ var readHostRoots = hostroots.Read
 
 // readRoots reads the CA certificates of the claim, as warden does: those of
 // --upstream-ca, and the host's unless --system-ca-bundle is false.
-// unchecked is --system-ca-unchecked, refused whatever else is given.
-func readRoots(w io.Writer, req *driver.BuildRequest, list, unchecked string) (err error) {
+// unchecked is --system-ca-unchecked and malformed --malformed-ca-certs, each
+// refused whatever else is given.
+func readRoots(w io.Writer, req *driver.BuildRequest, list, unchecked,
+	malformed string) error {
 	u, err := hostroots.ParseUnchecked(unchecked)
 	if err != nil {
 		return driver.Fixable("give --system-ca-unchecked warn or stop, or leave it out "+
 			"for warn", "--system-ca-unchecked: %v", err)
 	}
-	if req.UpstreamCACerts, err = readUpstreamCAs(w, list); err != nil {
+	m, err := hostroots.ParseMalformed(malformed)
+	if err != nil {
+		return driver.Fixable("give --malformed-ca-certs refuse, skip or allow, or leave "+
+			"it out for refuse", "--malformed-ca-certs: %v", err)
+	}
+	err = readUpstreamCAs(w, req, list, m)
+	var me *hostroots.MalformedError
+	if err != nil && !errors.As(err, &me) {
 		return err
 	}
-	if !req.UpstreamSystemCA {
-		return nil
+	if req.UpstreamSystemCA {
+		err = hostroots.JoinMalformed(err, readHost(w, req, u, m))
 	}
-	req.HostRoots, err = readHostRoots(driver.CacheDir(), u)
+	if errors.As(err, &me) {
+		return driver.Fixable("remove or replace them, or give --malformed-ca-certs=skip "+
+			"to go on without them, or =allow to send them as they are, which the "+
+			"relay can refuse", "%s (--malformed-ca-certs=refuse)",
+			driver.EscapeOutside(me.Error()))
+	}
+	return err
+}
+
+// readHost reads the host's CA certificates into req. A
+// *hostroots.MalformedError is returned as it is.
+func readHost(w io.Writer, req *driver.BuildRequest, u hostroots.Unchecked,
+	m hostroots.Malformed) (err error) {
+	req.HostRoots, err = readHostRoots(driver.CacheDir(), u, m)
+	var me *hostroots.MalformedError
+	if errors.As(err, &me) {
+		return err
+	}
 	var ue *hostroots.UncheckedError
 	if errors.As(err, &ue) {
 		return driver.Fixable("give --system-ca-unchecked=warn to send them without that "+
@@ -125,24 +155,27 @@ func readRoots(w io.Writer, req *driver.BuildRequest, list, unchecked string) (e
 			"the host's CA certificates: %v", err)
 	}
 	for _, line := range req.HostRoots.Warnings {
-		fmt.Fprintf(w, "collector: %s\n", line)
+		fmt.Fprintf(w, "collector: %s\n", driver.EscapeOutside(line))
 	}
 	return nil
 }
 
-// readUpstreamCAs reads --upstream-ca's comma-separated paths by warden's
-// rule (driver.LoadUpstreamCAs) and prints each skip and each path's line on
+// readUpstreamCAs reads --upstream-ca's comma-separated paths into req by
+// warden's rule (driver.LoadUpstreamCAs) and prints each skip and each path's line on
 // w; there is no --verbose, so no per-file list. Nothing is read when the
 // list is empty.
-func readUpstreamCAs(w io.Writer, list string) ([]byte, error) {
+func readUpstreamCAs(w io.Writer, req *driver.BuildRequest, list string,
+	m hostroots.Malformed) error {
 	if list == "" {
-		return nil, nil
+		return nil
 	}
-	certs, report, err := driver.LoadUpstreamCAs(strings.Split(list, ","), driver.CAFromFlag)
+	certs, report, err := driver.LoadUpstreamCAs(strings.Split(list, ","),
+		driver.CAFromFlag, m)
 	for _, line := range report.Lines(false) {
 		fmt.Fprintf(w, "collector: %s\n", line)
 	}
-	return certs, err
+	req.UpstreamCACerts, req.UpstreamCALeftOut = certs, report.LeftOut
+	return err
 }
 
 // parseBuildLink turns -build-link's CIDR into the claim's build link, the

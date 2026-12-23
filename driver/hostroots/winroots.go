@@ -75,15 +75,15 @@ func (h *winHost) roots(cacheDir string, unchecked Unchecked, now time.Time) (*R
 	}
 	for i, c := range h.store {
 		b.add(c.der, fromStore, fmt.Sprintf("certificate %d there", i+1),
-			func(cert *x509.Certificate) string {
+			func(der []byte, _ *x509.Certificate) string {
 				// What the store holds for it counts too: it is where a
 				// user or an administrator limits a root.
-				for _, p := range copies[string(c.der)] {
+				for _, p := range copies[string(der)] {
 					if why := p.limit(now); why != "" {
 						return why
 					}
 				}
-				return j.refuse(cert, false)
+				return j.refuse(der, false)
 			})
 	}
 	full, err := h.full(b, cacheDir)
@@ -94,7 +94,9 @@ func (h *winHost) roots(cacheDir string, unchecked Unchecked, now time.Time) (*R
 	}
 	for i, der := range full {
 		b.add(der, fromFullList, fmt.Sprintf("certificate %d there", i+1),
-			func(cert *x509.Certificate) string { return j.refuse(cert, true) })
+			func(der []byte, _ *x509.Certificate) string {
+				return j.refuse(der, true)
+			})
 	}
 	return &b.Roots, nil
 }
@@ -227,15 +229,15 @@ func (h *winHost) judge(now time.Time) (*winJudge, error) {
 	return j, nil
 }
 
-// refuse says why Windows does not trust cert for TLS without a condition,
+// refuse says why Windows does not trust der for TLS without a condition,
 // or "". One that Windows' list has no entry for is refused when mustKnow is
 // set.
-func (j *winJudge) refuse(cert *x509.Certificate, mustKnow bool) string {
-	sums, err := j.hashes(cert.Raw)
+func (j *winJudge) refuse(der []byte, mustKnow bool) string {
+	sums, err := j.hashes(der)
 	if err != nil {
 		return "whether Windows disallows it cannot be told: " + err.Error()
 	}
-	id := thumbprint(cert.Raw)
+	id := thumbprint(der)
 	bad := j.distrusted[id]
 	for _, sum := range sums {
 		bad = bad || j.disallowed[hex.EncodeToString(sum)]

@@ -51,7 +51,10 @@ warden build <context>:
            upstream CA path (WARDEN_UPSTREAM_CA_CERTS, else [relay]
            upstream_ca_certs), read once, before any driver work; each
            skip and each path's count logged; a path that is missing,
-           unreadable or gives none is an error
+           unreadable or gives none is an error. A malformed certificate,
+           here or below, is what malformed_ca_certs says: an error that
+           names each ("refuse", the default), left out with a line
+           ("skip"), or sent as it is ("allow")
     req.HostRoots := unless system_ca_bundle is false, the host's CA
            certificates that it trusts for TLS (driver/hostroots), read
            before anything is created; none is an error. Where Windows
@@ -141,7 +144,8 @@ StartSession(cfg):
 
 ClaimRelay(addr, token, link, oldRelayFix):
     write <output>/upstream-roots.pem: the CA certificates sent below, each
-        under a comment, and the host's that are not sent, with the reason
+        under a comment, and the host's and the malformed that are not
+        sent, with the reason
     tunnel := POST addr/v1/tunnel           # host dials the relay, never the reverse
     serve collector over tunnel (HTTP/2)
     identity := POST addr/v1/claim {collector URL = the tunnel, token, capture mode,

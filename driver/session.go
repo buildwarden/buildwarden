@@ -23,6 +23,7 @@ import (
 
 	"github.com/buildwarden/buildwarden/bootstrap"
 	"github.com/buildwarden/buildwarden/collector"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 	"github.com/buildwarden/buildwarden/driver/script"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
@@ -312,7 +313,12 @@ const (
 // the lines its caller prints: every block and file that was skipped, with
 // the reason, and one line per configured path with its counts.
 type CAReport struct {
-	lines []caLine
+	// LeftOut is the malformed certificates that are not sent. Each has its
+	// line too.
+	LeftOut []hostroots.LeftOut
+
+	lines     []caLine
+	malformed hostroots.Malformed
 }
 
 type caLine struct {
@@ -352,7 +358,10 @@ func (r *CAReport) add(detail bool, format string, args ...any) {
 // What is not a valid PEM certificate is skipped, not refused, and the
 // report has a line for each skip: the run goes on with the certificates the
 // path does give. That is a continuation on failure, allowed because it is
-// said on every run (GLOBAL-10, GLOBAL-11). A configured path that does not
+// said on every run (GLOBAL-10, GLOBAL-11). What is done with a certificate
+// that is malformed, one that does not parse among them, is malformed's to
+// say: with RefuseMalformed the error, once every path is read, is a
+// *hostroots.MalformedError that names each. A configured path that does not
 // exist, cannot be read or gives no certificate at all is an error; the
 // paths are taken in order and the first error stops. The report is returned
 // with the error and holds the lines up to it.
@@ -365,8 +374,9 @@ func (r *CAReport) add(detail bool, format string, args ...any) {
 //
 // Every string in a line or an error that is not warden's own is escaped
 // (EscapeOutside): each can come from the repository being built.
-func LoadUpstreamCAs(paths []string, source string) ([]byte, *CAReport, error) {
-	report := &CAReport{}
+func LoadUpstreamCAs(paths []string, source string,
+	malformed hostroots.Malformed) ([]byte, *CAReport, error) {
+	report := &CAReport{malformed: malformed}
 	var certs []byte
 	for _, p := range paths {
 		got, err := report.loadPath(p, source)
@@ -375,7 +385,16 @@ func LoadUpstreamCAs(paths []string, source string) ([]byte, *CAReport, error) {
 		}
 		certs = append(certs, got...)
 	}
+	if report.refuses() {
+		return nil, report, &hostroots.MalformedError{Certs: report.LeftOut}
+	}
 	return certs, report, nil
+}
+
+// refuses reports whether what has been read so far has a malformed
+// certificate that stops the build.
+func (r *CAReport) refuses() bool {
+	return r.malformed == hostroots.RefuseMalformed && len(r.LeftOut) > 0
 }
 
 // loadPath reads one configured path.
@@ -411,9 +430,12 @@ func (r *CAReport) loadPath(p, source string) ([]byte, error) {
 	if err != nil {
 		return nil, unreadableCAPath(shown, source, err)
 	}
-	file := scanCAFile(data)
-	r.blockLines(shown, file)
+	file := scanCAFile(data, r.malformed)
+	r.blockLines(name, file)
 	if file.certs == 0 {
+		if r.refuses() {
+			return nil, nil // the error to give is that one
+		}
 		fix := noCertFix
 		if file.der {
 			fix = "convert it to PEM (" + derToPEM + ") and name the result, " +
@@ -439,7 +461,7 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 	var sent, gave, skipped, other int
 	for _, e := range entries {
 		entry := EscapeOutside(filepath.Join(name, e.Name()))
-		file, why := readCAEntry(p, e)
+		file, why := r.readCAEntry(p, e)
 		switch {
 		case why.notRead != "":
 			other++
@@ -449,14 +471,14 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 			r.add(false, "upstream CA %s: skipped: %s", entry, why.skipped)
 		case file.certs == 0:
 			skipped++
-			r.blockLines(entry, file)
+			r.blockLines(filepath.Join(name, e.Name()), file)
 			r.add(false, "upstream CA %s: skipped: %s", entry,
 				file.nothing("", "", "it holds "))
 		default:
 			gave++
 			sent += file.certs
 			certs = append(certs, file.pem...)
-			r.blockLines(entry, file)
+			r.blockLines(filepath.Join(name, e.Name()), file)
 			r.add(true, "upstream CA %s: %s", entry, file.toSend())
 		}
 	}
@@ -464,6 +486,9 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 		counted(skipped, "file skipped", "files skipped"),
 		counted(other, "other entry not read", "other entries not read"))
 	if sent == 0 {
+		if r.refuses() {
+			return nil, nil // the error to give is that one
+		}
 		if gave+skipped == 0 {
 			notSent = "it holds no .pem, .crt or .cer file"
 		}
@@ -491,7 +516,7 @@ type caEntryNote struct {
 // readCAEntry reads one entry of the CA directory dir when it is one of the
 // directory's CA files: its name ends in .pem, .crt or .cer, in any letter
 // case, and it is a regular file or a link to one.
-func readCAEntry(dir string, e fs.DirEntry) (caFile, caEntryNote) {
+func (r *CAReport) readCAEntry(dir string, e fs.DirEntry) (caFile, caEntryNote) {
 	const aDirectory = "a directory"
 	if e.IsDir() {
 		return caFile{}, caEntryNote{notRead: aDirectory}
@@ -519,7 +544,7 @@ func readCAEntry(dir string, e fs.DirEntry) (caFile, caEntryNote) {
 	if err != nil {
 		return caFile{}, caEntryNote{skipped: "cannot be read (" + osReason(err) + ")"}
 	}
-	return scanCAFile(data), caEntryNote{}
+	return scanCAFile(data, r.malformed), caEntryNote{}
 }
 
 func unreadableCAPath(shown, source string, err error) error {
@@ -539,7 +564,10 @@ type caFile struct {
 	certs  int
 	blocks int       // its PEM blocks, sent or not
 	skips  []caBlock // the blocks that are not sent
-	der    bool      // no PEM block, and the whole file is one DER certificate
+	// leftOut is the malformed certificates among those, each without the
+	// file's name.
+	leftOut []hostroots.LeftOut
+	der     bool // no PEM block, and the whole file is one DER certificate
 }
 
 // caBlock is a block that is not sent: its number in the file, from 1, and
@@ -573,8 +601,13 @@ func (f caFile) nothing(beforeDER, beforeNoBlock, beforeBlocks string) string {
 		" and none is a certificate that can be sent"
 }
 
-// blockLines adds the line of each block of file that is not sent.
-func (r *CAReport) blockLines(shown string, file caFile) {
+// blockLines adds the line of each block that is not sent of the file name.
+func (r *CAReport) blockLines(name string, file caFile) {
+	for _, l := range file.leftOut {
+		l.From = name
+		r.LeftOut = append(r.LeftOut, l)
+	}
+	shown := EscapeOutside(name)
 	for _, b := range file.skips {
 		if b.warning {
 			r.add(false, "warning: upstream CA %s: %s", shown, b.text)
@@ -599,9 +632,9 @@ var (
 // and returns the next whole one: every BEGIN line is accounted for. A block
 // is whole when that decoder decodes it, and is sent when it is a
 // CERTIFICATE without PEM headers that parses, which are the conditions of
-// the relay's trust pool (x509.CertPool.AppendCertsFromPEM); so the
-// certificates sent are the ones the relay would take from the file.
-func scanCAFile(data []byte) caFile {
+// the Go relay's trust pool (x509.CertPool.AppendCertsFromPEM), and is not
+// malformed, or malformed says to send it all the same.
+func scanCAFile(data []byte, malformed hostroots.Malformed) caFile {
 	var f caFile
 	for _, segment := range pemSegments(data) {
 		f.blocks++
@@ -637,9 +670,18 @@ func scanCAFile(data []byte) caFile {
 			skip(false, "skipped: a CERTIFICATE block with PEM headers, which "+
 				"the relay's trust pool does not take")
 		default:
-			if _, err := x509.ParseCertificate(block.Bytes); err != nil {
-				skip(false, "skipped: a CERTIFICATE that does not parse (%s)",
-					EscapeOutside(err.Error()))
+			cert, why := hostroots.ParseRoot(block.Bytes)
+			if why != "" && (cert == nil || malformed != hostroots.AllowMalformed) {
+				place := fmt.Sprintf("block %d there", f.blocks)
+				f.leftOut = append(f.leftOut, hostroots.LeftOut{Cert: cert,
+					Name:   hostroots.UnparsedName(block.Bytes, place),
+					Reason: why})
+				verb := "skipped"
+				if malformed == hostroots.RefuseMalformed {
+					verb = "refused"
+				}
+				skip(false, "%s: a malformed CERTIFICATE (%s)", verb,
+					EscapeOutside(why))
 				continue
 			}
 			f.certs++

@@ -270,39 +270,36 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 
 	// Read here, before the output directory, the work directory or the
 	// relay exists; the claim sends what was read.
-	upstreamCAs, caSource, err := resolveUpstreamCAs(cfg, log.Info)
-	if err != nil {
-		return nil, err
-	}
-	hostRoots, err := resolveHostRoots(cfg, cfg.Output.Verbose, log.Info)
+	cas, err := resolveCAs(cfg, log.Info)
 	if err != nil {
 		return nil, err
 	}
 
 	return &driver.BuildRequest{
-		Script:           script,
-		ContextDir:       contextDir,
-		Image:            flagImage,
-		GuestOS:          flagGuestOS,
-		Containerfile:    dockerfile,
-		OutputDir:        resolveOutputDir(cfg),
-		CaptureMode:      capture,
-		Compress:         resolveCompress(cfg),
-		Quiet:            flagQuiet,
-		Timeout:          timeout,
-		CPUs:             vmFlagOr(flagCPUs, cfg.VM.CPUs, isVM),
-		MemoryMB:         vmFlagOr(flagMemoryMB, cfg.VM.MemoryMB, isVM),
-		KeepVMs:          flagKeepVMs,
-		BuildLink:        link,
-		DNS:              dns,
-		TempDir:          tempDir,
-		UpstreamCACerts:  upstreamCAs,
-		UpstreamCASource: caSource,
-		HostRoots:        hostRoots,
-		UpstreamSystemCA: resolveSystemCA(cfg),
-		Stdin:            os.Stdin,
-		Stdout:           os.Stdout,
-		Stderr:           os.Stderr,
+		Script:            script,
+		ContextDir:        contextDir,
+		Image:             flagImage,
+		GuestOS:           flagGuestOS,
+		Containerfile:     dockerfile,
+		OutputDir:         resolveOutputDir(cfg),
+		CaptureMode:       capture,
+		Compress:          resolveCompress(cfg),
+		Quiet:             flagQuiet,
+		Timeout:           timeout,
+		CPUs:              vmFlagOr(flagCPUs, cfg.VM.CPUs, isVM),
+		MemoryMB:          vmFlagOr(flagMemoryMB, cfg.VM.MemoryMB, isVM),
+		KeepVMs:           flagKeepVMs,
+		BuildLink:         link,
+		DNS:               dns,
+		TempDir:           tempDir,
+		UpstreamCACerts:   cas.upstream,
+		UpstreamCASource:  cas.source,
+		UpstreamCALeftOut: cas.leftOut,
+		HostRoots:         cas.host,
+		UpstreamSystemCA:  resolveSystemCA(cfg),
+		Stdin:             os.Stdin,
+		Stdout:            os.Stdout,
+		Stderr:            os.Stderr,
 	}, nil
 }
 

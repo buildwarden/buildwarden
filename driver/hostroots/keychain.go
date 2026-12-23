@@ -52,8 +52,8 @@ func readKeychains(run securityTool, now time.Time) (*Roots, error) {
 	if err != nil {
 		return nil, err
 	}
-	b.addPEM(system, "macOS's system roots", func(c *x509.Certificate) string {
-		if trustFor(c, user, admin) == trustDenied {
+	b.addPEM(system, "macOS's system roots", func(der []byte, c *x509.Certificate) string {
+		if trustFor(der, c, user, admin) == trustDenied {
 			return "its trust was removed in the keychain"
 		}
 		return ""
@@ -72,8 +72,8 @@ func readKeychains(run securityTool, now time.Time) (*Roots, error) {
 		}
 		name := fmt.Sprintf("certificate %d there", i+1)
 		b.add(der, "the keychain's own certificates", name,
-			func(c *x509.Certificate) string {
-				if trustFor(c, user, admin) != trustGiven {
+			func(der []byte, c *x509.Certificate) string {
+				if trustFor(der, c, user, admin) != trustGiven {
 					return "its trust settings do not allow it for TLS " +
 						"without a condition"
 				}
@@ -102,12 +102,14 @@ const (
 // them.
 type trustSettings map[string][]map[string]any
 
-// trustFor is what the user's and the administrator's settings say of c for
-// TLS. A denial in either stands; else the user's settings take the place of
-// the administrator's, as they do in macOS.
-func trustFor(c *x509.Certificate, user, admin trustSettings) trust {
-	id := thumbprint(c.Raw)
-	selfIssued := bytes.Equal(c.RawIssuer, c.RawSubject)
+// trustFor is what the user's and the administrator's settings say of a
+// certificate for TLS; c is nil for one that does not parse, which is taken as
+// self-issued, so that only a setting leaves it out for its trust. A denial in
+// either stands; else the user's settings take the place of the
+// administrator's, as they do in macOS.
+func trustFor(der []byte, c *x509.Certificate, user, admin trustSettings) trust {
+	id := thumbprint(der)
+	selfIssued := c == nil || bytes.Equal(c.RawIssuer, c.RawSubject)
 	u, a := tlsTrust(user, id, selfIssued), tlsTrust(admin, id, selfIssued)
 	switch {
 	case u == trustDenied || a == trustDenied:

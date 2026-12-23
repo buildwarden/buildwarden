@@ -25,8 +25,10 @@ func TestLiveRead(t *testing.T) {
 	var first *Roots
 	for _, run := range []string{"first", "second"} {
 		start := time.Now()
-		r, err := Read(cache, WarnUnchecked)
+		r, err := Read(cache, WarnUnchecked, RefuseMalformed)
 		if err != nil {
+			// A malformed root of this host's is named here, and stops the
+			// builds of a host like it unless it is configured not to.
 			t.Fatal(err)
 		}
 		t.Logf("%s read, %v: %s", run, time.Since(start).Round(time.Millisecond), r.Summary())

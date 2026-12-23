@@ -68,7 +68,9 @@ func TestUpstreamRootsFile(t *testing.T) {
 	}{
 		{"the host's", BuildRequest{UpstreamSystemCA: true, HostRoots: host}, []string{hostPEM}},
 		{"both", BuildRequest{UpstreamSystemCA: true, HostRoots: host,
-			UpstreamCACerts: mine.pem, UpstreamCASource: CAFromConfig},
+			UpstreamCACerts: mine.pem, UpstreamCASource: CAFromConfig,
+			UpstreamCALeftOut: []hostroots.LeftOut{{Name: "block 2 there",
+				From: "/corp.pem", Reason: "it is malformed"}}},
 			[]string{hostPEM, string(mine.pem)}},
 		{"the configured", BuildRequest{UpstreamCACerts: mine.pem, UpstreamCASource: CAFromEnv},
 			[]string{string(mine.pem)}},
@@ -109,13 +111,16 @@ func TestUpstreamRootsFile(t *testing.T) {
 				t.Errorf("the file's PEM text is\n%s", &plain)
 			}
 			for line, want := range map[string]bool{
-				"# None: the relay was given no CA certificate.\n":                                       len(claim) == 0,
-				"#\n# warning: a list is not there\n":                                                    tc.req.HostRoots != nil,
-				"# From: the bundle\n":                                                                   tc.req.HostRoots != nil,
-				"# From: " + tc.req.UpstreamCASource + "\n":                                              tc.req.UpstreamCASource != "",
-				"# 2 of the host's CA certificates were not sent:\n":                                     tc.req.HostRoots != nil,
-				"# Subject: CN=host withdrawn\\nroot\n":                                                  tc.req.HostRoots != nil,
-				"# From: the store\n# Left out: Windows disallows it\n":                                  tc.req.HostRoots != nil,
+				"# None: the relay was given no CA certificate.\n":      len(claim) == 0,
+				"#\n# warning: a list is not there\n":                   tc.req.HostRoots != nil,
+				"# From: the bundle\n":                                  tc.req.HostRoots != nil,
+				"# From: " + tc.req.UpstreamCASource + "\n":             tc.req.UpstreamCASource != "",
+				"# 2 of the host's CA certificates were not sent:\n":    tc.req.HostRoots != nil,
+				"# Subject: CN=host withdrawn\\nroot\n":                 tc.req.HostRoots != nil,
+				"# From: the store\n# Left out: Windows disallows it\n": tc.req.HostRoots != nil,
+				"# 1 of the configured CA certificates were not sent:\n#\n" +
+					"# Certificate: block 2 there\n# From: /corp.pem\n" +
+					"# Left out: it is malformed\n": tc.req.UpstreamCALeftOut != nil,
 				"# Certificate: certificate 4 there\n# From: the store\n# Left out: it does not parse\n": tc.req.HostRoots != nil,
 			} {
 				if strings.Contains(string(text), line) != want {

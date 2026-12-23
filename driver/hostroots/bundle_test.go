@@ -26,6 +26,11 @@ func TestReadBundlesPlaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// What does not parse is malformed, which is not the reading's to judge
+	// (TestMalformedSetting); skipped here, it is left out as it always was.
+	if err := r.settle(SkipMalformed); err != nil {
+		t.Fatal(err)
+	}
 	wantSent(t, r, "a")
 	wantLeftOut(t, r, "old", "it has expired")
 	wantLeftOut(t, r, "early", "it is not valid yet")

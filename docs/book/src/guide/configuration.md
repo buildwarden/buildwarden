@@ -158,6 +158,10 @@ system_ca_unchecked = "warn" # Windows without one of its lists to check its roo
                            #   against: "warn" sends them and says so on every
                            #   build, "stop" refuses the build (see The host's CA
                            #   certificates). No flag, no variable
+malformed_ca_certs = "refuse" # A malformed CA certificate, the host's or a listed one:
+                           #   "refuse" stops the build, "skip" leaves it out and
+                           #   says so, "allow" sends it as it is (see Malformed CA
+                           #   certificates). No flag, no variable
 
 [vm]                       # Defaults for the VM-driver flags; a flag always wins
 cpus = 0                   # Build VM vCPUs (0 = per-driver default; vz, qemu,
@@ -346,12 +350,16 @@ system, those that the relay would take for more than they are:
 - one that may not sign other certificates, such as a development server's own
   certificate: its basic constraints say that it is not a CA or are not there,
   or its key usage leaves out signing certificates. A self-issued certificate
-  of X.509 version 1, which cannot say so, is sent;
-- one with a critical extension that `warden` does not know.
+  of X.509 version 1, a version that has no extensions to say so in, is sent;
+- one with a critical extension that `warden` does not fully read, such as
+  name constraints on the name of a directory.
 
 To trust one of these all the same, list it in `upstream_ca_certs`. A root's
-name constraints are sent with it and hold in the relay; a limit it sets on the
-length of a chain does not. Each build saves what was sent, and what was left
+other name constraints are sent with it and hold in the relay; a limit it sets
+on the length of a chain does not, and neither do Microsoft's application
+policies, which Windows reads as it does extended key usages. A certificate that
+would be sent and is malformed stops the build, unless it is configured not to
+([Malformed CA certificates](#malformed-ca-certificates)). Each build saves what was sent, and what was left
 out and why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its
 output.
 
@@ -425,6 +433,42 @@ where, and how many were left out:
 [warden] host CA certificates: 142 to send (142 from /etc/ssl/certs/ca-certificates.crt); 4 left out
 ```
 
+## Malformed CA certificates
+
+A relay refuses a build's whole list of CA certificates for one that it cannot
+take. So `warden` looks at each before anything is created, the host's that
+would be sent and those of `upstream_ca_certs` alike, and
+`[relay] malformed_ca_certs` decides what happens with one that is malformed:
+
+- `"refuse"`, the default, stops the build, and `warden shell` too. The error
+  names every such certificate, where it was read and what is wrong with it.
+  `warden doctor` reports it as `BLOCKED`;
+- `"skip"` leaves it out. A line on every build says so, and
+  [`upstream-roots.pem`](output.md#upstream-rootspem) has the reason;
+- `"allow"` sends it as it is, and the relay can then refuse the build. One
+  that does not parse is left out as with `"skip"`, since `warden` cannot tell
+  what it is. What a version 1 certificate says in extensions is not read.
+
+Any other value, the empty string included, is an error that names the file and
+the key. With no certificate to send, the setting is not read.
+
+Malformed is:
+
+- a certificate that does not parse. Go's parser, which `warden` uses, is
+  stricter than some: it takes no negative serial number, which the old public
+  root `EC-ACC` has;
+- one of X.509 version 1 that has extensions, or its version written out, and
+  any of version 2;
+- one with an `issuerUniqueID` or a `subjectUniqueID`;
+- one with bytes left over: after its signature, its extensions or the value of
+  one, or a signature that is not a whole number of bytes. The value of
+  `basicConstraints`, `extKeyUsage`, `subjectAltName`, `cRLDistributionPoints`
+  and the list of SCTs has to be one value of its type and nothing after it;
+- one of 65,535 bytes or more.
+
+A certificate of the host's that is not sent for another reason, such as one
+that has expired, stops no build.
+
 ## Upstream CA paths
 
 `[relay] upstream_ca_certs`, or `WARDEN_UPSTREAM_CA_CERTS`, which replaces
@@ -445,7 +489,7 @@ directory.
   are not read, and an entry that is not a regular file (a pipe, a socket, a
   device) is not opened.
 
-Every valid PEM certificate found is sent to the relay, and nothing else: no
+Every well-formed PEM certificate found is sent to the relay, and nothing else: no
 private key, no other block, no text between blocks. What is not sent is
 skipped, with a line that says why, and the build goes on with the
 certificates the path does give:
@@ -456,7 +500,9 @@ certificates the path does give:
   `CERTIFICATE` block with PEM headers;
 - a damaged block (its BEGIN line is not complete, it has no END line, its
   END line is for another type, or its body is not base64);
-- a certificate Go's X.509 parser refuses, with the parser's reason;
+- a malformed certificate, with the reason, where `malformed_ca_certs` says to
+  leave it out: by default it stops the build
+  ([Malformed CA certificates](#malformed-ca-certificates));
 - in a directory, a DER-encoded file (convert it with `openssl x509 -inform
   der -in <file> -out <file>.pem`), a file with no PEM block, one whose
   blocks hold no certificate to send, one that cannot be read, and a link to
