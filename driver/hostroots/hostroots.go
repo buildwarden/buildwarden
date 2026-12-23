@@ -8,8 +8,8 @@
 // the host trusts for TLS with no condition is given, and every other
 // certificate is left out with its reason:
 //
-//   - on any host, one that has expired or does not parse, and one that says
-//     itself that it is not for TLS servers or is not a CA (ownLimit);
+//   - on any host, one that has expired, is not valid yet or does not parse,
+//     and one that by its own content is no CA for TLS servers (ownLimit);
 //   - on macOS, a system root whose trust was removed, and a certificate of
 //     the user's or the administrator's that is not trusted for TLS
 //     (keychain.go);
@@ -177,9 +177,12 @@ func (b *builder) add(der []byte, from, name string, refuse func(*x509.Certifica
 		return
 	}
 	reason := ""
-	if b.now.After(cert.NotAfter) {
+	switch {
+	case b.now.After(cert.NotAfter):
 		reason = "it has expired"
-	} else if refuse != nil {
+	case b.now.Before(cert.NotBefore):
+		reason = "it is not valid yet"
+	case refuse != nil:
 		reason = refuse(cert)
 	}
 	if reason == "" {
@@ -192,25 +195,56 @@ func (b *builder) add(der []byte, from, name string, refuse func(*x509.Certifica
 	b.Sent = append(b.Sent, Root{Cert: cert, From: from})
 }
 
-// oidExtKeyUsage is the extended key usage extension.
-var oidExtKeyUsage = asn1.ObjectIdentifier{2, 5, 29, 37}
+// The extensions whose presence is told apart from what they list, which
+// x509.Certificate does not do: one that lists nothing allows nothing.
+var (
+	oidKeyUsage    = asn1.ObjectIdentifier{2, 5, 29, 15}
+	oidExtKeyUsage = asn1.ObjectIdentifier{2, 5, 29, 37}
+)
+
+func hasExtension(cert *x509.Certificate, id asn1.ObjectIdentifier) bool {
+	return slices.ContainsFunc(cert.Extensions, func(e pkix.Extension) bool {
+		return e.Id.Equal(id)
+	})
+}
 
 // ownLimit says why a certificate is no root for TLS servers by what it says
-// of itself, or "". The host holds a chain to that beside its own trust, and a
-// relay does not: it takes any root it is given as able to sign for any site.
-// One that does not say, as none of X.509 version 1 can, is not limited.
+// of itself, or "". The host's verifier holds a root to that beside its own
+// trust, and a relay does not: of a root it keeps the name, the key and the
+// name constraints, and takes it as able to sign for any site within those.
+//
+// Three more things a verifier can refuse a chain for do not keep a root out:
+//
+//   - name constraints, which the relay holds a chain to itself;
+//   - a path length, which the relay does not look at. Public roots have one,
+//     and it limits only how long a chain below the root's own signature is;
+//   - a key or a signature too weak: the relay's TLS refuses such a key, and
+//     no verifier looks at a root's own signature.
 func ownLimit(cert *x509.Certificate) string {
-	limited := slices.ContainsFunc(cert.Extensions, func(e pkix.Extension) bool {
-		return e.Id.Equal(oidExtKeyUsage)
-	})
 	switch {
-	case limited && !slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageServerAuth) &&
+	case hasExtension(cert, oidExtKeyUsage) &&
+		!slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageServerAuth) &&
 		!slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageAny):
 		return "its own extended key usages leave out TLS server authentication"
 	case cert.BasicConstraintsValid && !cert.IsCA:
 		return "its own basic constraints say that it is not a CA"
+	case !cert.BasicConstraintsValid && !isVersion1Root(cert):
+		return "it does not say that it is a CA: it has no basic constraints"
+	case hasExtension(cert, oidKeyUsage) && cert.KeyUsage&x509.KeyUsageCertSign == 0:
+		return "its own key usage leaves out signing certificates"
+	case len(cert.UnhandledCriticalExtensions) > 0:
+		// Critical means: refuse the certificate if this is not understood.
+		return fmt.Sprintf("it has a critical extension that is not known here: %s",
+			cert.UnhandledCriticalExtensions[0])
 	}
 	return ""
+}
+
+// isVersion1Root reports whether cert is a root of X.509 version 1. That
+// version has no extensions, so its roots cannot say that they are one;
+// verifiers take one that is self-issued.
+func isVersion1Root(cert *x509.Certificate) bool {
+	return cert.Version == 1 && bytes.Equal(cert.RawIssuer, cert.RawSubject)
 }
 
 // addPEM takes every certificate of a PEM bundle, by the rule of Go's

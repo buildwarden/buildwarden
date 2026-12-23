@@ -1,6 +1,7 @@
 package hostroots
 
 import (
+	"crypto/x509"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,14 +9,17 @@ import (
 	"testing"
 )
 
-// The first bundle that exists is read and no other; the expired and what
-// does not parse are left out, and each certificate is sent once.
+// The first bundle that exists is read and no other; the expired, what
+// is not valid yet and what does not parse are left out, and each certificate is sent once.
 func TestReadBundlesPlaces(t *testing.T) {
 	dir := t.TempDir()
 	a, b := encodePEM(newRoot(t, "a")), encodePEM(newRoot(t, "b"))
 	old := encodePEM(newCert(t, "old", "old", testNow.AddDate(0, 0, -1)))
+	early := encodePEM(newRootWith(t, "early", func(c *x509.Certificate) {
+		c.NotBefore = testNow.AddDate(0, 0, 1)
+	}))
 	first := writeFile(t, dir, "first.crt",
-		slices.Concat([]byte("# a comment\n"), a, old, a, encodePEM([]byte("junk"))))
+		slices.Concat([]byte("# a comment\n"), a, old, early, a, encodePEM([]byte("junk"))))
 	second := writeFile(t, dir, "second.crt", b)
 	none := func(string) string { return "" }
 	r, err := readBundles(none, []string{filepath.Join(dir, "absent"), first, second}, testNow)
@@ -24,11 +28,12 @@ func TestReadBundlesPlaces(t *testing.T) {
 	}
 	wantSent(t, r, "a")
 	wantLeftOut(t, r, "old", "it has expired")
-	if len(r.LeftOut) != 2 || r.LeftOut[1].Name != "certificate 4 there" ||
-		r.LeftOut[1].Cert != nil {
+	wantLeftOut(t, r, "early", "it is not valid yet")
+	if len(r.LeftOut) != 3 || r.LeftOut[2].Name != "certificate 5 there" ||
+		r.LeftOut[2].Cert != nil {
 		t.Errorf("left out %s", leftOut(r))
 	}
-	if want := "host CA certificates: 1 to send (1 from " + first + "); 2 left out"; r.Summary() != want {
+	if want := "host CA certificates: 1 to send (1 from " + first + "); 3 left out"; r.Summary() != want {
 		t.Errorf("%q, want %q", r.Summary(), want)
 	}
 	if string(r.PEM()) != string(a) {

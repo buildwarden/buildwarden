@@ -50,6 +50,12 @@ func TestLiveRead(t *testing.T) {
 	for why, n := range reasons {
 		t.Logf("left out, %d: %s", n, why)
 	}
+	// By name: a widely used root among these would mean a wrong rule.
+	for _, l := range first.LeftOut {
+		if l.Cert != nil && time.Now().Before(l.Cert.NotAfter) && ownLimit(l.Cert) != "" {
+			t.Logf("left out by its own content: %s: %s", l.Cert.Subject, ownLimit(l.Cert))
+		}
+	}
 	// Every public list of roots has more than this; fewer means that a
 	// part of it was not read.
 	if len(first.Sent) < 50 {

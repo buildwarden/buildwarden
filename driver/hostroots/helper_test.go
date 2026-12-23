@@ -22,7 +22,7 @@ func newRoot(t *testing.T, name string) []byte {
 	return newCert(t, name, name, testNow.AddDate(10, 0, 0))
 }
 
-// newCert is a certificate for name whose issuer is another name when that
+// newCert is a CA's certificate for name whose issuer is another name when that
 // differs. Who signed it is not looked at by anything here.
 func newCert(t *testing.T, name, issuer string, until time.Time) []byte {
 	t.Helper()
@@ -32,7 +32,8 @@ func newCert(t *testing.T, name, issuer string, until time.Time) []byte {
 	}
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1),
 		Subject:   pkix.Name{CommonName: name},
-		NotBefore: testNow.AddDate(-1, 0, 0), NotAfter: until}
+		NotBefore: testNow.AddDate(-1, 0, 0), NotAfter: until,
+		BasicConstraintsValid: true, IsCA: true}
 	parent := &x509.Certificate{Subject: pkix.Name{CommonName: issuer}}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, key)
 	if err != nil {
@@ -50,7 +51,8 @@ func newRootWith(t *testing.T, name string, edit func(*x509.Certificate)) []byte
 	}
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1),
 		Subject:   pkix.Name{CommonName: name},
-		NotBefore: testNow.AddDate(-1, 0, 0), NotAfter: testNow.AddDate(10, 0, 0)}
+		NotBefore: testNow.AddDate(-1, 0, 0), NotAfter: testNow.AddDate(10, 0, 0),
+		BasicConstraintsValid: true, IsCA: true}
 	edit(tmpl)
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {

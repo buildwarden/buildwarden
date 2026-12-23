@@ -211,9 +211,11 @@ func narrowed(c map[string]any) bool {
 
 // security reports a domain that has no trust settings as an empty list or as
 // an export that failed: exportCall, then the message of the status errNoTrustSettings
-// (errSecNoTrustSettings). It does the same, with another message, for a
-// record that is there and is damaged or cannot be read, so the message is
-// what tells the two apart.
+// (errSecNoTrustSettings). An export can also fail for another reason, with
+// another message, and that stops the build. A damaged record is not always
+// such a failure: macOS 26 gives an empty list for one that holds junk and
+// errNoTrustSettings for an empty file. Both read as no settings here. The
+// export is macOS's own reading of the record, so no more is known of it.
 const (
 	exportCall         = "SecTrustSettingsCreateExternalRepresentation"
 	errNoTrustSettings = "-25263"

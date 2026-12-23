@@ -337,14 +337,23 @@ The relay makes the build's HTTPS connections, and trusts for them the CA
 certificates of the host that runs `warden`: what this machine trusts, a
 company proxy's CA included, the build's upstream connections trust. They are
 read on each build, before anything is created, and sent to the relay when it
-is claimed, with those of [Upstream CA paths](#upstream-ca-paths). Expired
-ones are left out, and so are, on every system, two kinds that the relay would
-take for more than they are: one whose own extended key usages leave out TLS
-server authentication, such as a code-signing certificate, and one whose basic
-constraints say that it is not a CA, such as a development server's own
-certificate. To trust one of these all the same, list it in
-`upstream_ca_certs`. Each build saves what was sent, and what was left out and
-why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
+is claimed, with those of [Upstream CA paths](#upstream-ca-paths).
+Those that have expired or are not valid yet are left out. So are, on every
+system, those that the relay would take for more than they are:
+
+- one whose extended key usages leave out TLS server authentication, such as a
+  code-signing certificate;
+- one that may not sign other certificates, such as a development server's own
+  certificate: its basic constraints say that it is not a CA or are not there,
+  or its key usage leaves out signing certificates. A self-issued certificate
+  of X.509 version 1, which cannot say so, is sent;
+- one with a critical extension that `warden` does not know.
+
+To trust one of these all the same, list it in `upstream_ca_certs`. A root's
+name constraints are sent with it and hold in the relay; a limit it sets on the
+length of a chain does not. Each build saves what was sent, and what was left
+out and why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its
+output.
 
 - **Linux**: the first of the bundles that Go programs look for, such as
   `/etc/ssl/certs/ca-certificates.crt`. Where `SSL_CERT_FILE` or
@@ -354,8 +363,9 @@ why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
   administrator that their trust settings in the keychain allow for TLS. A
   root set to "never trust", for everything or for TLS, is left out, and so
   is one of your own that is trusted only for TLS clients, or only for one
-  host or one program, which a relay cannot be told. Trust settings that are
-  there and cannot be read stop the build.
+  host or one program, which a relay cannot be told. Trust settings that
+  macOS's `security` command fails to read stop the build. For some damaged
+  settings macOS answers that there are none, and they then count as none.
 - **Windows**: the installed roots (the user's `ROOT` store, which includes
   the machine's) and the rest of the list Windows trusts. Windows installs
   many of its roots only when a program first needs one, so `certutil`
