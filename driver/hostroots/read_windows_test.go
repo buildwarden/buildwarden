@@ -12,8 +12,8 @@ import (
 
 // What this Windows really holds is what the rules were written for: its two
 // lists parse, and the two hashes Windows gives of a certificate are of the
-// lengths its list of the disallowed has. The time of
-// certutil's first run is printed.
+// lengths its list of the disallowed has. The time of certutil's first run
+// is printed.
 func TestLiveWindowsLists(t *testing.T) {
 	needLive(t)
 	h, err := readWinHost()
@@ -89,12 +89,35 @@ func TestLiveWindowsLists(t *testing.T) {
 
 // Windows' own verdict on each certificate that is sent, for a TLS server:
 // it neither distrusts one nor finds one not valid for that use. This holds
-// the rules, and what the lists were read as, to Windows itself.
+// the rules, and what the lists were read as, to Windows itself. GitHub's
+// runners turn Windows' own updating off and have the whole list installed,
+// so the full list is also read alone, as a host with neither reads it.
 func TestLiveWindowsAgrees(t *testing.T) {
 	needLive(t)
-	r, err := Read(t.TempDir())
+	h, err := readWinHost()
 	if err != nil {
 		t.Fatal(err)
+	}
+	t.Run("as this host is", func(t *testing.T) { windowsAgrees(t, h) })
+	h.store, h.updatesOff = nil, false
+	t.Run("the full list alone", func(t *testing.T) { windowsAgrees(t, h) })
+}
+
+func windowsAgrees(t *testing.T, h *winHost) {
+	t.Helper()
+	cache := t.TempDir()
+	var r *Roots
+	for range 2 { // the second from the cache
+		start := time.Now()
+		var err error
+		if r, err = h.roots(cache, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%v: %s; warnings %q", time.Since(start).Round(time.Millisecond),
+			r.Summary(), r.Warnings)
+	}
+	if len(r.Sent) == 0 || len(r.Warnings) != 0 {
+		t.Error("the certificates could not be read")
 	}
 	const refused = windows.CERT_TRUST_IS_EXPLICIT_DISTRUST |
 		windows.CERT_TRUST_IS_NOT_VALID_FOR_USAGE
