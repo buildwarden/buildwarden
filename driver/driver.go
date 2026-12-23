@@ -83,6 +83,11 @@ type BuildRequest struct {
 	// selection) before claiming the relay, which takes it as upstream_dns.
 	// Empty sends no field (the container driver and cmd/collector).
 	DNS []netip.Addr
+	// UpstreamAllow is the private addresses and networks the build may reach
+	// through the relay, each as configured ([vm] upstream_allow, cmd/collector's
+	// -upstream-allow) and already checked (relaycfg.CheckUpstreamAllow). Only
+	// the Session reads it, for the claim; empty sends no field.
+	UpstreamAllow []string
 	// Env is extra environment variables for the build.
 	Env map[string]string
 	// Stdin/Stdout/Stderr for build output.

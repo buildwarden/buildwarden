@@ -66,7 +66,8 @@ whatever its name; the `config:` line gives its path.
 With no file named, `cd repo && warden build` reads the repository's
 `warden.toml`, and that file decides how the repository is measured: the
 driver, the container runtime among finch, podman and docker, the relay
-image, the relay's extra trust roots, whether payloads are captured, where
+image, the relay's extra trust roots, the private addresses the build may
+reach through a relay VM, whether payloads are captured, where
 the output and work directories go, and, with `--driver hyperv`, a base image
 that later builds of every project boot. The `config:` line says the file was
 read; it does not stop it. On a machine that builds repositories it does not
@@ -162,6 +163,9 @@ build_link = "100.127.255.252/30" # advanced: the relay-to-build link, a /30 (ev
                            #   driver; see Advanced options; --build-link wins)
 dns = ["10.20.0.53"]       # the relay's upstream DNS servers, in order, used exclusively
                            #   (every VM driver; unset: the host's; see Advanced options)
+upstream_allow = ["10.20.0.80", "192.168.7.0/24"]
+                           # private addresses builds may reach through the relay (every
+                           #   VM driver; unset: none; see Advanced options)
 
 [output]
 color = "auto"             # Color mode: auto, always, never
@@ -494,6 +498,64 @@ loopback server for the VM drivers whose relay is a VM, one inside the build
 link, and so on), naming it, rather than drop it. The container driver
 ignores `[vm]` and its relay uses its container's resolvers. `warden doctor`
 prints the resolvers and where they came from.
+
+### Private addresses a build may reach (`[vm] upstream_allow`)
+
+A relay VM refuses a build's connections to private and local addresses: the
+machine it runs on, its LAN, and a cloud's metadata service. This key lists
+the exceptions, such as an internal registry or mirror:
+
+```toml
+[vm]
+upstream_allow = ["10.20.0.80", "192.168.7.0/24"]
+```
+
+**No driver's relay takes this key yet.** The relay that refuses these
+addresses is the one in
+[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
+which each VM driver adopts in its own release. Until a driver has, its relay
+VM refuses none of them, and a build that sets the key stops:
+
+```
+[warden] ERROR: this driver's relay does not take [vm] upstream_allow (<the relay's reply>)
+  To fix: remove [vm] upstream_allow from warden.toml for builds with this driver
+```
+
+- **What is refused** without an entry: loopback, `0.0.0.0`, the private
+  ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and IPv6's
+  `fc00::/7`), link-local addresses, and the metadata addresses
+  `169.254.169.254` and `100.100.100.200`. A name is refused when any address
+  it resolves to is. The build gets `502 upstream unreachable`, and the
+  relay's log says why.
+- **An entry** is an IPv4 address or network inside `10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16` or `169.254.0.0/16`, or
+  `100.100.100.200`. It opens every port. A public address needs no entry, and
+  is refused as one; so are loopback and a name.
+- **List the mirror's own address, not its network.** The network can hold
+  the machine that runs the build too: qemu's `10.0.2.2`, or a Mac at
+  `192.168.64.1`, whose every service the build could then reach.
+- **The build link stays refused**, also inside a network you list. An entry
+  inside it stops `build`, `shell` and `doctor`.
+- **The relay's own connections need no entry**: it reaches the resolvers of
+  `[vm] dns` wherever they are.
+
+The key has no flag or environment variable. An empty list, like none, is no
+exceptions. `build`, `shell` and `doctor` check the entries with a VM driver,
+before anything is created:
+
+```
+[warden] ERROR: [vm] upstream_allow in warden.toml: "10.20.0.80/24" is not a network address (did you mean 10.20.0.0/24?)
+  To fix: list private IPv4 addresses or networks, e.g. upstream_allow = ["10.20.0.80"], or remove it
+```
+
+Each build with exceptions says so, and `warden doctor` prints the same line:
+
+```
+[warden] Builds may reach 10.20.0.80, 192.168.7.0/24 through the relay ([vm] upstream_allow in warden.toml)
+```
+
+The container driver ignores the key: its relay refuses none of these
+addresses itself.
 
 ## The container runtime
 

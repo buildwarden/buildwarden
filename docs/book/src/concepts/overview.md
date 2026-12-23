@@ -56,6 +56,9 @@ warden build <context>:
                 [vm] build_link (checked as the file loads), else
                 100.127.255.252/30, disjoint from BuildWarden's own ranges;
                 req.DNS := [vm] dns (checked as the file loads), else none
+                req.UpstreamAllow := [vm] upstream_allow (checked here,
+                against the build link too), printed when there is one,
+                else none
     probe `driver run`                      # the driver reads and checks its
                                             # own flags and keys, then the
                                             # guest asked for against the ones
@@ -141,8 +144,12 @@ ClaimRelay(addr, token, link, oldRelayFix):
                                     the upstream CA certificates of the request,
                                     environment record,
                                     build_link {prefix, relay, guest} when given,
-                                    upstream_dns = req.DNS when given}
-        a relay that refuses any field as unknown (it predates build_link or
+                                    upstream_dns = req.DNS when given,
+                                    upstream_allow = req.UpstreamAllow when given}
+        a relay that refuses upstream_allow as unknown (it does not refuse
+        private addresses): a fix that removes the setting, and no second
+        claim without it
+        a relay that refuses any other field as unknown (it predates build_link or
         upstream_dns): a fix naming oldRelayFix
     # the relay answers only once its build segment is configured
     wait for the relay's POST /v1/ready

@@ -53,7 +53,8 @@ A missing or stale stamp fails doctor on the hyperv relay boot VHDX and the
 vz prepared image, which every build uses; on the qemu and firecracker
 direct-boot initramfs it is reported only. Each VM driver also prints the
 relay's upstream resolvers and their source ([vm] dns, or the host's), or
-the refusal a build would get, which fails doctor.
+the refusal a build would get, which fails doctor. With [vm] upstream_allow
+set, it prints the private addresses builds may reach through the relay.
 
 With upstream CA paths configured (WARDEN_UPSTREAM_CA_CERTS, else [relay]
 upstream_ca_certs), every driver's doctor reads them as a build would and
@@ -87,6 +88,11 @@ or agent gate.`,
 		blocked, err := doctorUpstreamCAs(out, cfg)
 		if err != nil {
 			return err
+		}
+		if sd.caps().VM {
+			if err := doctorUpstreamAllow(out, cfg); err != nil {
+				return err
+			}
 		}
 		if sd.bin != nil {
 			failed, err := doctorBinary(out, cfg, sd, blocked)

@@ -251,11 +251,16 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 
 	var link buildlink.Link
 	var dns []netip.Addr
+	var upstreamAllow []string
 	if isVM {
 		if link, _, err = resolveBuildLink(cfg); err != nil {
 			return nil, err
 		}
 		dns = cfg.VM.DNSAddrs
+		upstreamAllow, err = resolveUpstreamAllow(cfg, link, log.Info)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	path := ""
@@ -291,6 +296,7 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 		KeepVMs:          flagKeepVMs,
 		BuildLink:        link,
 		DNS:              dns,
+		UpstreamAllow:    upstreamAllow,
 		TempDir:          tempDir,
 		UpstreamCACerts:  upstreamCAs,
 		UpstreamSystemCA: resolveSystemCA(cfg),
