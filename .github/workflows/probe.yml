@@ -1,0 +1,66 @@
+# TEMPORARY: prints what macOS and Windows really answer, and is removed again.
+name: probe
+on:
+  push:
+    branches: [feat/kit-relay-release]
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          sw_vers
+          for d in "" -d -s; do
+            echo "== export $d"
+            security trust-settings-export $d /tmp/t$d.plist; echo "rc=$?"
+          done
+          grep -c '<key>[0-9A-F]\{40\}' /tmp/t-s.plist; head -c 1500 /tmp/t-s.plist
+          grep -o '<key>[^<]*</key>' /tmp/t-s.plist | grep -v '[0-9A-F]\{40\}' | sort | uniq -c
+          for e in -25263 -25262 -25245; do
+            echo "== error $e"; security error -- $e; echo "rc=$?"; security error $e | od -c | head; done
+          defaults write -g AppleLanguages -array de; echo "== german"
+          security error -25263; security trust-settings-export /tmp/g.plist
+          defaults delete -g AppleLanguages
+          openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=probe -keyout /tmp/k.pem -out /tmp/c.pem -days 30 2>/dev/null
+          openssl x509 -in /tmp/c.pem -outform der -out /tmp/c.der
+          cat > /tmp/s.c <<'C'
+          #include <Security/Security.h>
+          #include <stdio.h>
+          int main(int n, char **a) {
+            CFMutableDataRef d = CFDataCreateMutable(0, 0); int c; FILE *f = fopen(a[1], "rb");
+            while ((c = fgetc(f)) != EOF) { UInt8 b = c; CFDataAppendBytes(d, &b, 1); }
+            SecCertificateRef cert = SecCertificateCreateWithData(0, d);
+            if (a[2][0] == 'd') cert = kSecTrustSettingsDefaultRootCertSetting;
+            int r = a[2][0] == 'd' ? 3 : 1; CFNumberRef one = CFNumberCreate(0, kCFNumberIntType, &r);
+            SecPolicyRef p = SecPolicyCreateSSL(a[2][0] != 'c', NULL);
+            const void *k[] = {kSecTrustSettingsPolicy, kSecTrustSettingsResult}, *v[] = {p, one};
+            CFDictionaryRef s = CFDictionaryCreate(0, k, v, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+            const void *l[] = {s}; CFArrayRef arr = CFArrayCreate(0, l, 1, &kCFTypeArrayCallBacks);
+            printf("set %s: %d\n", a[2], (int)SecTrustSettingsSetTrustSettings(cert, kSecTrustSettingsDomainAdmin, arr));
+          }
+          C
+          clang -Wno-everything -framework Security -framework CoreFoundation /tmp/s.c -o /tmp/s || exit 0
+          echo "== before"; sudo find "/Library/Security" /private/var/protected/trustd -maxdepth 4 | head -50
+          for m in client server default; do
+            sudo /tmp/s /tmp/c.der $m; security trust-settings-export -d /tmp/$m.plist; echo "rc=$?"; cat /tmp/$m.plist; done
+          echo "== after"; sudo find "/Library/Security" /private/var/protected/trustd -maxdepth 4 | head -50
+          f="/Library/Security/Trust Settings/Admin.plist"
+          if sudo test -f "$f"; then
+            sudo cp "$f" /tmp/keep; sudo sh -c "echo junk > '$f'"; echo "== junk"
+            security trust-settings-export -d /tmp/j.plist; echo "rc=$?"; cat /tmp/j.plist
+            sudo chmod 000 "$f"; echo "== unreadable"; security trust-settings-export -d /tmp/u.plist; echo "rc=$?"
+            sudo chmod 644 "$f"; sudo cp /tmp/keep "$f"
+          fi
+          exit 0
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          certutil -generateSSTFromWU roots.sst | Select-Object -Last 3
+          $d = certutil -v -dump roots.sst
+          $d | Select-String 'PROP_ID' | ForEach-Object { ($_ -replace '^\s+','' ) -replace ':.*','' } | Group-Object | Format-Table Count,Name -AutoSize
+          $d | Select-Object -First 80
+          exit 0
