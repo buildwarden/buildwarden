@@ -60,7 +60,10 @@ upstream_ca_certs), every driver's doctor reads them as a build would and
 prints the same lines: each block or file that is skipped, with its reason,
 and each path's count of certificates to send. A path a build would refuse
 (it does not exist, cannot be read or gives no certificate) is BLOCKED and
-fails doctor. With the container driver, a relay image that is not shaped
+fails doctor. It also reads the host's own CA certificates, which each build
+sends to its relay, and prints how many are sent, from where, and how many
+were left out; a host that has none to read fails doctor.
+With the container driver, a relay image that is not shaped
 like an image reference fails doctor with the error a build would get.
 
 Exits non-zero when a required capability is unmet, so it is usable as a CI

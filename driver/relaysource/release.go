@@ -25,10 +25,10 @@ type Release interface {
 	// SingleBinary reports whether the source is a single binary file,
 	// which has no manifest.
 	SingleBinary() bool
-	// Shape reports the files, by role, of the shape the release carries
-	// for an environment of the architecture arch, and false when it does
-	// not carry it for that architecture.
-	Shape(s Shape, arch string) (map[RelayRole]RelayFile, bool)
+	// Shape reports what the release carries of the shape s for an
+	// environment of the architecture arch, and false when it does not
+	// carry it for that architecture.
+	Shape(s Shape, arch string) (ShapeEntry, bool)
 	// Binary reports the release's binary for the platform goos/goarch,
 	// and false when it carries none.
 	Binary(goos, goarch string) (RelayFile, bool)
@@ -36,6 +36,13 @@ type Release interface {
 	// single binary, as the source gives it: a check's input when the
 	// operator asks for one (CheckSHA256), and a cache key otherwise.
 	Digest() (string, error)
+}
+
+// ShapeEntry is what a release carries of a shape: its files by role, and
+// the reference of its image where it is published as one.
+type ShapeEntry struct {
+	Files map[RelayRole]RelayFile
+	Image string
 }
 
 // ReleaseSource is a kind of source a release is read from: an https URL, a
@@ -80,7 +87,7 @@ type singleBinary struct {
 func (s *singleBinary) Source() string     { return s.source }
 func (s *singleBinary) SingleBinary() bool { return true }
 
-func (s *singleBinary) Shape(Shape, string) (map[RelayRole]RelayFile, bool) { return nil, false }
+func (s *singleBinary) Shape(Shape, string) (ShapeEntry, bool) { return ShapeEntry{}, false }
 
 func (s *singleBinary) Binary(goos, goarch string) (RelayFile, bool) {
 	if goos != s.goos || goarch != s.goarch {
@@ -92,7 +99,7 @@ func (s *singleBinary) Binary(goos, goarch string) (RelayFile, bool) {
 // Digest hashes the binary once, when it is first asked for: resolving an
 // entry reads only the header.
 func (s *singleBinary) Digest() (string, error) {
-	s.once.Do(func() { s.digest, s.digestErr = fileSHA256(s.path) })
+	s.once.Do(func() { s.digest, _, s.digestErr = fileSHA256(s.path) })
 	return s.digest, s.digestErr
 }
 

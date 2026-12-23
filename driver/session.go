@@ -47,6 +47,7 @@ type Session struct {
 	Token string
 
 	outputDir string
+	warn      func(string)
 	tunnel    net.Conn
 	tunnelEnd <-chan struct{}
 }
@@ -65,6 +66,9 @@ type SessionConfig struct {
 	OutputTee io.Writer
 	// Verbose logs collector traffic to stderr.
 	Verbose bool
+	// Warn prints a warning about the claim, one line without a prefix; nil
+	// prints none.
+	Warn func(string)
 }
 
 // HeartbeatTimeout is how long a build guest may go silent, once it has sent
@@ -101,7 +105,8 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Session{Collector: col, Token: token, outputDir: cfg.OutputDir}, nil
+	return &Session{Collector: col, Token: token, outputDir: cfg.OutputDir,
+		warn: cfg.Warn}, nil
 }
 
 // ClaimRelay connects to the relay's claim endpoint at addr (retrying until
@@ -110,7 +115,8 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 // certificate to <output>/ca.cert.pem. env is the optional environment record
 // (the container driver's base image manifest). The upstream CA certificates
 // it sends are the request's, read before the build started; it opens no
-// file for them.
+// file for them, and writes them to <output>/upstream-roots.pem just before
+// the claim.
 //
 // link is the build link the relay configures its build segment from (nil
 // sends none: the container driver, and a claimant whose relay is already
@@ -131,12 +137,9 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	for _, a := range req.DNS {
 		cfg.UpstreamDNS = append(cfg.UpstreamDNS, a.String())
 	}
-	if len(req.UpstreamCACerts) > 0 {
-		cfg.UpstreamCACerts = []string{string(req.UpstreamCACerts)}
-		if !req.UpstreamSystemCA {
-			f := false
-			cfg.UpstreamSystemCA = &f
-		}
+	setUpstreamRoots(&cfg, req)
+	if err := writeUpstreamRoots(s.outputDir, req); err != nil {
+		return relaycfg.Identity{}, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, ClaimTimeout)
@@ -146,7 +149,7 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 		return relaycfg.Identity{}, fmt.Errorf("connecting to relay: %w", err)
 	}
 	s.tunnel, s.tunnelEnd = conn, end
-	id, err := relaycfg.Claim(ctx, addr, claimToken, cfg)
+	id, err := s.claim(ctx, addr, claimToken, cfg)
 	if err != nil {
 		if field := unknownClaimField(err); field != "" {
 			return relaycfg.Identity{}, Fixable(oldRelayFix,
@@ -168,6 +171,28 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 		return relaycfg.Identity{}, err
 	}
 	return id, nil
+}
+
+// claim pushes cfg to the relay. A relay with no roots of its own does not
+// know upstream_system_ca, which asks for just that; when it refuses the
+// field, the claim is made once more without it, and for no other refusal.
+//
+// TRANSITIONAL(go-relay): the field, the second claim and the warning go with
+// the Go relay, the only one that has roots of its own.
+func (s *Session) claim(ctx context.Context, addr, token string,
+	cfg relaycfg.Config) (relaycfg.Identity, error) {
+	id, err := relaycfg.Claim(ctx, addr, token, cfg)
+	if cfg.UpstreamSystemCA == nil {
+		return id, err
+	}
+	if err == nil && len(cfg.UpstreamCACerts) == 0 && s.warn != nil {
+		s.warn(goRelayKeepsRoots)
+	}
+	if unknownClaimField(err) != "upstream_system_ca" {
+		return id, err
+	}
+	cfg.UpstreamSystemCA = nil
+	return relaycfg.Claim(ctx, addr, token, cfg)
 }
 
 // Wait blocks until the build completes, its guest stops heartbeating, the

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
 // BuildRequest encapsulates everything a driver needs to run a build.
@@ -67,11 +68,17 @@ type BuildRequest struct {
 	// RelayImage specifies the relay container image (container driver only).
 	RelayImage string
 	// UpstreamCACerts is the PEM certificates the relay trusts for upstream
-	// TLS besides its own roots: the ones LoadUpstreamCAs read from the
-	// configured paths before anything was created, re-encoded, and nothing
-	// else. The claim carries them as they are; no file is read again.
-	UpstreamCACerts []byte
-	// UpstreamSystemCA controls whether the system cert pool is included.
+	// TLS besides the host's: the ones LoadUpstreamCAs read from the
+	// configured paths before the build started, and no other byte of those
+	// files. UpstreamCASource says where the paths were configured
+	// (CAFromConfig, CAFromEnv or CAFromFlag).
+	UpstreamCACerts  []byte
+	UpstreamCASource string
+	// HostRoots is the host's own CA certificates, which the relay trusts
+	// too; nil when they are not to be sent.
+	HostRoots *hostroots.Roots
+	// UpstreamSystemCA is false when the configured certificates are the
+	// only ones to trust ([relay] system_ca_bundle = false).
 	UpstreamSystemCA bool
 	// BuildLink is the VM drivers' relay-to-build link ([vm] build_link,
 	// --build-link). The zero value is the default (Link resolves it); the

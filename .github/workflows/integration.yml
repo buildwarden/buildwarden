@@ -20,6 +20,7 @@ on:
       - 'relaycfg/**'
       - 'driver/buildlink/**'
       - 'driver/drivercmd/**'
+      - 'driver/hostroots/**'
       - 'driver/relaysource/**'
       - 'conformance/driver/**'
       - 'specs/driver-contract/**'

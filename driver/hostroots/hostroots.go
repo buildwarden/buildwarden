@@ -1,0 +1,174 @@
+// Package hostroots reads the CA certificates the host trusts for TLS, which
+// a build's claim gives its relay as upstream_ca_certs. It is a kit library
+// and not part of the driver contract: warden and cmd/collector, which claim
+// relays, read them; no driver does.
+//
+// A relay takes a root as it is given: it looks at no date, and a claim
+// cannot tell it a condition or name a certificate to refuse. So only what
+// the host trusts for TLS with no condition is given, and every other
+// certificate is left out with its reason:
+//
+//   - on any host, one that has expired or does not parse;
+//   - on macOS, a system root whose trust was removed, and a certificate of
+//     the user's or the administrator's that is not trusted for TLS
+//     (keychain.go);
+//   - on Windows, one that Windows disallows, distrusts or limits for TLS
+//     (winlist.go).
+//
+// Only roots are filtered. An intermediate the host blocks under a root it
+// still trusts is not seen here, and neither is a condition that Apple or a
+// browser applies inside its own verifier.
+package hostroots
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Root is one certificate the host trusts for TLS.
+type Root struct {
+	Cert *x509.Certificate
+	// From says where it was read, such as a bundle's path.
+	From string
+}
+
+// LeftOut is a certificate of the host's that is not sent.
+type LeftOut struct {
+	// Cert is nil for one that does not parse, which Name then names.
+	Cert   *x509.Certificate
+	Name   string
+	From   string
+	Reason string
+}
+
+// Roots is what Read found.
+type Roots struct {
+	Sent    []Root
+	LeftOut []LeftOut
+	// Warnings are printed on every build: what could not be read although
+	// the host is meant to have it.
+	Warnings []string
+	// Notes are printed by doctor and with --verbose.
+	Notes []string
+}
+
+// errNone is Read's error when the host gives no certificate to send: a
+// claim is never sent with an empty list where the host's roots were asked
+// for.
+var errNone = errors.New("none could be read that is trusted for TLS")
+
+// Read returns the host's CA certificates that are trusted for TLS, reading
+// the host again each time it is called. cacheDir is warden's cache
+// directory; on Windows the certificates of Windows' full list are kept
+// there, and nothing on the other systems. A host that gives none is an
+// error.
+func Read(cacheDir string) (*Roots, error) {
+	r, err := read(cacheDir, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if len(r.Sent) == 0 {
+		return nil, errNone
+	}
+	return r, nil
+}
+
+// PEM is the certificates to send, as one PEM bundle.
+func (r *Roots) PEM() []byte {
+	if r == nil {
+		return nil
+	}
+	var b bytes.Buffer
+	for _, c := range r.Sent {
+		b.Write(encodePEM(c.Cert.Raw))
+	}
+	return b.Bytes()
+}
+
+func encodePEM(der []byte) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+// Summary says how many certificates are sent, from where, and how many were
+// left out.
+func (r *Roots) Summary() string {
+	var places []string
+	count := map[string]int{}
+	for _, c := range r.Sent {
+		if count[c.From] == 0 {
+			places = append(places, c.From)
+		}
+		count[c.From]++
+	}
+	for i, p := range places {
+		places[i] = fmt.Sprintf("%d from %s", count[p], p)
+	}
+	return fmt.Sprintf("host CA certificates: %d to send (%s); %d left out",
+		len(r.Sent), strings.Join(places, ", "), len(r.LeftOut))
+}
+
+// builder collects a host's certificates, each once.
+type builder struct {
+	Roots
+	now  time.Time
+	seen map[[sha256.Size]byte]bool
+}
+
+func newBuilder(now time.Time) *builder {
+	return &builder{now: now, seen: map[[sha256.Size]byte]bool{}}
+}
+
+// add takes one certificate read from from, unless it was taken before. name
+// names it when it does not parse. refuse gives the platform's own reason to
+// leave it out, or "".
+func (b *builder) add(der []byte, from, name string, refuse func(*x509.Certificate) string) {
+	sum := sha256.Sum256(der)
+	if b.seen[sum] {
+		return
+	}
+	b.seen[sum] = true
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		b.LeftOut = append(b.LeftOut, LeftOut{Name: name, From: from,
+			Reason: "it does not parse: " + err.Error()})
+		return
+	}
+	reason := ""
+	if b.now.After(cert.NotAfter) {
+		reason = "it has expired"
+	} else if refuse != nil {
+		reason = refuse(cert)
+	}
+	if reason != "" {
+		b.LeftOut = append(b.LeftOut, LeftOut{Cert: cert, From: from, Reason: reason})
+		return
+	}
+	b.Sent = append(b.Sent, Root{Cert: cert, From: from})
+}
+
+// addPEM takes every certificate of a PEM bundle, by the rule of Go's
+// x509.CertPool: a CERTIFICATE block with no headers.
+func (b *builder) addPEM(data []byte, from string, refuse func(*x509.Certificate) string) {
+	for i, der := range pemCertificates(data) {
+		b.add(der, from, fmt.Sprintf("certificate %d there", i+1), refuse)
+	}
+}
+
+func pemCertificates(data []byte) [][]byte {
+	var ders [][]byte
+	for {
+		var block *pem.Block
+		if block, data = pem.Decode(data); block == nil {
+			return ders
+		}
+		if block.Type == "CERTIFICATE" && len(block.Headers) == 0 {
+			ders = append(ders, block.Bytes)
+		}
+	}
+}

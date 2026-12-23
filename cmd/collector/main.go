@@ -15,6 +15,10 @@
 // from (relay the first host, guest the second). Without it the claim carries
 // no build link, and the relay keeps the address already on that interface.
 //
+// The claim gives the relay the host's CA certificates for its upstream TLS,
+// and those of -upstream-ca; -system-ca-bundle=false leaves the host's out.
+// What was sent is kept in <dir>/upstream-roots.pem.
+//
 //	collector --relay 127.0.0.1:8301 --dir out --context . --script build.sh
 package main
 
@@ -30,6 +34,7 @@ import (
 	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -42,6 +47,9 @@ func main() {
 	upstreamCAs := flag.String("upstream-ca", "",
 		"extra upstream CA files/dirs, comma-separated; only their valid PEM "+
 			"certificates are sent")
+	systemCAs := flag.Bool("system-ca-bundle", true,
+		"trust the host's CA certificates upstream too; =false trusts only "+
+			"--upstream-ca's, and none without it")
 	quiet := flag.Bool("quiet", false, "do not echo the guest build console")
 	buildLink := flag.String("build-link", "",
 		"segment the relay serves the build on, as a CIDR (relay the first host, "+
@@ -59,9 +67,10 @@ func main() {
 		Script:           *script,
 		CaptureMode:      *capture,
 		Quiet:            *quiet,
-		UpstreamSystemCA: true,
+		UpstreamSystemCA: *systemCAs,
+		UpstreamCASource: driver.CAFromFlag,
 	}
-	if req.UpstreamCACerts, err = readUpstreamCAs(os.Stderr, *upstreamCAs); err != nil {
+	if err = readRoots(os.Stderr, req, *upstreamCAs); err != nil {
 		fmt.Fprintf(os.Stderr, "collector: %v\n", err)
 		var fe *driver.FixableError
 		if errors.As(err, &fe) && fe.Fix != "" {
@@ -78,6 +87,26 @@ func main() {
 		fmt.Fprintf(os.Stderr, "collector: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// readRoots reads the CA certificates of the claim, as warden does: those of
+// --upstream-ca, and the host's unless --system-ca-bundle is false.
+func readRoots(w io.Writer, req *driver.BuildRequest, list string) (err error) {
+	if req.UpstreamCACerts, err = readUpstreamCAs(w, list); err != nil {
+		return err
+	}
+	if !req.UpstreamSystemCA {
+		return nil
+	}
+	if req.HostRoots, err = hostroots.Read(driver.CacheDir()); err != nil {
+		return driver.Fixable("install the system's CA certificates, or give "+
+			"--system-ca-bundle=false and name the ones to trust with --upstream-ca",
+			"the host's CA certificates: %v", err)
+	}
+	for _, line := range req.HostRoots.Warnings {
+		fmt.Fprintf(w, "collector: %s\n", line)
+	}
+	return nil
 }
 
 // readUpstreamCAs reads --upstream-ca's comma-separated paths by warden's
@@ -129,6 +158,9 @@ func run(relayAddr string, req *driver.BuildRequest, link *relaycfg.BuildLink) e
 		ContextDir:  req.ContextDir,
 		BuildScript: req.Script,
 		OutputTee:   driver.ConsoleTee(req),
+		Warn: func(line string) {
+			fmt.Fprintf(os.Stderr, "collector: %s\n", line)
+		},
 	})
 	if err != nil {
 		return err

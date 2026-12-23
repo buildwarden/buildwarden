@@ -10,6 +10,7 @@ warden-output/
 ├── ca.cert.pem.zst         # Ephemeral CA cert (compressed by default)
 ├── environment.json        # Signed environment descriptor (what the build ran on)
 ├── driver.json             # Which driver ran the build, and where it was found
+├── upstream-roots.pem      # The CA certificates the relay was told to trust
 ├── build-output.log        # Captured build console output
 ├── artifacts/              # Build outputs posted to the ledger
 │   └── myapp-1.0.0.whl
@@ -58,6 +59,29 @@ digest are warden's own), and the copies the lookup passed over:
 A bundled driver was replaced exactly when `found` is `PATH` or `path` and
 `shadowed` holds a `beside-warden` or `linked` entry. The file is not signed
 and is not part of the ledger.
+
+### upstream-roots.pem
+
+The CA certificates the relay was told to trust for this build's HTTPS
+connections, exactly as they were sent: the host's own and those of
+`upstream_ca_certs` (see
+[Configuration](configuration.md#the-hosts-ca-certificates)). `warden` writes
+it just before it claims the relay, for every driver. Comment lines above each
+certificate give its subject, SHA-256 fingerprint, expiry and where it was
+read:
+
+```
+# Subject: CN=ISRG Root X1,O=Internet Security Research Group,C=US
+# SHA-256: 96BCEC06264976F37460779ACF28C5A7CFE8A3C0AAE11A8FFCEE05C0BDDF08C6
+# Expires: 2035-06-04T11:04:38Z
+# From: /etc/ssl/certs/ca-certificates.crt
+-----BEGIN CERTIFICATE-----
+```
+
+After them, as comments alone, come the host's certificates that were not
+sent, each with the reason. A build that sent none says so. The relay the
+drivers run today can trust CA certificates of its own image as well, which
+are not in the file. The file is not signed and is not part of the ledger.
 
 ### ledger.zst
 

@@ -270,7 +270,11 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 
 	// Read here, before the output directory, the work directory or the
 	// relay exists; the claim sends what was read.
-	upstreamCAs, err := resolveUpstreamCAs(cfg, log.Info)
+	upstreamCAs, caSource, err := resolveUpstreamCAs(cfg, log.Info)
+	if err != nil {
+		return nil, err
+	}
+	hostRoots, err := resolveHostRoots(cfg, cfg.Output.Verbose, log.Info)
 	if err != nil {
 		return nil, err
 	}
@@ -293,6 +297,8 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 		DNS:              dns,
 		TempDir:          tempDir,
 		UpstreamCACerts:  upstreamCAs,
+		UpstreamCASource: caSource,
+		HostRoots:        hostRoots,
 		UpstreamSystemCA: resolveSystemCA(cfg),
 		Stdin:            os.Stdin,
 		Stdout:           os.Stdout,
@@ -342,8 +348,8 @@ func resolveCompress(cfg *Config) bool {
 	return !flagNoCompress
 }
 
-// resolveSystemCA defaults to trusting the system CA bundle unless config opts
-// out.
+// resolveSystemCA defaults to trusting the host's CA certificates unless
+// config opts out.
 func resolveSystemCA(cfg *Config) bool {
 	if cfg.Relay.SystemCABundle != nil {
 		return *cfg.Relay.SystemCABundle

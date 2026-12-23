@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
 // The test binary doubles as a driver binary for the exec transport's
@@ -26,6 +29,9 @@ import (
 //	WARDEN_TEST_LOG       a file each request is appended to, as one line
 
 func TestMain(m *testing.M) {
+	// Before anything else, so that a test's child process that runs as
+	// warden has it too: no test reads this host's own certificates.
+	readHostRoots = testHostRoots
 	if os.Getenv(envTestAsWarden) != "" {
 		main()
 		os.Exit(0)
@@ -62,6 +68,16 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(code)
 }
+
+// testHostRoots stands in for the host's own CA certificates in every test,
+// so that none depends on this host's, or on Windows' certutil.
+func testHostRoots(string) (*hostroots.Roots, error) {
+	return &hostroots.Roots{Sent: []hostroots.Root{{From: "the test's host",
+		Cert: &x509.Certificate{Raw: []byte("the host's root")}}}}, nil
+}
+
+// testHostRootsLine is what --verbose and doctor say of testHostRoots.
+const testHostRootsLine = "host CA certificates: 1 to send (1 from the test's host); 0 left out"
 
 // buildDriver builds warden-driver-<name>, the container driver's or the vz
 // driver's, beside the test binary, where warden finds its bundled drivers,

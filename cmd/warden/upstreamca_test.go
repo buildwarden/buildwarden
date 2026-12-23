@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
 // caCert makes a self-signed certificate and returns its DER bytes and its
@@ -234,6 +235,11 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 			for _, l := range caLines(dir, tc.verbose) {
 				want += "[warden] " + l + "\n"
 			}
+			// The host's own certificates are read after the configured
+			// ones, and only --verbose counts them.
+			if tc.verbose {
+				want += "[warden] " + testHostRootsLine + "\n"
+			}
 			if stderr.String() != want {
 				t.Errorf("stderr:\n%s\nwant:\n%s", stderr, want)
 			}
@@ -252,7 +258,8 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 }
 
 // doctor prints the same lines in its report, on stdout without the prefix,
-// after its config: line; with a path a build refuses it prints BLOCKED and
+// after its config: line, and always the count of the host's certificates,
+// which it reads even when a configured path is refused; with a path a build refuses it prints BLOCKED and
 // exits 1. Run in a child process, since doctor ends the process itself;
 // the container driver finds a docker that answers. A blocked doctor prints
 // no ok line.
@@ -269,7 +276,8 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 		exit        int
 	}{
 		{"a directory that gives certificates", "", func(dir string) []string {
-			return append(caLines(dir, false), "container runtime: docker", "ok")
+			return append(caLines(dir, false), testHostRootsLine,
+				"container runtime: docker", "ok")
 		}, 0},
 		{"a path that does not exist", missing, func(string) []string {
 			return []string{
@@ -277,6 +285,7 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 					" (from WARDEN_UPSTREAM_CA_CERTS) does not exist",
 				"upstream CA: to fix: name an existing file or directory of PEM " +
 					"certificates, or remove the path",
+				testHostRootsLine,
 				"container runtime: docker",
 			}
 		}, 1},
@@ -290,6 +299,7 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 				"upstream CA: to fix: put at least one PEM certificate in a " +
 					".pem, " +
 					".crt or .cer file there, or remove the path",
+				testHostRootsLine,
 				"container runtime: docker",
 			}
 		}, 1},
@@ -381,8 +391,9 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 	}
 }
 
-// No configured path: nothing is read or printed, and the request carries
-// no certificate.
+// No configured path: nothing is printed, and the request carries no
+// configured certificate, only the host's; with system_ca_bundle = false not
+// those either, which --verbose says.
 func TestNoUpstreamCAPath(t *testing.T) {
 	inConfigFiles(t, "")
 	stderr := captureLog(t)
@@ -394,7 +405,70 @@ func TestNoUpstreamCAPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.UpstreamCACerts != nil || stderr.Len() != 0 {
-		t.Errorf("request %q, printed %q", req.UpstreamCACerts, stderr)
+	if req.UpstreamCACerts != nil || req.HostRoots == nil || stderr.Len() != 0 {
+		t.Errorf("request %q, %v, printed %q", req.UpstreamCACerts, req.HostRoots,
+			stderr)
+	}
+
+	inConfigFiles(t, "[relay]\nsystem_ca_bundle = false\n")
+	flagVerbose = true
+	t.Cleanup(func() { flagVerbose = false })
+	if cfg, err = resolveConfig(); err != nil {
+		t.Fatal(err)
+	}
+	stderr.Reset()
+	req, err = newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.HostRoots != nil || req.UpstreamSystemCA || !strings.Contains(stderr.String(),
+		"host CA certificates: not sent (system_ca_bundle = false)") {
+		t.Errorf("system_ca_bundle = false: %+v, printed %q", req.HostRoots, stderr)
+	}
+}
+
+// A host whose certificates cannot be read stops the build before anything is
+// made, and blocks doctor; what was read with a warning does not, and the
+// warning is printed on each build.
+func TestHostRootsProblems(t *testing.T) {
+	inConfigFiles(t, "")
+	t.Cleanup(func() { readHostRoots = testHostRoots })
+	readHostRoots = func(string) (*hostroots.Roots, error) {
+		return nil, errors.New("no bundle")
+	}
+	captureLog(t)
+	tmp := t.TempDir()
+	flagTempDir = tmp
+	err := runBuild(buildCmd, []string{buildProject(t)})
+	var fe *driver.FixableError
+	if !errors.As(err, &fe) || fe.Msg != "the host's CA certificates: no bundle" ||
+		!strings.Contains(fe.Fix, "system_ca_bundle = false") {
+		t.Errorf("a build: %v", err)
+	}
+	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+		t.Errorf("the work directory was made: %v", entries)
+	}
+	var out bytes.Buffer
+	blocked, err := doctorUpstreamCAs(&out, &Config{})
+	if err != nil || !blocked || !strings.Contains(out.String(),
+		"host CA certificates: BLOCKED: the host's CA certificates: no bundle\n") {
+		t.Errorf("doctor: blocked %v, %v:\n%s", blocked, err, &out)
+	}
+
+	readHostRoots = func(dir string) (*hostroots.Roots, error) {
+		r, err := testHostRoots(dir)
+		r.Warnings = []string{"warning: only the installed ones"}
+		return r, err
+	}
+	stderr := captureLog(t)
+	cfg, err := resolveConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)}); err != nil {
+		t.Fatal(err)
+	}
+	if stderr.String() != "[warden] warning: only the installed ones\n" {
+		t.Errorf("printed %q", stderr)
 	}
 }

@@ -176,8 +176,8 @@ make conformance SUITES="relay-claim"              # Exactly those specification
 make conformance SPECS_DIR=../buildwarden-specs    # Suites from a specs checkout, not the pins
 OCI_RUNTIME=podman make conformance                # relay-oci with podman in place of docker
 make pin-specs SPECS="relay-claim@v0.2.0"          # Move named pins to those releases
-make pin-specs SPECS=latest                        # Move all six pins to their newest releases
-make pin-specs REF=<commit>                        # Pin all six at one commit, on a branch only
+make pin-specs SPECS=latest                        # Move all seven pins to their newest releases
+make pin-specs REF=<commit>                        # Pin all seven at one commit, on a branch only
 ```
 
 - **`make conformance`** runs the seam specifications' suites against the

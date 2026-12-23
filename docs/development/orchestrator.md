@@ -52,8 +52,8 @@ build before anything runs.
 
 The `inputs/` namespace must not collide with the ledger filename or the relay's
 recorded-artifact layout in the output directory (currently `ledger.zst`,
-`ca.cert.pem.zst`, `build-output.log`, `relay.log`, `artifacts/`, `captures/`,
-`payloads/`). Keeping orchestrator-captured inputs in their own `inputs/` subtree
+`ca.cert.pem.zst`, `upstream-roots.pem`, `build-output.log`, `relay.log`,
+`artifacts/`, `captures/`, `payloads/`). Keeping orchestrator-captured inputs in their own `inputs/` subtree
 is the clean way to prevent accidental collision with relay-recorded artifacts.
 
 This intentionally requires an orchestrator change to create and populate

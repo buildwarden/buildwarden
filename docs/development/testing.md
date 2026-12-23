@@ -65,6 +65,10 @@ Where each tier runs today:
   files (`tools/conformance/`) or the workflow itself; weekly on `main`;
   and on demand.
   `conformance.yml`'s `paths` list is that set's implementation.
+  The `ci` workflow's `test` job also runs, after `make test`, the tests that
+  need a real host and the network (`WARDEN_LIVE_TESTS=1`): the CA
+  certificates of the Linux, macOS and Windows runner, and the published
+  relay claimed with them.
 - Tier 2: native sessions on the development loop's native machines, with
   the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
 

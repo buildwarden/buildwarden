@@ -1,0 +1,456 @@
+package hostroots
+
+import (
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/asn1"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/cryptobyte"
+	cbasn1 "golang.org/x/crypto/cryptobyte/asn1"
+)
+
+const (
+	usageClientAuth  = "1.3.6.1.5.5.7.3.2"
+	usageCodeSigning = "1.3.6.1.5.5.7.3.3"
+	usageEmail       = "1.3.6.1.5.5.7.3.4"
+	usageOCSP        = "1.3.6.1.5.5.7.3.9"
+	usageEFS         = "1.3.6.1.4.1.311.10.3.4"
+	// usageUnnamed is in some of the disallowed usages of Windows' own list,
+	// and nothing public names it.
+	usageUnnamed = "1.3.6.1.4.1.311.94.1.2"
+)
+
+func mustOID(s string) asn1.ObjectIdentifier {
+	var oid asn1.ObjectIdentifier
+	for _, part := range strings.Split(s, ".") {
+		n := 0
+		for _, d := range part {
+			n = n*10 + int(d-'0')
+		}
+		oid = append(oid, n)
+	}
+	return oid
+}
+
+// usages is a usage property's value.
+func usages(oids ...string) []byte {
+	var b cryptobyte.Builder
+	b.AddASN1(cbasn1.SEQUENCE, func(b *cryptobyte.Builder) {
+		for _, o := range oids {
+			b.AddASN1ObjectIdentifier(mustOID(o))
+		}
+	})
+	return b.BytesOrPanic()
+}
+
+// filetime is a date property's value.
+func filetime(day string) []byte {
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		panic(err)
+	}
+	return binary.LittleEndian.AppendUint64(nil, uint64(d.Unix()+11644473600)*1e7)
+}
+
+// ctlEntry is one certificate of a made-up list.
+type ctlEntry struct {
+	id    []byte
+	props props
+}
+
+func listed(der []byte, p props) ctlEntry {
+	sum := sha1.Sum(der)
+	return ctlEntry{sum[:], p}
+}
+
+// trustListDER builds a list as Windows stores one: a PKCS #7 message around
+// a CTL.
+func trustListDER(algorithm string, entries ...ctlEntry) []byte {
+	seq, set := cbasn1.SEQUENCE, cbasn1.SET
+	explicit0 := cbasn1.Tag(0).Constructed().ContextSpecific()
+	type builder = cryptobyte.Builder
+	ctl := func(b *builder) {
+		b.AddASN1(seq, func(b *builder) { b.AddASN1ObjectIdentifier(mustOID("1.3.6.1.4.1.311.10.3.9")) })
+		b.AddASN1OctetString([]byte("made up"))
+		b.AddASN1Int64(7)
+		b.AddASN1UTCTime(testNow)
+		b.AddASN1(seq, func(b *builder) {
+			b.AddASN1ObjectIdentifier(mustOID(algorithm))
+			b.AddASN1NULL()
+		})
+		if len(entries) == 0 {
+			return
+		}
+		b.AddASN1(seq, func(b *builder) {
+			for _, e := range entries {
+				b.AddASN1(seq, func(b *builder) {
+					b.AddASN1OctetString(e.id)
+					if len(e.props) == 0 {
+						return
+					}
+					b.AddASN1(set, func(b *builder) {
+						for n, v := range e.props {
+							b.AddASN1(seq, func(b *builder) {
+								b.AddASN1ObjectIdentifier(append(mustOID(
+									strings.TrimSuffix(oidPropPrefix, ".")), n))
+								b.AddASN1(set, func(b *builder) { b.AddASN1OctetString(v) })
+							})
+						}
+					})
+				})
+			}
+		})
+	}
+	var b builder
+	b.AddASN1(seq, func(b *builder) {
+		b.AddASN1ObjectIdentifier(mustOID(oidSignedData))
+		b.AddASN1(explicit0, func(b *builder) {
+			b.AddASN1(seq, func(b *builder) {
+				b.AddASN1Int64(1)
+				b.AddASN1(set, func(*builder) {})
+				b.AddASN1(seq, func(b *builder) {
+					b.AddASN1ObjectIdentifier(mustOID(oidCTL))
+					b.AddASN1(explicit0, func(b *builder) { b.AddASN1(seq, ctl) })
+				})
+			})
+		})
+	})
+	return b.BytesOrPanic()
+}
+
+// testHash stands in for Windows' signature hash. read_windows_test.go holds
+// the real one to Windows' own list.
+func testHash(der []byte) ([]byte, error) {
+	sum := sha256.Sum256(append([]byte("signature of "), der...))
+	return sum[:], nil
+}
+
+// fakeWin is a Windows host whose lists are empty and whose certutil writes
+// full, or fails with err, and is counted.
+type fakeWin struct {
+	winHost
+	full  [][]byte
+	calls int
+	err   error
+}
+
+func newFakeWin() *fakeWin {
+	f := &fakeWin{}
+	f.authRoot = trustListDER(oidSHA1)
+	f.disallowedList = trustListDER(oidSignatureHash)
+	f.signatureHash = testHash
+	f.fullList = func() ([][]byte, error) {
+		f.calls++
+		return f.full, f.err
+	}
+	return f
+}
+
+func (f *fakeWin) list(entries ...ctlEntry) { f.authRoot = trustListDER(oidSHA1, entries...) }
+
+func (f *fakeWin) read(t *testing.T, cache string) *Roots {
+	t.Helper()
+	r, err := f.roots(cache, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// The marks measured in Windows' own list on 2026-12-23, and what is made of
+// each: sent when the mark is for other uses alone, and left out when it is
+// for TLS (decision: a root that Windows disallows, distrusts or limits for
+// TLS is never sent).
+func TestWindowsMeasuredMarks(t *testing.T) {
+	const ipsec1, ipsec2, ipsec3 = "1.3.6.1.5.5.7.3.5", "1.3.6.1.5.5.7.3.6", "1.3.6.1.5.5.7.3.7"
+	tls := usages(usageServerAuth, usageClientAuth, usageCodeSigning, usageEmail)
+	for _, tc := range []struct {
+		root   string
+		props  props
+		reason string // "" for sent
+	}{
+		{"DigiCert Global Root CA", props{propUsages: tls, propNotBefore: filetime("2021-08-01"),
+			propNotBeforeUsages: usages(usageCodeSigning)}, ""},
+		{"DigiCert Global Root G2", props{propUsages: tls, propNotBefore: filetime("2021-08-01"),
+			propNotBeforeUsages: usages(usageCodeSigning)}, ""},
+		{"Go Daddy Root G2", props{propUsages: tls, propNotBefore: filetime("2026-05-19"),
+			propNotBeforeUsages: usages(usageCodeSigning, usageEmail)}, ""},
+		{"GlobalSign Root CA", props{propUsages: tls, propDisallowedUsages: usages(usageOCSP),
+			propNotBefore:       filetime("2019-10-01"),
+			propNotBeforeUsages: usages(usageOCSP)}, ""},
+		{"Entrust G2", props{propUsages: tls, propNotBefore: filetime("2025-04-16"),
+			propNotBeforeUsages: usages(usageEFS, ipsec1, ipsec2, ipsec3, usageServerAuth)},
+			"Windows trusts it for TLS only for certificates issued before a date"},
+		{"VeriSign Universal", props{propUsages: tls, propNotBefore: filetime("2021-02-01"),
+			propNotBeforeUsages: usages(usageCodeSigning, usageServerAuth)},
+			"Windows trusts it for TLS only for certificates issued before a date"},
+		{"Symantec Enterprise Mobile", props{propUsages: usages(usageCodeSigning),
+			propDisallowedDate: filetime("2022-02-01"),
+			propNotBefore:      filetime("2020-08-01")},
+			"Windows does not trust it for TLS"},
+	} {
+		// The same from the full list and from the store, whose certificate
+		// has no property of its own.
+		for _, installed := range []bool{false, true} {
+			f := newFakeWin()
+			der := newRoot(t, tc.root)
+			f.list(listed(der, tc.props))
+			f.full = [][]byte{der}
+			if installed {
+				f.store = []winCert{{der: der}}
+			}
+			r := f.read(t, t.TempDir())
+			if tc.reason == "" {
+				wantSent(t, r, tc.root)
+				continue
+			}
+			wantSent(t, r)
+			wantLeftOut(t, r, tc.root, tc.reason)
+		}
+	}
+}
+
+// Each rule alone, against made-up entries: from the list, and as a property
+// the store itself holds.
+func TestWindowsRules(t *testing.T) {
+	const tlsOnlyBefore = "Windows trusts it for TLS only for certificates issued before a date"
+	unknown := usageUnnamed + " is not a usage warden knows"
+	inList := func(what, why string) string {
+		return "its " + what + " in Windows' list cannot be read: " + why
+	}
+	const notUsages = "it is not a list of usages"
+	tls := usages(usageServerAuth)
+	for _, tc := range []struct {
+		name   string
+		props  props
+		reason string // "" for sent
+	}{
+		{"no mark", props{}, ""},
+		{"usages with TLS", props{propUsages: tls}, ""},
+		{"usages without TLS", props{propUsages: usages(usageEmail)},
+			"Windows does not trust it for TLS"},
+		{"no usage at all", props{propUsages: usages()}, "Windows does not trust it for TLS"},
+		// An unknown use beside TLS's own takes nothing away.
+		{"usages with TLS and an unknown one",
+			props{propUsages: usages(usageUnnamed, usageServerAuth)}, ""},
+		{"usages that are not a list", props{propUsages: []byte{1, 2}},
+			inList("usages", notUsages)},
+		{"empty usages", props{propUsages: nil}, inList("usages", notUsages)},
+
+		{"disallowed for TLS", props{propDisallowedUsages: usages(usageEmail, usageServerAuth)},
+			"Windows disallows it for TLS"},
+		{"disallowed for any use", props{propDisallowedUsages: usages(usageAny)},
+			"Windows disallows it for TLS"},
+		{"disallowed for another use", props{propDisallowedUsages: usages(usageOCSP)}, ""},
+		{"disallowed for an unknown use",
+			props{propDisallowedUsages: usages(usageOCSP, usageUnnamed)},
+			inList("disallowed usages", unknown)},
+		{"disallowed for no use", props{propDisallowedUsages: usages()},
+			inList("disallowed usages", "it names none")},
+		{"empty disallowed usages", props{propDisallowedUsages: nil},
+			inList("disallowed usages", notUsages)},
+
+		{"disallowed since a date", props{propDisallowedDate: filetime("2022-02-01")},
+			"Windows disallows it since 2022-02-01"},
+		{"disallowed from a later date", props{propDisallowedDate: filetime("2027-02-01")}, ""},
+		{"disallowed since a date for another use",
+			props{propDisallowedDate: filetime("2022-02-01"),
+				propDisallowedUsages: usages(usageOCSP)}, ""},
+		{"empty disallowed date", props{propDisallowedDate: nil},
+			inList("disallowed date", "it has 0 bytes, not a date's 8")},
+
+		{"a not-before date for every use", props{propNotBefore: filetime("2020-01-01")},
+			tlsOnlyBefore},
+		// Windows moves the one date when another use is cut off, so one that
+		// is still to come says nothing.
+		{"a not-before date to come", props{propNotBefore: filetime("2030-01-01")}, tlsOnlyBefore},
+		{"a not-before date for TLS", props{propNotBefore: filetime("2020-01-01"),
+			propNotBeforeUsages: tls}, tlsOnlyBefore},
+		{"a not-before date for another use", props{propNotBefore: filetime("2020-01-01"),
+			propNotBeforeUsages: usages(usageCodeSigning)}, ""},
+		{"a not-before date for an unknown use", props{propNotBefore: filetime("2020-01-01"),
+			propNotBeforeUsages: usages(usageUnnamed)},
+			inList("usages with a not-before date", unknown)},
+		{"a not-before date with empty usages", props{propNotBefore: filetime("2020-01-01"),
+			propNotBeforeUsages: nil}, inList("usages with a not-before date", notUsages)},
+		{"empty not-before date", props{propNotBefore: nil,
+			propNotBeforeUsages: usages(usageCodeSigning)},
+			inList("not-before date", "it has 0 bytes, not a date's 8")},
+	} {
+		for _, place := range []string{"list", "store"} {
+			t.Run(tc.name+", "+place, func(t *testing.T) {
+				f := newFakeWin()
+				der := newRoot(t, "root")
+				if place == "list" {
+					f.list(listed(der, tc.props))
+					f.full = [][]byte{der}
+				} else {
+					f.store = []winCert{{der: der, props: tc.props}}
+				}
+				r := f.read(t, t.TempDir())
+				if tc.reason == "" {
+					wantSent(t, r, "root")
+				} else {
+					wantSent(t, r)
+					wantLeftOut(t, r, "root", tc.reason)
+				}
+			})
+		}
+	}
+}
+
+// A certificate of the store with no entry in the list is sent, as a
+// company's own root is; one of the full list without an entry is not.
+func TestWindowsWithoutEntry(t *testing.T) {
+	f := newFakeWin()
+	f.store = []winCert{{der: newRoot(t, "company")}}
+	f.full = [][]byte{newRoot(t, "stranger")}
+	r := f.read(t, t.TempDir())
+	wantSent(t, r, "company")
+	wantLeftOut(t, r, "stranger", "Windows' list of roots has no entry for it")
+	if want := "host CA certificates: 1 to send (1 from the user's ROOT store); 1 left out"; r.Summary() != want {
+		t.Errorf("%q, want %q", r.Summary(), want)
+	}
+}
+
+// A certificate is disallowed by the list of disallowed certificates, which
+// names it by its signature hash, and by the Disallowed store, by itself or
+// by a certificate of the same signature.
+func TestWindowsDisallowed(t *testing.T) {
+	byList, byStore, good := newRoot(t, "by list"), newRoot(t, "by store"), newRoot(t, "good")
+	f := newFakeWin()
+	f.list(listed(byList, nil), listed(byStore, nil), listed(good, nil))
+	f.full = [][]byte{byList, byStore, good}
+	f.store = []winCert{{der: byList}}
+	f.disallowed = []winCert{{der: byStore}}
+	hash, _ := testHash(byList)
+	f.disallowedList = trustListDER(oidSignatureHash, ctlEntry{id: hash})
+	r := f.read(t, t.TempDir())
+	wantSent(t, r, "good")
+	wantLeftOut(t, r, "by list", "Windows disallows it")
+	wantLeftOut(t, r, "by store", "Windows disallows it")
+}
+
+// A list that is there and cannot be read stops the build, and so does one
+// that names certificates by something else than what is compared.
+func TestWindowsUnreadableLists(t *testing.T) {
+	good := trustListDER(oidSHA1, listed(newRoot(t, "x"), props{propUsages: usages(usageEmail)}))
+	for name, list := range map[string][]byte{
+		"not a list":        []byte("nonsense"),
+		"empty":             {},
+		"cut short":         good[:len(good)-3],
+		"another algorithm": trustListDER("2.16.840.1.101.3.4.2.1"),
+	} {
+		f := newFakeWin()
+		f.authRoot = list
+		if _, err := f.roots(t.TempDir(), testNow); err == nil ||
+			!strings.Contains(err.Error(), "(EncodedCtl)") {
+			t.Errorf("%s as the list of roots: %v", name, err)
+		}
+		f = newFakeWin()
+		f.disallowedList = list
+		if _, err := f.roots(t.TempDir(), testNow); err == nil ||
+			!strings.Contains(err.Error(), "(DisallowedCertEncodedCtl)") {
+			t.Errorf("%s as the list of the disallowed: %v", name, err)
+		}
+	}
+}
+
+// The full list is downloaded once for each list Windows has, and a root
+// that a newer list limits is gone from the next build, whether or not the
+// certificates had to be downloaded again.
+func TestWindowsListChangesBetweenBuilds(t *testing.T) {
+	a, b := newRoot(t, "a"), newRoot(t, "b")
+	cache := t.TempDir()
+	f := newFakeWin()
+	f.full = [][]byte{a, b}
+	f.list(listed(a, nil), listed(b, nil))
+	for range 2 {
+		wantSent(t, f.read(t, cache), "a", "b")
+	}
+	if f.calls != 1 {
+		t.Errorf("certutil ran %d times for one list", f.calls)
+	}
+
+	hash, _ := testHash(a)
+	f.disallowedList = trustListDER(oidSignatureHash, ctlEntry{id: hash})
+	wantSent(t, f.read(t, cache), "b")
+	if f.calls != 1 {
+		t.Errorf("certutil ran again for a list that did not change")
+	}
+
+	f.list(listed(a, nil), listed(b, props{propDisallowedUsages: usages(usageServerAuth)}))
+	f.disallowedList = trustListDER(oidSignatureHash)
+	wantSent(t, f.read(t, cache), "a")
+	sum := sha256.Sum256(f.authRoot)
+	files, _ := filepath.Glob(filepath.Join(cache, "windows-roots", "*"))
+	want := filepath.Join(cache, "windows-roots", hex.EncodeToString(sum[:])+".pem")
+	if f.calls != 2 || len(files) != 1 || files[0] != want {
+		t.Errorf("certutil ran %d times and the cache holds %v, want %s", f.calls, files, want)
+	}
+
+	// A cached file that holds nothing is not used.
+	if err := os.WriteFile(want, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantSent(t, f.read(t, cache), "a")
+	if f.calls != 3 {
+		t.Errorf("an empty cached list was used")
+	}
+}
+
+// Without the full list the store is used, held to the same lists: with the
+// policy that turns updating off that is a note, and after a failure a
+// warning on each build.
+func TestWindowsStoreAlone(t *testing.T) {
+	bad, good := newRoot(t, "bad"), newRoot(t, "good")
+	for _, tc := range []struct {
+		name  string
+		edit  func(*fakeWin)
+		note  string
+		calls int
+	}{
+		{"updates off", func(f *fakeWin) { f.updatesOff = true }, "DisableRootAutoUpdate", 0},
+		{"certutil fails", func(f *fakeWin) { f.err = errors.New("no network") }, "no network", 2},
+		{"certutil writes none", func(f *fakeWin) { f.full = nil }, "it came back empty", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeWin()
+			f.list(listed(bad, props{propUsages: usages(usageEmail)}))
+			f.store = []winCert{{der: bad}, {der: good}}
+			f.full = [][]byte{newRoot(t, "never seen")}
+			tc.edit(f)
+			cache := t.TempDir()
+			for range 2 {
+				r := f.read(t, cache)
+				wantSent(t, r, "good")
+				lines := append(r.Notes, r.Warnings...)
+				if len(lines) != 1 || !strings.Contains(lines[0], tc.note) ||
+					!strings.Contains(lines[0], "only the installed CA certificates are sent") ||
+					f.updatesOff != (len(r.Warnings) == 0) {
+					t.Errorf("notes %q, warnings %q", r.Notes, r.Warnings)
+				}
+			}
+			if f.calls != tc.calls {
+				t.Errorf("certutil ran %d times, want %d", f.calls, tc.calls)
+			}
+		})
+	}
+	// A Windows that has not downloaded its list yet.
+	f := newFakeWin()
+	f.authRoot, f.disallowedList = nil, nil
+	f.store = []winCert{{der: good}}
+	r := f.read(t, t.TempDir())
+	wantSent(t, r, "good")
+	if len(r.Warnings) != 1 || f.calls != 0 {
+		t.Errorf("no list: warnings %q, certutil ran %d times", r.Warnings, f.calls)
+	}
+}

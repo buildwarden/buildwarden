@@ -151,8 +151,9 @@ teardown_timeout = "60s"   # How long a driver binary is given to tear a build
 [relay]
 upstream_ca_certs = []     # Files or directories of PEM certificates the relay
                            #   also trusts upstream (see Upstream CA paths)
-system_ca_bundle = true    # With upstream_ca_certs: keep the relay's own system
-                           #   roots beside them (false: only the listed ones)
+system_ca_bundle = true    # Trust the CA certificates of this host upstream
+                           #   (see The host's CA certificates). false: only the
+                           #   listed ones, and with none listed HTTP only
 
 [vm]                       # Defaults for the VM-driver flags; a flag always wins
 cpus = 0                   # Build VM vCPUs (0 = per-driver default; vz, qemu,
@@ -267,6 +268,27 @@ the componentization program), and until then the container driver's
 What these keys mean is the driver contract's, and what a release is the
 seam specification `relay-release-forms`'s.
 
+How a driver that reads these keys takes a release:
+
+- An `https` URL is a release's base, whose `relay-release.json` is asked
+  for, or that file's own URL. Where the server answers that there is none
+  (404 or 410), the URL itself is taken as one relay binary; any other
+  failure is an error. `http` is refused, and so is a URL with a user name, a
+  password, a query or a fragment, which would show in messages.
+- A path is a directory that holds `relay-release.json`, that file, or one
+  relay binary, whose platform is read from its header.
+- The manifest is read on every build. The files the build uses are copied
+  into its own directory and checked there, as `relay_verify` asks, so a file
+  that changes later is not what runs.
+- A download goes through the proxy that `HTTPS_PROXY` and `NO_PROXY` name,
+  follows redirects only to `https`, and is tried three times on a network
+  error or a 5xx answer. One line says that it happens: `[warden]
+  Downloading relay 0.4.0 from https://mirror.example/relay/v0.4.0/`.
+- Files downloaded from a release with a manifest are kept in `relay/` of
+  warden's cache directory, under the source and its manifest, and used again
+  while neither changes. One binary at a URL is downloaded for each build,
+  and nothing local is kept. `warden clean --cache` empties the cache.
+
 ### Renamed keys
 
 Seven keys moved into these tables. Each old name is still read, as the
@@ -304,11 +326,71 @@ is no driver's key in any letter case is ignored, as is another driver's
 key while that driver is not selected. warden's own keys are still read in
 any letter case.
 
+## The host's CA certificates
+
+The relay makes the build's HTTPS connections, and trusts for them the CA
+certificates of the host that runs `warden`: what this machine trusts, a
+company proxy's CA included, the build's upstream connections trust. They are
+read on each build, before anything is created, and sent to the relay when it
+is claimed, with those of [Upstream CA paths](#upstream-ca-paths). Expired
+ones are left out. Each build saves what was sent, and what was left out and
+why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
+
+- **Linux**: the first of the bundles that Go programs look for, such as
+  `/etc/ssl/certs/ca-certificates.crt`. Where `SSL_CERT_FILE` or
+  `SSL_CERT_DIR` is set, what they name is read instead, and a path there
+  that cannot be read is an error.
+- **macOS**: the system's roots, and the certificates of the user and the
+  administrator that their trust settings in the keychain allow for TLS. A
+  root set to "never trust", for everything or for TLS, is left out, and so
+  is one of your own that is trusted only for one host or one program, which
+  a relay cannot be told.
+- **Windows**: the installed roots (the user's `ROOT` store, which includes
+  the machine's) and the rest of the list Windows trusts. Windows installs
+  many of its roots only when a program first needs one, so `certutil`
+  downloads the whole list. Its certificates are kept in `windows-roots/` of
+  warden's cache directory until Microsoft changes the list. What Windows
+  says of each root is read again on every build, and a root that it
+  disallows, distrusts or limits for TLS is not sent. That includes one it
+  trusts only for certificates issued before some date, and one whose limits
+  `warden` cannot read. A root limited for other uses only, such as code
+  signing or email, is sent. Where the list cannot be downloaded, a warning
+  says that only the installed roots are sent; where `DisableRootAutoUpdate`
+  turns Windows' own updating off, only those are sent and `--verbose` and
+  `doctor` say so.
+
+A root that the system withdraws is gone from the next build: on Linux and
+macOS once a system update removes it from the bundle or the keychain, on
+Windows once Windows has updated its lists. Only roots are filtered. An
+intermediate certificate that the host blocks while its root stays trusted is
+not blocked in the relay, and conditions that Apple's or a browser's own
+verifier adds are not seen.
+
+`system_ca_bundle = false` leaves the host's certificates out. The relay then
+trusts only those of `upstream_ca_certs`. With none listed either, the
+build asks for HTTP only: the relay has no root to trust an HTTPS server
+with. The relay that the drivers run today cannot do that and keeps the roots
+of its own image; while it is in use, each such build prints a warning that
+says so. With the host's certificates, or some listed, that relay trusts its
+own roots beside them, unless `system_ca_bundle = false` is set and some are
+listed.
+
+A host on which no CA certificate can be read stops the build: install the
+system's CA certificates (the `ca-certificates` package on most Linux
+distributions), or list the ones to trust and set `system_ca_bundle = false`.
+
+`warden doctor`, and a build with `--verbose`, print how many are sent, from
+where, and how many were left out:
+
+```
+[warden] host CA certificates: 142 to send (142 from /etc/ssl/certs/ca-certificates.crt); 4 left out
+```
+
 ## Upstream CA paths
 
 `[relay] upstream_ca_certs`, or `WARDEN_UPSTREAM_CA_CERTS`, which replaces
 it, lists extra roots the relay trusts for its upstream TLS connections,
-beside its own system roots (which `system_ca_bundle = false` drops). They
+beside the host's (which `system_ca_bundle = false` drops). They
 are read once, by `build`, `shell` and `doctor`, before anything is created;
 `clean`, `setup` and `image prepare` do not read them.
 

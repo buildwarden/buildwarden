@@ -1,0 +1,214 @@
+package hostroots
+
+import (
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Where a Windows certificate was read, as messages name it.
+const (
+	fromStore    = "the user's ROOT store"
+	fromFullList = "Windows' full list"
+)
+
+// winCert is a certificate of a Windows store, with the properties the store
+// itself holds for it.
+type winCert struct {
+	der   []byte
+	props props
+}
+
+// winHost is what a Windows host says of its roots; read_windows.go reads
+// it.
+type winHost struct {
+	// store is the user's ROOT store, which includes the machine's, and
+	// disallowed the user's Disallowed store.
+	store, disallowed []winCert
+	// authRoot is Windows' list of the roots it knows (EncodedCtl), and
+	// disallowedList its list of the certificates it disallows
+	// (DisallowedCertEncodedCtl). Either is nil when Windows has none yet.
+	authRoot, disallowedList []byte
+	// updatesOff is DisableRootAutoUpdate, the policy that turns Windows'
+	// own updating of its roots off.
+	updatesOff bool
+	// signatureHash is a certificate's CERT_SIGNATURE_HASH_PROP_ID.
+	signatureHash func(der []byte) ([]byte, error)
+	// fullList downloads the certificates of Windows' full list. Windows
+	// installs many of its roots only when a program first meets one, so
+	// the store alone is not what it trusts.
+	fullList func() ([][]byte, error)
+}
+
+// roots are the host's roots that Windows trusts for TLS without a
+// condition: those of the store and of the full list, each held to the lists
+// as they are now, so that a root Windows stops trusting is gone from the
+// next build after Windows updates them.
+func (h *winHost) roots(cacheDir string, now time.Time) (*Roots, error) {
+	j, err := h.judge(now)
+	if err != nil {
+		return nil, err
+	}
+	b := newBuilder(now)
+	for i, c := range h.store {
+		b.add(c.der, fromStore, fmt.Sprintf("certificate %d there", i+1),
+			func(cert *x509.Certificate) string {
+				// What the store holds for it counts too: it is where a
+				// user or an administrator limits a root.
+				if why := c.props.limit(now); why != "" {
+					return why
+				}
+				return j.refuse(cert, false)
+			})
+	}
+	full, err := h.full(b, cacheDir)
+	if err != nil {
+		b.Warnings = append(b.Warnings, fmt.Sprintf("warning: Windows' full list of "+
+			"roots cannot be read (%v): only the installed CA certificates are sent",
+			err))
+	}
+	for i, der := range full {
+		b.add(der, fromFullList, fmt.Sprintf("certificate %d there", i+1),
+			func(cert *x509.Certificate) string { return j.refuse(cert, true) })
+	}
+	return &b.Roots, nil
+}
+
+// full is the certificates of the full list, or none where the host's
+// policy turns root updates off, which a note says.
+func (h *winHost) full(b *builder, cacheDir string) ([][]byte, error) {
+	if h.updatesOff {
+		b.Notes = append(b.Notes, "Windows' root updates are turned off "+
+			"(DisableRootAutoUpdate): only the installed CA certificates are sent")
+		return nil, nil
+	}
+	if h.authRoot == nil {
+		return nil, errors.New("it has not been downloaded yet")
+	}
+	return h.cachedFullList(cacheDir)
+}
+
+// cachedFullList downloads the full list's certificates once for each list
+// Windows has, keeping them in <cacheDir>/windows-roots/ under the list's
+// digest. Only certificates are kept, never a verdict on one.
+func (h *winHost) cachedFullList(cacheDir string) ([][]byte, error) {
+	dir := filepath.Join(cacheDir, "windows-roots")
+	sum := sha256.Sum256(h.authRoot)
+	name := hex.EncodeToString(sum[:]) + ".pem"
+	path := filepath.Join(dir, name)
+	if data, err := os.ReadFile(path); err == nil {
+		if ders := pemCertificates(data); len(ders) > 0 {
+			return ders, nil
+		}
+	}
+	ders, err := h.fullList()
+	if err != nil {
+		return nil, err
+	}
+	if len(ders) == 0 {
+		return nil, fmt.Errorf("it came back empty")
+	}
+	var bundle []byte
+	for _, der := range ders {
+		bundle = append(bundle, encodePEM(der)...)
+	}
+	if err := writeWhole(dir, path, bundle); err != nil {
+		return nil, err
+	}
+	// Another list's certificates are of no more use.
+	old, _ := filepath.Glob(filepath.Join(dir, "*.pem"))
+	for _, p := range old {
+		if filepath.Base(p) != name {
+			_ = os.Remove(p)
+		}
+	}
+	return ders, nil
+}
+
+// writeWhole writes path by a rename, so that no build reads half of it.
+func writeWhole(dir, path string, data []byte) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "partial-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+// winJudge holds a certificate to Windows' own lists.
+type winJudge struct {
+	now        time.Time
+	known      map[string]props // by SHA-1 thumbprint
+	disallowed map[string]bool  // by signature hash
+	distrusted map[string]bool  // the Disallowed store, by SHA-1 thumbprint
+	hash       func(der []byte) ([]byte, error)
+}
+
+func (h *winHost) judge(now time.Time) (*winJudge, error) {
+	j := &winJudge{now: now, disallowed: map[string]bool{}, distrusted: map[string]bool{},
+		hash: h.signatureHash}
+	// A list that is there and cannot be read stops the build: a root it
+	// withdraws would be sent.
+	if h.authRoot != nil {
+		l, err := parseTrustList(h.authRoot, oidSHA1)
+		if err != nil {
+			return nil, fmt.Errorf("the list of Windows' roots (EncodedCtl): %w", err)
+		}
+		j.known = l.entries
+	}
+	if h.disallowedList != nil {
+		l, err := parseTrustList(h.disallowedList, oidSignatureHash)
+		if err != nil {
+			return nil, fmt.Errorf("the list of what Windows disallows "+
+				"(DisallowedCertEncodedCtl): %w", err)
+		}
+		for id := range l.entries {
+			j.disallowed[id] = true
+		}
+	}
+	for _, c := range h.disallowed {
+		j.distrusted[thumbprint(c.der)] = true
+		sum, err := h.signatureHash(c.der)
+		if err != nil {
+			return nil, fmt.Errorf("the signature hash of a certificate in the "+
+				"Disallowed store: %w", err)
+		}
+		j.disallowed[hex.EncodeToString(sum)] = true
+	}
+	return j, nil
+}
+
+// refuse says why Windows does not trust cert for TLS without a condition,
+// or "". One that Windows' list has no entry for is refused when mustKnow is
+// set.
+func (j *winJudge) refuse(cert *x509.Certificate, mustKnow bool) string {
+	sum, err := j.hash(cert.Raw)
+	if err != nil {
+		return "its signature hash cannot be read: " + err.Error()
+	}
+	id := thumbprint(cert.Raw)
+	if j.distrusted[id] || j.disallowed[hex.EncodeToString(sum)] {
+		return "Windows disallows it"
+	}
+	entry, ok := j.known[strings.ToLower(id)]
+	if !ok && mustKnow {
+		return "Windows' list of roots has no entry for it"
+	}
+	return entry.limit(j.now)
+}
