@@ -51,7 +51,8 @@ Where each tier runs today:
   `docs/development/**`, `docs/book/src/specs/**` and
   `docs/book/src/SUMMARY.md`, and top-level `*.md`, with Go source and module files
   (`*.go`, `go.mod`, `go.sum`, `go.work`) never docs-only wherever they are.
-  `main.yml`'s `changes` job is that set's implementation.
+  `main.yml`'s `changes` job is that set's implementation. It runs on Linux
+  and Windows; on macOS, on the host `macos-any` ([macOS](#macos)).
 - Tier 1: the `integration` workflow (`make integration-test` on a hosted
   Ubuntu runner with Docker). It runs on PRs that reach `driver/container/`,
   the `driver/` root, a shared package (`relay/`, `ledger/`, `collector/`),
@@ -89,6 +90,20 @@ tracked. A gap is tracked by naming it in the change's design and filing it in t
 development loop's queue. This is the concrete resolution of the EXEC-03 trust-install-parity
 concern: the parity logic is unit-tested on every platform, and the actual CA
 install is validated per-guest in tier 2.
+
+#### macOS
+
+CI has no macOS job, because GitHub's macOS runners are often not available.
+A change that can reach macOS is tested on a maintainer's Mac before it
+merges. That run is the host `macos-any`: from the change's checkout, each of
+these exits 0, with no `sudo` and no container runtime:
+
+```sh
+make build
+./dist/warden --help
+make test
+make conformance TARGETS=collector-disk
+```
 
 ---
 

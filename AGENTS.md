@@ -53,6 +53,8 @@ readings of it decide most cases:
 - Before pushing: `make test` and `make lint`, the latter once more with
   `GOOS=<os>` for each other platform whose build-tagged files you touched.
   If `go` misbehaves, run it through `mise exec -- go ...`.
+- CI does not run on macOS. The host `macos-any` runs the commands in
+  [`testing.md`](docs/development/testing.md), "macOS", on a Mac.
 - Work on a feature branch and push it at each green checkpoint; never push
   `main` or a program trunk, force-push, or delete a remote branch. Merging a
   pull request is the human's call.
