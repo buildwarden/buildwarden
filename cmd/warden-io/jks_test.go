@@ -84,7 +84,7 @@ func TestWriteJKSReadable(t *testing.T) {
 // TestWriteJKSMatchesKeytool compares the bytes with what the JDK's keytool
 // writes for the same certificate. It skips where no keytool runs;
 // WARDEN_REQUIRE_KEYTOOL=1 makes that a failure. The keytool CI job sets the
-// variable and runs this test with a JDK on Linux, macOS and Windows. keytool
+// variable and runs this test with a JDK on Linux. keytool
 // stamps the entry with the current time, so ours is written with keytool's
 // timestamp; every other byte must match.
 func TestWriteJKSMatchesKeytool(t *testing.T) {

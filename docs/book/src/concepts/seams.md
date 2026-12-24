@@ -43,7 +43,8 @@ The `conformance` workflow builds each pinned command and runs its suite
 against the relay and the disk collector built from this repository, each
 described by a target file in `tools/conformance/targets/`: the relay in host,
 vm and container mode and as its container image, and the disk collector on
-Linux, macOS and Windows. `make conformance` runs the same locally. A pin is
+Linux and Windows. On macOS a maintainer runs the disk collector's suites.
+`make conformance` runs the same locally. A pin is
 moved with `make pin-specs`, which rewrites the module and the refs on this
 page together, and never with `go get`:
 
