@@ -633,6 +633,7 @@ func (c *collectorSession) claim(ctx context.Context, r driver.RelayStarted) err
 		GuestOS:     r.GuestOS,
 		OutputTee:   driver.ConsoleTee(c.req),
 		Verbose:     c.verbose,
+		Warn:        log.Info,
 	})
 	if err != nil {
 		return err

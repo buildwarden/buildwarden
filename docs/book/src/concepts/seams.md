@@ -26,11 +26,12 @@ specification is the contract.
 | 4, the ledger | The relay and every reader | [Ledger Wire Format v1](../specs/build-ledger/v1.md) and its metadata schemas, in this repository until milestone M6 | `ledger/` | `specs/specs_test.go` and the ledger's own tests | Not pinned: it is in this repository |
 | 5, the executor's `initialize` | The launcher and the executor | [executor-initialize](https://github.com/buildwarden/buildwarden-specs/blob/executor-initialize/v0.1.0/executor-initialize/v1.md) | `cmd/warden-io/` | None yet: its cases come with phase S2 | `executor-initialize@v0.1.0` |
 | 6, the bootstrap config | Its producer and the executor, carried by the relay | [bootstrap-config](https://github.com/buildwarden/buildwarden-specs/blob/bootstrap-config/v0.1.0/bootstrap-config/v1.md) | `bootstrap/` | [bootstrap-config cases](https://github.com/buildwarden/buildwarden-specs/tree/bootstrap-config/v0.1.0/bootstrap-config/cases) | `bootstrap-config@v0.1.0` |
+| 8, a relay's release | Whoever publishes a relay and the driver that runs it | [relay-release-forms](https://github.com/buildwarden/buildwarden-specs/blob/relay-release-forms/v0.1.0-dev.2/relay-release-forms/v1.md) | The driver's side, `driver/relaysource/` | `driver/relaysource/`'s own tests; the specification's suite judges a release, and none is published here | `relay-release-forms@v0.1.0-dev.2` |
 | 9, the driver contract | `warden` and a driver binary | [Driver contract v1](../specs/driver-contract/v1.md) and its schema, in this repository until phase K2. It also states seam 7, the build-link guarantee every driver keeps (DRV-79 to DRV-83) | `cmd/warden/` (warden's side); `driver/drivercmd/` (the kit) and `cmd/warden-driver-container/` (the container driver) | `conformance/driver/` (`make driver-conformance`) | Not pinned: it is in this repository |
 
 ## Which version this repository implements
 
-This repository pins one version of each of the six specifications, in a Go
+This repository pins one version of each of the seven specifications, in a Go
 module of its own, `tools/conformance/<directory>/go.mod`, which requires that
 specification's module and names its command, `bw-conformance-<directory>`, in
 a `tool` directive. The last column above is that pin, as
@@ -39,6 +40,12 @@ the tag `<directory>/vX.Y.Z` for a release, or, for a branch in progress that
 pins an unreleased commit of the specifications, that commit. `main` pins
 releases only.
 
+In one thing the claim that `warden` and `cmd/collector` send is ahead of the
+version of `relay-claim` pinned here: it always has `upstream_ca_certs`, `null`
+where there are none, as `relay-claim/v0.2.0-dev.2` defines it. The Go relay
+reads `null` as an absent field. The pin stays where it is because the Go relay
+is not held to that release's other cases.
+
 The `conformance` workflow builds each pinned command and runs its suite
 against the relay and the disk collector built from this repository, each
 described by a target file in `tools/conformance/targets/`: the relay in host,
@@ -46,10 +53,11 @@ vm and container mode and as its container image, and the disk collector on
 Linux and Windows. On macOS a maintainer runs the disk collector's suites.
 `make conformance` runs the same locally. A pin is
 moved with `make pin-specs`, which rewrites the module and the refs on this
-page together, and never with `go get`:
+page together (and, for `relay-release-forms`, the copy of its manifest schema
+in `driver/relaysource/`), and never with `go get`:
 
 ```sh
 make pin-specs SPECS="relay-claim@v0.2.0"   # the named specifications, to releases
-make pin-specs SPECS=latest                 # all six, to their newest releases
-make pin-specs REF=<commit>                 # all six, to one unreleased commit
+make pin-specs SPECS=latest                 # all seven, to their newest releases
+make pin-specs REF=<commit>                 # all seven, to one unreleased commit
 ```

@@ -68,12 +68,12 @@ func Resolve(
 			}
 			r.Files = map[RelayRole]RelayFile{RelayBinary: f}
 		default:
-			files, ok := rel.Shape(e.Shape, arch)
+			sh, ok := rel.Shape(e.Shape, arch)
 			if !ok {
 				continue
 			}
 			r.Shape = e.Shape
-			r.Files = files
+			r.Files, r.Image = sh.Files, sh.Image
 		}
 		if err := c.Apply(rel, r); err != nil {
 			return nil, err

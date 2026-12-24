@@ -9,12 +9,13 @@ import (
 	"testing"
 )
 
-// pinDirs are the six specifications tools/conformance/ pins.
+// pinDirs are the seven specifications tools/conformance/ pins.
 var pinDirs = []string{"bootstrap-config", "collector-inputs", "collector-outputs",
-	"executor-initialize", "relay-claim", "relay-guest-api"}
+	"executor-initialize", "relay-claim", "relay-guest-api", "relay-release-forms"}
 
-// pinTree is a checkout holding the six go.mod files, each pinning its
-// specification and the harness at version, the seams page, and a make that
+// pinTree is a checkout holding the seven go.mod files, each pinning its
+// specification and the harness at version, the seams page, the embedded
+// schema's copy, and a make that
 // does nothing, so check-pins.sh reads only the pins.
 func pinTree(t *testing.T, version string) (dir, path string) {
 	t.Helper()
@@ -34,6 +35,7 @@ func pinTree(t *testing.T, version string) (dir, path string) {
 		write(t, filepath.Join(dir, "tools", "conformance", d, "go.sum"), "")
 	}
 	write(t, filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md"), "# Seams\n")
+	write(t, filepath.Join(dir, "driver", "relaysource", "v1.manifest.schema.json"), "{}\n")
 	bin := filepath.Join(dir, "bin")
 	write(t, filepath.Join(bin, "make"), "#!/bin/sh\nexit 0\n")
 	if err := os.Chmod(filepath.Join(bin, "make"), 0o755); err != nil {
