@@ -25,7 +25,7 @@ QOlTTpFZTA==
 
 func v1Root(t *testing.T) []byte {
 	t.Helper()
-	ders := pemCertificates([]byte(v1RootPEM))
+	ders, _ := pemCertificates([]byte(v1RootPEM))
 	if len(ders) != 1 {
 		t.Fatal("the version 1 root does not decode")
 	}

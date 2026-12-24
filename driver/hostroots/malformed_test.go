@@ -3,6 +3,7 @@ package hostroots
 import (
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -11,16 +12,121 @@ import (
 )
 
 // Every kind that a relay refuses is malformed, with a reason that names it,
-// and what differs from one as little and is taken is not.
+// whether Go reads it or not, and what differs from one as little and is taken is
+// not. One that is taken and that Go does not read is said to be that.
 // TestLiveRelayRefusesMalformed (driver/relaysource) asks the relay the same.
 func TestParseRoot(t *testing.T) {
 	for _, tc := range testcerts.All(t) {
-		cert, why := ParseRoot(tc.DER)
+		cert, malformed, unread := ParseRoot(tc.DER)
 		if (cert == nil) != tc.Unparsed {
 			t.Errorf("%s: parsed %v", tc.Name, cert != nil)
 		}
-		if (why == "") != (tc.Reason == "") || !strings.Contains(why, tc.Reason) {
-			t.Errorf("%s: %q, want %q", tc.Name, why, tc.Reason)
+		if (malformed == "") != (tc.Reason == "") || !strings.Contains(malformed, tc.Reason) {
+			t.Errorf("%s: malformed %q, want %q", tc.Name, malformed, tc.Reason)
+		}
+		if (unread != "") != (tc.Unparsed && tc.Reason == "") {
+			t.Errorf("%s: unread %q", tc.Name, unread)
+		}
+	}
+}
+
+// A certificate that a relay takes and Go does not read is left out of the
+// host's with its reason, and stops no build and warns of nothing, whatever the
+// setting is.
+func TestUnreadStopsNothing(t *testing.T) {
+	good := newRoot(t, "good")
+	for _, how := range []Malformed{RefuseMalformed, SkipMalformed, AllowMalformed} {
+		for _, tc := range testcerts.All(t) {
+			if !tc.Unparsed || tc.Reason != "" {
+				continue
+			}
+			r := readAsLinux(t, tc.DER, good)
+			if err := r.settle(how); err != nil {
+				t.Errorf("%s, %s: %v", how, tc.Name, err)
+				continue
+			}
+			wantSent(t, r, "good")
+			if len(r.Warnings) != 0 || len(r.LeftOut) != 1 ||
+				!strings.HasPrefix(r.LeftOut[0].Reason, "warden cannot read it: x509: ") {
+				t.Errorf("%s, %s: warned %q, left out%s", how, tc.Name, r.Warnings, leftOut(r))
+			}
+		}
+	}
+}
+
+// A malformed certificate that Go does not read stops no build either where its
+// dates or its basic constraints would keep a readable one out.
+func TestMalformedLimits(t *testing.T) {
+	for _, tc := range testcerts.Limited(t) {
+		if cert, malformed, _ := ParseRoot(tc.DER); cert != nil || malformed == "" {
+			t.Errorf("%s: parsed %v, malformed %q", tc.Name, cert != nil, malformed)
+		}
+		r := readAsLinux(t, tc.DER)
+		err := r.settle(RefuseMalformed)
+		if (err != nil) != (tc.Reason == "") {
+			t.Errorf("%s: stops the build: %v", tc.Name, err)
+		}
+		if tc.Reason != "" && (len(r.LeftOut) != 1 ||
+			!strings.Contains(r.LeftOut[0].Reason, tc.Reason)) {
+			t.Errorf("%s: left out%s, want %q", tc.Name, leftOut(r), tc.Reason)
+		}
+	}
+	// Go reads this one, and not what its extensions say.
+	r := readAsLinux(t, namedCert(t, "version 1, no CA by its extensions"))
+	if err := r.settle(RefuseMalformed); err != nil || len(r.LeftOut) != 1 {
+		t.Errorf("version 1 that says it is no CA: %v, left out%s", err, leftOut(r))
+	}
+}
+
+// Where nothing is left to send, the error says what was read and left out, so
+// that a user who has just set "skip" is not told to install certificates alone.
+func TestNoneSent(t *testing.T) {
+	bad := namedCert(t, "version 1 with extensions")
+	r := readAsLinux(t, bad)
+	if err := r.settle(SkipMalformed); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.noneSent(); !errors.Is(err, errNone) ||
+		!strings.Contains(err.Error(), "; left out: CN=a test's CA (SHA-256 ") ||
+		!strings.HasSuffix(err.Error(), "which that version does not have") {
+		t.Errorf("one left out: %v", err)
+	}
+	old := func(name string) []byte { return newCert(t, name, name, testNow.AddDate(0, 0, -1)) }
+	err := readAsLinux(t, old("a"), old("b"), old("c"), old("d"), old("e")).noneSent()
+	if !strings.Contains(err.Error(), "CN=c ") || strings.Contains(err.Error(), "CN=d ") ||
+		!strings.HasSuffix(err.Error(), "; and 2 more") {
+		t.Errorf("five left out: %v", err)
+	}
+	if err := (&Roots{}).noneSent(); err != errNone {
+		t.Errorf("nothing read: %v", err)
+	}
+}
+
+// A damaged CERTIFICATE block of a host's bundle has no certificate to judge: it
+// is passed over with a warning that counts it, and stops nothing.
+func TestDamagedPEM(t *testing.T) {
+	good := string(encodePEM(newRoot(t, "good")))
+	const begin, end = "-----BEGIN CERTIFICATE-----\n", "-----END CERTIFICATE-----\n"
+	for name, tc := range map[string]struct {
+		data    string
+		damaged int
+	}{
+		"none":                      {"# -----BEGIN CERTIFICATE-----\n" + good + begin + "A: b\n\nAAAA\n" + end, 0},
+		"a body that is not base64": {begin + "!!!!\n" + end + good, 1},
+		"no END line":               {begin + "AAAA\n" + good + begin + "AAAA\n", 2},
+	} {
+		b := newBuilder(testNow)
+		b.addPEM([]byte(tc.data), "roots.pem", nil)
+		wantSent(t, &b.Roots, "good")
+		var want []string
+		if tc.damaged > 0 {
+			want = []string{fmt.Sprintf("warning: CERTIFICATE blocks in roots.pem that are "+
+				"damaged PEM and not read: %d", tc.damaged)}
+		}
+		if err := b.settle(RefuseMalformed); err != nil || !slices.Equal(b.Warnings, want) ||
+			len(b.LeftOut) != tc.damaged {
+			t.Errorf("%s: %v, warned %q, want %q, left out%s", name, err, b.Warnings, want,
+				leftOut(&b.Roots))
 		}
 	}
 }
@@ -53,15 +159,15 @@ func namedCert(t *testing.T, name string) []byte {
 }
 
 // Each value of malformed_ca_certs on a host with one certificate that is
-// well formed, one that is malformed and one that does not parse: refuse names
-// both, skip leaves both out with a warning, and allow sends the one that
-// parses. A value that decides nothing says nothing.
+// well formed, one that is malformed and one that is and that Go does not read:
+// refuse names both, skip leaves both out with a warning, and allow sends the one
+// that Go reads. A value that decides nothing says nothing.
 func TestMalformedSetting(t *testing.T) {
 	good, bad := newRoot(t, "good"), namedCert(t, "version 1 with extensions")
-	unread := namedCert(t, "a negative serial number")
+	unread := namedCert(t, "a known extension twice")
 	const badReason = "it is of X.509 version 1 and has extensions or other data, which " +
 		"that version does not have"
-	const unreadReason = "it does not parse: x509: negative serial number"
+	const unreadReason = "it has the extension basicConstraints twice"
 
 	var me *MalformedError
 	if err := readAsLinux(t, bad, good, unread).settle(RefuseMalformed); !errors.As(err, &me) ||
@@ -69,11 +175,14 @@ func TestMalformedSetting(t *testing.T) {
 		t.Fatalf("refuse: %v", err)
 	}
 	for _, want := range []string{"CN=a test's CA (SHA-256 ", "roots.pem: " + badReason + "; ",
-		// Named by its subject although it does not parse.
+		// Named by its subject although Go does not read it.
 		"), certificate 3 there, from ", "roots.pem: " + unreadReason} {
 		if !strings.Contains(me.Error(), want) {
 			t.Errorf("the error does not say %q: %v", want, me)
 		}
+	}
+	if !me.CanAllow() || (&MalformedError{Certs: me.Certs[1:]}).CanAllow() {
+		t.Error("allow is to send the first alone")
 	}
 	if n := strings.Count(me.Error(), "CN=a test's CA (SHA-256 "); n != 2 {
 		t.Errorf("%d of 2 are named by their subject: %v", n, me)
@@ -123,10 +232,10 @@ func TestMalformedSetting(t *testing.T) {
 
 // A malformed certificate that is left out for another reason stops no build:
 // one that has expired, that may not sign, or that Windows or the keychain
-// does not trust, the last two also where it does not parse.
+// does not trust, the last two also where Go does not read it.
 func TestMalformedLeftOutBefore(t *testing.T) {
 	bad, unread := namedCert(t, "version 1 with extensions"),
-		namedCert(t, "a negative serial number")
+		namedCert(t, "a known extension twice")
 	stops := func(name string, r *Roots, want bool) {
 		t.Helper()
 		if got := r.settle(RefuseMalformed) != nil; got != want {
@@ -141,7 +250,7 @@ func TestMalformedLeftOutBefore(t *testing.T) {
 
 	for name, der := range map[string][]byte{"malformed": bad, "unparsed": unread} {
 		win := newFakeWin()
-		// Windows has a hash for a certificate that Go does not parse, and the
+		// Windows has a hash for a certificate that Go does not read, and the
 		// fake's own hashes need it parsed.
 		win.disallowedHashes = func(der []byte) ([][]byte, error) {
 			sum := sha256.Sum256(der)

@@ -357,11 +357,21 @@ system, those that the relay would take for more than they are:
 To trust one of these all the same, list it in `upstream_ca_certs`. A root's
 other name constraints are sent with it and hold in the relay; a limit it sets
 on the length of a chain does not, and neither do Microsoft's application
-policies, which Windows reads as it does extended key usages. A certificate that
-would be sent and is malformed stops the build, unless it is configured not to
-([Malformed CA certificates](#malformed-ca-certificates)). Each build saves what was sent, and what was left
-out and why, as [`upstream-roots.pem`](output.md#upstream-rootspem) in its
-output.
+policies, which Windows reads as it does extended key usages.
+
+A well-formed certificate that `warden` cannot read is left out too, since none of
+this can be told of it, and `upstream_ca_certs` does not send it either. `warden`
+reads certificates with Go's parser, which does not support every kind that the
+relay takes: a key on a curve it lacks (secp256k1, the Brainpool curves), for
+example, or a negative serial number, which the public root `EC-ACC` has. That root
+is in older lists, such as Ubuntu's `ca-certificates` up to 20211016, the first of
+22.04.
+
+None that is left out for one of these reasons stops a build. One that would be
+sent and is malformed does, unless it is configured not to
+([Malformed CA certificates](#malformed-ca-certificates)). Each build saves what
+was sent, and what was left out and why, as
+[`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
 
 - **Linux**: the first of the bundles that Go programs look for, such as
   `/etc/ssl/certs/ca-certificates.crt`. Where `SSL_CERT_FILE` or
@@ -422,8 +432,8 @@ says so. With the host's certificates, or some listed, that relay trusts its
 own roots beside them, unless `system_ca_bundle = false` is set and some are
 listed.
 
-A host on which no CA certificate can be read stops the build: install the
-system's CA certificates (the `ca-certificates` package on most Linux
+A host on which no CA certificate to send can be read stops the build, with an
+error that names the first few that were left out, if any: install the system's CA certificates (the `ca-certificates` package on most Linux
 distributions), or list the ones to trust and set `system_ca_bundle = false`.
 
 `warden doctor`, and a build with `--verbose`, print how many are sent, from
@@ -446,28 +456,46 @@ would be sent and those of `upstream_ca_certs` alike, and
 - `"skip"` leaves it out. A line on every build says so, and
   [`upstream-roots.pem`](output.md#upstream-rootspem) has the reason;
 - `"allow"` sends it as it is, and the relay can then refuse the build. One
-  that does not parse is left out as with `"skip"`, since `warden` cannot tell
-  what it is. What a version 1 certificate says in extensions is not read.
+  that Go's parser does not read either is left out as with `"skip"`, since
+  `warden` cannot tell what it is.
 
 Any other value, the empty string included, is an error that names the file and
 the key. With no certificate to send, the setting is not read.
 
-Malformed is:
+Malformed is what the relay cannot take, by the certificate's bytes and not by
+what `warden` can read:
 
-- a certificate that does not parse. Go's parser, which `warden` uses, is
-  stricter than some: it takes no negative serial number, which the old public
-  root `EC-ACC` has;
+- what is no certificate or not a whole one: a part that is missing, cut short or
+  of another type;
 - one of X.509 version 1 that has extensions, or its version written out, and
-  any of version 2;
+  any version but 1 and 3;
 - one with an `issuerUniqueID` or a `subjectUniqueID`;
-- one with bytes left over: after its signature, its extensions or the value of
-  one, or a signature that is not a whole number of bytes. The value of
-  `basicConstraints`, `extKeyUsage`, `subjectAltName`, `cRLDistributionPoints`
-  and the list of SCTs has to be one value of its type and nothing after it;
+- one that names two different signature algorithms, or has one of the extensions
+  named below, `keyUsage` or `nameConstraints` twice;
+- one with bytes left over: after its end, its signature, its extensions or the
+  value of one, or a signature that is not a whole number of bytes. The value of
+  `basicConstraints`, `extKeyUsage`, `subjectAltName`, `nameConstraints`,
+  `cRLDistributionPoints` and the list of SCTs has to be one value of its type
+  and nothing after it;
 - one of 65,535 bytes or more.
 
-A certificate of the host's that is not sent for another reason, such as one
-that has expired, stops no build.
+A certificate that is well formed and that `warden` cannot read is not malformed:
+it is left out whatever the setting is, with its reason in `upstream-roots.pem`,
+and stops no build. One of `upstream_ca_certs` also has its line.
+
+A malformed certificate of the host's that is not sent for another reason, such as
+one that has expired or that the system does not trust, stops no build. Where Go's
+parser does not read it, or it is of version 1 and has extensions, `warden` still
+reads its dates and its basic constraints, and leaves it out as expired, not valid
+yet or no CA. What else it says of itself is not read, such as key usages that leave
+out signing certificates: such a one stops the build, and so does one so damaged
+that its dates and basic constraints cannot be reached.
+
+The setting does not cover a certificate whose PEM text is damaged, such as one with
+no END line or a body that is not base64: there is no certificate in it to look at.
+It is never sent and stops no build by itself. Under `upstream_ca_certs` it is
+[skipped with its line](#upstream-ca-paths); in the host's a warning on every build
+says how many such blocks a file has.
 
 ## Upstream CA paths
 
@@ -489,10 +517,10 @@ directory.
   are not read, and an entry that is not a regular file (a pipe, a socket, a
   device) is not opened.
 
-Every well-formed PEM certificate found is sent to the relay, and nothing else: no
-private key, no other block, no text between blocks. What is not sent is
-skipped, with a line that says why, and the build goes on with the
-certificates the path does give:
+Every well-formed PEM certificate that `warden` can read is sent to the relay,
+and nothing else: no private key, no other block, no text between blocks. What
+is not sent is skipped, with a line that says why, and the build goes on with
+the certificates the path does give:
 
 - a private key (a block whose type ends in `PRIVATE KEY`), which gets a
   `warning:` line because a key does not belong in a file of trust roots;
@@ -500,6 +528,9 @@ certificates the path does give:
   `CERTIFICATE` block with PEM headers;
 - a damaged block (its BEGIN line is not complete, it has no END line, its
   END line is for another type, or its body is not base64);
+- a well-formed certificate that `warden` cannot read
+  ([The host's CA certificates](#the-hosts-ca-certificates) says which), with the
+  reason;
 - a malformed certificate, with the reason, where `malformed_ca_certs` says to
   leave it out: by default it stops the build
   ([Malformed CA certificates](#malformed-ca-certificates));

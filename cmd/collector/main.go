@@ -126,9 +126,13 @@ func readRoots(w io.Writer, req *driver.BuildRequest, list, unchecked,
 		err = hostroots.JoinMalformed(err, readHost(w, req, u, m))
 	}
 	if errors.As(err, &me) {
-		return driver.Fixable("remove or replace them, or give --malformed-ca-certs=skip "+
-			"to go on without them, or =allow to send them as they are, which the "+
-			"relay can refuse", "%s (--malformed-ca-certs=refuse)",
+		fix := "remove or replace them, or give --malformed-ca-certs=skip to go on " +
+			"without them"
+		if me.CanAllow() {
+			fix += ", or =allow to send those that warden can read as they are, " +
+				"which the relay can refuse"
+		}
+		return driver.Fixable(fix, "%s (--malformed-ca-certs=refuse)",
 			driver.EscapeOutside(me.Error()))
 	}
 	return err
@@ -152,7 +156,7 @@ func readHost(w io.Writer, req *driver.BuildRequest, u hostroots.Unchecked,
 	if err != nil {
 		return driver.Fixable("install the system's CA certificates, or give "+
 			"--system-ca-bundle=false and name the ones to trust with --upstream-ca",
-			"the host's CA certificates: %v", err)
+			"the host's CA certificates: %s", driver.EscapeOutside(err.Error()))
 	}
 	for _, line := range req.HostRoots.Warnings {
 		fmt.Fprintf(w, "collector: %s\n", driver.EscapeOutside(line))

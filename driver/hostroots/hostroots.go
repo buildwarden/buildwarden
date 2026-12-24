@@ -17,7 +17,8 @@
 //     (winlist.go).
 //
 // One that is left for none of these reasons and is malformed is refused, left
-// out or sent, as configured (malformed.go).
+// out or sent, as configured (malformed.go). One that is well formed and that Go's
+// parser does not support is left out: what it says cannot be held to any of this.
 //
 // Only roots are filtered. An intermediate the host blocks under a root it
 // still trusts is not seen here, and neither is a condition that Apple or a
@@ -47,7 +48,7 @@ type Root struct {
 
 // LeftOut is a certificate, the host's or a configured one, that is not sent.
 type LeftOut struct {
-	// Cert is nil for one that does not parse, or is a file that cannot be
+	// Cert is nil for one that Go does not read, or is a file that cannot be
 	// read; Name then names it.
 	Cert   *x509.Certificate
 	Name   string
@@ -60,8 +61,9 @@ type Roots struct {
 	Sent    []Root
 	LeftOut []LeftOut
 	// Warnings are printed on every build: what could not be read although
-	// the host is meant to have it, and what was left out as malformed. They
-	// can hold a certificate's own text, which whoever prints them escapes.
+	// the host is meant to have it, what is damaged, and what was left out as
+	// malformed. They can hold a certificate's own text, which whoever prints
+	// them escapes.
 	Warnings []string
 	// Notes are printed by doctor and with --verbose.
 	Notes []string
@@ -74,6 +76,21 @@ type Roots struct {
 // claim is never sent with an empty list where the host's roots were asked
 // for.
 var errNone = errors.New("none could be read that is trusted for TLS")
+
+// noneSent is errNone with what was read and left out, of which there can be a
+// whole bundle: the first few, and how many more.
+func (r *Roots) noneSent() error {
+	const few = 3
+	if len(r.LeftOut) == 0 {
+		return errNone
+	}
+	more := ""
+	if n := len(r.LeftOut) - few; n > 0 {
+		more = fmt.Sprintf("; and %d more", n)
+	}
+	return fmt.Errorf("%w; left out: %s%s", errNone,
+		describeAll(r.LeftOut[:min(few, len(r.LeftOut))]), more)
+}
 
 // Unchecked says what is done when Windows has no copy of a list its roots
 // are held to. The other systems have no such list, so it decides nothing
@@ -112,7 +129,8 @@ func (e *UncheckedError) Error() string {
 // directory; on Windows the certificates of Windows' full list are kept
 // there, and nothing on the other systems. unchecked is what to do where
 // Windows has no list to check them against, and malformed what to do with one
-// that is malformed. A host that gives none is an error.
+// that is malformed. A host that gives none is an error. An error can hold a
+// certificate's own text, which whoever prints it escapes.
 func Read(cacheDir string, unchecked Unchecked, malformed Malformed) (*Roots, error) {
 	r, err := read(cacheDir, unchecked, time.Now())
 	if err != nil {
@@ -122,7 +140,7 @@ func Read(cacheDir string, unchecked Unchecked, malformed Malformed) (*Roots, er
 		return nil, err
 	}
 	if len(r.Sent) == 0 {
-		return nil, errNone
+		return nil, r.noneSent()
 	}
 	return r, nil
 }
@@ -173,7 +191,7 @@ func newBuilder(now time.Time) *builder {
 }
 
 // refusal gives the platform's own reason to leave a certificate out, or "".
-// cert is nil for one that does not parse: the platform can still have a word
+// cert is nil for one that Go does not read: the platform can still have a word
 // on it, by its bytes alone.
 type refusal func(der []byte, cert *x509.Certificate) string
 
@@ -186,18 +204,22 @@ func (b *builder) add(der []byte, from, place string, refuse refusal) {
 		return
 	}
 	b.seen[sum] = true
-	cert, malformed := ParseRoot(der)
+	cert, malformed, unread := ParseRoot(der)
 	reason := ""
-	switch {
-	case cert != nil && b.now.After(cert.NotAfter):
-		reason = "it has expired"
-	case cert != nil && b.now.Before(cert.NotBefore):
-		reason = "it is not valid yet"
-	case refuse != nil:
+	if cert != nil {
+		reason = outOfDate(cert.NotBefore, cert.NotAfter, b.now)
+	}
+	if reason == "" && refuse != nil {
 		reason = refuse(der, cert)
 	}
 	if reason == "" && cert != nil {
 		reason = ownLimit(cert)
+	}
+	if reason == "" && malformed != "" {
+		reason = limitByBytes(der, b.now)
+	}
+	if reason == "" {
+		reason = unread
 	}
 	out := LeftOut{Cert: cert, From: from, Reason: reason}
 	if cert == nil {
@@ -213,6 +235,23 @@ func (b *builder) add(der []byte, from, place string, refuse refusal) {
 		b.Sent = append(b.Sent, Root{Cert: cert, From: from})
 	}
 }
+
+// outOfDate says why a certificate is not valid now, or "".
+func outOfDate(from, until, now time.Time) string {
+	switch {
+	case now.After(until):
+		return "it has expired"
+	case now.Before(from):
+		return "it is not valid yet"
+	}
+	return ""
+}
+
+// The reasons of one that is no CA by its basic constraints.
+const (
+	notCA         = "its own basic constraints say that it is not a CA"
+	noConstraints = "it does not say that it is a CA: it has no basic constraints"
+)
 
 // The extensions whose presence is told apart from what they list, which
 // x509.Certificate does not do: one that lists nothing allows nothing.
@@ -255,9 +294,9 @@ func ownLimit(cert *x509.Certificate) string {
 		!slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageAny):
 		return "its own extended key usages leave out TLS server authentication"
 	case cert.BasicConstraintsValid && !cert.IsCA:
-		return "its own basic constraints say that it is not a CA"
+		return notCA
 	case !cert.BasicConstraintsValid && !isVersion1Root(cert):
-		return "it does not say that it is a CA: it has no basic constraints"
+		return noConstraints
 	case hasExtension(cert, oidKeyUsage) && cert.KeyUsage&x509.KeyUsageCertSign == 0:
 		return "its own key usage leaves out signing certificates"
 	case len(cert.UnhandledCriticalExtensions) > 0:
@@ -271,27 +310,44 @@ func ownLimit(cert *x509.Certificate) string {
 // isVersion1Root reports whether cert is a root of X.509 version 1. That
 // version has no place for extensions, so its roots cannot say that they are
 // one; verifiers take one that is self-issued. One that has extensions all the
-// same is malformed (refusedByRelay), and Go does not read what they say.
+// same is malformed (refusedByRelay), and Go does not read what they say
+// (limitByBytes does).
 func isVersion1Root(cert *x509.Certificate) bool {
 	return cert.Version == 1 && bytes.Equal(cert.RawIssuer, cert.RawSubject)
 }
 
 // addPEM takes every certificate of a PEM bundle, by the rule of Go's
-// x509.CertPool: a CERTIFICATE block with no headers.
+// x509.CertPool: a CERTIFICATE block with no headers. That passes over a damaged
+// block without a word, so what is missing is counted and warned of.
 func (b *builder) addPEM(data []byte, from string, refuse refusal) {
-	for i, der := range pemCertificates(data) {
+	ders, damaged := pemCertificates(data)
+	for i, der := range ders {
 		b.add(der, from, fmt.Sprintf("certificate %d there", i+1), refuse)
+	}
+	for range damaged {
+		b.LeftOut = append(b.LeftOut, LeftOut{Name: "a CERTIFICATE block there",
+			From: from, Reason: "it is damaged PEM"})
+	}
+	if damaged > 0 {
+		b.Warnings = append(b.Warnings, fmt.Sprintf("warning: CERTIFICATE blocks in %s "+
+			"that are damaged PEM and not read: %d", from, damaged))
 	}
 }
 
-func pemCertificates(data []byte) [][]byte {
-	var ders [][]byte
+// pemCertificates are the certificates of a PEM bundle, and how many of its
+// CERTIFICATE blocks do not decode.
+func pemCertificates(data []byte) (ders [][]byte, damaged int) {
+	damaged = strings.Count("\n"+string(data), "\n-----BEGIN CERTIFICATE-----")
 	for {
 		var block *pem.Block
 		if block, data = pem.Decode(data); block == nil {
-			return ders
+			return ders, damaged
 		}
-		if block.Type == "CERTIFICATE" && len(block.Headers) == 0 {
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		damaged--
+		if len(block.Headers) == 0 {
 			ders = append(ders, block.Bytes)
 		}
 	}

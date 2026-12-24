@@ -10,7 +10,8 @@ import (
 )
 
 // The first bundle that exists is read and no other; the expired, what
-// is not valid yet and what does not parse are left out, and each certificate is sent once.
+// is not valid yet and what is no certificate are left out, and each certificate is
+// sent once.
 func TestReadBundlesPlaces(t *testing.T) {
 	dir := t.TempDir()
 	a, b := encodePEM(newRoot(t, "a")), encodePEM(newRoot(t, "b"))
@@ -26,7 +27,7 @@ func TestReadBundlesPlaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// What does not parse is malformed, which is not the reading's to judge
+	// What is no certificate is malformed, which is not the reading's to judge
 	// (TestMalformedSetting); skipped here, it is left out as it always was.
 	if err := r.settle(SkipMalformed); err != nil {
 		t.Fatal(err)

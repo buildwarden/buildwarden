@@ -74,8 +74,8 @@ type BuildRequest struct {
 	// (CAFromConfig, CAFromEnv or CAFromFlag).
 	UpstreamCACerts  []byte
 	UpstreamCASource string
-	// UpstreamCALeftOut is the certificates under those paths that are
-	// malformed and not sent (CAReport.LeftOut).
+	// UpstreamCALeftOut is the certificates under those paths that are not
+	// sent, malformed or not to be read by Go (CAReport.LeftOut).
 	UpstreamCALeftOut []hostroots.LeftOut
 	// HostRoots is the host's own CA certificates, which the relay trusts
 	// too; nil when they are not to be sent.

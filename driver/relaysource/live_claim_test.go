@@ -106,20 +106,18 @@ func TestLiveClaimWithHostRoots(t *testing.T) {
 
 // The published relay refuses every kind of certificate that is malformed
 // here, and takes every one that is not: hostroots.ParseRoot says before a
-// build what the relay would say of its claim, no more and no less. A
-// certificate that does not parse is never sent, so it is not tried.
+// build what the relay would say of its claim, no more and no less, of the
+// certificates that Go does not read too.
 func TestLiveRelayRefusesMalformed(t *testing.T) {
 	needLive(t)
 	relay := getPublished(t, "binary:"+runtime.GOOS+"/native", runtime.GOARCH, t.TempDir())
 	for _, tc := range testcerts.All(t) {
-		if tc.Unparsed {
-			continue
-		}
 		t.Run(tc.Name, func(t *testing.T) {
-			_, malformed := hostroots.ParseRoot(tc.DER)
+			_, malformed, _ := hostroots.ParseRoot(tc.DER)
 			_, _, err := claimPublished(t, relay.Files[RelayBinary].Path,
-				&driver.BuildRequest{UpstreamCACerts: pem.EncodeToMemory(
-					&pem.Block{Type: "CERTIFICATE", Bytes: tc.DER})})
+				&driver.BuildRequest{UpstreamSystemCA: true, HostRoots: &hostroots.Roots{
+					// Not parsed, so that one that Go does not read is sent too.
+					Sent: []hostroots.Root{{Cert: &x509.Certificate{Raw: tc.DER}}}}})
 			if err != nil && !strings.Contains(err.Error(),
 				"invalid claim: upstream_ca_certs[0]: ") {
 				t.Fatalf("not a refusal of the certificate: %v", err)

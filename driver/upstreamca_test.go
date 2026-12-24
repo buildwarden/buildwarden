@@ -89,7 +89,6 @@ func assertSameAsPool(t *testing.T, data, got []byte) {
 func TestLoadUpstreamCAsFile(t *testing.T) {
 	a, b := newTestCert(t, "a"), newTestCert(t, "b")
 	unparsable := pemBlock("CERTIFICATE", []byte("not a certificate"))
-	_, parseErr := x509.ParseCertificate([]byte("not a certificate"))
 	headers := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE",
 		Headers: map[string]string{"Proc-Type": "4,ENCRYPTED"}, Bytes: b.der})
 
@@ -127,8 +126,8 @@ func TestLoadUpstreamCAsFile(t *testing.T) {
 					"skipped"}},
 		{"a certificate that does not parse", join(unparsable, a.pem),
 			[][]byte{a.der}, []string{
-				": block 1 skipped: a malformed CERTIFICATE (it does not parse: " +
-					parseErr.Error() + ")",
+				": block 1 skipped: a malformed CERTIFICATE (it is no " +
+					"certificate, or not a whole one)",
 				" ([relay] upstream_ca_certs): 1 certificate to send; 1 block " +
 					"skipped"}},
 		{"a body that is not base64, in the middle",
@@ -219,7 +218,7 @@ func TestLoadUpstreamCAsFile(t *testing.T) {
 // A malformed certificate under a configured path is decided by the setting,
 // in a file named directly and in a directory: refuse is one error that names
 // each, once every path is read; skip leaves it out with its line and its
-// reason; allow sends it, but not one that does not parse. A path that gives
+// reason; allow sends it, but not one that Go does not read. A path that gives
 // nothing else is the setting's error where that is refuse, and the path's own
 // otherwise.
 func TestLoadUpstreamCAsMalformed(t *testing.T) {
@@ -243,7 +242,7 @@ func TestLoadUpstreamCAsMalformed(t *testing.T) {
 			t.Fatalf("refuse: %v", err)
 		}
 		for _, want := range []string{"from " + mixed + ": " + v1Reason,
-			"block 1 there, from " + bad + ": it does not parse"} {
+			"block 1 there, from " + bad + ": it is no certificate"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("refuse: the error does not say %q: %v", want, err)
 			}
@@ -266,7 +265,7 @@ func TestLoadUpstreamCAsMalformed(t *testing.T) {
 			t.Errorf("%s: %d left out", how, n)
 		}
 		if lines := strings.Join(report.Lines(false), "\n"); !strings.Contains(lines,
-			"block 1 skipped: a malformed CERTIFICATE (it does not parse") {
+			"block 1 skipped: a malformed CERTIFICATE (it is no certificate") {
 			t.Errorf("%s: lines\n%s", how, lines)
 		}
 		var fe *FixableError
@@ -274,6 +273,45 @@ func TestLoadUpstreamCAsMalformed(t *testing.T) {
 			!strings.Contains(fe.Msg, "gives no certificate to send") {
 			t.Errorf("%s, a file with nothing else: %v", how, err)
 		}
+	}
+}
+
+// A configured certificate that is well formed and that Go does not read is
+// skipped with its line and its reason, whatever the setting, and is not named
+// among the malformed that stop a build.
+func TestLoadUpstreamCAsUnread(t *testing.T) {
+	good := newTestCert(t, "good")
+	var unread, bad []byte
+	for _, c := range testcerts.All(t) {
+		switch c.Name {
+		case "a key on brainpoolP256r1":
+			unread = pemBlock("CERTIFICATE", c.DER)
+		case "junk":
+			bad = pemBlock("CERTIFICATE", c.DER)
+		}
+	}
+	p := writeCAFile(t, t.TempDir(), "site.pem", join(unread, good.pem))
+	const reason = "warden cannot read it: x509: unsupported elliptic curve"
+	for _, how := range []hostroots.Malformed{hostroots.RefuseMalformed,
+		hostroots.SkipMalformed, hostroots.AllowMalformed} {
+		got, report, err := LoadUpstreamCAs([]string{p}, CAFromConfig, how)
+		if err != nil || !bytes.Equal(got, good.pem) {
+			t.Errorf("%s: %v, sends\n%s", how, err, got)
+		}
+		if len(report.LeftOut) != 1 || report.LeftOut[0].Reason != reason ||
+			report.LeftOut[0].From != p {
+			t.Errorf("%s: left out %+v", how, report.LeftOut)
+		}
+		assertLines(t, report.Lines(false), []string{
+			"upstream CA " + p + ": block 1 skipped: a CERTIFICATE (" + reason + ")",
+			"upstream CA " + p + " ([relay] upstream_ca_certs): 1 certificate to send; " +
+				"1 block skipped"})
+	}
+	p = writeCAFile(t, t.TempDir(), "site.pem", join(unread, bad))
+	var me *hostroots.MalformedError
+	if _, _, err := LoadUpstreamCAs([]string{p}, CAFromConfig,
+		hostroots.RefuseMalformed); !errors.As(err, &me) || len(me.Certs) != 1 {
+		t.Errorf("beside a malformed one: %v", err)
 	}
 }
 

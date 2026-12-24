@@ -151,7 +151,7 @@ func (h *winHost) cachedFullList(cacheDir string) ([][]byte, error) {
 	name := hex.EncodeToString(sum[:]) + ".pem"
 	path := filepath.Join(dir, name)
 	if data, err := os.ReadFile(path); err == nil {
-		if ders := pemCertificates(data); len(ders) > 0 {
+		if ders, _ := pemCertificates(data); len(ders) > 0 {
 			return ders, nil
 		}
 	}

@@ -15,7 +15,7 @@ import (
 var readHostRoots = hostroots.Read
 
 // caCerts is the CA certificates of a build: the configured ones, with where
-// their paths were configured and the malformed ones left out, and the host's.
+// their paths were configured and the ones left out, and the host's.
 type caCerts struct {
 	upstream []byte
 	source   string
@@ -52,9 +52,13 @@ func malformedFix(err error) error {
 	if !errors.As(err, &me) {
 		return err
 	}
-	return driver.Fixable("remove or replace them, or set [relay] malformed_ca_certs = "+
-		"\"skip\" to build without them, or \"allow\" to send them as they are, "+
-		"which the relay can refuse", "%s ([relay] malformed_ca_certs = \"refuse\")",
+	fix := "remove or replace them, or set [relay] malformed_ca_certs = \"skip\" to build " +
+		"without them"
+	if me.CanAllow() {
+		fix += ", or \"allow\" to send those that warden can read as they are, which " +
+			"the relay can refuse"
+	}
+	return driver.Fixable(fix, "%s ([relay] malformed_ca_certs = \"refuse\")",
 		driver.EscapeOutside(me.Error()))
 }
 
@@ -96,7 +100,7 @@ func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots
 		return nil, driver.Fixable("install the system's CA certificates, or list the "+
 			"ones to trust in [relay] upstream_ca_certs and set "+
 			"system_ca_bundle = false",
-			"the host's CA certificates: %v", err)
+			"the host's CA certificates: %s", driver.EscapeOutside(err.Error()))
 	}
 	for _, line := range roots.Warnings {
 		print(driver.EscapeOutside(line))
@@ -156,7 +160,7 @@ func upstreamCAPaths(cfg *Config) ([]string, string, error) {
 }
 
 // readUpstreamCAs reads the upstream CA paths in effect and returns the
-// certificates a build's claim carries from them and the malformed ones left
+// certificates a build's claim carries from them and the ones left
 // out, printing through print every line driver.LoadUpstreamCAs reports, those
 // before an error included: each skip and each path's count always, the
 // per-file list with --verbose. With no configured path it reads and prints

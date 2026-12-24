@@ -54,7 +54,8 @@ warden build <context>:
            unreadable or gives none is an error. A malformed certificate,
            here or below, is what malformed_ca_certs says: an error that
            names each ("refuse", the default), left out with a line
-           ("skip"), or sent as it is ("allow")
+           ("skip"), or sent as it is ("allow"). A well-formed one that
+           Go's parser cannot read is left out with its reason
     req.HostRoots := unless system_ca_bundle is false, the host's CA
            certificates that it trusts for TLS (driver/hostroots), read
            before anything is created; none is an error. Where Windows
@@ -144,7 +145,7 @@ StartSession(cfg):
 
 ClaimRelay(addr, token, link, oldRelayFix):
     write <output>/upstream-roots.pem: the CA certificates sent below, each
-        under a comment, and the host's and the malformed that are not
+        under a comment, and the host's and the configured that are not
         sent, with the reason
     tunnel := POST addr/v1/tunnel           # host dials the relay, never the reverse
     serve collector over tunnel (HTTP/2)

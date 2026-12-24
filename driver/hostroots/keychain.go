@@ -65,7 +65,8 @@ func readKeychains(run securityTool, now time.Time) (*Roots, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, der := range pemCertificates(own) {
+	ders, _ := pemCertificates(own) // of security's making, which writes whole blocks
+	for i, der := range ders {
 		id := thumbprint(der)
 		if user[id] == nil && admin[id] == nil {
 			continue // no root of the host's: a client certificate, say
@@ -103,7 +104,7 @@ const (
 type trustSettings map[string][]map[string]any
 
 // trustFor is what the user's and the administrator's settings say of a
-// certificate for TLS; c is nil for one that does not parse, which is taken as
+// certificate for TLS; c is nil for one that Go does not read, which is taken as
 // self-issued, so that only a setting leaves it out for its trust. A denial in
 // either stands; else the user's settings take the place of the
 // administrator's, as they do in macOS.

@@ -313,12 +313,13 @@ const (
 // the lines its caller prints: every block and file that was skipped, with
 // the reason, and one line per configured path with its counts.
 type CAReport struct {
-	// LeftOut is the malformed certificates that are not sent. Each has its
-	// line too.
+	// LeftOut is the certificates that are not sent: the malformed, unless
+	// they stop the build, and those that Go cannot read. Each has its line too.
 	LeftOut []hostroots.LeftOut
 
 	lines     []caLine
 	malformed hostroots.Malformed
+	refused   []hostroots.LeftOut // the malformed that stop the build
 }
 
 type caLine struct {
@@ -359,7 +360,7 @@ func (r *CAReport) add(detail bool, format string, args ...any) {
 // report has a line for each skip: the run goes on with the certificates the
 // path does give. That is a continuation on failure, allowed because it is
 // said on every run (GLOBAL-10, GLOBAL-11). What is done with a certificate
-// that is malformed, one that does not parse among them, is malformed's to
+// that is malformed is malformed's to
 // say: with RefuseMalformed the error, once every path is read, is a
 // *hostroots.MalformedError that names each. A configured path that does not
 // exist, cannot be read or gives no certificate at all is an error; the
@@ -385,16 +386,10 @@ func LoadUpstreamCAs(paths []string, source string,
 		}
 		certs = append(certs, got...)
 	}
-	if report.refuses() {
-		return nil, report, &hostroots.MalformedError{Certs: report.LeftOut}
+	if len(report.refused) > 0 {
+		return nil, report, &hostroots.MalformedError{Certs: report.refused}
 	}
 	return certs, report, nil
-}
-
-// refuses reports whether what has been read so far has a malformed
-// certificate that stops the build.
-func (r *CAReport) refuses() bool {
-	return r.malformed == hostroots.RefuseMalformed && len(r.LeftOut) > 0
 }
 
 // loadPath reads one configured path.
@@ -433,7 +428,7 @@ func (r *CAReport) loadPath(p, source string) ([]byte, error) {
 	file := scanCAFile(data, r.malformed)
 	r.blockLines(name, file)
 	if file.certs == 0 {
-		if r.refuses() {
+		if len(r.refused) > 0 {
 			return nil, nil // the error to give is that one
 		}
 		fix := noCertFix
@@ -486,7 +481,7 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 		counted(skipped, "file skipped", "files skipped"),
 		counted(other, "other entry not read", "other entries not read"))
 	if sent == 0 {
-		if r.refuses() {
+		if len(r.refused) > 0 {
 			return nil, nil // the error to give is that one
 		}
 		if gave+skipped == 0 {
@@ -564,10 +559,11 @@ type caFile struct {
 	certs  int
 	blocks int       // its PEM blocks, sent or not
 	skips  []caBlock // the blocks that are not sent
-	// leftOut is the malformed certificates among those, each without the
-	// file's name.
-	leftOut []hostroots.LeftOut
-	der     bool // no PEM block, and the whole file is one DER certificate
+	// leftOut and refused are the certificates among those, as a CAReport has
+	// them, each without the file's name.
+	leftOut, refused []hostroots.LeftOut
+
+	der bool // no PEM block, and the whole file is one DER certificate
 }
 
 // caBlock is a block that is not sent: its number in the file, from 1, and
@@ -607,6 +603,10 @@ func (r *CAReport) blockLines(name string, file caFile) {
 		l.From = name
 		r.LeftOut = append(r.LeftOut, l)
 	}
+	for _, l := range file.refused {
+		l.From = name
+		r.refused = append(r.refused, l)
+	}
 	shown := EscapeOutside(name)
 	for _, b := range file.skips {
 		if b.warning {
@@ -631,9 +631,10 @@ var (
 // encoding/pem's decoder, which passes over a damaged block without a word
 // and returns the next whole one: every BEGIN line is accounted for. A block
 // is whole when that decoder decodes it, and is sent when it is a
-// CERTIFICATE without PEM headers that parses, which are the conditions of
+// CERTIFICATE without PEM headers that Go parses, which are the conditions of
 // the Go relay's trust pool (x509.CertPool.AppendCertsFromPEM), and is not
-// malformed, or malformed says to send it all the same.
+// malformed, or malformed says to send it all the same. One that is well formed
+// and that Go does not parse is skipped whatever malformed says.
 func scanCAFile(data []byte, malformed hostroots.Malformed) caFile {
 	var f caFile
 	for _, segment := range pemSegments(data) {
@@ -670,18 +671,22 @@ func scanCAFile(data []byte, malformed hostroots.Malformed) caFile {
 			skip(false, "skipped: a CERTIFICATE block with PEM headers, which "+
 				"the relay's trust pool does not take")
 		default:
-			cert, why := hostroots.ParseRoot(block.Bytes)
-			if why != "" && (cert == nil || malformed != hostroots.AllowMalformed) {
-				place := fmt.Sprintf("block %d there", f.blocks)
-				f.leftOut = append(f.leftOut, hostroots.LeftOut{Cert: cert,
-					Name:   hostroots.UnparsedName(block.Bytes, place),
-					Reason: why})
-				verb := "skipped"
-				if malformed == hostroots.RefuseMalformed {
-					verb = "refused"
-				}
-				skip(false, "%s: a malformed CERTIFICATE (%s)", verb,
-					EscapeOutside(why))
+			cert, bad, unread := hostroots.ParseRoot(block.Bytes)
+			out := hostroots.LeftOut{Cert: cert, Reason: bad + unread, // one of them
+				Name: hostroots.UnparsedName(block.Bytes,
+					fmt.Sprintf("block %d there", f.blocks))}
+			switch {
+			case bad != "" && malformed == hostroots.RefuseMalformed:
+				f.refused = append(f.refused, out)
+				skip(false, "refused: a malformed CERTIFICATE (%s)", bad)
+				continue
+			case bad != "" && (cert == nil || malformed != hostroots.AllowMalformed):
+				f.leftOut = append(f.leftOut, out)
+				skip(false, "skipped: a malformed CERTIFICATE (%s)", bad)
+				continue
+			case unread != "":
+				f.leftOut = append(f.leftOut, out)
+				skip(false, "skipped: a CERTIFICATE (%s)", EscapeOutside(unread))
 				continue
 			}
 			f.certs++
