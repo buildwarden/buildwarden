@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/buildwarden/buildwarden-specs/relay-release-forms/v1.manifest.schema.json",
+  "title": "A relay release's manifest, version 1",
+  "description": "relay-release.json, published at a release's base location beside its files (FORM-1, FORM-3). It is descriptive only: its sizes and digests are information about the release, what its producer says the files are, and no member is a trust root (FORM-5). relay-release-forms/v1.md is normative; this schema is the form a release publishes, less what it cannot express: that each file is what its entry says (FORM-4), and that no platform is given twice (FORM-6).",
+  "type": "object",
+  "required": ["manifest_version", "relay", "version", "specs", "binaries"],
+  "properties": {
+    "manifest_version": {
+      "description": "The manifest's format: 1 in this version of the document.",
+      "type": "integer",
+      "const": 1
+    },
+    "relay": {
+      "description": "The relay implementation's name, free text.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "version": {
+      "description": "The release's version, free text, its producer's. A launcher does not compare, order or require it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "specs": {
+      "description": "The specification releases the relay implements, each <directory>/vX.Y.Z.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+      }
+    },
+    "binaries": {
+      "description": "The relay's native binaries, at most one for each platform (FORM-6).",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/binary"}
+    },
+    "shapes": {
+      "description": "The shapes the release carries (FORM-14). Absent is none. A launcher ignores an entry it does not run (FORM-16).",
+      "type": "array",
+      "items": {"$ref": "#/$defs/shape"}
+    }
+  },
+  "$defs": {
+    "file": {
+      "description": "A file of the release: its name relative to the base location, its length in bytes and its SHA-256 digest (FORM-4, FORM-42).",
+      "type": "object",
+      "required": ["name", "size", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+))*$"
+        },
+        "size": {"type": "integer", "minimum": 0},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "goos": {
+      "description": "Go's name for an operating system (FORM-7).",
+      "type": "string",
+      "pattern": "^[a-z0-9]+$"
+    },
+    "goarch": {
+      "description": "Go's name for an architecture (FORM-7).",
+      "type": "string",
+      "pattern": "^[a-z0-9]+$"
+    },
+    "binary": {
+      "description": "One platform's binary (FORM-6 to FORM-12). Its file has the role binary.",
+      "type": "object",
+      "required": ["os", "arch", "modes", "file"],
+      "additionalProperties": false,
+      "properties": {
+        "os": {"$ref": "#/$defs/goos"},
+        "arch": {"$ref": "#/$defs/goarch"},
+        "modes": {
+          "description": "The relay modes the binary runs, each once (FORM-11).",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "enum": ["host", "container", "vm"]}
+        },
+        "memory_mib": {
+          "description": "The least memory, in mebibytes, the binary runs in (FORM-12).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "file": {"$ref": "#/$defs/file"}
+      }
+    },
+    "shape": {
+      "description": "A shape the release carries: its name <name>/v<N>, the platform of the environment it is for, its files by role, and its image reference where it is published as an image. Without os and arch, the entry is for the platform the shape's own document states, and for no other (FORM-14). Any other member is the shape's own document's (FORM-14, FORM-15).",
+      "type": "object",
+      "required": ["shape"],
+      "properties": {
+        "shape": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]*$"
+        },
+        "os": {"$ref": "#/$defs/goos"},
+        "arch": {"$ref": "#/$defs/goarch"},
+        "files": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "additionalProperties": {"$ref": "#/$defs/file"}
+        },
+        "image": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

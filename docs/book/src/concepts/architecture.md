@@ -135,7 +135,8 @@ orchestrator:
 1. Opens a tunnel (`POST /v1/tunnel` on the claim port, upgraded to a raw
    connection) and serves the collector to the relay over it as HTTP/2.
 2. Pushes the build config (`POST /v1/claim`): collector URL (the tunnel),
-   collector bearer token, capture mode, upstream CA PEMs, system-CA flag, and
+   collector bearer token, capture mode, the CA certificates to trust upstream (the
+   host's and the configured ones, or `null`), and
    an optional environment record: a typed descriptor of what the build runs on
    (the container image manifest, or for VM drivers a `vm-disk-chain/v1`
    descriptor of the boot disks and per-build seed files; see the ledger

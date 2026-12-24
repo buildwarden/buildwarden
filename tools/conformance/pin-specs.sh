@@ -5,10 +5,10 @@
 # directive. Run it through make:
 #
 #   make pin-specs SPECS="relay-claim@v0.2.0 collector-outputs@v0.1.1"
-#   make pin-specs SPECS=latest     # all six at their newest releases
-#   make pin-specs SPECS=newest     # all six at their highest versions,
+#   make pin-specs SPECS=latest     # all seven at their newest releases
+#   make pin-specs SPECS=newest     # all seven at their highest versions,
 #                                   # pre-releases included; not on main
-#   make pin-specs REF=<commit>     # all six at one commit, on a branch only
+#   make pin-specs REF=<commit>     # all seven at one commit, on a branch only
 #
 # A version named in SPECS may be a pre-release, vX.Y.Z-dev.N or -rc.N, which
 # a program trunk may pin; main pins only releases without a
@@ -27,20 +27,25 @@
 # Every module is written and its command built in a scratch directory first,
 # and only when all of them build are the files moved into place and the refs
 # on docs/book/src/concepts/seams.md rewritten, so a failure changes nothing.
+#
+# driver/relaysource embeds a copy of the manifest's schema, which is written
+# from the version relay-release-forms is pinned at.
 set -eu
 
 repo=github.com/buildwarden/buildwarden-specs
 harness=$repo/conformance
 kit=github.com/buildwarden/buildwarden/tools/conformance
-dirs="bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api"
+dirs="bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api relay-release-forms"
 root=tools/conformance
 page=docs/book/src/concepts/seams.md
+schema=v1.manifest.schema.json
+schema_dir=driver/relaysource
 # A release, or a program trunk's pre-release.
 version_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$'
 pseudo_re='[0-9]\{14\}-[0-9a-f]\{12\}$'
 
-# A go.work above the checkout would give the six modules one build list,
-# and so one harness for all six.
+# A go.work above the checkout would give the seven modules one build list,
+# and so one harness for all seven.
 GOWORK=off
 export GOWORK
 
@@ -131,14 +136,14 @@ else
 		d=${s%%@*}
 		v=${s#*@}
 		[ "$d@$v" = "$s" ] || die "$s is not <directory>@<version>"
-		is_dir "$d" || die "$d is not a specification; the six are: $dirs"
+		is_dir "$d" || die "$d is not a specification; the seven are: $dirs"
 		echo "$v" | grep -Eq "$version_re" ||
 			die "$s: $v is not a release version vX.Y.Z or a pre-release vX.Y.Z-dev.N or -rc.N"
 		! grep -q "^$d " "$plan" || die "$d is named twice"
 		echo "$d $v" >>"$plan"
 	done
 	# A module that is left as it is must already be on a release: after
-	# REF, the move back names all six or is SPECS=latest.
+	# REF, the move back names all seven or is SPECS=latest.
 	for d in $dirs; do
 		grep -q "^$d " "$plan" && continue
 		mod="$root/$d/go.mod"
@@ -189,6 +194,10 @@ while read -r d q <&3; do
 	(cd "$w" && go mod tidy) || die "go mod tidy failed for $d"
 	(cd "$w" && go tool "bw-conformance-$d" version) ||
 		die "bw-conformance-$d does not build at $v"
+	if [ "$d" = relay-release-forms ]; then
+		from=$(cd "$w" && go list -m -f '{{.Dir}}' "$mod")
+		cat "$from/$schema" >"$w/$schema" || die "$mod@$v has no $schema"
+	fi
 	echo "$(ref_of "$d" "$v") $v" >"$w/ref"
 done 3<"$plan"
 
@@ -206,5 +215,6 @@ done 3<"$plan"
 while read -r d q <&3; do
 	mkdir -p "$root/$d"
 	cp "$tmp/$d/go.mod" "$tmp/$d/go.sum" "$root/$d/"
+	[ ! -f "$tmp/$d/$schema" ] || cp "$tmp/$d/$schema" "$schema_dir/$schema"
 done 3<"$plan"
 cp "$tmp/page" "$page"

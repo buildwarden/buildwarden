@@ -28,14 +28,14 @@ type fakeRelease struct {
 func (f *fakeRelease) Source() string     { return "https://mirror.example/relay/" }
 func (f *fakeRelease) SingleBinary() bool { return f.single }
 
-func (f *fakeRelease) Shape(s Shape, arch string) (map[RelayRole]RelayFile, bool) {
+func (f *fakeRelease) Shape(s Shape, arch string) (ShapeEntry, bool) {
 	f.asked = append(f.asked, string(s)+"@"+arch)
 	if !slices.Contains(f.shapes[string(s)], arch) {
-		return nil, false
+		return ShapeEntry{}, false
 	}
-	return map[RelayRole]RelayFile{
+	return ShapeEntry{Files: map[RelayRole]RelayFile{
 		"image": {Path: "/rel/" + string(s), Stated: stated(string(s))},
-	}, true
+	}}, true
 }
 
 func (f *fakeRelease) Binary(goos, goarch string) (RelayFile, bool) {

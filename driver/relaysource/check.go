@@ -76,10 +76,18 @@ func ParseCheck(value, where string) (Check, error) {
 // file, the source and the configuration. The files themselves are hashed
 // by r.Verify.
 func (c Check) Apply(rel Release, r *Relay) error {
+	if err := c.checkRelease(rel); err != nil {
+		return err
+	}
+	return c.want(rel, r)
+}
+
+// checkRelease checks what the check asks of the release itself, as far as
+// it can be before the manifest is parsed.
+func (c Check) checkRelease(rel Release) error {
 	if c.Kind == CheckNone || c.Kind == "" {
 		return nil
 	}
-	r.CheckedBy = c.Asked
 	what := "manifest"
 	if rel.SingleBinary() {
 		what = "binary"
@@ -117,14 +125,30 @@ func (c Check) Apply(rel Release, r *Relay) error {
 				c.Asked,
 			)
 		}
-		if rel.SingleBinary() {
-			for _, role := range sortedRoles(r.Files) {
-				f := r.Files[role]
-				f.Want = c.Digest
-				r.Files[role] = f
-			}
-			return nil
+	}
+	return nil
+}
+
+// want sets what the check expects of each file of r.
+func (c Check) want(rel Release, r *Relay) error {
+	if c.Kind == CheckNone || c.Kind == "" {
+		return nil
+	}
+	r.CheckedBy = c.Asked
+	if rel.SingleBinary() {
+		for _, role := range sortedRoles(r.Files) {
+			f := r.Files[role]
+			f.Want = c.Digest
+			r.Files[role] = f
 		}
+		return nil
+	}
+	if r.Image != "" {
+		return driver.Fixable(
+			"list another entry in relay_shapes, or change relay_verify",
+			"%s asks for the relay's files to be checked, and the shape %s of %s "+
+				"is an image, for which the manifest states no digest",
+			c.Asked, r.Shape, rel.Source())
 	}
 	for _, role := range sortedRoles(r.Files) {
 		f := r.Files[role]
@@ -135,7 +159,7 @@ func (c Check) Apply(rel Release, r *Relay) error {
 					"manifest of %s, which states no digest for it",
 				c.Asked,
 				role,
-				f.Path,
+				f.label(),
 				rel.Source(),
 			)
 		}

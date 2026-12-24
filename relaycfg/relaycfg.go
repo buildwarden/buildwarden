@@ -129,10 +129,13 @@ type Config struct {
 	CollectorToken string `json:"collector_token"`
 	// CaptureMode is "", "none", "headers", "bodies" or "all".
 	CaptureMode string `json:"capture_mode,omitempty"`
-	// UpstreamCACerts are extra PEM bundles trusted for upstream TLS.
-	UpstreamCACerts []string `json:"upstream_ca_certs,omitempty"`
-	// UpstreamSystemCA, when false, excludes the system pool (only honored
-	// together with UpstreamCACerts).
+	// UpstreamCACerts are the PEM bundles trusted for upstream TLS. The
+	// field is always in a claim: nil is null, which tells a relay with no
+	// roots of its own to open no upstream TLS connection, and which the Go
+	// relay reads as absent.
+	UpstreamCACerts []string `json:"upstream_ca_certs"`
+	// UpstreamSystemCA, when false, excludes the Go relay's own system
+	// roots (only honored together with UpstreamCACerts).
 	UpstreamSystemCA *bool `json:"upstream_system_ca,omitempty"`
 	// Environment, when set, is recorded as the ledger's first entry.
 	Environment *Environment `json:"environment,omitempty"`

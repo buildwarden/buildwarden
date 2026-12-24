@@ -27,13 +27,15 @@
 set -eu
 
 repo=github.com/buildwarden/buildwarden-specs
+# relay-release-forms is pinned too, and is not here: its suite judges a
+# relay's release, and nothing in this repository publishes one.
 dirs="bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api"
 targets_dir=tools/conformance/targets
 out=dist/conformance
 image=buildwarden-relay:conformance
 
-# A go.work above the checkout would give the six pin modules one build
-# list, and so one harness for all six; and it would take part in building
+# A go.work above the checkout would give the seven pin modules one build
+# list, and so one harness for all seven; and it would take part in building
 # the relay and the collector.
 GOWORK=off
 export GOWORK

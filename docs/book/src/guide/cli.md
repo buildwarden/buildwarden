@@ -283,9 +283,22 @@ With upstream CA paths configured (`WARDEN_UPSTREAM_CA_CERTS`, else `[relay]
 upstream_ca_certs`), every driver's doctor reads them as a build would and
 prints the same lines in its report: each block or file that is skipped, with
 its reason, and each path's count of certificates to send. A CA path a build
-would refuse (it does not exist, cannot be read or gives no certificate) is
+would refuse (it does not exist, cannot be read, gives no certificate, or gives
+a malformed one where `[relay] malformed_ca_certs` is `"refuse"`, the default) is
 `upstream CA: BLOCKED` and fails doctor
 ([Configuration](configuration.md#upstream-ca-paths)).
+
+Every driver's doctor also reads the host's own CA certificates, which each
+build sends to its relay, and prints how many are sent, from where, and how
+many were left out (`host CA certificates: 142 to send (...); 4 left out`),
+or that `system_ca_bundle = false` leaves them all out. On Windows this may
+download Windows' list of roots, as the first build would. A host that has
+none to read is `host CA certificates: BLOCKED` and fails doctor, and so is a
+Windows without a list to check its roots against where `[relay]
+system_ca_unchecked = "stop"`, or a value of that key that is neither `"warn"`
+nor `"stop"`. A malformed certificate that would be sent is `BLOCKED` too,
+unless `[relay] malformed_ca_certs` is `"skip"` or `"allow"`
+([Configuration](configuration.md#the-hosts-ca-certificates)).
 
 Every VM driver's doctor also prints its build link and where it came from
 (`build link 100.127.255.252/30 (default)`, the config file's name such as
@@ -512,6 +525,6 @@ selected (the container driver's `--runtime <name>`, on `build`, `shell`,
 | `--config <path>` | The config file to read, which is then the only one read (default: the file `WARDEN_CONFIG` names, then `./warden.toml` if it exists; see [Configuration](configuration.md#the-config-file)). It has no short form. Given with an empty value it is an error |
 | `--driver <name>` | The driver to run: `container` (default), `qemu`, `vz`, `hyperv` or `firecracker`, or the name or path of another driver binary ([Drivers](drivers.md#where-a-driver-comes-from)) |
 | `--color <mode>` | Color output (auto, always, never) |
-| `-v, --verbose` | Verbose output; with upstream CA paths, also the list of the files that give a certificate and of the entries not read |
+| `-v, --verbose` | Verbose output; with upstream CA paths, also the list of the files that give a certificate and of the entries not read; and how many of the host's CA certificates are sent |
 | `--version` | Print version |
 | `-h, --help` | Help |

@@ -371,7 +371,7 @@ const (
 
 var seamSpecs = []string{
 	"bootstrap-config", "collector-inputs", "collector-outputs",
-	"executor-initialize", "relay-claim", "relay-guest-api",
+	"executor-initialize", "relay-claim", "relay-guest-api", "relay-release-forms",
 }
 
 var (
@@ -493,7 +493,7 @@ const (
 func atTag(dir string) string { return dir + "/v0.1.0" }
 func atCommit(string) string  { return "bc03f6fdc96e" }
 
-// seamFixture is a tree whose six pin modules each pin version, in the block
+// seamFixture is a tree whose seven pin modules each pin version, in the block
 // form go mod tidy writes, and whose seams page shows each pin and links each
 // specification at ref(directory).
 func seamFixture(version string, ref func(string) string) fstest.MapFS {
