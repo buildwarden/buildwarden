@@ -302,7 +302,8 @@ the container driver refuses it.
 
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
-a build would get when an entry is inside the build link
+a build would get when an entry cannot be used. It does not check that the
+driver's relay takes the setting: none does yet, and a build that sets it stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their
