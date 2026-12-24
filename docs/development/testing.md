@@ -90,6 +90,20 @@ development loop's queue. This is the concrete resolution of the EXEC-03 trust-i
 concern: the parity logic is unit-tested on every platform, and the actual CA
 install is validated per-guest in tier 2.
 
+#### macOS
+
+CI has no macOS job, because GitHub's macOS runners are often not available.
+A change that can reach macOS is tested on a maintainer's Mac before it
+merges. That run is the host `macos-any`: from the change's checkout, each of
+these exits 0, with no `sudo` and no container runtime:
+
+```sh
+make build
+./dist/warden --help
+make test
+make conformance TARGETS=collector-disk
+```
+
 ---
 
 ### TEST-04 — Flaky tests are defects; tests are deterministic

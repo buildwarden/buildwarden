@@ -29,7 +29,24 @@ native:
   # list is the driver packages the host's driver does not import, docs/,
   # and the top-level prose files, which nothing in the build reads.
   # A host with no entry, and any path not listed, is sent again.
+  # macos-any runs every test (testing.md, "macOS"), so it lists only what no
+  # test's result on macOS depends on: not docs/development/, the specs'
+  # pages, SUMMARY.md or concepts/ (the seams page), which tests parse. The
+  # scan for stray link addresses (driver/buildlink) reads the whole tree, and
+  # finds the same on Linux.
   unaffected:
+    macos-any:
+      - .github/
+      - docs/design/
+      - docs/book/src/contributing/
+      - docs/book/src/design/
+      - docs/book/src/getting-started/
+      - docs/book/src/guide/
+      - docs/book/src/introduction.md
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     macos-vz:
       - driver/container/
       - driver/qemu/
