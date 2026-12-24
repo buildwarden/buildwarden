@@ -119,8 +119,10 @@ jobs:
           path: tier1.json
 
   # What every platform does: build, and run every test (make test covers the
-  # product and tools/tier1). One job a platform, so a run
-  # takes one macOS and one Windows runner.
+  # product and tools/tier1). One job a platform. macOS is not here: GitHub
+  # often gives a macOS job no runner and cancels it, which turns ci-ok red
+  # with no code at fault. These commands run on a maintainer's Mac instead
+  # (docs/development/testing.md, "macOS").
   test:
     needs: changes
     if: needs.changes.outputs.gotests == 'true'
@@ -128,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         shell: bash

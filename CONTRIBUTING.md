@@ -99,7 +99,7 @@ stubs, so `make test` passes everywhere. The test tiers and what each one
 needs are in
 [`testing.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/testing.md).
 The `warden-io` keytool comparison skips where no JDK's `keytool` runs; CI's
-`keytool` job installs Java and runs it on Linux, macOS and Windows.
+`keytool` job installs Java and runs it on Linux.
 
 ### Tier-1 checks
 
@@ -200,7 +200,8 @@ make pin-specs REF=<commit>                        # Pin all seven at one commit
   the specifications instead, and says so. The `conformance` workflow runs it
   on pull requests and on pushes to branches other than `main` that change a
   path on its list, weekly and on demand: the relay targets as root on Linux,
-  `collector-disk` on Linux, macOS and Windows.
+  `collector-disk` on Linux and Windows. On macOS a maintainer runs it
+  ([`testing.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/testing.md)).
 - **`make pin-specs`** is the only way a pin moves. It takes `SPECS` or `REF`,
   never both and never neither. It writes each module it moves from nothing,
   builds every command in a scratch directory first, and only then moves the
@@ -222,7 +223,8 @@ make pin-specs REF=<commit>                        # Pin all seven at one commit
 3. Run `make lint && make test` before pushing. Keep commits focused: one logical
    change per commit.
 4. Open a PR against `main`. On a PR that changes code, CI runs lint, and builds
-   and runs every test on Linux, macOS and Windows. A PR that changes only `docs/` (outside
+   and runs every test on Linux and Windows. CI has no macOS job: a change that can
+   reach macOS is tested on a maintainer's Mac before it merges. A PR that changes only `docs/` (outside
    `docs/development/`) or top-level Markdown files runs tier 1 and, when it
    touches `docs/book/`, an mdBook build. The `ci-ok` check sums up the run. A
    maintainer signs off before merging.
