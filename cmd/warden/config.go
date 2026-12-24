@@ -55,6 +55,12 @@ type VMConfig struct {
 	DNS       []string     `toml:"dns"`
 	DNSAddrs  []netip.Addr `toml:"-"`
 	DNSSource string       `toml:"-"`
+	// UpstreamAllow is [vm] upstream_allow, the private addresses a build may
+	// reach through every VM driver's relay; an empty list is no exceptions.
+	// resolveUpstreamAllow checks it. UpstreamAllowSource is the config file's
+	// base name when it set the key.
+	UpstreamAllow       []string `toml:"upstream_allow"`
+	UpstreamAllowSource string   `toml:"-"`
 }
 
 type RelayConfig struct {
@@ -445,6 +451,9 @@ func decodeConfig(file string, data []byte, cfg *Config) error {
 		}
 		cfg.VM.DNSAddrs = addrs
 		cfg.VM.DNSSource = driver.EscapeOutside(filepath.Base(file))
+	}
+	if len(cfg.VM.UpstreamAllow) > 0 {
+		cfg.VM.UpstreamAllowSource = driver.EscapeOutside(filepath.Base(file))
 	}
 	return nil
 }

@@ -86,6 +86,15 @@
 // the only fallback, and it never leaves the list. The relay logs the list it
 // took and its source when it is claimed. A relay that predates upstream_dns
 // refuses a claim carrying it ("unknown field \"upstream_dns\"").
+//
+// # Upstream exceptions
+//
+// Config.UpstreamAllow (JSON "upstream_allow") lists private, link-local and
+// metadata addresses that a build may reach through a relay that otherwise
+// refuses them. A claimant may send it (Claim); this repository's own relay
+// does not refuse those addresses in vm mode and does not take the field, so
+// Serve answers a claim that carries it as any unknown field ("unknown field
+// \"upstream_allow\"").
 package relaycfg
 
 import (
@@ -146,6 +155,10 @@ type Config struct {
 	// the order the relay asks them (see the package doc for its validation
 	// and the default when it is absent).
 	UpstreamDNS []string `json:"upstream_dns,omitempty"`
+	// UpstreamAllow, when set, is the private addresses a build may reach
+	// through the relay (CheckUpstreamAllow). Only Claim sends it, as
+	// "upstream_allow"; Serve refuses a claim that carries it (claimBody).
+	UpstreamAllow []string `json:"-"`
 }
 
 // ParseUpstreamDNS validates a claim's upstream_dns list and returns its
@@ -376,7 +389,7 @@ var ErrRejected = errors.New("relaycfg: claim rejected")
 // Claim pushes cfg to the relay listening at addr (host:port), retrying
 // connection failures until the relay answers or ctx ends.
 func Claim(ctx context.Context, addr, token string, cfg Config) (Identity, error) {
-	body, err := json.Marshal(cfg)
+	body, err := claimBody(cfg)
 	if err != nil {
 		return Identity{}, err
 	}

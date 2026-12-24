@@ -209,3 +209,45 @@ func TestClaimRelayLinks(t *testing.T) {
 		t.Fatalf("err = %v, want the relay's build_link is required refusal", err)
 	}
 }
+
+// TestClaimRelayUpstreamAllow: the list reaches a relay that knows the field.
+// One that does not is an UpstreamAllowError for the caller to word, not the
+// old-relay fix, and it is not claimed again without the list.
+func TestClaimRelayUpstreamAllow(t *testing.T) {
+	type knows struct {
+		relaycfg.Config
+		UpstreamAllow []string `json:"upstream_allow"`
+	}
+	want := []string{"10.20.0.80", "192.168.7.0/24"}
+	req := &BuildRequest{UpstreamAllow: want}
+
+	got := make(chan *knows, 1)
+	addr := oldRelayDecoding(t, func() any {
+		c := &knows{}
+		got <- c
+		return c
+	})
+	// The fake refuses every claim once it has decoded it.
+	_, err := newSession(t).ClaimRelay(context.Background(), addr, "", req, nil, nil, "fix")
+	var refused *UpstreamAllowError
+	if err == nil || errors.As(err, &refused) {
+		t.Errorf("a relay that knows the field: err = %v", err)
+	}
+	if c := <-got; !slices.Equal(c.UpstreamAllow, want) {
+		t.Errorf("relay received upstream_allow %v, want %v", c.UpstreamAllow, want)
+	}
+
+	claims := make(chan struct{}, 2)
+	addr = oldRelayDecoding(t, func() any {
+		claims <- struct{}{}
+		return &relaycfg.Config{}
+	})
+	_, err = newSession(t).ClaimRelay(context.Background(), addr, "", req, nil, nil, "fix")
+	if !errors.As(err, &refused) || !errors.Is(err, relaycfg.ErrRejected) ||
+		!strings.Contains(err.Error(), `unknown field "upstream_allow"`) {
+		t.Errorf("a relay that does not: err = %#v", err)
+	}
+	if len(claims) != 1 {
+		t.Errorf("claimed %d times, want once", len(claims))
+	}
+}

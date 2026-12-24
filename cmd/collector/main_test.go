@@ -57,6 +57,27 @@ func TestParseBuildLink(t *testing.T) {
 	}
 }
 
+// -upstream-allow is checked as the relay checks it, against -build-link too.
+func TestParseUpstreamAllow(t *testing.T) {
+	link, err := parseBuildLink("10.9.0.0/30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ in, want, err string }{
+		{"", "", ""},
+		{"10.20.0.80,192.168.7.0/24", "10.20.0.80 192.168.7.0/24", ""},
+		{"203.0.113.7", "", "is not a private or link-local address"},
+		{"10.9.0.1", "", "is inside the build link 10.9.0.0/30"},
+		{"10.20.0.80,", "", `"" is not an IPv4 address or network`},
+	} {
+		got, err := parseUpstreamAllow(tt.in, link)
+		if strings.Join(got, " ") != tt.want || (err == nil) != (tt.err == "") ||
+			err != nil && !strings.Contains(err.Error(), tt.err) {
+			t.Errorf("%q = %v, %v", tt.in, got, err)
+		}
+	}
+}
+
 // --upstream-ca is read by warden's rule: only certificates are returned,
 // the skips and each path's line are printed with the source --upstream-ca,
 // and a path that gives nothing is the error.

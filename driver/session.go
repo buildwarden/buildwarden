@@ -124,7 +124,8 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 // addressed). req.DNS, when set, is sent as upstream_dns, in order. A relay
 // too old to know a claim field refuses the claim naming it; that refusal is
 // returned as a FixableError with oldRelayFix, before the caller boots any
-// build guest.
+// build guest. Two fields differ: upstream_allow is an UpstreamAllowError, and
+// without upstream_system_ca the claim is made once more (see claim).
 func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	req *BuildRequest, env *relaycfg.Environment,
 	link *relaycfg.BuildLink, oldRelayFix string) (relaycfg.Identity, error) {
@@ -134,6 +135,7 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 		CaptureMode:    req.CaptureMode,
 		Environment:    env,
 		BuildLink:      link,
+		UpstreamAllow:  req.UpstreamAllow,
 	}
 	for _, a := range req.DNS {
 		cfg.UpstreamDNS = append(cfg.UpstreamDNS, a.String())
@@ -152,7 +154,13 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	s.tunnel, s.tunnelEnd = conn, end
 	id, err := s.claim(ctx, addr, claimToken, cfg)
 	if err != nil {
-		if field := unknownClaimField(err); field != "" {
+		field := unknownClaimField(err)
+		if field == "upstream_allow" {
+			// Not claimed again without it: a listed address could then be
+			// refused, and an unlisted one reached, without a word.
+			return relaycfg.Identity{}, &UpstreamAllowError{Reply: err}
+		}
+		if field != "" {
 			return relaycfg.Identity{}, Fixable(oldRelayFix,
 				"the relay predates the claim field %s (%v)", field, err)
 		}
@@ -876,6 +884,19 @@ func RandomToken() (string, error) {
 	}
 	return hex.EncodeToString(b), nil
 }
+
+// UpstreamAllowError is ClaimRelay's error when the relay does not know
+// upstream_allow. The caller words it, naming the setting its user gave.
+type UpstreamAllowError struct {
+	// Reply is the relay's refusal.
+	Reply error
+}
+
+func (e *UpstreamAllowError) Error() string {
+	return fmt.Sprintf("the relay does not take upstream_allow (%v)", e.Reply)
+}
+
+func (e *UpstreamAllowError) Unwrap() error { return e.Reply }
 
 // unknownFieldRE matches the decoder's refusal of a claim field the relay
 // does not know.

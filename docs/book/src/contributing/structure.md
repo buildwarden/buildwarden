@@ -60,6 +60,7 @@ buildwarden/
 ├── relaycfg/               # Claim protocol between orchestrator and relay
 │   ├── relaycfg.go            # Serve/Claim: push config, return relay identity
 │   ├── buildlink.go           # The claim's build_link and its validation
+│   ├── upstreamallow.go       # The claim's upstream_allow and its validation
 │   └── tunnel.go              # Host-initiated tunnel carrying the collector (HTTP/2)
 ├── driver/                 # The kit for drivers, and the drivers; warden's session
 │   ├── driver.go              # BuildRequest, BuildResult

@@ -15,6 +15,10 @@
 // from (relay the first host, guest the second). Without it the claim carries
 // no build link, and the relay keeps the address already on that interface.
 //
+// -upstream-allow lists the private addresses and networks the build may reach
+// through a relay that refuses the others. A relay that does not know the list
+// refuses the claim, and so does one in container mode.
+//
 // The claim gives the relay the host's CA certificates for its upstream TLS,
 // and those of -upstream-ca; -system-ca-bundle=false leaves the host's out,
 // and -system-ca-unchecked=stop refuses to claim where Windows has no list to
@@ -63,6 +67,9 @@ func main() {
 	buildLink := flag.String("build-link", "",
 		"segment the relay serves the build on, as a CIDR (relay the first host, "+
 			"guest the second); empty sends none")
+	upstreamAllow := flag.String("upstream-allow", "",
+		"private IPv4 addresses and networks the build may reach through the "+
+			"relay, comma-separated; empty sends none")
 	flag.Parse()
 
 	if *relay == "" || *dir == "" {
@@ -90,6 +97,10 @@ func main() {
 	link, err := parseBuildLink(*buildLink)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "collector: -build-link: %v\n", err)
+		os.Exit(2)
+	}
+	if req.UpstreamAllow, err = parseUpstreamAllow(*upstreamAllow, link); err != nil {
+		fmt.Fprintf(os.Stderr, "collector: -upstream-allow: %v\n", err)
 		os.Exit(2)
 	}
 	if err := run(*relay, req, link); err != nil {
@@ -207,6 +218,19 @@ func parseBuildLink(cidr string) (*relaycfg.BuildLink, error) {
 	return link, nil
 }
 
+// parseUpstreamAllow splits -upstream-allow's list and checks it as the relay
+// checks it. Empty is no list.
+func parseUpstreamAllow(list string, link *relaycfg.BuildLink) ([]string, error) {
+	if list == "" {
+		return nil, nil
+	}
+	allow := strings.Split(list, ",")
+	if err := relaycfg.CheckUpstreamAllow(allow, link); err != nil {
+		return nil, err
+	}
+	return allow, nil
+}
+
 func run(relayAddr string, req *driver.BuildRequest, link *relaycfg.BuildLink) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -227,6 +251,11 @@ func run(relayAddr string, req *driver.BuildRequest, link *relaycfg.BuildLink) e
 
 	id, err := sess.ClaimRelay(ctx, relayAddr, os.Getenv(relaycfg.TokenEnv), req, nil,
 		link, "upgrade the relay, or run collector without -build-link")
+	var refused *driver.UpstreamAllowError
+	if errors.As(err, &refused) {
+		return fmt.Errorf("the relay does not take -upstream-allow (%w); upgrade the "+
+			"relay, or run collector without it", refused.Reply)
+	}
 	if err != nil {
 		return err
 	}

@@ -247,6 +247,11 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 		}, []precedenceLevel{
 			{name: "file", file: vmDNSFile(`"10.20.0.53"`), want: "[10.20.0.53]"},
 		}},
+		{"[vm] upstream_allow", "[]", func(_ *testing.T, c *Config) string {
+			return fmt.Sprint(c.VM.UpstreamAllow)
+		}, []precedenceLevel{
+			{name: "file", file: upstreamAllowFile(`"10.20.0.80"`), want: "[10.20.0.80]"},
+		}},
 		{"[vm] image_refresh_after", "0s",
 			driverSetting("qemu", "run", "image-refresh-after"),
 			[]precedenceLevel{

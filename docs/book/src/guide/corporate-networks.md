@@ -27,6 +27,25 @@ FROM registry.corp.example.com/base/golang:1.26
 
 The relay will MITM the TLS connection to your internal registry and record all layer pulls in the ledger.
 
+## Internal Hosts on Private Addresses
+
+An internal registry, module proxy or mirror usually has a private address.
+With a VM driver whose relay refuses those, which each has once it adopts
+the relay of
+[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
+list the host's address, or the build gets `502 upstream unreachable`:
+
+```toml
+[vm]
+upstream_allow = ["10.20.0.80"]
+```
+
+List the mirror's own address and not its network, which can hold the machine
+that runs the build too. Until a driver has that relay, its builds reach
+private addresses without the key and stop when it is set. The container
+driver ignores it. The details are in
+[Configuration](./configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow).
+
 ## TLS Inspection
 
 If your network inspects TLS with a CA of its own, a build trusts that CA when
