@@ -250,11 +250,11 @@ from its own repository,
 [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
 reads them; [its guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay)
 has its default source, its one entry, and its `relay_image`, which is not
-set together with any of the three. No bundled driver reads them yet, the
-bundled copy of the container driver included: each will from the item that
-moves it to the new relay (M6 of the componentization program), and until
-then the bundled container driver's `relay_image` ([Relay
-Image](#relay-image)) and the VM drivers' bundled relay files stay as they
+set together with any of the three. The bundled copy of the container driver
+never reads them: it keeps its own `relay_image` ([Relay
+Image](#relay-image)). No other bundled driver reads them yet: each will
+from the item that moves it to the new relay (M6 of the componentization
+program), and until then the VM drivers' bundled relay files stay as they
 are.
 
 - `relay_shapes` is the order in which the driver tries the relay's
