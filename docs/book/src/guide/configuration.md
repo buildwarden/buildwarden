@@ -184,8 +184,9 @@ verbose = false            # Verbose output (shows container runtime commands)
 [driver]                   # Common keys, for every driver that honours them
 image_refresh_after = "7d" # qemu, hyperv: re-prepare the base in the background at this age
 image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation grace left
-# The relay's keys: no driver reads them yet (see The relay's release), and
-# each is unset here; the values are examples.
+# The relay's keys: the container driver from its own repository reads them,
+# and no bundled driver yet (see The relay's release). Each is unset here;
+# the values are examples.
 # relay_shapes = ["binary:linux/native"]
                            # the relay's shapes and binary entries, in order, each
                            #   one the driver can run (unset: the driver's default)
@@ -229,7 +230,8 @@ can hold the settings of several drivers.
   a Go duration such as `"36h"`, or days such as `"7d"`), and the relay's
   `relay_shapes`, `relay_source` and `relay_verify` (The relay's release,
   below). A driver reads the ones it honours (qemu and hyperv honour the two
-  ages; no driver honours the relay's three yet) and ignores the rest.
+  ages; the container driver from its own repository honours the relay's
+  three, and no bundled driver does yet) and ignores the rest.
 - `[driver.<name>]` holds the keys of the driver `<name>` and its overrides
   of the common keys. It is read before `[driver]`: with `[driver]
   image_refresh_after = "3d"` and `[driver.hyperv] image_refresh_after =
@@ -243,10 +245,17 @@ next place is not tried.
 
 ### The relay's release
 
-Three common keys say which relay a driver starts. No bundled driver reads
-them yet: each will from the item that moves it to the new relay (M6 of
-the componentization program), and until then the container driver's
-`relay_image` and the VM drivers' bundled relay files stay as they are.
+Three common keys say which relay a driver starts. The container driver
+from its own repository,
+[buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
+reads them; [its guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay)
+has its default source, its one entry, and its `relay_image`, which is not
+set together with any of the three. No bundled driver reads them yet, the
+bundled copy of the container driver included: each will from the item that
+moves it to the new relay (M6 of the componentization program), and until
+then the bundled container driver's `relay_image` ([Relay
+Image](#relay-image)) and the VM drivers' bundled relay files stay as they
+are.
 
 - `relay_shapes` is the order in which the driver tries the relay's
   *shapes*, prebuilt environments for it such as an image, and its *binary
@@ -430,7 +439,7 @@ there and cannot be read stops the build whatever the setting. With
 `system_ca_bundle = false` leaves the host's certificates out. The relay then
 trusts only those of `upstream_ca_certs`. With none listed either, the
 build asks for HTTP only: the relay has no root to trust an HTTPS server
-with. The relay that the drivers run today cannot do that and keeps the roots
+with. The relay that the bundled drivers run today cannot do that and keeps the roots
 of its own image; while it is in use, each such build prints a warning that
 says so. With the host's certificates, or some listed, that relay trusts its
 own roots beside them, unless `system_ca_bundle = false` is set and some are
@@ -780,6 +789,11 @@ When `driver` is empty (the default), the **container** driver is used. Use `--d
   slot made by `sudo warden setup --driver firecracker`; no config keys of its own
 
 ## Relay Image
+
+This section is the bundled container driver's. The driver from its own
+repository runs a pinned release of the new relay, builds none from source
+and refuses `"dev"`; what `relay_image` names there is in [its
+guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#naming-an-image).
 
 For release builds (`warden --version` shows a version tag), the relay is pulled as a pre-built container image. For development builds (`version = "dev"`), it's compiled from source.
 
