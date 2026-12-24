@@ -124,7 +124,8 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 // addressed). req.DNS, when set, is sent as upstream_dns, in order. A relay
 // too old to know a claim field refuses the claim naming it; that refusal is
 // returned as a FixableError with oldRelayFix, before the caller boots any
-// build guest.
+// build guest. Two fields differ: upstream_allow is an UpstreamAllowError, and
+// without upstream_system_ca the claim is made once more (see claim).
 func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	req *BuildRequest, env *relaycfg.Environment,
 	link *relaycfg.BuildLink, oldRelayFix string) (relaycfg.Identity, error) {

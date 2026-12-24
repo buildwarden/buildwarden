@@ -185,6 +185,8 @@ func TestClaimRelayUpstreamSystemCA(t *testing.T) {
 		{"a relay that knows it", BuildRequest{UpstreamCACerts: mine.pem}, nil, 1},
 		{"a relay that does not", BuildRequest{UpstreamCACerts: mine.pem}, []string{field}, 2},
 		{"with no roots at all", BuildRequest{}, []string{field}, 2},
+		{"with private addresses to allow", BuildRequest{UpstreamAllow: []string{"10.20.0.80"}},
+			[]string{field}, 2},
 		{"another unknown field", BuildRequest{}, []string{"collector_url"}, 1},
 		{"another one the second time", BuildRequest{}, []string{field, "collector_url"}, 2},
 	} {
