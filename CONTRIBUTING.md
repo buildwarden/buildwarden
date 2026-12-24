@@ -223,8 +223,8 @@ make pin-specs REF=<commit>                        # Pin all six at one commit, 
 3. Run `make lint && make test` before pushing. Keep commits focused: one logical
    change per commit.
 4. Open a PR against `main`. On a PR that changes code, CI runs lint, and builds
-   and runs every test on Linux and Windows; a maintainer runs them on a Mac before
-   merging. A PR that changes only `docs/` (outside
+   and runs every test on Linux and Windows. CI has no macOS job: a change that can
+   reach macOS is tested on a maintainer's Mac before it merges. A PR that changes only `docs/` (outside
    `docs/development/`) or top-level Markdown files runs tier 1 and, when it
    touches `docs/book/`, an mdBook build. The `ci-ok` check sums up the run. A
    maintainer signs off before merging.

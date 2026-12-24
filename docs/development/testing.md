@@ -51,7 +51,8 @@ Where each tier runs today:
   `docs/development/**`, `docs/book/src/specs/**` and
   `docs/book/src/SUMMARY.md`, and top-level `*.md`, with Go source and module files
   (`*.go`, `go.mod`, `go.sum`, `go.work`) never docs-only wherever they are.
-  `main.yml`'s `changes` job is that set's implementation.
+  `main.yml`'s `changes` job is that set's implementation. It runs on Linux
+  and Windows; on macOS, on the host `macos-any` ([macOS](#macos)).
 - Tier 1: the `integration` workflow (`make integration-test` on a hosted
   Ubuntu runner with Docker). It runs on PRs that reach `driver/container/`,
   the `driver/` root, a shared package (`relay/`, `ledger/`, `collector/`),
