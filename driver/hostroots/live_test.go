@@ -8,7 +8,8 @@ import (
 
 // needLive skips a test that reads this host's own certificates, and on
 // Windows downloads the full list, unless WARDEN_LIVE_TESTS=1: the ci
-// workflow's live steps, and never make test.
+// workflow's live steps and, on macOS, the host macos-any
+// (docs/development/testing.md, "macOS"), and never make test.
 func needLive(t *testing.T) {
 	t.Helper()
 	if os.Getenv("WARDEN_LIVE_TESTS") != "1" {

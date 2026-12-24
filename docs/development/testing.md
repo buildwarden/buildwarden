@@ -68,10 +68,11 @@ Where each tier runs today:
   `conformance.yml`'s `paths` list is that set's implementation.
   The `ci` workflow's `test` job also runs, after `make test`, the tests that
   need a real host and the network (`WARDEN_LIVE_TESTS=1`): the CA
-  certificates of the Linux, macOS and Windows runner, and the published
+  certificates of the Linux and Windows runner, and the published
   relay claimed with them, and with one certificate of each malformed
   kind, which it must refuse as `warden` does, and of each kind that Go cannot
-  read and the relay takes.
+  read and the relay takes. On macOS the host `macos-any` runs them, with the
+  Mac's own CA certificates.
 - Tier 2: native sessions on the development loop's native machines, with
   the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
 
@@ -102,13 +103,16 @@ install is validated per-guest in tier 2.
 CI has no macOS job, because GitHub's macOS runners are often not available.
 A change that can reach macOS is tested on a maintainer's Mac before it
 merges. That run is the host `macos-any`: from the change's checkout, each of
-these exits 0, with no `sudo` and no container runtime:
+these exits 0, with no `sudo` and no container runtime. The last one reads the
+Mac's own CA certificates from its keychains, and needs the network: it
+downloads the published relay and claims it with them.
 
 ```sh
 make build
 ./dist/warden --help
 make test
 make conformance TARGETS=collector-disk
+WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource -run '^TestLive' -count=1 -p 1 -v
 ```
 
 ---

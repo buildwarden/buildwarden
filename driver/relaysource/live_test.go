@@ -18,7 +18,8 @@ const publishedRelease = "https://github.com/buildwarden/buildwarden-relay/relea
 	"v0.1.0-dev.2"
 
 // needLive skips a test that uses the network unless WARDEN_LIVE_TESTS=1:
-// the ci workflow's live steps, and never make test.
+// the ci workflow's live steps and, on macOS, the host macos-any
+// (docs/development/testing.md, "macOS"), and never make test.
 func needLive(t *testing.T) {
 	t.Helper()
 	if os.Getenv("WARDEN_LIVE_TESTS") != "1" {

@@ -481,7 +481,9 @@ what `warden` can read:
 
 A certificate that is well formed and that `warden` cannot read is not malformed:
 it is left out whatever the setting is, with its reason in `upstream-roots.pem`,
-and stops no build. One of `upstream_ca_certs` also has its line.
+and by itself stops no build. One of `upstream_ca_certs` also has its line. Where
+its path gives no other certificate, as when it has a file of its own, there is
+nothing to send from that path, and that is [an error](#upstream-ca-paths).
 
 A malformed certificate of the host's that is not sent for another reason, such as
 one that has expired or that the system does not trust, stops no build. Where Go's
@@ -552,9 +554,10 @@ read:
 [warden] upstream CA /etc/warden/roots (WARDEN_UPSTREAM_CA_CERTS): 3 certificates to send from 2 files; 1 file skipped; 4 other entries not read
 ```
 
-A path that does not exist, cannot be read or gives no certificate at all is
+A path that does not exist, cannot be read or gives no certificate to send is
 an error, before anything is created; `doctor` reports it as `BLOCKED` and
-exits 1. An empty entry (a doubled or trailing separator, `""` in the list)
+exits 1. That includes a file whose only certificate is one that `warden` cannot
+read or, with `malformed_ca_certs = "skip"`, a malformed one. An empty entry (a doubled or trailing separator, `""` in the list)
 is an error too, never read as the working directory.
 
 The lines describe the host: for each path whether it exists, the counts, the

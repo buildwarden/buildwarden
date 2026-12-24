@@ -364,8 +364,15 @@ func TestLoadUpstreamCAsNeverSendsAKey(t *testing.T) {
 // certificate is an error that says why.
 func TestLoadUpstreamCAsFileErrors(t *testing.T) {
 	a := newTestCert(t, "a")
-	const noCert = "name a file or directory that holds at least one PEM certificate, or " +
-		"remove the path"
+	const noCert = "name a file or directory that holds at least one well-formed PEM " +
+		"certificate that warden can read, or remove the path"
+	// Well formed, and on a curve that Go's parser does not support.
+	var unread []byte
+	for _, c := range testcerts.All(t) {
+		if c.Name == "a key on brainpoolP256r1" {
+			unread = pemBlock("CERTIFICATE", c.DER)
+		}
+	}
 	tests := []struct {
 		name, file string
 		data       []byte
@@ -384,6 +391,14 @@ func TestLoadUpstreamCAsFileErrors(t *testing.T) {
 			[]string{"warning: upstream CA %s: block 1 is an RSA PRIVATE KEY and is " +
 				"not sent to the relay; a private key does not belong in a file " +
 				"of trust roots"}},
+		// It stops no build beside another certificate, but alone it leaves the
+		// path with nothing to send, and the fix must not ask for what is there.
+		{"one that warden cannot read, alone", "site.pem", unread,
+			"gives no certificate to send: it holds 1 PEM block and none is a " +
+				"certificate that can be sent",
+			noCert,
+			[]string{"upstream CA %s: block 1 skipped: a CERTIFICATE (warden cannot " +
+				"read it: x509: unsupported elliptic curve)"}},
 		{"text", "notes.pem", []byte("hello\n"),
 			"gives no certificate to send: there is no PEM block in it", noCert, nil},
 		{"empty", "empty.pem", nil,
@@ -500,8 +515,8 @@ func TestLoadUpstreamCAsErrors(t *testing.T) {
 	writeCAFile(t, onlySkips, "README", nil)
 	noCAFiles := t.TempDir()
 	writeCAFile(t, noCAFiles, "README", a.pem)
-	const dirFix = "put at least one PEM certificate in a .pem, .crt or .cer file there, or " +
-		"remove the path"
+	const dirFix = "put at least one well-formed PEM certificate that warden can read in a " +
+		".pem, .crt or .cer file there, or remove the path"
 	tests := []struct {
 		name     string
 		paths    []string

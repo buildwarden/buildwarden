@@ -296,9 +296,8 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 				"upstream CA: BLOCKED: upstream CA path " + noCert +
 					" (from WARDEN_UPSTREAM_CA_CERTS) gives no certificate " +
 					"to send: 1 file skipped",
-				"upstream CA: to fix: put at least one PEM certificate in a " +
-					".pem, " +
-					".crt or .cer file there, or remove the path",
+				"upstream CA: to fix: put at least one well-formed PEM " +
+					"certificate that warden can read in a .pem, .crt or .cer file there, or remove the path",
 				testHostRootsLine,
 				"container runtime: docker",
 			}

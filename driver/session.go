@@ -408,8 +408,10 @@ func (r *CAReport) loadPath(p, source string) ([]byte, error) {
 		name = abs
 	}
 	shown := EscapeOutside(name)
-	const noCertFix = "name a file or directory that holds at least one PEM " +
-		"certificate, or remove the path"
+	// "That warden can read": the file can hold a certificate all the same, one
+	// that Go's parser does not support, and its own line gives the reason.
+	const noCertFix = "name a file or directory that holds at least one " +
+		"well-formed PEM certificate that warden can read, or remove the path"
 	info, err := os.Stat(p)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -487,8 +489,8 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 		if gave+skipped == 0 {
 			notSent = "it holds no .pem, .crt or .cer file"
 		}
-		return nil, Fixable("put at least one PEM certificate in a .pem, .crt "+
-			"or .cer file there, or remove the path",
+		return nil, Fixable("put at least one well-formed PEM certificate that "+
+			"warden can read in a .pem, .crt or .cer file there, or remove the path",
 			"upstream CA path %s (from %s) gives no certificate to send: %s",
 			shown, source, notSent)
 	}
