@@ -46,6 +46,13 @@ private addresses without the key and stop when it is set. The container
 driver ignores it. The details are in
 [Configuration](./configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow).
 
+## TLS Inspection
+
+If your network inspects TLS with a CA of its own, a build trusts that CA when
+the host that runs `warden` does: the relay is sent the host's CA certificates
+(see [Configuration](configuration.md#the-hosts-ca-certificates)). To add one
+the host does not trust, list it in `[relay] upstream_ca_certs`.
+
 ## HTTP Proxies
 
 BuildWarden doesn't currently support explicit forward proxy (`http_proxy`/`https_proxy`) mode. All traffic is intercepted transparently via iptables DNAT. If your network requires an explicit proxy to reach the internet, the relay handles this — it has unrestricted outbound access and forwards traffic upstream.

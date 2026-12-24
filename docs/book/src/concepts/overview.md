@@ -51,7 +51,16 @@ warden build <context>:
            upstream CA path (WARDEN_UPSTREAM_CA_CERTS, else [relay]
            upstream_ca_certs), read once, before any driver work; each
            skip and each path's count logged; a path that is missing,
-           unreadable or gives none is an error
+           unreadable or gives none is an error. A malformed certificate,
+           here or below, is what malformed_ca_certs says: an error that
+           names each ("refuse", the default), left out with a line
+           ("skip"), or sent as it is ("allow"). A well-formed one that
+           Go's parser cannot read is left out with its reason
+    req.HostRoots := unless system_ca_bundle is false, the host's CA
+           certificates that it trusts for TLS (driver/hostroots), read
+           before anything is created; none is an error. Where Windows
+           has no list to check them against, system_ca_unchecked: a
+           warning ("warn", the default) or an error ("stop")
     VM drivers (capabilities.vm): req.BuildLink := --build-link, else
                 [vm] build_link (checked as the file loads), else
                 100.127.255.252/30, disjoint from BuildWarden's own ranges;
@@ -138,10 +147,16 @@ StartSession(cfg):
     )
 
 ClaimRelay(addr, token, link, oldRelayFix):
+    write <output>/upstream-roots.pem: the CA certificates sent below, each
+        under a comment, and the host's and the configured that are not
+        sent, with the reason
     tunnel := POST addr/v1/tunnel           # host dials the relay, never the reverse
     serve collector over tunnel (HTTP/2)
     identity := POST addr/v1/claim {collector URL = the tunnel, token, capture mode,
-                                    the upstream CA certificates of the request,
+                                    upstream_ca_certs = the host's and the
+                                      configured CA certificates, or null,
+                                    upstream_system_ca = false when the host's
+                                      are not wanted (for the Go relay),
                                     environment record,
                                     build_link {prefix, relay, guest} when given,
                                     upstream_dns = req.DNS when given,
@@ -149,6 +164,8 @@ ClaimRelay(addr, token, link, oldRelayFix):
         a relay that refuses upstream_allow as unknown (it does not refuse
         private addresses): a fix that removes the setting, and no second
         claim without it
+        a relay that refuses upstream_system_ca as unknown has no roots of its
+        own to leave out: claim once more without it
         a relay that refuses any other field as unknown (it predates build_link or
         upstream_dns): a fix naming oldRelayFix
     # the relay answers only once its build segment is configured

@@ -3,7 +3,7 @@
 # On a pull request and on main, each tools/conformance/<directory>/go.mod
 # must name its own specification at a release tag, no other module of
 # buildwarden/buildwarden-specs but the harness, whose line is a release tag
-# too, and no replace line; and make pin-specs, given the versions the six
+# too, and no replace line; and make pin-specs, given the versions the seven
 # files name, must change no file, which holds each go.mod and go.sum to what
 # that release names. A branch in progress may pin an unreleased commit, so
 # the workflow does not run this on a branch push. A pull request to a
@@ -16,7 +16,7 @@ set -eu
 
 repo=github.com/buildwarden/buildwarden-specs
 harness=$repo/conformance
-dirs="bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api"
+dirs="bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api relay-release-forms"
 release_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 case "${GITHUB_BASE_REF:-}" in
 program/*) release_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$' ;;
@@ -65,9 +65,9 @@ for d in $dirs; do
 done
 [ "$fail" = 0 ] || exit 1
 
-# What the six modules and the page hold now, compared with what make
+# What the seven modules, the page and the embedded schema hold now, compared with what make
 # pin-specs writes for the same versions, whether or not it is committed.
-files="docs/book/src/concepts/seams.md"
+files="docs/book/src/concepts/seams.md driver/relaysource/v1.manifest.schema.json"
 for d in $dirs; do files="$files tools/conformance/$d/go.mod tools/conformance/$d/go.sum"; done
 before=$(mktemp -d)
 trap 'rm -rf "$before"' EXIT
@@ -84,4 +84,4 @@ if [ "$changed" != 0 ]; then
 	echo "pin: make pin-specs SPECS=\"${specs# }\" changed what the modules name (above)" >&2
 	exit 1
 fi
-echo "pin: the six modules name releases, as make pin-specs writes them"
+echo "pin: the seven modules name releases, as make pin-specs writes them"

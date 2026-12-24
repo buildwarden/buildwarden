@@ -8,11 +8,11 @@
 // buildwarden/buildwarden-specs: a release always carries the relay's native
 // binary for each platform it supports, named by a binary entry
 // binary:<os>/<arch>, and may carry shapes, prebuilt environments for it,
-// each <name>/v<N> and specified by its own document. This repository has not
-// adopted seam 8 yet: it pins no version of it, and nothing here reads a
-// release's manifest or fetches a release, which the first driver's M6
-// adoption brings. Until then the roles other than binary are the existing
-// relays' own, provisional, and may change with that adoption.
+// each <name>/v<N> and specified by its own document. Get gets a relay from
+// such a release. No driver of this repository calls it yet: each adopts it
+// in its own M6 item, and until then finds its Go relay with Bundled, Path or
+// Image. The roles other than binary are those relays' own, provisional, and
+// may change with that adoption.
 //
 // Nothing here is a trust root. A digest a release states is information
 // about it; a file is checked only against a digest the operator's
@@ -67,9 +67,14 @@ type Relay struct {
 	// be checked, such as "relay_verify = manifest in warden.toml", which
 	// Verify names; empty when no check was configured.
 	CheckedBy string
-	// Version is the release it comes from, "dev" for a source-tree build,
-	// or "" when unknown (an override).
+	// Version is the release it comes from, as its manifest states it,
+	// "dev" for a source-tree build, or "" when unknown (an override, a
+	// single binary).
 	Version string
+	// ManifestDigest is the SHA-256 digest of the release's manifest, or
+	// empty for a relay with none. A driver that keeps something it built
+	// from the relay's files keys it by this and the source (DRV-77).
+	ManifestDigest string
 	// Origin says where it came from, for messages: "bundled", "source
 	// tree", or the option or variable that named it.
 	Origin string
@@ -81,7 +86,15 @@ type Relay struct {
 
 // RelayFile is one file of a relay.
 type RelayFile struct {
+	// Name is the file's name in the release's manifest, for messages, or
+	// empty when it has none.
+	Name string
+	// Path is where it is on this host. A file of a release has none before
+	// Get has put it there.
 	Path string
+	// Size is its length in bytes as the manifest states it, with Stated:
+	// information, which a configured check compares too.
+	Size int64
 	// Stated is the SHA-256 digest the release's source states for the
 	// file, or "" when it states none. It is information about the
 	// release: Verify never reads it, and only a configured check copies it
@@ -91,6 +104,14 @@ type RelayFile struct {
 	// (relay_verify), or "" when no check asked for one. Verify checks
 	// every file that has one, and no other.
 	Want string
+}
+
+// label is the file as a message names it.
+func (f RelayFile) label() string {
+	if f.Name == "" {
+		return f.Path
+	}
+	return driver.EscapeOutside(f.Name)
 }
 
 // Verify hashes each file that has a Want, the digest a configured check
@@ -108,9 +129,17 @@ func (r *Relay) Verify() error {
 		if f.Want == "" {
 			continue
 		}
-		got, err := fileSHA256(f.Path)
+		got, size, err := fileSHA256(f.Path)
 		if err != nil {
 			return fmt.Errorf("verifying the relay's %s %s: %w", role, f.Path, err)
+		}
+		if f.Stated != "" && size != f.Size {
+			return driver.Fixable(
+				"check the source the file came from, or change "+
+					"the check that asked for it",
+				"the relay's %s %s (from %s) is %d bytes long, "+
+					"not the %d that %s expects",
+				role, f.label(), r.Origin, size, f.Size, r.checkedBy())
 		}
 		if !strings.EqualFold(got, f.Want) {
 			return driver.Fixable(
@@ -119,7 +148,7 @@ func (r *Relay) Verify() error {
 				"the relay's %s %s (from %s) has SHA-256 %s, "+
 					"not the %s that %s expects",
 				role,
-				f.Path,
+				f.label(),
 				r.Origin,
 				got,
 				f.Want,
@@ -138,17 +167,17 @@ func (r *Relay) checkedBy() string {
 	return r.CheckedBy
 }
 
-func fileSHA256(path string) (string, error) {
+func fileSHA256(path string) (digest string, size int64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
+	if size, err = io.Copy(h, f); err != nil {
+		return "", 0, err
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(h.Sum(nil)), size, nil
 }
 
 // RelaySource resolves the relay for a build.

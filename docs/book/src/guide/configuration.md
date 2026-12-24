@@ -152,8 +152,17 @@ teardown_timeout = "60s"   # How long a driver binary is given to tear a build
 [relay]
 upstream_ca_certs = []     # Files or directories of PEM certificates the relay
                            #   also trusts upstream (see Upstream CA paths)
-system_ca_bundle = true    # With upstream_ca_certs: keep the relay's own system
-                           #   roots beside them (false: only the listed ones)
+system_ca_bundle = true    # Trust the CA certificates of this host upstream
+                           #   (see The host's CA certificates). false: only the
+                           #   listed ones, and with none listed HTTP only
+system_ca_unchecked = "warn" # Windows without one of its lists to check its roots
+                           #   against: "warn" sends them and says so on every
+                           #   build, "stop" refuses the build (see The host's CA
+                           #   certificates). No flag, no variable
+malformed_ca_certs = "refuse" # A malformed CA certificate, the host's or a listed one:
+                           #   "refuse" stops the build, "skip" leaves it out and
+                           #   says so, "allow" sends it as it is (see Malformed CA
+                           #   certificates). No flag, no variable
 
 [vm]                       # Defaults for the VM-driver flags; a flag always wins
 cpus = 0                   # Build VM vCPUs (0 = per-driver default; vz, qemu,
@@ -271,6 +280,28 @@ the componentization program), and until then the container driver's
 What these keys mean is the driver contract's, and what a release is the
 seam specification `relay-release-forms`'s.
 
+How a driver that reads these keys takes a release:
+
+- An `https` URL is a release's base, whose `relay-release.json` is asked
+  for, or that file's own URL. Where the server answers that there is none
+  (404 or 410), the URL itself is taken as one relay binary; any other
+  failure is an error. `http` is refused, and so is a URL with a user name, a
+  password, a query or a fragment, which would show in messages.
+- A path is a directory that holds `relay-release.json`, that file, or one
+  relay binary, whose platform is read from its header.
+- The manifest is read on every build. One in which an object has a member
+  twice, or two that differ only in letter case, is refused. The files the build uses are copied
+  into its own directory and checked there, as `relay_verify` asks, so a file
+  that changes later is not what runs.
+- A download goes through the proxy that `HTTPS_PROXY` and `NO_PROXY` name,
+  follows redirects only to `https`, and is tried three times on a network
+  error or a 5xx answer. One line says that it happens: `[warden]
+  Downloading relay 0.4.0 from https://mirror.example/relay/v0.4.0/`.
+- Files downloaded from a release with a manifest are kept in `relay/` of
+  warden's cache directory, under the source and its manifest, and used again
+  while neither changes. One binary at a URL is downloaded for each build,
+  and nothing local is kept. `warden clean --cache` empties the cache.
+
 ### Renamed keys
 
 Seven keys moved into these tables. Each old name is still read, as the
@@ -308,11 +339,175 @@ is no driver's key in any letter case is ignored, as is another driver's
 key while that driver is not selected. warden's own keys are still read in
 any letter case.
 
+## The host's CA certificates
+
+The relay makes the build's HTTPS connections, and trusts for them the CA
+certificates of the host that runs `warden`: what this machine trusts, a
+company proxy's CA included, the build's upstream connections trust. They are
+read on each build, before anything is created, and sent to the relay when it
+is claimed, with those of [Upstream CA paths](#upstream-ca-paths).
+Those that have expired or are not valid yet are left out. So are, on every
+system, those that the relay would take for more than they are:
+
+- one whose extended key usages leave out TLS server authentication, such as a
+  code-signing certificate;
+- one that may not sign other certificates, such as a development server's own
+  certificate: its basic constraints say that it is not a CA or are not there,
+  or its key usage leaves out signing certificates. A self-issued certificate
+  of X.509 version 1, a version that has no extensions to say so in, is sent;
+- one with a critical extension that `warden` does not fully read, such as
+  name constraints on the name of a directory.
+
+To trust one of these all the same, list it in `upstream_ca_certs`. A root's
+other name constraints are sent with it and hold in the relay; a limit it sets
+on the length of a chain does not, and neither do Microsoft's application
+policies, which Windows reads as it does extended key usages.
+
+A well-formed certificate that `warden` cannot read is left out too, since none of
+this can be told of it, and `upstream_ca_certs` does not send it either. `warden`
+reads certificates with Go's parser, which does not support every kind that the
+relay takes: a key on a curve it lacks (secp256k1, the Brainpool curves), for
+example, or a negative serial number, which the public root `EC-ACC` has. That root
+is in older lists, such as Ubuntu's `ca-certificates` up to 20211016, the first of
+22.04.
+
+None that is left out for one of these reasons stops a build. One that would be
+sent and is malformed does, unless it is configured not to
+([Malformed CA certificates](#malformed-ca-certificates)). Each build saves what
+was sent, and what was left out and why, as
+[`upstream-roots.pem`](output.md#upstream-rootspem) in its output.
+
+- **Linux**: the first of the bundles that Go programs look for, such as
+  `/etc/ssl/certs/ca-certificates.crt`. Where `SSL_CERT_FILE` or
+  `SSL_CERT_DIR` is set, what they name is read instead, and a path there
+  that cannot be read is an error.
+- **macOS**: the system's roots, and the certificates of the user and the
+  administrator that their trust settings in the keychain allow for TLS. A
+  root set to "never trust", for everything or for TLS, is left out, and so
+  is one of your own that is trusted only for TLS clients, or only for one
+  host or one program, which a relay cannot be told. Trust settings that
+  macOS's `security` command fails to read stop the build. For some damaged
+  settings macOS answers that there are none, and they then count as none.
+- **Windows**: the installed roots (the user's `ROOT` store, which includes
+  the machine's) and the rest of the list Windows trusts. Windows installs
+  many of its roots only when a program first needs one, so `certutil`
+  downloads the whole list. Its certificates are kept in `windows-roots/` of
+  warden's cache directory until Microsoft changes the list. What Windows
+  says of each root is read again on every build, and a root that it
+  disallows, distrusts or limits for TLS is not sent. That includes one it
+  trusts only for certificates issued before some date, and one whose limits
+  `warden` cannot read. A root limited for other uses only, such as code
+  signing or email, is sent. Where the list cannot be downloaded, a warning
+  says that only the installed roots are sent; where `DisableRootAutoUpdate`
+  turns Windows' own updating off, only those are sent and `--verbose` and
+  `doctor` say so. A Windows that never fetched its list of roots or its list
+  of disallowed certificates (`EncodedCtl` and `DisallowedCertEncodedCtl` in
+  the registry) has nothing to hold its roots to, and `system_ca_unchecked`
+  decides what happens (below).
+
+A root that the system withdraws is gone from the next build: on Linux and
+macOS once a system update removes it from the bundle or the keychain, on
+Windows once Windows has updated its lists. Only roots are filtered. An
+intermediate certificate that the host blocks while its root stays trusted is
+not blocked in the relay, and conditions that Apple's or a browser's own
+verifier adds are not seen.
+
+`system_ca_unchecked` is for a Windows that lacks one of those two lists, as
+one that has always been offline or had its root updating turned off can:
+
+- `"warn"`, the default, sends the roots without that check, and a warning on
+  every build names the list that is not there;
+- `"stop"` refuses the build before anything is created, `warden shell` too,
+  and `warden doctor` reports it as `host CA certificates: BLOCKED`. To build
+  there all the same, set it to `"warn"`, or list the certificates to trust in
+  `upstream_ca_certs` and set `system_ca_bundle = false`.
+
+Any other value, the empty string included, is an error that names the file
+and the key, on every system, though only Windows has such lists. A list that is
+there and cannot be read stops the build whatever the setting. With
+`system_ca_bundle = false` the setting has nothing to decide and is not read.
+
+`system_ca_bundle = false` leaves the host's certificates out. The relay then
+trusts only those of `upstream_ca_certs`. With none listed either, the
+build asks for HTTP only: the relay has no root to trust an HTTPS server
+with. The relay that the drivers run today cannot do that and keeps the roots
+of its own image; while it is in use, each such build prints a warning that
+says so. With the host's certificates, or some listed, that relay trusts its
+own roots beside them, unless `system_ca_bundle = false` is set and some are
+listed.
+
+A host on which no CA certificate to send can be read stops the build, with an
+error that names the first few that were left out, if any: install the system's CA certificates (the `ca-certificates` package on most Linux
+distributions), or list the ones to trust and set `system_ca_bundle = false`.
+
+`warden doctor`, and a build with `--verbose`, print how many are sent, from
+where, and how many were left out:
+
+```
+[warden] host CA certificates: 142 to send (142 from /etc/ssl/certs/ca-certificates.crt); 4 left out
+```
+
+## Malformed CA certificates
+
+A relay refuses a build's whole list of CA certificates for one that it cannot
+take. So `warden` looks at each before anything is created, the host's that
+would be sent and those of `upstream_ca_certs` alike, and
+`[relay] malformed_ca_certs` decides what happens with one that is malformed:
+
+- `"refuse"`, the default, stops the build, and `warden shell` too. The error
+  names every such certificate, where it was read and what is wrong with it.
+  `warden doctor` reports it as `BLOCKED`;
+- `"skip"` leaves it out. A line on every build says so, and
+  [`upstream-roots.pem`](output.md#upstream-rootspem) has the reason;
+- `"allow"` sends it as it is, and the relay can then refuse the build. One
+  that Go's parser does not read either is left out as with `"skip"`, since
+  `warden` cannot tell what it is.
+
+Any other value, the empty string included, is an error that names the file and
+the key. With no certificate to send, the setting is not read.
+
+Malformed is what the relay cannot take, by the certificate's bytes and not by
+what `warden` can read:
+
+- what is no certificate or not a whole one: a part that is missing, cut short or
+  of another type;
+- one of X.509 version 1 that has extensions, or its version written out, and
+  any version but 1 and 3;
+- one with an `issuerUniqueID` or a `subjectUniqueID`;
+- one that names two different signature algorithms, or has one of the extensions
+  named below, `keyUsage` or `nameConstraints` twice;
+- one with bytes left over: after its end, its signature, its extensions or the
+  value of one, or a signature that is not a whole number of bytes. The value of
+  `basicConstraints`, `extKeyUsage`, `subjectAltName`, `nameConstraints`,
+  `cRLDistributionPoints` and the list of SCTs has to be one value of its type
+  and nothing after it;
+- one of 65,535 bytes or more.
+
+A certificate that is well formed and that `warden` cannot read is not malformed:
+it is left out whatever the setting is, with its reason in `upstream-roots.pem`,
+and by itself stops no build. One of `upstream_ca_certs` also has its line. Where
+its path gives no other certificate, as when it has a file of its own, there is
+nothing to send from that path, and that is [an error](#upstream-ca-paths).
+
+A malformed certificate of the host's that is not sent for another reason, such as
+one that has expired or that the system does not trust, stops no build. Where Go's
+parser does not read it, or it is of version 1 and has extensions, `warden` still
+reads its dates and its basic constraints, and leaves it out as expired, not valid
+yet or no CA. What else it says of itself is not read, such as key usages that leave
+out signing certificates: such a one stops the build, and so does one so damaged
+that its dates and basic constraints cannot be reached.
+
+The setting does not cover a certificate whose PEM text is damaged, such as one with
+no END line or a body that is not base64: there is no certificate in it to look at.
+It is never sent and stops no build by itself. Under `upstream_ca_certs` it is
+[skipped with its line](#upstream-ca-paths); in the host's a warning on every build
+says how many such blocks a file has.
+
 ## Upstream CA paths
 
 `[relay] upstream_ca_certs`, or `WARDEN_UPSTREAM_CA_CERTS`, which replaces
 it, lists extra roots the relay trusts for its upstream TLS connections,
-beside its own system roots (which `system_ca_bundle = false` drops). They
+beside the host's (which `system_ca_bundle = false` drops). They
 are read once, by `build`, `shell` and `doctor`, before anything is created;
 `clean`, `setup` and `image prepare` do not read them.
 
@@ -328,10 +523,10 @@ directory.
   are not read, and an entry that is not a regular file (a pipe, a socket, a
   device) is not opened.
 
-Every valid PEM certificate found is sent to the relay, and nothing else: no
-private key, no other block, no text between blocks. What is not sent is
-skipped, with a line that says why, and the build goes on with the
-certificates the path does give:
+Every well-formed PEM certificate that `warden` can read is sent to the relay,
+and nothing else: no private key, no other block, no text between blocks. What
+is not sent is skipped, with a line that says why, and the build goes on with
+the certificates the path does give:
 
 - a private key (a block whose type ends in `PRIVATE KEY`), which gets a
   `warning:` line because a key does not belong in a file of trust roots;
@@ -339,7 +534,12 @@ certificates the path does give:
   `CERTIFICATE` block with PEM headers;
 - a damaged block (its BEGIN line is not complete, it has no END line, its
   END line is for another type, or its body is not base64);
-- a certificate Go's X.509 parser refuses, with the parser's reason;
+- a well-formed certificate that `warden` cannot read
+  ([The host's CA certificates](#the-hosts-ca-certificates) says which), with the
+  reason;
+- a malformed certificate, with the reason, where `malformed_ca_certs` says to
+  leave it out: by default it stops the build
+  ([Malformed CA certificates](#malformed-ca-certificates));
 - in a directory, a DER-encoded file (convert it with `openssl x509 -inform
   der -in <file> -out <file>.pem`), a file with no PEM block, one whose
   blocks hold no certificate to send, one that cannot be read, and a link to
@@ -358,9 +558,10 @@ read:
 [warden] upstream CA /etc/warden/roots (WARDEN_UPSTREAM_CA_CERTS): 3 certificates to send from 2 files; 1 file skipped; 4 other entries not read
 ```
 
-A path that does not exist, cannot be read or gives no certificate at all is
+A path that does not exist, cannot be read or gives no certificate to send is
 an error, before anything is created; `doctor` reports it as `BLOCKED` and
-exits 1. An empty entry (a doubled or trailing separator, `""` in the list)
+exits 1. That includes a file whose only certificate is one that `warden` cannot
+read or, with `malformed_ca_certs = "skip"`, a malformed one. An empty entry (a doubled or trailing separator, `""` in the list)
 is an error too, never read as the working directory.
 
 The lines describe the host: for each path whether it exists, the counts, the

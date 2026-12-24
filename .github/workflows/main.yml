@@ -142,6 +142,42 @@ jobs:
       - run: make build
       - run: ./dist/warden --help
       - run: make test
+      # What only a real host and the network show, so make test skips it
+      # (TEST-01): this system's own CA certificates are read, with counts and
+      # times in the log (on Windows the first read is certutil's first run);
+      # the published relay is downloaded and checked; and, where it has a
+      # binary for the system, it is claimed with those certificates.
+      - name: live tests of the host's CA certificates and the published relay
+        run: go test ./driver/hostroots ./driver/relaysource -run '^TestLive' -count=1 -p 1 -v
+        env:
+          WARDEN_LIVE_TESTS: '1'
+          WARDEN_LIVE_ROOTS_OUT: ${{ runner.temp }}/host-roots.pem
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-latest'
+        with:
+          name: windows-host-roots
+          path: ${{ runner.temp }}/host-roots.pem
+
+  # The published relay has no Windows binary, so what a Windows host sends is
+  # claimed with here: the relay refuses a claim with a certificate it cannot
+  # use as a root.
+  windows-roots:
+    needs: [changes, test]
+    if: needs.changes.outputs.gotests == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-host-roots
+          path: ${{ runner.temp }}
+      - run: go test ./driver/relaysource -run '^TestLiveClaim' -count=1 -v
+        env:
+          WARDEN_LIVE_TESTS: '1'
+          WARDEN_LIVE_ROOTS: ${{ runner.temp }}/host-roots.pem
 
   # What one platform is enough for runs on Linux, a job each.
 
@@ -230,7 +266,7 @@ jobs:
   # track the filters or matrix names. It lists changes because a job skipped
   # after a failed need reports skipped, which would otherwise hide the failure.
   ci-ok:
-    needs: [changes, lint, tier1, test, keytool, tidy, release, book]
+    needs: [changes, lint, tier1, test, windows-roots, keytool, tidy, release, book]
     if: always()
     runs-on: ubuntu-latest
     steps:

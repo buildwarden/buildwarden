@@ -2,9 +2,11 @@ package relaycfg
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -179,5 +181,22 @@ func TestStartFailureReported(t *testing.T) {
 	}
 	if err := <-served; err == nil || err.Error() != "boom" {
 		t.Fatalf("Serve err = %v, want boom", err)
+	}
+}
+
+// A claim always says which roots to trust: null for none, and never a
+// missing member (relay-claim, CLAIM-26).
+func TestConfigAlwaysHasUpstreamCACerts(t *testing.T) {
+	for want, cfg := range map[string]Config{
+		`"upstream_ca_certs":null`:  {},
+		`"upstream_ca_certs":["a"]`: {UpstreamCACerts: []string{"a"}},
+	} {
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s does not have %s", b, want)
+		}
 	}
 }

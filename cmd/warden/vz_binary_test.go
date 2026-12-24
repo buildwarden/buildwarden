@@ -92,10 +92,13 @@ func TestE2EVZBinary(t *testing.T) {
 		"198.51.100.40/30")
 	wantExit(t, code, 1, stderr)
 	lines := strings.Split(stdout, "\n")
-	if len(lines) < 2 || !strings.HasPrefix(lines[0], "config: ") ||
-		lines[1] != "build link 198.51.100.40/30 (--build-link)" ||
+	// warden's own lines come first, its count of the host's certificates
+	// among them.
+	if len(lines) < 3 || !strings.HasPrefix(lines[0], "config: ") ||
+		lines[1] != testHostRootsLine ||
+		lines[2] != "build link 198.51.100.40/30 (--build-link)" ||
 		strings.Contains(stdout, "relay resolvers") || strings.HasSuffix(stdout, "ok\n") {
-		t.Errorf("doctor printed %q: want warden's config line, the driver's build "+
+		t.Errorf("doctor printed %q: want warden's own lines, the driver's build "+
 			"link, and nothing after its platform check", stdout)
 	}
 	wantIn(t, "doctor's refusal", stderr, "[warden] driver vz: ")
