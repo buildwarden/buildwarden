@@ -671,7 +671,7 @@ func TestStateFile(t *testing.T) {
 }
 
 // relayDriver is a driver with two compatible entries that lists the relay's
-// three common keys and offers a further check of its own.
+// five common keys and offers a further check of its own.
 func relayDriver() *Driver {
 	return &Driver{Describe: Describe{Name: "rel", Version: "0",
 		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
@@ -687,14 +687,19 @@ func relayDriver() *Driver {
 			{Name: "verify", Type: String, Common: "relay_verify",
 				Commands: []string{CmdRun}, Usage: "none (default), manifest, " +
 					"sha256:<hex>, or cosign"},
+			{Name: "relay-memory", Type: Int, Common: "relay_memory_mb",
+				Commands: []string{CmdRun, CmdDoctor, CmdReap}, Usage: "MiB"},
+			{Name: "relay-cpus", Type: Int, Common: "relay_cpus",
+				Commands: []string{CmdRun, CmdDoctor, CmdReap}, Usage: "CPUs"},
 		}},
+		Doctor: func(context.Context, *DoctorRequest) (bool, error) { return false, nil },
 		Run: func(context.Context, *driver.Start, driver.Host) ([]string, error) {
 			return nil, nil
 		},
 		Reap: func(context.Context, *ReapRequest) (int, error) { return 0, nil }}
 }
 
-// describe reports the compatible entries and the three keys with the types
+// describe reports the compatible entries and the five keys with the types
 // the contract gives them, and is valid against the schema (DRV-71, DRV-C4).
 func TestDescribeRelayShapes(t *testing.T) {
 	var out bytes.Buffer
@@ -722,7 +727,8 @@ func TestDescribeRelayShapes(t *testing.T) {
 		types[k.Key] = k.Type
 	}
 	want := map[string]string{"driver.relay_shapes": "array",
-		"driver.relay_source": "string", "driver.relay_verify": "string"}
+		"driver.relay_source": "string", "driver.relay_verify": "string",
+		"driver.relay_memory_mb": "integer", "driver.relay_cpus": "integer"}
 	if !maps.Equal(types, want) {
 		t.Errorf("keys %v, want %v", types, want)
 	}
@@ -813,6 +819,126 @@ func TestRelayKeys(t *testing.T) {
 	_, err = Resolve("rel", d.Describe.Settings, CmdRun, nil,
 		writeFile(t, "[driver]\nrelay_shapes = [\"binary:linux/native\"]\n"), nil)
 	fixable(t, err, "(none)")
+}
+
+// The relay VM's two sizes are read apart, each from the driver's own table
+// before [driver] (DRV-C8), and one nobody sets is not set at all, so that the
+// driver's default stands and 0 never means it.
+func TestRelayVMKeys(t *testing.T) {
+	d := relayDriver()
+	for _, tc := range []struct {
+		name, body               string
+		memory, cpus             int // 0 is not set
+		memorySource, cpusSource string
+	}{
+		{"[driver]", "[driver]\nrelay_memory_mb = 1024\nrelay_cpus = 4\n", 1024, 4,
+			"[driver] relay_memory_mb", "[driver] relay_cpus"},
+		{"the driver's own table", "[driver.rel]\nrelay_memory_mb = 1024\n" +
+			"relay_cpus = 4\n", 1024, 4,
+			"[driver.rel] relay_memory_mb", "[driver.rel] relay_cpus"},
+		{"one in each", "[driver]\nrelay_memory_mb = 1024\nrelay_cpus = 4\n" +
+			"[driver.rel]\nrelay_cpus = 2\n", 1024, 2,
+			"[driver] relay_memory_mb", "[driver.rel] relay_cpus"},
+		{"memory alone", "[driver]\nrelay_memory_mb = 1\n", 1, 0,
+			"[driver] relay_memory_mb", ""},
+		{"CPUs alone", "[driver]\nrelay_cpus = 1\n", 0, 1, "", "[driver] relay_cpus"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := writeFile(t, tc.body)
+			set, err := Resolve("rel", d.Describe.Settings, CmdRun, nil, file, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range []struct {
+				name, source string
+				want         int
+			}{{"relay-memory", tc.memorySource, tc.memory},
+				{"relay-cpus", tc.cpusSource, tc.cpus}} {
+				source := ""
+				if k.source != "" {
+					source = file + " " + k.source
+				}
+				if n, ok := set.Int(k.name); n != k.want || ok != (k.want != 0) ||
+					set.Source(k.name) != source {
+					t.Errorf("%s = %d, %v from %q; want %d from %q", k.name, n, ok,
+						set.Source(k.name), k.want, source)
+				}
+			}
+		})
+	}
+}
+
+// A size that is no whole number of at least 1 is refused in run's probe and
+// in doctor, before any function of the driver's (DRV-C15, DRV-C16, DRV-C7),
+// and never by reap, which a bad file must not stop (DRV-C10).
+func TestRelayVMKeysRefused(t *testing.T) {
+	const cpusFix = "set it to 1 or more, or remove it for the default"
+	const memoryFix = "set it to at least what the relay release states, or remove it " +
+		"to use that"
+	for _, tc := range []struct{ table, key, value, msg, fix string }{
+		{"driver", "relay_cpus", "0", "0 is below the floor of 1, the fewest CPUs a " +
+			"relay VM runs with", cpusFix},
+		{"driver.rel", "relay_cpus", "-2", "-2 is below the floor of 1, the fewest " +
+			"CPUs a relay VM runs with", cpusFix},
+		{"driver", "relay_cpus", `"4"`, "want an integer, not a string",
+			"set it to an integer"},
+		{"driver", "relay_memory_mb", "0", "0 is no amount of memory: it is in MiB, " +
+			"and at least what the relay release states", memoryFix},
+		{"driver.rel", "relay_memory_mb", "-512", "-512 is no amount of memory: it is " +
+			"in MiB, and at least what the relay release states", memoryFix},
+		{"driver.rel", "relay_memory_mb", `"1024"`, "want an integer, not a string",
+			"set it to an integer"},
+	} {
+		t.Run(tc.table+" "+tc.key+" "+tc.value, func(t *testing.T) {
+			file := writeFile(t, "["+tc.table+"]\n"+tc.key+" = "+tc.value+"\n")
+			d, called := relayDriver(), false
+			d.Preflight = func(context.Context, *driver.Start) error {
+				called = true
+				return nil
+			}
+			d.Doctor = func(context.Context, *DoctorRequest) (bool, error) {
+				called = true
+				return false, nil
+			}
+			call := func(command string) error {
+				_, err := Call(context.Background(), d, command, &Request{
+					Contract: 1, ConfigFile: file, Environ: []string{},
+					Start: &driver.Start{Contract: 1, Probe: true, GuestOS: "linux",
+						ConfigFile: file}}, nil)
+				return err
+			}
+			want := file + " [" + tc.table + "] " + tc.key + ": " + tc.msg
+			for _, command := range []string{CmdRun, CmdDoctor} {
+				var fe *driver.FixableError
+				if err := call(command); !errors.As(err, &fe) || fe.Msg != want ||
+					fe.Fix != tc.fix {
+					t.Errorf("%s: %#v, want %q and %q", command, err, want, tc.fix)
+				}
+			}
+			if called {
+				t.Error("the driver's function was called")
+			}
+			if err := call(CmdReap); err != nil {
+				t.Errorf("reap: %v", err)
+			}
+		})
+	}
+}
+
+// Listing one of the relay VM's keys without the other is the driver's own
+// defect, so describe fails and the error is not the user's to fix (DRV-72).
+func TestDescribeRelayVMKeysTogether(t *testing.T) {
+	for _, drop := range []string{"relay_memory_mb", "relay_cpus"} {
+		d := relayDriver()
+		d.Describe.Settings = slices.DeleteFunc(d.Describe.Settings,
+			func(s Setting) bool { return s.Common == drop })
+		_, err := d.Description()
+		var fe *driver.FixableError
+		if err == nil || errors.As(err, &fe) ||
+			!strings.Contains(err.Error(), "without the other") {
+			t.Errorf("without %s: %v", drop, err)
+		}
+	}
 }
 
 // DRV-84: a start whose guest_os the driver does not list, or that carries

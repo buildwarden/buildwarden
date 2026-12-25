@@ -208,6 +208,7 @@ func TestSelfTest(t *testing.T) {
 		"accept-another-case":         "a listed key in another letter case",
 		"accept-any-relay-value":      "relay keys refused",
 		"unknown-os-relay-shape":      "relay shapes",
+		"one-relay-vm-key":            "relay VM keys together",
 		"accept-unlisted-guest":       "guests",
 		"listed-guest-internal-error": "guests",
 	} {
@@ -307,6 +308,43 @@ func TestFakePrecedence(t *testing.T) {
 			t.Errorf("the fault still read the fake's own table first: %s", o.stderr)
 		}
 	})
+}
+
+// A driver that takes any relay value fails the check of the relay's keys for
+// the values DRV-C16 refuses by themselves, in [driver] and in the driver's
+// own table: the self-test above stops at the first refusal it misses, which
+// is another key's.
+func TestRelayVMRefusals(t *testing.T) {
+	t.Parallel()
+	s := fakeSuite(t)
+	if r := s.Static(); r[0].Failure != "" {
+		t.Fatal(r[0].Failure)
+	}
+	refusals := s.relayRefusals()
+	for i, body := range []string{
+		"[driver]\nrelay_memory_mb = 0\n", "[driver]\nrelay_memory_mb = -1\n",
+		"[driver.fake]\nrelay_memory_mb = 0\n", "[driver.fake]\nrelay_memory_mb = -1\n",
+		"[driver]\nrelay_cpus = 0\n", "[driver]\nrelay_cpus = -1\n",
+		"[driver.fake]\nrelay_cpus = 0\n", "[driver.fake]\nrelay_cpus = -1\n",
+	} {
+		key := refusals[body]
+		if key == "" {
+			t.Errorf("%q is not among the suite's refusals", body)
+			continue
+		}
+		file := filepath.Join(t.TempDir(), fmt.Sprintf("size-%d.toml", i))
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.env = nil
+		if msg := s.refused("run", file, key); msg != "" {
+			t.Errorf("%q: %s", body, msg)
+		}
+		s.env = []string{"WARDEN_FAKE_FAULT=accept-any-relay-value"}
+		if s.refused("run", file, key) == "" {
+			t.Errorf("%q passed under the fault that accepts it", body)
+		}
+	}
 }
 
 // The suite and the fake are written from the specification: the suite
