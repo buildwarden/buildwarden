@@ -241,8 +241,8 @@ Read-only preflight for the selected driver. The report's first line says
 which config file was read and how it was chosen, the same `config:` line
 the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
-(container), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host has it, the
-relay's keys and the build VM's direct-boot assets (qemu), Apple
+(container), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host has it and
+the relay's keys (qemu), Apple
 Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
 virtualization entitlement (vz; where there is no `warden-driver-vz`, as in
 a release, the driver is not found), or the hypervisor and
