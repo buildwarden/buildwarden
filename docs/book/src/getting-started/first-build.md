@@ -107,7 +107,7 @@ warden-output/
 │   └── myapp.whl
 ├── captures/               # Captured payloads (only with --capture)
 ├── payloads/               # Content-addressed payload storage
-├── relay.log               # Relay event log (container and vz drivers)
+├── relay.log               # Relay event log (container, vz and qemu drivers)
 ├── inputs/                 # Only for a build from a Dockerfile (ORCH-02)
 │   ├── Containerfile       #   the Dockerfile you submitted, unchanged
 │   └── build.sh            #   the script it was translated to: what ran

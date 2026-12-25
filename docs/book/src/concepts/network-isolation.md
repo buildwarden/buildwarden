@@ -259,7 +259,7 @@ All drivers configure the build environment to use the relay as its DNS server:
 |--------|-------------------|
 | Direct internet access bypassing the relay | All traffic forced through relay by topology or iptables |
 | DNS tunneling to external servers | All DNS queries go through the relay |
-| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz). Not blocked in a relay VM (qemu, hyperv, firecracker), which carries a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
+| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz), and by the relay VM of the qemu driver from its own repository ([The build link](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link)). Not blocked in the other relay VMs (hyperv, firecracker, and the qemu copy linked into warden), which carries a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
 | Build environment modifying its own network | No CAP_NET_ADMIN (container); no additional interfaces (VM) |
 
 ## What Isolation Does NOT Prevent

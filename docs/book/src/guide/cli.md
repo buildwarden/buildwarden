@@ -241,7 +241,8 @@ Read-only preflight for the selected driver. The report's first line says
 which config file was read and how it was chosen, the same `config:` line
 the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
-(container), `qemu-system-*` + `qemu-img` and relay VM assets (qemu), Apple
+(container), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host has it, the
+relay's keys and the build VM's direct-boot assets (qemu), Apple
 Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
 virtualization entitlement (vz; where there is no `warden-driver-vz`, as in
 a release, the driver is not found), or the hypervisor and
@@ -316,7 +317,8 @@ the container driver refuses it.
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
 a build would get when an entry cannot be used. It does not check that the
-driver's relay takes the setting: none does yet, and a build that sets it stops
+driver's relay takes the setting: only the qemu driver's from its own
+repository does yet, and a build that sets it with another stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their
