@@ -217,12 +217,37 @@ func TestDetectRuntimePrefersPodmanOverDocker(t *testing.T) {
 	}
 }
 
+// loadedRunner is a timeout for a reply a test needs in time: on a loaded
+// Windows runner a fake that answers at once has taken more than a second.
+// A reply ends the wait, so its length costs nothing.
+const loadedRunner = 30 * time.Second
+
 // slowTimeouts are timeouts the slow reply falls between: past
-// answerTimeout, within doctorTimeout. answerTimeout leaves a reply that
-// answers at once a second, for a loaded runner.
+// answerTimeout, within doctorTimeout. Each query of a slow runtime waits
+// answerTimeout out, so it is short: too short for a test that needs a
+// runtime to answer detection, which adds waitOutOnly.
 func slowTimeouts(t *testing.T) {
 	t.Helper()
-	shortTimeouts(t, time.Second, 5*time.Second)
+	shortTimeouts(t, time.Second, loadedRunner)
+}
+
+// waitOutOnly keeps the answerTimeout set before it for detection's query
+// of the runtime slow, and gives every other runtime loadedRunner. It sets
+// it as detection looks each runtime up, just before asking it. Until then
+// it is loadedRunner, so a detection that read it earlier would take slow,
+// and fail the test every time, not now and then. Call it after
+// fakeRuntimes and slowTimeouts, whose cleanups undo it.
+func waitOutOnly(t *testing.T, slow string) {
+	t.Helper()
+	short, find := answerTimeout, lookPath
+	answerTimeout = loadedRunner
+	lookPath = func(name string) (string, error) {
+		answerTimeout = loadedRunner
+		if name == slow {
+			answerTimeout = short
+		}
+		return find(name)
+	}
 }
 
 // fakeRuntimes puts each runtime in replies on a PATH of their own, with
@@ -268,6 +293,7 @@ func doctorSays(t *testing.T) (string, error) {
 func TestDoctorChoosesTheRuntimeTheBuildDoes(t *testing.T) {
 	fakeRuntimes(t, map[string]reply{"podman": slow, "docker": answers})
 	slowTimeouts(t)
+	waitOutOnly(t, "podman")
 	if rt, err := runRuntime(t); err != nil || rt != "docker" {
 		t.Fatalf("run's probe = %q, %v; want docker", rt, err)
 	}
