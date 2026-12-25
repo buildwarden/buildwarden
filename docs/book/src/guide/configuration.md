@@ -191,9 +191,9 @@ verbose = false            # Verbose output (shows container runtime commands)
 [driver]                   # Common keys, for every driver that honours them
 image_refresh_after = "7d" # qemu, hyperv: re-prepare the base in the background at this age
 image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation grace left
-# The relay's keys: the container driver from its own repository reads them,
-# and no bundled driver yet (see The relay's release). Each is unset here;
-# the values are examples.
+# The relay's keys: the container and vz drivers from their own repositories
+# read them, and no bundled driver yet (see The relay's release). Each is
+# unset here; the values are examples.
 # relay_shapes = ["binary:linux/native"]
                            # the relay's shapes and binary entries, in order, each
                            #   one the driver can run (unset: the driver's default)
@@ -263,7 +263,10 @@ from its own repository,
 [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
 reads them; [its guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay)
 has its default source, its one entry, and its `relay_image`, which is not
-set together with any of the three. The bundled copy of the container driver
+set together with any of the three. So does the vz driver from
+[buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz),
+whose guide has its default source and its one entry, `linux-vm/v1`
+([The relay](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay)). The bundled copy of the container driver
 never reads them: it keeps its own `relay_image` ([Relay
 Image](#relay-image)). No other bundled driver reads them yet: each will
 from the item that moves it to the new relay (M6 of the componentization
@@ -344,8 +347,11 @@ relay_cpus = 4
 relay_cpus = 2             # qemu's relay VM gets 2 CPUs, and 1024 MiB
 ```
 
-**No driver reads them yet.** The bundled drivers keep the fixed sizes they
-have, and ignore both keys. The VM drivers from their own repositories read
+**The vz driver from its own repository reads them**, and takes up to what
+Virtualization.framework allows a VM on the Mac
+([The relay](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay)).
+The bundled drivers keep the fixed sizes they have, or in vz's copy no relay
+VM, and ignore both keys. The other VM drivers from their own repositories read
 them once they run the new relay; each one's guide says so. The container
 driver never does: its relay runs in a container.
 
@@ -742,7 +748,8 @@ sent to the relay in its claim. Every VM driver sends one:
   the build link and, per driver, one on the host itself or inside its NAT
   are left out; when none is left the build is refused, naming each server
   and why, with the fix (an off-host DNS server on the host, or `[vm] dns`).
-  No public resolver stands in.
+  No public resolver stands in. (The frozen copy of the vz driver, whose relay
+  is a process on the Mac, keeps loopback and link-local servers.)
 - **Set: used exclusively.** The listed servers, in order, are the relay's
   only resolvers: the host's are not read, added or tried when the listed
   ones fail.
@@ -778,11 +785,13 @@ the exceptions, such as an internal registry or mirror:
 upstream_allow = ["10.20.0.80", "192.168.7.0/24"]
 ```
 
-**No driver's relay takes this key yet.** The relay that refuses these
-addresses is the one in
+**The vz driver's relay takes this key**, when the driver is the one from
+[its own repository](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link).
+The relay that refuses these addresses is the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
 which each VM driver adopts in its own release. Until a driver has, its relay
-VM refuses none of them, and a build that sets the key stops:
+VM refuses none of them, and a build that sets the key stops, as it does with
+every bundled copy:
 
 ```
 [warden] ERROR: this driver's relay does not take [vm] upstream_allow (<the relay's reply>)

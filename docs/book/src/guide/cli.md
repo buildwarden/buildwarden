@@ -243,7 +243,8 @@ the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
 (container), `qemu-system-*` + `qemu-img` and relay VM assets (qemu), Apple
 Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
-virtualization entitlement (vz; where there is no `warden-driver-vz`, as in
+virtualization entitlement, and the relay's keys (vz; the frozen copy reads
+none; where there is no `warden-driver-vz`, as in
 a release, the driver is not found), or the hypervisor and
 management stack and the privilege tier this process holds (hyperv). For
 firecracker it checks `/dev/kvm`, the `firecracker` binary (v1.17.0 or later),
@@ -316,7 +317,8 @@ the container driver refuses it.
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
 a build would get when an entry cannot be used. It does not check that the
-driver's relay takes the setting: none does yet, and a build that sets it stops
+driver's relay takes the setting: only the vz driver's from its own repository
+does yet, and a build that sets it with another stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
@@ -462,9 +464,10 @@ running build, so another user's running build there is removed.
 
 With `--driver vz` it removes what a vz build left when it was killed: for
 each build whose warden is gone, the driver's `run` process if it survives,
-the build's relay process, and its `warden-vz-<id>-*` work directory with
+with both its VMs, and its `warden-vz-<id>-*` work directory with
 the build's disk clones (in `[build] tmpdir` when set, else the OS temp
-dir). Each is counted in `Removed <n> resource(s).`. One that cannot be
+dir). The frozen copy of the driver also removes the build's relay process.
+Each is counted in `Removed <n> resource(s).`. One that cannot be
 removed is reported, the build's record is kept for the next `warden clean`,
 and the command exits 1. What a `--keep-vms` build kept stays until you
 remove it.

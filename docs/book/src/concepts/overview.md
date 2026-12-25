@@ -226,7 +226,8 @@ qemu, hyperv and firecracker are linked into warden. vz is the binary
 whose [How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md)
 has its `run` and `reap`; the copy here, `cmd/warden-driver-vz` over
 `driver/vz`, is frozen. The steps below are every VM driver's, vz's
-included.
+included; "the vz copy" is the one here, whose relay is a host process, where
+the driver from its own repository boots a relay VM.
 
 ```
 before anything boots:
@@ -255,9 +256,10 @@ the relay's resolvers (driver/resolvers), before any VM:
                      upstreams behind its stub       addresses, the build link
         qemu         /etc/resolv.conf (macOS or      loopback, link-local,
                      Linux)                          10.0.2.0/24, the build link
-        vz           the Mac's /etc/resolv.conf      the build link
+        vz           the Mac's /etc/resolv.conf      loopback, link-local (not
+                                                     the vz copy), the build link
 
-start the relay VM (or, on VZ, a host relay process); claim it with the build
+start the relay VM (or, in the vz copy, a host relay process); claim it with the build
 link and the resolvers
     firecracker: first take a free network slot made by `warden setup` (a host
                  lock), kill VMMs a dead warden left on it, and claim the relay
@@ -359,7 +361,7 @@ address:   the guest takes the build link per build, nothing baked:
                       it must agree with warden.link_ip / warden.link_gw on the
                       kernel command line (else stop); no lease -> the keys;
                       neither -> stop
-           macOS (VZ) -> warden-boot takes the host relay's DHCP lease
+           macOS (VZ) -> warden-boot takes the relay's DHCP lease
 
 start:     boot the VM. Its launcher runs warden-io initialize:
            Linux   -> cloud-init runcmd (Firecracker: ending in reboot -f), or

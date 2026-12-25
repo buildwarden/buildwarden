@@ -152,12 +152,15 @@ Preparing a Windows image and its background refresh: the driver's
 
 `--driver vz` (macOS Apple Silicon only). The vz driver, `warden-driver-vz`,
 runs builds in a macOS virtual machine on Apple's Virtualization.framework,
-with the relay as a host process. It is developed in its own repository,
+with the relay in a VM of its own, the Linux VM of a
+[relay release](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay) the
+driver downloads, chosen and sized by five keys. It is developed in its own repository,
 [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz),
 and
 [its guide](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md)
 is there: its requirements, building and signing it, first-time setup of the
-macOS image, examples and its network architecture.
+macOS image, examples and its network architecture. The frozen copy in this
+repository runs the relay as a host process and reads none of the keys.
 
 ---
 

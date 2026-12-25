@@ -105,6 +105,10 @@ entire network.
 
 ### How it works
 
+This is the host relay of the frozen copy of the driver in this repository. The
+driver from its own repository puts the socketpair's other end in a relay VM of
+the build's own ([The build link](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link)).
+
 - The relay runs on the host and reads raw Ethernet frames from its end of the
   socketpair via gvisor netstack
 - The VM sees one network interface connected to the relay — nothing else
@@ -259,7 +263,7 @@ All drivers configure the build environment to use the relay as its DNS server:
 |--------|-------------------|
 | Direct internet access bypassing the relay | All traffic forced through relay by topology or iptables |
 | DNS tunneling to external servers | All DNS queries go through the relay |
-| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz). Not blocked in a relay VM (qemu, hyperv, firecracker), which carries a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
+| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz), and by the relay VM of the vz driver from its own repository ([The build link](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link)). Not blocked in a relay VM (qemu, hyperv, firecracker), which carries a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
 | Build environment modifying its own network | No CAP_NET_ADMIN (container); no additional interfaces (VM) |
 
 ## What Isolation Does NOT Prevent

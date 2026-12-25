@@ -197,7 +197,7 @@ The relay is the network gateway for the build environment. Core services:
 |------|------|---------|----------|
 | container | `--mode=container` | Container driver | Binds ports directly on container interface |
 | vm | `--mode=vm [-build-if NAME]` | QEMU, Firecracker, Hyper-V drivers | Binds ports directly inside the relay VM; addresses the build interface from the claim and serves the build VM's DHCP lease on it |
-| host | `--mode=host --fd=N` | VZ driver | Reads raw Ethernet from FD via gvisor netstack, built from the claim's build link (`--subnet` without one); SSRF filtering active |
+| host | `--mode=host --fd=N` | VZ driver (the frozen copy) | Reads raw Ethernet from FD via gvisor netstack, built from the claim's build link (`--subnet` without one); SSRF filtering active |
 
 ### warden-io (`cmd/warden-io/`)
 
@@ -279,6 +279,10 @@ socket pair whose other end is the relay VM. No host networking, no bridge.
 Accelerator selection: HVF (macOS), KVM (Linux), WHPX (Windows), TCG (fallback).
 
 ### VZ driver
+
+This is the frozen copy of the driver in this repository. The driver from its
+own repository boots a relay VM on the socketpair's other end in place of the
+host process ([How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md)).
 
 ```
 warden build .
