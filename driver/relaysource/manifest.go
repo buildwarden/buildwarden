@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -38,11 +39,13 @@ type manifest struct {
 
 type manifestBinary struct {
 	os, arch string
+	memory   manifestMemory
 	file     manifestFile
 }
 
 type manifestShape struct {
 	shape, arch string
+	memory      manifestMemory
 	files       map[RelayRole]manifestFile
 	image       string
 }
@@ -174,7 +177,8 @@ func newManifest(v any) (*manifest, error) {
 			return nil, err
 		}
 		m.binaries = append(m.binaries, manifestBinary{os: member[string](b, "os"),
-			arch: member[string](b, "arch"), file: file})
+			arch: member[string](b, "arch"), memory: newManifestMemory(b),
+			file: file})
 	}
 	for _, e := range member[[]any](top, "shapes") {
 		s, _ := e.(map[string]any)
@@ -187,10 +191,42 @@ func newManifest(v any) (*manifest, error) {
 			files[RelayRole(role)] = file
 		}
 		m.shapes = append(m.shapes, manifestShape{shape: member[string](s, "shape"),
-			arch: member[string](s, "arch"), files: files,
-			image: member[string](s, "image")})
+			arch: member[string](s, "arch"), memory: newManifestMemory(s),
+			files: files, image: member[string](s, "image")})
 	}
 	return m, nil
+}
+
+// manifestMemory is an entry's memory_mib as the manifest gives it. It is kept
+// unread: a shape's is its own document's member, so the kit's schema does not
+// hold it to a form, and a malformed one is no reason to refuse a release
+// that runs another entry (FORM-16).
+type manifestMemory struct {
+	given bool
+	value any
+}
+
+func newManifestMemory(entry map[string]any) manifestMemory {
+	v, ok := entry["memory_mib"]
+	return manifestMemory{given: ok, value: v}
+}
+
+// mebibytes reads m, 0 for one that is not given. The number is JSON's, whose
+// whole numbers include 512.0 and 5.12e2, as the schema's do.
+func (m manifestMemory) mebibytes(entry string) (int, error) {
+	if !m.given {
+		return 0, nil
+	}
+	n, _ := m.value.(json.Number)
+	f, err := n.Float64()
+	switch {
+	case err == nil && f >= 1 && f == math.Trunc(f) && f <= math.MaxInt32:
+		return int(f), nil
+	case n != "" && f > math.MaxInt32: // 1e999 too, which is +Inf and an error
+		return 0, fmt.Errorf("gives %s a memory_mib that cannot be read: %s", entry, n)
+	}
+	return 0, fmt.Errorf("gives %s a memory_mib that is not a whole number of at "+
+		"least 1", entry)
 }
 
 func newManifestFile(v any) (manifestFile, error) {
@@ -221,30 +257,61 @@ func (r *manifestRelease) Source() string          { return r.source }
 func (r *manifestRelease) SingleBinary() bool      { return false }
 func (r *manifestRelease) Digest() (string, error) { return r.digest, nil }
 
-// Shape looks for the shape's entry for arch. An entry that gives no
-// platform is for the one its own document states (FORM-14), which the kit
-// does not know, so it is not available here.
-func (r *manifestRelease) Shape(s Shape, arch string) (ShapeEntry, bool) {
+// shape is the shape's entry for arch. An entry that gives no platform is for
+// the one its own document states (FORM-14), which the kit does not know, so
+// it is not available here.
+func (r *manifestRelease) shape(s Shape, arch string) (manifestShape, bool) {
 	for _, e := range r.manifest.shapes {
-		if e.shape != string(s) || e.arch != arch {
-			continue
+		if e.shape == string(s) && e.arch == arch {
+			return e, true
 		}
-		files := map[RelayRole]RelayFile{}
-		for role, f := range e.files {
-			files[role] = f.relayFile()
-		}
-		return ShapeEntry{Files: files, Image: e.image}, true
 	}
-	return ShapeEntry{}, false
+	return manifestShape{}, false
+}
+
+func (r *manifestRelease) binary(goos, goarch string) (manifestBinary, bool) {
+	for _, b := range r.manifest.binaries {
+		if b.os == goos && b.arch == goarch {
+			return b, true
+		}
+	}
+	return manifestBinary{}, false
+}
+
+func (r *manifestRelease) Shape(s Shape, arch string) (ShapeEntry, bool) {
+	e, ok := r.shape(s, arch)
+	if !ok {
+		return ShapeEntry{}, false
+	}
+	files := map[RelayRole]RelayFile{}
+	for role, f := range e.files {
+		files[role] = f.relayFile()
+	}
+	return ShapeEntry{Files: files, Image: e.image}, true
 }
 
 func (r *manifestRelease) Binary(goos, goarch string) (RelayFile, bool) {
-	for _, b := range r.manifest.binaries {
-		if b.os == goos && b.arch == goarch {
-			return b.file.relayFile(), true
-		}
+	b, ok := r.binary(goos, goarch)
+	if !ok {
+		return RelayFile{}, false
 	}
-	return RelayFile{}, false
+	return b.file.relayFile(), true
+}
+
+// memory is the memory the release states for an entry it carries, as
+// relay_shapes lists it, on a machine of the architecture arch; 0 is none.
+func (r *manifestRelease) memory(entry, arch string) (int, error) {
+	e, err := ParseEntry(entry)
+	if err != nil {
+		return 0, err
+	}
+	if e.Binary != nil {
+		p := e.Binary.Resolve(arch)
+		b, _ := r.binary(p.OS, p.Arch)
+		return b.memory.mebibytes(entry)
+	}
+	s, _ := r.shape(e.Shape, arch)
+	return s.memory.mebibytes(entry)
 }
 
 func hexSHA256(b []byte) string {

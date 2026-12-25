@@ -52,8 +52,9 @@ func (q Request) log(format string, args ...any) {
 
 // Get gets the relay a build runs: it reads the release's manifest from the
 // source, checks it when relay_verify is a digest, resolves the first entry
-// of relay_shapes that the release carries, copies that entry's files into
-// q.Dir and checks the copies as relay_verify asks. The files of the relay it
+// of relay_shapes that the release carries, reads the memory the release
+// states for it, copies that entry's files into q.Dir and checks the copies as
+// relay_verify asks. The files of the relay it
 // returns are those copies, so a file that changes at its source afterwards
 // is never run.
 //
@@ -73,17 +74,23 @@ func Get(ctx context.Context, q Request) (*Relay, error) {
 	if err := q.Check.checkRelease(rel); err != nil {
 		return nil, err
 	}
-	if rel.manifest, err = parseManifest(src.manifest); err != nil {
-		return nil, driver.Fixable(
+	badManifest := func(err error) error {
+		return driver.Fixable(
 			"set relay_source to a relay release's directory, manifest or URL",
 			"the relay release's manifest %s (relay_source %s): %v",
 			src.manifestName, q.Where, err)
+	}
+	if rel.manifest, err = parseManifest(src.manifest); err != nil {
+		return nil, badManifest(err)
 	}
 	r, err := Resolve(q.Shapes, q.Compatible, q.Arch, rel, q.Check)
 	if err != nil {
 		return nil, err
 	}
 	r.Version, r.ManifestDigest = rel.manifest.version, rel.digest
+	if r.MemoryMiB, err = rel.memory(r.Entry, q.Arch); err != nil {
+		return nil, badManifest(err)
+	}
 	get := &getter{q: q, base: src.base, version: r.Version,
 		cache: filepath.Join(q.CacheDir, "relay", cacheKey(q.Source, rel.digest))}
 	if err := get.files(ctx, r); err != nil {

@@ -79,13 +79,15 @@ func specDriverTables(fsys fs.FS) (*driverTables, error) {
 	}
 	for _, r := range rows {
 		// The table states the type in words: "A string", "A string
-		// holding an age", or "An array of strings".
+		// holding an age", "An array of strings" or "A whole number".
 		typ := "unstated: " + r[1]
 		switch {
 		case strings.HasPrefix(r[1], "A string"):
 			typ = "string"
 		case r[1] == "An array of strings":
 			typ = "array"
+		case r[1] == "A whole number":
+			typ = "integer"
 		}
 		t.commonKeys[words(r[0])[0]] = typ
 	}
@@ -446,8 +448,10 @@ func TestDriverContractTablesChecks(t *testing.T) {
 		{"a common key's type in a copy", "driver/drivercmd/settings.go",
 			`"relay_shapes":        "array",`, `"relay_shapes":        "string",`},
 		{"a common key in warden's list", "cmd/warden/drivercall.go",
-			`"relay_shapes", "relay_source", "relay_verify"}`,
-			`"relay_shapes", "relay_source"}`},
+			`"relay_verify", "relay_memory_mb", "relay_cpus"}`,
+			`"relay_verify", "relay_memory_mb"}`},
+		{"a whole number's type in a copy", "conformance/driver/contract.go",
+			`"relay_cpus":          "integer",`, `"relay_cpus":          "string",`},
 		{"an old name", "driver/drivercmd/settings.go", `"runtime.cli":`,
 			`"runtime.cmd":`},
 		{"a common key's type", driverContractDoc,

@@ -75,6 +75,10 @@ type Relay struct {
 	// empty for a relay with none. A driver that keeps something it built
 	// from the relay's files keys it by this and the source (DRV-77).
 	ManifestDigest string
+	// MemoryMiB is the least memory, in mebibytes, the release states its
+	// entry runs in (memory_mib), or 0 when it states none. Get sets it,
+	// and CheckVMSize sizes the relay's virtual machine by it.
+	MemoryMiB int
 	// Origin says where it came from, for messages: "bundled", "source
 	// tree", or the option or variable that named it.
 	Origin string

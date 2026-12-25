@@ -30,13 +30,16 @@ var flagCommands = []string{"run", "doctor", "setup", "image-prepare", "clean"}
 
 // commonKeys are the common keys of contract version 1, each with the TOML
 // type describe lists it with: the two ages and the relay's source and check
-// are strings, and the relay's preference list an array of strings.
+// are strings, the relay's preference list an array of strings, and the two
+// sizes of the relay's virtual machine integers.
 var commonKeys = map[string]string{
 	"image_refresh_after": "string",
 	"image_min_grace":     "string",
 	"relay_shapes":        "array",
 	"relay_source":        "string",
 	"relay_verify":        "string",
+	"relay_memory_mb":     "integer",
+	"relay_cpus":          "integer",
 }
 
 // oldNames are the deprecated old names of version 1 by driver name, each
