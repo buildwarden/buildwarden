@@ -262,6 +262,7 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 			return nil, err
 		}
 	}
+	printTrailing(cfg, log.Info)
 
 	path := ""
 	if len(args) > 0 {
@@ -281,22 +282,25 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 	}
 
 	return &driver.BuildRequest{
-		Script:            script,
-		ContextDir:        contextDir,
-		Image:             flagImage,
-		GuestOS:           flagGuestOS,
-		Containerfile:     dockerfile,
-		OutputDir:         resolveOutputDir(cfg),
-		CaptureMode:       capture,
-		Compress:          resolveCompress(cfg),
-		Quiet:             flagQuiet,
-		Timeout:           timeout,
-		CPUs:              vmFlagOr(flagCPUs, cfg.VM.CPUs, isVM),
-		MemoryMB:          vmFlagOr(flagMemoryMB, cfg.VM.MemoryMB, isVM),
-		KeepVMs:           flagKeepVMs,
-		BuildLink:         link,
-		DNS:               dns,
-		UpstreamAllow:     upstreamAllow,
+		Script:        script,
+		ContextDir:    contextDir,
+		Image:         flagImage,
+		GuestOS:       flagGuestOS,
+		Containerfile: dockerfile,
+		OutputDir:     resolveOutputDir(cfg),
+		CaptureMode:   capture,
+		Compress:      resolveCompress(cfg),
+		Quiet:         flagQuiet,
+		Timeout:       timeout,
+		CPUs:          vmFlagOr(flagCPUs, cfg.VM.CPUs, isVM),
+		MemoryMB:      vmFlagOr(flagMemoryMB, cfg.VM.MemoryMB, isVM),
+		KeepVMs:       flagKeepVMs,
+		BuildLink:     link,
+		DNS:           dns,
+		UpstreamAllow: upstreamAllow,
+
+		TrailingDownloadTimeout: cfg.Relay.TrailingDownloadTimeout,
+
 		TempDir:           tempDir,
 		UpstreamCACerts:   cas.upstream,
 		UpstreamCASource:  cas.source,

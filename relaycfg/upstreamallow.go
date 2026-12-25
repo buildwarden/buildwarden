@@ -73,13 +73,15 @@ func within(p, outer netip.Prefix) bool {
 	return p.Bits() >= outer.Bits() && outer.Contains(p.Addr())
 }
 
-// claimBody is cfg as Claim sends it. upstream_allow is added here and is no
-// JSON field of Config: Serve's relay does not enforce the list, so its
-// decoder must go on refusing the field as one it does not know, rather than
-// take it and leave the claimant believing it holds.
+// claimBody is cfg as Claim sends it. upstream_allow and
+// trailing_download_timeout_seconds are added here and are no JSON fields of
+// Config: Serve's relay does neither, so its decoder must go on refusing them
+// as fields it does not know, rather than take one and leave the claimant
+// believing it holds.
 func claimBody(cfg Config) ([]byte, error) {
 	return json.Marshal(struct {
 		Config
-		UpstreamAllow []string `json:"upstream_allow,omitempty"`
-	}{cfg, cfg.UpstreamAllow})
+		Allow    []string `json:"upstream_allow,omitempty"`
+		Trailing int64    `json:"trailing_download_timeout_seconds,omitempty"`
+	}{cfg, cfg.UpstreamAllow, cfg.TrailingDownloadTimeout})
 }

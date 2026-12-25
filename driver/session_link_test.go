@@ -251,3 +251,33 @@ func TestClaimRelayUpstreamAllow(t *testing.T) {
 		t.Errorf("claimed %d times, want once", len(claims))
 	}
 }
+
+// TestClaimRelayTrailingDownloadTimeout: a wait reaches a relay that knows the
+// field, and none sends no field. A relay that does not know it is a
+// TrailingDownloadTimeoutError, and is not claimed again without the wait.
+func TestClaimRelayTrailingDownloadTimeout(t *testing.T) {
+	const field = "trailing_download_timeout_seconds"
+	for seconds, want := range map[int64]string{0: "", 30: "30", -1: "-1"} {
+		var claims []map[string]json.RawMessage
+		addr := oldRelayDecoding(t, func() any {
+			return &rawClaim{func(m map[string]json.RawMessage) error {
+				claims = append(claims, m)
+				if _, ok := m[field]; ok {
+					return fmt.Errorf("json: unknown field %q", field)
+				}
+				return nil
+			}}
+		})
+		_, err := newSession(t).ClaimRelay(context.Background(), addr, "",
+			&BuildRequest{TrailingDownloadTimeout: seconds, UpstreamSystemCA: true}, nil,
+			nil, "fix")
+		var refused *TrailingDownloadTimeoutError
+		if errors.As(err, &refused) != (seconds != 0) || err == nil ||
+			!errors.Is(err, relaycfg.ErrRejected) {
+			t.Errorf("%d: err = %#v", seconds, err)
+		}
+		if len(claims) != 1 || string(claims[0][field]) != want {
+			t.Errorf("%d: the claims %v, want one with %s %q", seconds, claims, field, want)
+		}
+	}
+}

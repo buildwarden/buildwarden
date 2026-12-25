@@ -319,6 +319,12 @@ a build would get when an entry cannot be used. It does not check that the
 driver's relay takes the setting: none does yet, and a build that sets it stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
+With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
+also prints how long the relay waits, when a build completes, for downloads
+still running. It does not check that the driver's relay takes the setting: no
+bundled driver's does, and a build that sets it stops there
+([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
+
 Every VM driver's doctor also prints the relay's upstream resolvers and their
 source (`[vm] dns`, or the host source it read them from), or the refusal a
 build would get, which is BLOCKED and fails doctor. The hyperv doctor adds a

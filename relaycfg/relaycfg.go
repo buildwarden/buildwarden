@@ -95,6 +95,14 @@
 // does not refuse those addresses in vm mode and does not take the field, so
 // Serve answers a claim that carries it as any unknown field ("unknown field
 // \"upstream_allow\"").
+//
+// # Downloads at completion
+//
+// Config.TrailingDownloadTimeout (JSON "trailing_download_timeout_seconds") is
+// how long a relay waits when the build completes for the exchanges still in
+// progress. A claimant may send it (Claim), and leaves it out for no wait;
+// this repository's own relay never waits and does not take the field, so
+// Serve refuses it as unknown too.
 package relaycfg
 
 import (
@@ -159,6 +167,12 @@ type Config struct {
 	// through the relay (CheckUpstreamAllow). Only Claim sends it, as
 	// "upstream_allow"; Serve refuses a claim that carries it (claimBody).
 	UpstreamAllow []string `json:"-"`
+	// TrailingDownloadTimeout, when not 0, is how many seconds the relay
+	// waits at the build's completion for the exchanges in progress, or -1
+	// for no limit. Only Claim sends it, as
+	// "trailing_download_timeout_seconds"; Serve refuses a claim that carries
+	// it (claimBody).
+	TrailingDownloadTimeout int64 `json:"-"`
 }
 
 // ParseUpstreamDNS validates a claim's upstream_dns list and returns its

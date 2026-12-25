@@ -124,7 +124,8 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 // addressed). req.DNS, when set, is sent as upstream_dns, in order. A relay
 // too old to know a claim field refuses the claim naming it; that refusal is
 // returned as a FixableError with oldRelayFix, before the caller boots any
-// build guest. Two fields differ: upstream_allow is an UpstreamAllowError, and
+// build guest. Three fields differ: upstream_allow is an UpstreamAllowError,
+// trailing_download_timeout_seconds a TrailingDownloadTimeoutError, and
 // without upstream_system_ca the claim is made once more (see claim).
 func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	req *BuildRequest, env *relaycfg.Environment,
@@ -136,6 +137,8 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 		Environment:    env,
 		BuildLink:      link,
 		UpstreamAllow:  req.UpstreamAllow,
+
+		TrailingDownloadTimeout: req.TrailingDownloadTimeout,
 	}
 	for _, a := range req.DNS {
 		cfg.UpstreamDNS = append(cfg.UpstreamDNS, a.String())
@@ -159,6 +162,11 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 			// Not claimed again without it: a listed address could then be
 			// refused, and an unlisted one reached, without a word.
 			return relaycfg.Identity{}, &UpstreamAllowError{Reply: err}
+		}
+		if field == "trailing_download_timeout_seconds" {
+			// Nor without this one: the downloads the user asked to wait for
+			// would be cut off without a word.
+			return relaycfg.Identity{}, &TrailingDownloadTimeoutError{Reply: err}
 		}
 		if field != "" {
 			return relaycfg.Identity{}, Fixable(oldRelayFix,
@@ -897,6 +905,21 @@ func (e *UpstreamAllowError) Error() string {
 }
 
 func (e *UpstreamAllowError) Unwrap() error { return e.Reply }
+
+// TrailingDownloadTimeoutError is ClaimRelay's error when the relay does not
+// know trailing_download_timeout_seconds. The caller words it, naming the
+// setting its user gave.
+type TrailingDownloadTimeoutError struct {
+	// Reply is the relay's refusal.
+	Reply error
+}
+
+func (e *TrailingDownloadTimeoutError) Error() string {
+	return fmt.Sprintf("the relay does not take trailing_download_timeout_seconds (%v)",
+		e.Reply)
+}
+
+func (e *TrailingDownloadTimeoutError) Unwrap() error { return e.Reply }
 
 // unknownFieldRE matches the decoder's refusal of a claim field the relay
 // does not know.

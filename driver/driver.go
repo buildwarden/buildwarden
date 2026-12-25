@@ -98,6 +98,11 @@ type BuildRequest struct {
 	// -upstream-allow) and already checked (relaycfg.CheckUpstreamAllow). Only
 	// the Session reads it, for the claim; empty sends no field.
 	UpstreamAllow []string
+	// TrailingDownloadTimeout is how long the relay waits when the build
+	// completes for the downloads still in progress, in seconds ([relay]
+	// trailing_download_timeout_seconds): 0 not at all, -1 until every one has
+	// ended. Only the Session reads it, for the claim; 0 sends no field.
+	TrailingDownloadTimeout int64
 	// Env is extra environment variables for the build.
 	Env map[string]string
 	// Stdin/Stdout/Stderr for build output.
