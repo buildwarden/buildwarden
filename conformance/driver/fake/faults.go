@@ -20,11 +20,13 @@ const (
 	faultReapConfigGone    = "reap-fails-config-gone"
 	faultAcceptCase        = "accept-another-case"
 	faultAcceptRelayValue  = "accept-any-relay-value"
-	faultUnknownOSShape    = "unknown-os-relay-shape"
-	faultNoTeardown        = "no-teardown"
-	faultIgnoreEOF         = "ignore-end-of-input"
-	faultDieClosedStderr   = "die-on-closed-stderr"
-	faultReapNoLook        = "reap-without-looking"
+	// faultOneVMKey lists relay_memory_mb without relay_cpus.
+	faultOneVMKey        = "one-relay-vm-key"
+	faultUnknownOSShape  = "unknown-os-relay-shape"
+	faultNoTeardown      = "no-teardown"
+	faultIgnoreEOF       = "ignore-end-of-input"
+	faultDieClosedStderr = "die-on-closed-stderr"
+	faultReapNoLook      = "reap-without-looking"
 	// faultOrphanAlive: run leaves a child that names the build, which
 	// outlives a killed driver, and clean counts that child as a sign that
 	// the build lives, as the container driver's scan once counted any

@@ -292,7 +292,7 @@ func reservedFlag(command, name string) bool {
 // their values: it only refuses a describe that lists one out of its place
 // (DRV-38, DRV-C4).
 var commonKeys = []string{"image_refresh_after", "image_min_grace",
-	"relay_shapes", "relay_source", "relay_verify"}
+	"relay_shapes", "relay_source", "relay_verify", "relay_memory_mb", "relay_cpus"}
 
 // oldKeyNames are version 1's old names by driver name, each with its key.
 var oldKeyNames = map[string]map[string]string{

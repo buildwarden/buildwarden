@@ -384,7 +384,7 @@ func TestDriverSchemaCopy(t *testing.T) {
 }
 
 // A key is accepted in its place and refused out of it (DRV-38, DRV-C4): a
-// common key under [driver], the relay's three included, and never as an
+// common key under [driver], the relay's five included, and never as an
 // override in the driver's own table.
 func TestCheckKeyPlace(t *testing.T) {
 	for _, tt := range []struct {
@@ -394,11 +394,15 @@ func TestCheckKeyPlace(t *testing.T) {
 		{key: "driver.relay_shapes"},
 		{key: "driver.relay_source"},
 		{key: "driver.relay_verify"},
+		{key: "driver.relay_memory_mb"},
+		{key: "driver.relay_cpus"},
 		{key: "driver.tst.own_key"},
 		{key: "driver.tst.relay_shapes", want: "driver.tst.relay_shapes is the " +
 			"override of a common key, which is listed as driver.relay_shapes"},
 		{key: "driver.tst.relay_source", want: "is the override of a common key"},
 		{key: "driver.tst.relay_verify", want: "is the override of a common key"},
+		{key: "driver.tst.relay_memory_mb", want: "is the override of a common key"},
+		{key: "driver.tst.relay_cpus", want: "is the override of a common key"},
 		{key: "driver.relay_image",
 			want: "driver.relay_image is not a common key of contract version 1"},
 		{key: "runtime.relay_shapes", want: "is outside [driver] and [driver.tst]"},

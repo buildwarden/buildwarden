@@ -56,8 +56,9 @@ var ReservedFlags = map[string][]string{
 // settings. It refuses a value describe could not report truthfully: a
 // setting that breaks the contract's rules, a flag of an orchestrator's name
 // or of a command the driver does not list (DRV-C1, DRV-C4), and
-// capabilities that do not match the commands (DRV-37), and compatible
-// entries that are not shapes or binary entries, or that repeat (DRV-71).
+// capabilities that do not match the commands (DRV-37), compatible entries
+// that are not shapes or binary entries, or that repeat (DRV-71), and one of
+// relay_memory_mb and relay_cpus without the other (DRV-72).
 func (d *Driver) Description() (*Description, error) {
 	ds := &d.Describe
 	if err := checkSettings(ds.Name, ds.Settings); err != nil {
@@ -81,6 +82,15 @@ func (d *Driver) Description() (*Description, error) {
 	}
 	if err := relaysource.CheckCompatible(ds.Capabilities.RelayShapes); err != nil {
 		return nil, fmt.Errorf("driver %q: capabilities.relay_shapes: %w", ds.Name, err)
+	}
+	lists := func(common string) bool {
+		return slices.ContainsFunc(ds.Settings, func(s Setting) bool {
+			return s.Common == common
+		})
+	}
+	if lists("relay_memory_mb") != lists("relay_cpus") {
+		return nil, fmt.Errorf("driver %q lists one of the common keys relay_memory_mb "+
+			"and relay_cpus without the other", ds.Name)
 	}
 	out := &Description{Contract: ContractVersions, Name: ds.Name, Version: ds.Version,
 		Vendor: ds.Vendor, BugURL: ds.BugURL, Commands: listed,

@@ -5,12 +5,13 @@
 // work is files under the temporary directory it is given.
 //
 // It declares one flag with a value (--greeting), one switch (--shout), one
-// key of its own ([driver.fake] greeting) and four common keys
-// (image_refresh_after, and the relay's relay_shapes, relay_source and
-// relay_verify), which it only checks and echoes: in a probe it prints each
-// value on stderr with the place it came from. Its compatible entries are a
-// shape, conformance-shape/v1, and binary:linux/native; it runs no relay of
-// seam 8, so it resolves nothing from them.
+// key of its own ([driver.fake] greeting) and six common keys
+// (image_refresh_after, and the relay's relay_shapes, relay_source,
+// relay_verify, relay_memory_mb and relay_cpus), which it only checks and
+// echoes: in a probe it prints each value on stderr with the place it came
+// from. Its compatible entries are a shape, conformance-shape/v1, and
+// binary:linux/native; it runs no relay of seam 8 and no virtual machine, so
+// it resolves nothing from them.
 //
 // It lists one guest, linux. WARDEN_FAKE_SECOND_GUEST names a second one it
 // lists after it, and WARDEN_FAKE_CANNOT_RUN a listed guest it refuses with a
@@ -60,32 +61,49 @@ func describe() map[string]any {
 			{"name": "shout", "value": false, "commands": []string{"run"},
 				"usage": "echo the greeting in capitals"},
 		},
-		"keys": []map[string]any{
-			{"key": "driver.fake.greeting", "type": "string",
-				"commands": greetingCommands,
-				"usage":    "the greeting to echo"},
-			{"key": "driver.image_refresh_after", "type": "string",
-				"commands": []string{"run"},
-				"usage":    "an age, which the fake only echoes"},
-			{"key": "driver.relay_shapes", "type": "array",
-				"commands": []string{"run"},
-				"usage": "the relay's shapes and binary entries in order of " +
-					"preference (default [\"binary:linux/native\"]); " +
-					"the fake only checks and echoes them"},
-			{"key": "driver.relay_source", "type": "string",
-				"commands": []string{"run"},
-				"usage": "where the relay's release comes from (default: " +
-					"none, the fake runs stubrelay); only echoed"},
-			{"key": "driver.relay_verify", "type": "string",
-				"commands": []string{"run"},
-				"usage": "none (default), manifest or sha256:<hex>; only " +
-					"checked and echoed"},
-		},
+		"keys": keys(),
 		"ext": []map[string]any{{"path": []string{"echo"},
 			"usage": "print its arguments"}},
 		"help": map[string]string{
 			"doctor": "Checks nothing; a fake host is always ready."},
 	}
+}
+
+// keys are describe's keys, less what a fault changes.
+func keys() []map[string]any {
+	out := []map[string]any{
+		{"key": "driver.fake.greeting", "type": "string",
+			"commands": greetingCommands,
+			"usage":    "the greeting to echo"},
+		{"key": "driver.image_refresh_after", "type": "string",
+			"commands": []string{"run"},
+			"usage":    "an age, which the fake only echoes"},
+		{"key": "driver.relay_shapes", "type": "array",
+			"commands": []string{"run"},
+			"usage": "the relay's shapes and binary entries in order of " +
+				"preference (default [\"binary:linux/native\"]); " +
+				"the fake only checks and echoes them"},
+		{"key": "driver.relay_source", "type": "string",
+			"commands": []string{"run"},
+			"usage": "where the relay's release comes from (default: " +
+				"none, the fake runs stubrelay); only echoed"},
+		{"key": "driver.relay_verify", "type": "string",
+			"commands": []string{"run"},
+			"usage": "none (default), manifest or sha256:<hex>; only " +
+				"checked and echoed"},
+		{"key": "driver.relay_memory_mb", "type": "integer",
+			"commands": []string{"run"},
+			"usage": "the relay VM's memory in MiB (default: what the " +
+				"relay's release states); the fake has no VM and only " +
+				"checks and echoes it"},
+	}
+	if fault == faultOneVMKey {
+		return out
+	}
+	return append(out, map[string]any{"key": "driver.relay_cpus", "type": "integer",
+		"commands": []string{"run"},
+		"usage": "the relay VM's CPUs (default: 4, or half the host's, rounded up, " +
+			"whichever is lower); only checked and echoed"})
 }
 
 // guests are the guests the fake lists: linux, and the one

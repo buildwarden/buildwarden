@@ -195,6 +195,11 @@ image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation gr
                            #   path (unset: the driver's default)
 # relay_verify = "manifest" # what is checked of it: none, manifest, or sha256:<hex>
                            #   (unset: none)
+# The size of the VM a driver runs its relay in (see The relay VM's size): no
+# bundled driver reads these two either, nor does the container driver.
+# relay_memory_mb = 1024   # its memory in MiB (unset: what the relay's release states)
+# relay_cpus = 2           # its CPUs (unset: 4, or half this host's, rounded up,
+                           #   whichever is lower)
 
 [driver.container]
 cli = "finch"              # Container runtime: finch, podman or docker, and nothing
@@ -229,9 +234,10 @@ can hold the settings of several drivers.
   every driver: `image_refresh_after` and `image_min_grace` (each an age:
   a Go duration such as `"36h"`, or days such as `"7d"`), and the relay's
   `relay_shapes`, `relay_source` and `relay_verify` (The relay's release,
-  below). A driver reads the ones it honours (qemu and hyperv honour the two
-  ages; the container driver from its own repository honours the relay's
-  three, and no bundled driver does yet) and ignores the rest.
+  below), and `relay_memory_mb` and `relay_cpus` (The relay VM's size, below).
+  A driver reads the ones it honours (qemu and hyperv honour the two ages; the
+  container driver from its own repository honours the relay's first three; no
+  bundled driver honours any of the relay's yet) and ignores the rest.
 - `[driver.<name>]` holds the keys of the driver `<name>` and its overrides
   of the common keys. It is read before `[driver]`: with `[driver]
   image_refresh_after = "3d"` and `[driver.hyperv] image_refresh_after =
@@ -310,6 +316,51 @@ How a driver that reads these keys takes a release:
   warden's cache directory, under the source and its manifest, and used again
   while neither changes. One binary at a URL is downloaded for each build,
   and nothing local is kept. `warden clean --cache` empties the cache.
+
+### The relay VM's size
+
+A driver that runs its relay in a virtual machine of its own takes that
+machine's size from two common keys, each a whole number, in `[driver]` for
+every such driver or in `[driver.<name>]` for one:
+
+| Key | Unset | Least |
+|---|---|---|
+| `relay_memory_mb`, its memory in MiB | What the relay's release states it needs, for the shape or binary the driver runs | The same figure |
+| `relay_cpus`, its CPUs | 4, or half the CPUs this host has, rounded up, whichever is lower | 1 |
+
+```toml
+[driver]                   # builds that download a lot at once
+relay_memory_mb = 1024
+relay_cpus = 4
+
+[driver.qemu]
+relay_cpus = 2             # qemu's relay VM gets 2 CPUs, and 1024 MiB
+```
+
+**No driver reads them yet.** The bundled drivers keep the fixed sizes they
+have, and ignore both keys. The VM drivers from their own repositories read
+them once they run the new relay; each one's guide says so. The container
+driver never does: its relay runs in a container.
+
+- The two are separate: setting one leaves the other at its default.
+- A value below the least is an error that names the file and the key, and is
+  never raised. So is a value, or a default, above what this host or its
+  hypervisor can give: it is never lowered, and the error says what to change.
+- `0` is such an error and not "the default": remove the key for that.
+  `[vm] cpus = 0` and `memory_mb = 0` do mean the default; those two size the
+  *build* VM, and these the relay's.
+- The CPUs this host has are the logical processors its system reports to the
+  driver: on Linux those its CPU affinity allows (`taskset`, a cpuset; a
+  container's CPU quota is not counted), on macOS all cores, performance and
+  efficiency alike, on Windows those of its affinity mask. With 1 or 2 the
+  default is 1, with 3 or 4 it is 2, with 5 or 6 it is 3, and from 7 it is 4.
+  Where the system does not say, the host counts as having 1.
+- A release that states no memory, such as a single relay binary of your own,
+  gives no default: set `relay_memory_mb`, or the build is refused.
+- `warden doctor` checks what it can without a download. The memory the
+  release states is known, and checked, only in a build, before any VM starts.
+
+There is no flag and no variable for either.
 
 ### Renamed keys
 

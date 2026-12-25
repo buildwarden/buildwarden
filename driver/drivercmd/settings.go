@@ -162,17 +162,22 @@ var commonKeys = map[string]string{
 	"relay_shapes":        "array",
 	"relay_source":        "string",
 	"relay_verify":        "string",
+	"relay_memory_mb":     "integer",
+	"relay_cpus":          "integer",
 }
 
 // commonTypes are the kit's types of the common keys: the two ages are Age,
-// relay_shapes a StringList, and the other two plain strings, which the kit
-// checks after it reads them (RelayKeys).
+// relay_shapes a StringList, relay_source and relay_verify plain strings, and
+// the relay VM's two sizes Int. The kit checks the relay's after it reads
+// them (checkRelay).
 var commonTypes = map[string]Type{
 	"image_refresh_after": Age,
 	"image_min_grace":     Age,
 	"relay_shapes":        StringList,
 	"relay_source":        String,
 	"relay_verify":        String,
+	"relay_memory_mb":     Int,
+	"relay_cpus":          Int,
 }
 
 // oldNames are the deprecated old names of contract version 1 by driver
@@ -366,10 +371,13 @@ type RelayKeys struct {
 // checks are relay: besides what Resolve checks, it refuses, at the points
 // DRV-C7 gives and so not in reap and attach, a relay_shapes entry that is
 // not literally one of the compatible entries, or that repeats (DRV-C13),
-// and a relay_verify value that is none of seam 8's named checks
-// (relaysource.ParseCheck) nor one of relay.Checks (DRV-C14), each with a
+// a relay_verify value that is none of seam 8's named checks
+// (relaysource.ParseCheck) nor one of relay.Checks (DRV-C14), and a
+// relay_memory_mb or relay_cpus below 1 (DRV-C16), each with a
 // FixableError naming where the value was set. A value of the wrong type
-// is refused as every setting's is (DRV-C15).
+// is refused as every setting's is (DRV-C15). The rest of the relay VM's
+// size, its defaults included, is the driver's to check with
+// relaysource.CheckVMSize.
 func ResolveRelay(name string, settings []Setting, relay RelayKeys, command string,
 	args []string, configFile string, environ []string) (driver.Settings, error) {
 	r := &resolved{driverName: name, file: configFile, values: map[string]*value{},
@@ -448,9 +456,10 @@ func (r *resolved) resolve(command string, args, environ []string, lazy bool) er
 }
 
 // checkRelay refuses a relay_shapes entry that is not one of the driver's
-// compatible entries or that repeats, and a relay_verify value that is no
-// check the driver offers (DRV-C13, DRV-C14). Each refusal names where the
-// value was set: the file and the key, or the flag.
+// compatible entries or that repeats, a relay_verify value that is no check
+// the driver offers, and a relay VM's size below 1 (DRV-C13, DRV-C14,
+// DRV-C16). Each refusal names where the value was set: the file and the key,
+// or the flag.
 func (r *resolved) checkRelay() error {
 	for _, st := range r.settings {
 		v, ok := r.values[st.Name]
@@ -474,6 +483,18 @@ func (r *resolved) checkRelay() error {
 				continue
 			}
 			if _, err := relaysource.ParseCheck(s, "in "+v.source); err != nil {
+				return err
+			}
+		case "relay_memory_mb", "relay_cpus":
+			// 0 is a value below the floor and not "unset", which is the
+			// key's absence.
+			check := relaysource.CheckVMMemory
+			if st.Common == "relay_cpus" {
+				check = relaysource.CheckVMCPUs
+			}
+			got, _ := convert(Int, v.v)
+			n, _ := got.(int)
+			if err := check(n, v.source); err != nil {
 				return err
 			}
 		}
@@ -527,6 +548,17 @@ func (r *resolved) set(s Setting, v any, source string) error {
 	}
 	r.values[s.Name] = &value{setting: s, v: v, source: source}
 	return nil
+}
+
+// setFromFile is set for a value the file holds. set reads a flag's text as an
+// integer; the file has integers of its own, so a string there is the wrong
+// type (DRV-C6, DRV-C15).
+func (r *resolved) setFromFile(s Setting, v any, source string) error {
+	if _, quoted := v.(string); quoted && s.Type == Int {
+		return driver.Fixable(fixFor(Int), "%s: want %s, not %s", source,
+			typeName(Int), valueType(v))
+	}
+	return r.set(s, v, source)
 }
 
 // load reads and parses the config file when a setting of the command has a
@@ -603,7 +635,7 @@ func (r *resolved) fromFile(tree map[string]any, lazy bool) error {
 			if !ok {
 				continue
 			}
-			if err := r.set(s, v, path+" "+label(n)); err != nil {
+			if err := r.setFromFile(s, v, path+" "+label(n)); err != nil {
 				return err
 			}
 			break

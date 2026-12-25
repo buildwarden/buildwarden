@@ -187,7 +187,10 @@ func (s *Suite) unownedFile() string {
 	// case, so it is ignored too (DRV-C5, DRV-C12).
 	b.WriteString("[driver]\n")
 	for _, k := range unlisted {
-		b.WriteString(k + " = 5\n" + strings.ToUpper(k) + " = 5\n")
+		// 5 is the right type for an integer key, so it would not show
+		// that one was read.
+		v := wrongValue(commonKeys[k])
+		b.WriteString(k + " = " + v + "\n" + strings.ToUpper(k) + " = " + v + "\n")
 	}
 	b.WriteString("[driver." + s.desc.Name + "]\n")
 	for _, k := range unlisted {
@@ -545,9 +548,10 @@ func (s *Suite) listsCommon(key string) (bool, string) {
 // that is none of its compatible entries, an entry given twice, a concrete
 // architecture where it declares only native (DRV-C13); a relay_verify that
 // is no check, the empty value included, which is given and so not the
-// default (DRV-C14); and a relay_source that is not a string (DRV-C15).
-// Each key's value is written in [driver] and, for the list, in the driver's
-// own table too, as its override.
+// default (DRV-C14); a relay_source that is not a string (DRV-C15); and a
+// relay_memory_mb or relay_cpus of 0 or less, 0 being a value and not "unset"
+// (DRV-C16). Each key's value is written in [driver] and, for the list and
+// the two sizes, in the driver's own table too, as its override.
 func (s *Suite) relayRefusals() map[string]string {
 	out := map[string]string{}
 	// shapes is a file that sets relay_shapes in table to entries.
@@ -575,6 +579,16 @@ func (s *Suite) relayRefusals() map[string]string {
 	if ok, _ := s.listsCommon("relay_source"); ok {
 		out["[driver]\nrelay_source = [\"https://mirror.example/relay/\"]\n"] =
 			"relay_source"
+	}
+	for _, key := range []string{"relay_memory_mb", "relay_cpus"} {
+		if ok, _ := s.listsCommon(key); !ok {
+			continue
+		}
+		for _, table := range []string{"driver", "driver." + s.desc.Name} {
+			for _, v := range []string{"0", "-1"} {
+				out["["+table+"]\n"+key+" = "+v+"\n"] = key
+			}
+		}
 	}
 	return out
 }
@@ -605,7 +619,7 @@ func concreteForNative(compatible []string) []string {
 // checkRelayKeys: for a driver that lists the relay's keys, each of
 // relayRefusals makes a probe of a command that reads the key exit 1 with a
 // fixable error naming the file and the key, and create nothing (DRV-C13 to
-// DRV-C15), at the probe (DRV-C7).
+// DRV-C16), at the probe (DRV-C7).
 func (s *Suite) checkRelayKeys() (string, string) {
 	refusals := s.relayRefusals()
 	if len(refusals) == 0 {

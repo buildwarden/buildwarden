@@ -19,13 +19,14 @@ type config struct {
 	greeting, greetingFrom string
 	shout                  bool
 	refresh, refreshFrom   string
-	// relay are the relay's three keys' values, each with its place, by
+	// relay are the relay's five keys' values, each with its place, by
 	// key.
 	relay, relayFrom map[string]string
 }
 
 // relayKeys are the relay's common keys the fake lists, for run.
-var relayKeys = []string{"relay_shapes", "relay_source", "relay_verify"}
+var relayKeys = []string{"relay_shapes", "relay_source", "relay_verify",
+	"relay_memory_mb", "relay_cpus"}
 
 // readConfig reads the fake's settings for command, by the contract's
 // rules (DRV-C2 to DRV-C8): its flags from args, then its keys from the one
@@ -161,9 +162,9 @@ func (c *config) fromFile(command, file string, tree map[string]any) error {
 	return c.relayFromFile(file, places)
 }
 
-// relayFromFile reads the relay's three keys, each from the first of places
+// relayFromFile reads the relay's five keys, each from the first of places
 // that sets it, and refuses a value the contract refuses (DRV-C13 to
-// DRV-C15).
+// DRV-C16).
 func (c *config) relayFromFile(file string, places []struct {
 	t     map[string]any
 	label string
@@ -190,8 +191,18 @@ func (c *config) relayFromFile(file string, places []struct {
 }
 
 // relayValue checks the value of one of the relay's keys as the contract
-// says (DRV-C13 to DRV-C15), and returns it as the fake echoes it.
+// says (DRV-C13 to DRV-C16), and returns it as the fake echoes it.
 func relayValue(key string, v any) (string, error) {
+	if key == "relay_memory_mb" || key == "relay_cpus" {
+		n, ok := v.(int64)
+		switch {
+		case !ok:
+			return "", fmt.Errorf("want an integer, not %T", v)
+		case n < 1:
+			return "", fmt.Errorf("%d is below the floor of 1", n)
+		}
+		return strconv.FormatInt(n, 10), nil
+	}
 	if key != "relay_shapes" {
 		s, ok := v.(string)
 		switch {

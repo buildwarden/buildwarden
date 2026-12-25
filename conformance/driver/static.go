@@ -83,13 +83,14 @@ var staticChecks = []check{
 		(*Suite).checkDeclarations},
 	{"capabilities", []string{"DRV-37"}, (*Suite).checkCapabilities},
 	{"relay shapes", []string{"DRV-71"}, (*Suite).checkRelayShapes},
+	{"relay VM keys together", []string{"DRV-72"}, (*Suite).checkRelayVMKeys},
 	{"undeclared argument", []string{"DRV-C2", "DRV-30", "DRV-68"},
 		(*Suite).checkUndeclaredArg},
 	{"only the named file", []string{"DRV-C3"}, (*Suite).checkOnlyNamedFile},
 	{"tables it does not own", []string{"DRV-C4", "DRV-C5"}, (*Suite).checkUnowned},
 	{"config file and key refused", []string{"DRV-C6", "DRV-C7", "DRV-68"},
 		(*Suite).checkKeysRefused},
-	{"relay keys refused", []string{"DRV-C13", "DRV-C14", "DRV-C15", "DRV-C7"},
+	{"relay keys refused", []string{"DRV-C13", "DRV-C14", "DRV-C15", "DRV-C16", "DRV-C7"},
 		(*Suite).checkRelayKeys},
 	{"a listed key in another letter case", []string{"DRV-C12", "DRV-C7"},
 		(*Suite).checkAnotherCase},
@@ -335,6 +336,23 @@ func (s *Suite) checkRelayShapes() (string, string) {
 		if slices.Contains(entries[:i], e) {
 			return "", fmt.Sprintf("capabilities.relay_shapes gives %q twice", e)
 		}
+	}
+	return "", ""
+}
+
+// checkRelayVMKeys: a driver lists both relay_memory_mb and relay_cpus, or
+// neither (DRV-72). Whether its relay runs in a virtual machine is not the
+// suite's to see.
+func (s *Suite) checkRelayVMKeys() (string, string) {
+	memory, _ := s.listsCommon("relay_memory_mb")
+	cpus, _ := s.listsCommon("relay_cpus")
+	switch {
+	case !memory && !cpus:
+		return "the driver lists neither key", ""
+	case !cpus:
+		return "", "driver.relay_memory_mb is listed without driver.relay_cpus"
+	case !memory:
+		return "", "driver.relay_cpus is listed without driver.relay_memory_mb"
 	}
 	return "", ""
 }
