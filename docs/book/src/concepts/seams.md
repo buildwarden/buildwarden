@@ -40,12 +40,14 @@ the tag `<directory>/vX.Y.Z` for a release, or, for a branch in progress that
 pins an unreleased commit of the specifications, that commit. `main` pins
 releases only.
 
-In two things the claim that `warden` and `cmd/collector` send is ahead of the
+In three things the claim that `warden` and `cmd/collector` send is ahead of the
 version of `relay-claim` pinned here. It always has `upstream_ca_certs`, `null`
 where there are none, as `relay-claim/v0.2.0-dev.2` defines it; the Go relay
 reads `null` as an absent field. And it has `upstream_allow` where the build
-sets one, which the release after that defines (CLAIM-56); the Go relay
-refuses it as an unknown field. The pin stays where it is because the Go relay
+sets one, which the release after that defines (CLAIM-56), and
+`trailing_download_timeout_seconds` where the build sets a wait, which a later
+one defines (CLAIM-57, with the relay's part in `relay-guest-api` GUEST-61); the
+Go relay refuses each as an unknown field. The pin stays where it is because the Go relay
 is not held to those releases' other cases.
 
 The `conformance` workflow builds each pinned command and runs its suite
