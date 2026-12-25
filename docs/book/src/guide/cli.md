@@ -242,7 +242,8 @@ which config file was read and how it was chosen, the same `config:` line
 the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
 (container), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host has it and
-the relay's keys (qemu), Apple
+the relay's keys (qemu; the copy linked into warden checks its relay VM's boot
+assets in place of the last two), Apple
 Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
 virtualization entitlement (vz; where there is no `warden-driver-vz`, as in
 a release, the driver is not found), or the hypervisor and
