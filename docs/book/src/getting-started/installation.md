@@ -177,8 +177,9 @@ disk from before the change and names that command; and, elevated,
 `warden setup --driver hyperv`, which makes the per-build switches and retires
 the single `warden-dev` build switch of earlier setups. Until you do, durable
 (non-elevated) builds refuse to start and name `warden setup`; elevated and
-service builds make their own switch and need only the relay disk. The qemu
-and Firecracker relay initramfs need no rebuild.
+service builds make their own switch and need only the relay disk. The relay
+initramfs of the qemu and Firecracker copies linked into warden need no
+rebuild.
 
 <!-- TRANSITIONAL(runtime-former-values): this section is removed with the
      "A path, or another runtime" subsection of guide/configuration.md, in

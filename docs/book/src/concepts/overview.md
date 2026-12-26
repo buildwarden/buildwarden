@@ -479,9 +479,10 @@ relay --mode=container|vm|host:
 
 ## Relay VM init (`tools/relay-vm/init`)
 
-The init of the relay VMs built from this repository: Hyper-V's, Firecracker's
-and that of the qemu copy linked into warden. The qemu and vz drivers from their
-own repositories boot a relay release's image, which has its own. It carries
+The init of the relay VMs built from this repository: Hyper-V's and those of
+the qemu and Firecracker copies linked into warden. The qemu, vz and Firecracker
+drivers from their own repositories boot a relay release's image, which has its
+own. It carries
 only the relay's pre-claim values; the build link and the resolvers come in
 the claim.
 

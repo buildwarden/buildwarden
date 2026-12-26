@@ -107,7 +107,7 @@ warden-output/
 │   └── myapp.whl
 ├── captures/               # Captured payloads (only with --capture)
 ├── payloads/               # Content-addressed payload storage
-├── relay.log               # Relay event log (container, vz and qemu drivers)
+├── relay.log               # Relay event log (container, vz, qemu and firecracker drivers)
 ├── inputs/                 # Only for a build from a Dockerfile (ORCH-02)
 │   ├── Containerfile       #   the Dockerfile you submitted, unchanged
 │   └── build.sh            #   the script it was translated to: what ran
@@ -175,9 +175,10 @@ link. The error says what to change: an off-host resolver on the host, or
 covers it; moving the link is in
 [Corporate Networks](../guide/corporate-networks.md#address-collisions-with-the-build-link).
 
-To look at the VMs after a build, add `--keep-vms`: both VMs keep running and
-warden prints their pids. Stop them, and any left by an interrupted build,
-with:
+To look at the VMs after a build, add `--keep-vms`: the relay VM keeps
+running and the network slot stays held. The build VM ends with its script, so
+after a finished build only its files are left, though warden prints both pids.
+Stop what still runs, and any VM left by an interrupted build, with:
 
 ```sh
 warden clean --driver firecracker

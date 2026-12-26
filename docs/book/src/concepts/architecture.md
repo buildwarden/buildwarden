@@ -197,7 +197,7 @@ The relay is the network gateway for the build environment. Core services:
 | Mode | Flag | Used by | Behavior |
 |------|------|---------|----------|
 | container | `--mode=container` | Container driver | Binds ports directly on container interface |
-| vm | `--mode=vm [-build-if NAME]` | QEMU (the copy linked into warden), Firecracker, Hyper-V drivers | Binds ports directly inside the relay VM; addresses the build interface from the claim and serves the build VM's DHCP lease on it |
+| vm | `--mode=vm [-build-if NAME]` | QEMU and Firecracker (the copies linked into warden), Hyper-V drivers | Binds ports directly inside the relay VM; addresses the build interface from the claim and serves the build VM's DHCP lease on it |
 | host | `--mode=host --fd=N` | VZ driver (the frozen copy) | Reads raw Ethernet from FD via gvisor netstack, built from the claim's build link (`--subnet` without one); SSRF filtering active |
 
 ### warden-io (`cmd/warden-io/`)
@@ -343,6 +343,10 @@ per slot; the relay VM's `/sbin/relay` is baked into its UKI boot disk by
 `WARDENRELAY` seed ISO (see `tools/relay-vm/README.md`).
 
 ### Firecracker driver
+
+This is the copy of the driver linked into warden, which is frozen. The driver
+from its own repository boots a relay release's image, with nothing appended,
+in place of the relay VM built here ([The relay](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
 
 ```
 warden build --driver firecracker .

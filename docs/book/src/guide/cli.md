@@ -51,11 +51,15 @@ darwin)`.
 Defaults for `--cpus` and `--memory` come from the `[vm]` section of
 `warden.toml`, and for `--network` from `[driver.hyperv] network` (old name
 `[vm] network`; see [Configuration](configuration.md#driver-settings)). Per-driver VM defaults: qemu 4 CPU / 4096 MiB, vz 4 / 8192,
-hyperv 4 / 4096, firecracker 4 / 4096 (its relay VM: 2 / 256).
+hyperv 4 / 4096, firecracker 4 / 4096 (the relay VM of the copy linked into
+warden: 2 / 256; the driver from its own repository takes its relay VM's from
+[two keys](configuration.md#the-relay-vms-size)).
 
-With `--driver firecracker`, `--keep-vms` leaves both VMs running and their
-network slot held, and prints their pids; `warden clean --driver firecracker`
-stops them.
+With `--driver firecracker`, `--keep-vms` stops neither VM and leaves their
+network slot held. The relay VM goes on running; the build VM ends with its
+script, so after a finished build only its files are left, though both pids are
+printed. `warden clean --driver firecracker` stops what still runs and removes
+the files.
 
 Every build stages its working files (overlay disks, seeds, the container
 driver's `/.warden` tree and relay image context) in its own fresh directory,
@@ -250,7 +254,8 @@ none; where there is no `warden-driver-vz`, as in
 a release, the driver is not found), or the hypervisor and
 management stack and the privilege tier this process holds (hyperv). For
 firecracker it checks `/dev/kvm`, the `firecracker` binary (v1.17.0 or later),
-the boot assets, the disk-image tools (`qemu-img`, `genisoimage`; a warning
+the boot assets (the relay VM's too for the copy linked into warden; the driver
+from its own repository checks the relay's keys instead), the disk-image tools (`qemu-img`, `genisoimage`; a warning
 only), the network slots owned by this user and their sysctls, firewalld, an
 off-host upstream resolver, reflink support on the cache filesystem (a warning)
 and VMMs left on a slot with no warden (a warning). Run as root (`sudo warden
@@ -319,16 +324,16 @@ the container driver refuses it.
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
 a build would get when an entry cannot be used. It does not check that the
-driver's relay takes the setting: of the VM drivers only the qemu and vz ones
-from their own repositories have a relay that does, and a build that sets it
+driver's relay takes the setting: of the VM drivers only the qemu, vz and
+firecracker ones from their own repositories have a relay that does, and a build that sets it
 with another stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
 also prints how long the relay waits, when a build completes, for downloads
 still running. It does not check that the driver's relay takes the setting:
-only the qemu and vz drivers from their own repositories have one that does,
-and a build that sets it with another stops
+only the qemu, vz and firecracker drivers from their own repositories have one
+that does, and a build that sets it with another stops
 ([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their

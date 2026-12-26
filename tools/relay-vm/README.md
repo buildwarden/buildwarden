@@ -1,7 +1,8 @@
 # Relay VM
 
-`init` is the init of every vm-mode relay VM: the qemu and Firecracker relay
-initramfs (`build-initramfs.sh`) and the Hyper-V relay boot VHDX
+`init` is the init of the relay VMs built from this repository: the relay
+initramfs of the qemu and Firecracker copies linked into warden
+(`build-initramfs.sh`) and the Hyper-V relay boot VHDX
 (`hyperv/build.sh`, `hyperv/refresh-cache.sh`). It brings the relay VM's two
 interfaces up, announces the upstream address with a gratuitous ARP (in the
 background, so a host whose lookup of it failed before it was set resolves
