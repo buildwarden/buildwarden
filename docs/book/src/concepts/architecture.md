@@ -196,8 +196,8 @@ The relay is the network gateway for the build environment. Core services:
 
 | Mode | Flag | Used by | Behavior |
 |------|------|---------|----------|
-| container | `--mode=container` | Container driver | Binds ports directly on container interface |
-| vm | `--mode=vm [-build-if NAME]` | QEMU and Firecracker (the copies linked into warden), Hyper-V drivers | Binds ports directly inside the relay VM; addresses the build interface from the claim and serves the build VM's DHCP lease on it |
+| container | `--mode=container` | Container driver (the frozen copy) | Binds ports directly on container interface |
+| vm | `--mode=vm [-build-if NAME]` | QEMU, Hyper-V and Firecracker drivers (the copies linked into warden) | Binds ports directly inside the relay VM; addresses the build interface from the claim and serves the build VM's DHCP lease on it |
 | host | `--mode=host --fd=N` | VZ driver (the frozen copy) | Reads raw Ethernet from FD via gvisor netstack, built from the claim's build link (`--subnet` without one); SSRF filtering active |
 
 ### warden-io (`cmd/warden-io/`)
@@ -314,6 +314,10 @@ Image preparation (`warden image prepare --driver vz`) is a separate step:
 4. Result is a reusable prepared image
 
 ### Hyper-V driver
+
+This is the copy of the driver linked into warden. The driver from its own
+repository takes the relay VM's disk from a relay release and builds none
+([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)).
 
 ```
 warden build --driver hyperv .
