@@ -252,6 +252,12 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 		}, []precedenceLevel{
 			{name: "file", file: upstreamAllowFile(`"10.20.0.80"`), want: "[10.20.0.80]"},
 		}},
+		{"[relay] trailing_download_timeout_seconds", "0",
+			func(_ *testing.T, c *Config) string {
+				return fmt.Sprint(c.Relay.TrailingDownloadTimeout)
+			}, []precedenceLevel{
+				{name: "file", file: trailingFile("30"), want: "30"},
+			}},
 		{"[vm] image_refresh_after", "0s",
 			driverSetting("qemu", "run", "image-refresh-after"),
 			[]precedenceLevel{

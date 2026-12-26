@@ -68,6 +68,8 @@ warden build <context>:
                 req.UpstreamAllow := [vm] upstream_allow (checked here,
                 against the build link too), printed when there is one,
                 else none
+    req.TrailingDownloadTimeout := [relay] trailing_download_timeout_seconds
+                (checked as the file loads), printed when it is not 0
     probe `driver run`                      # the driver reads and checks its
                                             # own flags and keys, then the
                                             # guest asked for against the ones
@@ -160,10 +162,14 @@ ClaimRelay(addr, token, link, oldRelayFix):
                                     environment record,
                                     build_link {prefix, relay, guest} when given,
                                     upstream_dns = req.DNS when given,
-                                    upstream_allow = req.UpstreamAllow when given}
+                                    upstream_allow = req.UpstreamAllow when given,
+                                    trailing_download_timeout_seconds =
+                                      req.TrailingDownloadTimeout when not 0}
         a relay that refuses upstream_allow as unknown (it does not refuse
         private addresses): a fix that removes the setting, and no second
         claim without it
+        a relay that refuses trailing_download_timeout_seconds as unknown (it
+        waits for no download at the completion): the same, for its setting
         a relay that refuses upstream_system_ca as unknown has no roots of its
         own to leave out: claim once more without it
         a relay that refuses any other field as unknown (it predates build_link or
@@ -454,7 +460,9 @@ relay --mode=container|vm|host:
                                                   bootstrap and script recorded)
             /ca.crl    -> the CA's empty CRL, which every leaf names (not recorded)
             /heartbeat -> forward to the collector
-            /exit      -> flush the ledger, POST /v1/complete
+            /exit      -> flush the ledger, POST /v1/complete (this relay waits
+                          for no download still running; one whose claim has
+                          trailing_download_timeout_seconds first does)
             POST /<name> -> stream the artifact to the collector, recorded
         http://cwd/<path> -> the context file from the collector, recorded
         anything else -> proxy upstream (HTTPS through the MITM CA), recorded;

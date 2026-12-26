@@ -400,7 +400,8 @@ func runSequence(p *prepared, mode string) (buildOutcome, error) {
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
 	sess := &collectorSession{req: p.req, token: token, verbose: p.cfg.Output.Verbose,
-		upstreamAllowSource: p.cfg.VM.UpstreamAllowSource}
+		upstreamAllowSource: p.cfg.VM.UpstreamAllowSource,
+		trailingSource:      p.cfg.Relay.TrailingSource}
 	seq := &buildSequence{start: start, session: sess, timeout: p.req.Timeout,
 		signals: sigs, stopSignals: func() { signal.Stop(sigs) }, after: time.After}
 	if p.sd.bin != nil {
@@ -617,7 +618,10 @@ type collectorSession struct {
 	verbose bool
 	// upstreamAllowSource is the config file that set [vm] upstream_allow.
 	upstreamAllowSource string
-	s                   *driver.Session
+	// trailingSource is the config file that set [relay]
+	// trailing_download_timeout_seconds.
+	trailingSource string
+	s              *driver.Session
 }
 
 func (c *collectorSession) claim(ctx context.Context, r driver.RelayStarted) error {
@@ -646,7 +650,8 @@ func (c *collectorSession) claim(ctx context.Context, r driver.RelayStarted) err
 	claimReq.DNS = dns
 	_, err = s.ClaimRelay(ctx, r.Claim.Address, c.token, &claimReq,
 		r.ClaimValues.Environment, r.ClaimValues.BuildLink, r.OldRelayFix)
-	return upstreamAllowRefused(err, c.upstreamAllowSource)
+	return trailingRefused(upstreamAllowRefused(err, c.upstreamAllowSource),
+		c.trailingSource)
 }
 
 func (c *collectorSession) wait(ctx context.Context) error { return c.s.Wait(ctx) }

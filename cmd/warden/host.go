@@ -55,6 +55,8 @@ direct-boot initramfs it is reported only. Each VM driver also prints the
 relay's upstream resolvers and their source ([vm] dns, or the host's), or
 the refusal a build would get, which fails doctor. With [vm] upstream_allow
 set, it prints the private addresses builds may reach through the relay.
+With [relay] trailing_download_timeout_seconds set, every driver's doctor
+prints how long the relay waits at a build's completion for downloads.
 
 With upstream CA paths configured (WARDEN_UPSTREAM_CA_CERTS, else [relay]
 upstream_ca_certs), every driver's doctor reads them as a build would and
@@ -99,6 +101,7 @@ or agent gate.`,
 				return err
 			}
 		}
+		doctorTrailing(out, cfg)
 		if sd.bin != nil {
 			failed, err := doctorBinary(out, cfg, sd, blocked)
 			if failed {

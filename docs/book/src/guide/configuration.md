@@ -67,7 +67,8 @@ With no file named, `cd repo && warden build` reads the repository's
 `warden.toml`, and that file decides how the repository is measured: the
 driver, the container runtime among finch, podman and docker, the relay
 image, the relay's extra trust roots, the private addresses the build may
-reach through a relay VM, whether payloads are captured, where
+reach through a relay VM, how long the relay waits for downloads when the
+build completes (`-1` can hold it open), whether payloads are captured, where
 the output and work directories go, and, with `--driver hyperv`, a base image
 that later builds of every project boot. The `config:` line says the file was
 read; it does not stop it. On a machine that builds repositories it does not
@@ -163,6 +164,12 @@ malformed_ca_certs = "refuse" # A malformed CA certificate, the host's or a list
                            #   "refuse" stops the build, "skip" leaves it out and
                            #   says so, "allow" sends it as it is (see Malformed CA
                            #   certificates). No flag, no variable
+trailing_download_timeout_seconds = 0 # When a build completes, how long the relay waits for
+                           #   downloads still running before it ends the ledger:
+                           #   0 = not at all (they are cut off), a number of seconds,
+                           #   or -1 = until every one has ended (bounded only by
+                           #   --timeout; see Downloads still running when a build
+                           #   completes). No flag, no variable
 
 [vm]                       # Defaults for the VM-driver flags; a flag always wins
 cpus = 0                   # Build VM vCPUs (0 = per-driver default; vz, qemu,
@@ -826,6 +833,62 @@ Each build with exceptions says so, and `warden doctor` prints the same line:
 
 The container driver ignores the key: its relay refuses none of these
 addresses itself.
+
+### Downloads still running when a build completes (`[relay] trailing_download_timeout_seconds`)
+
+A build can end with downloads still running: a background process it left
+behind, or a prefetch nobody waited for. By default the relay cuts them off,
+because the ledger ends with the build. This key has the relay wait for them
+first:
+
+```toml
+[relay]
+trailing_download_timeout_seconds = 30
+```
+
+`0`, the default, is no wait. A positive number is the most seconds the relay
+waits. `-1` waits until every one has ended, however long that takes.
+
+**The relay that takes this key** is the one in
+[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
+from the release that has this setting, and not the relay warden's bundled
+drivers run. With a relay that does not take it, a build that sets the key
+stops before its build environment starts:
+
+```
+[warden] ERROR: this driver's relay does not take [relay] trailing_download_timeout_seconds (<the relay's reply>)
+  To fix: remove [relay] trailing_download_timeout_seconds from warden.toml, or set it to 0, for builds with this driver
+```
+
+- **A download that ends within the wait** is recorded whole, and the build
+  gets all of it. The wait ends as soon as none is left, not at the limit.
+- **One still running at its end** is cut off: its connection closes before
+  the end of the response, and the ledger holds its start and no close for it.
+- **Artifact uploads in progress**, and the build's own inputs, are waited for
+  the same way.
+- **A new request** after the completion is refused: nothing new is recorded.
+- **The wait counts toward `--timeout`.** A build that `--timeout` ends during
+  the wait exits 124.
+- **With `-1` and no `--timeout`, a download that never ends holds the build
+  open for ever**, whether an upstream or a process of the build's own keeps
+  it running.
+
+The key has no flag or environment variable, and applies to every driver.
+Every command that reads the file refuses a value that is not one of these:
+
+```
+[warden] ERROR: [relay] trailing_download_timeout_seconds in /src/repo/warden.toml: "30s" is not a whole number of seconds
+  To fix: set it to 0 (no wait, the default), a number of seconds such as 30, or -1 to wait until every download has ended
+[warden] ERROR: [relay] trailing_download_timeout_seconds in /src/repo/warden.toml: -5 is not 0, -1 or a positive number of seconds
+  To fix: set it to 0 (no wait, the default), a number of seconds such as 30, or -1 to wait until every download has ended
+```
+
+Each build with a wait says so, and `warden doctor` prints the same line:
+
+```
+[warden] At completion the relay waits up to 30s for downloads in progress ([relay] trailing_download_timeout_seconds in warden.toml)
+[warden] At completion the relay waits for every download in progress to end, bounded only by --timeout ([relay] trailing_download_timeout_seconds in warden.toml)
+```
 
 ## The container runtime
 

@@ -71,6 +71,13 @@ type RelayConfig struct {
 	SystemCAUnchecked *string `toml:"system_ca_unchecked"`
 	// MalformedCACerts is the same, checked by resolveMalformed.
 	MalformedCACerts *string `toml:"malformed_ca_certs"`
+	// TrailingDownloadTimeout is [relay] trailing_download_timeout_seconds,
+	// how long the relay waits at a build's completion for the downloads in
+	// progress: 0 not at all, -1 without limit, else seconds. It is decoded
+	// apart from the typed fields (trailingDownloadTimeout). TrailingSource is
+	// the config file's name, for the messages that name it; empty for 0.
+	TrailingDownloadTimeout int64  `toml:"-"`
+	TrailingSource          string `toml:"-"`
 }
 
 // RuntimeConfig is warden's key in [runtime]: the driver. The table's other
@@ -412,7 +419,8 @@ func loadConfigFile(path, source string) (*Config, error) {
 }
 
 // decodeConfig decodes the config file's bytes into cfg and makes the checks
-// that are made as the file loads ([vm] build_link, [vm] dns). Its messages
+// that are made as the file loads ([vm] build_link, [vm] dns, [build]
+// teardown_timeout, [relay] trailing_download_timeout_seconds). Its messages
 // and the source labels it sets print the path escaped.
 func decodeConfig(file string, data []byte, cfg *Config) error {
 	path := driver.EscapeOutside(file)
@@ -422,6 +430,13 @@ func decodeConfig(file string, data []byte, cfg *Config) error {
 	}
 	if cfg.Build.TeardownTimeout, err = teardownTimeout(file, data); err != nil {
 		return err
+	}
+	cfg.Relay.TrailingDownloadTimeout, err = trailingDownloadTimeout(file, data)
+	if err != nil {
+		return err
+	}
+	if cfg.Relay.TrailingDownloadTimeout != 0 {
+		cfg.Relay.TrailingSource = driver.EscapeOutside(filepath.Base(file))
 	}
 	if md.IsDefined("vm", "build_link") {
 		if _, err := checkBuildLink(cfg.VM.BuildLink); err != nil {
