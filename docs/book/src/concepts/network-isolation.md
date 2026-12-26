@@ -117,7 +117,7 @@ the build's own ([The build link](https://github.com/buildwarden/buildwarden-dri
   socketpair via gvisor netstack
 - The VM sees one network interface connected to the relay — nothing else
 - SSRF filtering is active in host-mode relay (blocks connections to
-  loopback/link-local/metadata IPs)
+  loopback/private/link-local/metadata IPs)
 - The VM cannot create additional network interfaces
   (Virtualization.framework constraint)
 
@@ -128,6 +128,11 @@ structural: the only network device the VM possesses connects exclusively to
 the relay process. No amount of privilege inside the VM can change this.
 
 ## Hyper-V Driver — Topological Isolation
+
+This is the copy of the driver linked into warden. The driver from its own
+repository boots a relay release's disk, which sets its own firewall and
+refuses private and local addresses, and has no slot switches
+([The build link](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link)).
 
 Like QEMU, the Hyper-V driver uses two VMs and the hypervisor enforces the
 topology. The relay VM and build VM share a Private build switch (one per
@@ -272,7 +277,7 @@ All drivers configure the build environment to use the relay as its DNS server:
 |--------|-------------------|
 | Direct internet access bypassing the relay | All traffic forced through relay by topology or iptables |
 | DNS tunneling to external servers | All DNS queries go through the relay |
-| Metadata service access (169.254.169.254) | Blocked by the relay VM of the qemu, vz and firecracker drivers from their own repositories (The build link: [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link), [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link), [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link)), and by the SSRF filter of the host relay of vz's frozen copy. Not blocked in the other relay VMs (hyperv, and the qemu and firecracker copies linked into warden), which carry a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
+| Metadata service access (169.254.169.254) | Blocked by the relay VM of every VM driver from its own repository (The build link: [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link), [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link), [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link), [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link)), and by the SSRF filter of the host relay of vz's frozen copy. Not blocked in the relay VMs of the qemu, hyperv and firecracker copies linked into warden, which carry a request to any address outside the build link, private ones included ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
 | Build environment modifying its own network | No CAP_NET_ADMIN (container); no additional interfaces (VM) |
 
 ## What Isolation Does NOT Prevent

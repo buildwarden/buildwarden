@@ -32,8 +32,10 @@ driver's [installation](https://github.com/buildwarden/buildwarden-driver-firecr
 ### Hyper-V driver
 
 Requires Windows with Hyper-V and its management stack enabled, and
-membership in Hyper-V Administrators (or an elevated terminal). Building the
-relay boot disk from a source tree also needs Git Bash and WSL.
+membership in Hyper-V Administrators (or an elevated terminal). The copy of the
+driver linked into warden also needs a relay boot disk, which is built from a
+source tree with Git Bash and WSL; the driver from its own repository downloads
+its relay ([what it needs](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#what-a-host-needs)).
 
 ### VZ driver
 
@@ -125,6 +127,11 @@ The copy linked into warden is frozen.
 
 ## First-time Hyper-V Setup
 
+These steps are for the copy of the driver linked into warden. The driver from
+[buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv)
+needs no relay boot disk and no build switches; its
+[guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#what-a-host-needs) has its setup.
+
 From a source tree, in Git Bash, then an elevated terminal for `setup`:
 
 ```sh
@@ -162,17 +169,17 @@ it makes the NAT.
 
 The VM drivers' relay-to-build link is now configurable (`[vm] build_link`),
 and the launchers that read it changed. If you set up a VM driver before this
-change, replace its launcher asset once: the Hyper-V relay boot VHDX
-(`tools/relay-vm/hyperv/refresh-cache.sh`), the vz prepared image
-(`sudo warden image prepare --driver vz`, in place), or the qemu and
+change, replace its launcher asset once: the relay boot VHDX of the Hyper-V copy
+linked into warden (`tools/relay-vm/hyperv/refresh-cache.sh`), the vz prepared
+image (`sudo warden image prepare --driver vz`, in place), or the qemu and
 Firecracker direct-boot initramfs (their `build-initramfs.sh`). Until you do,
 a build refuses to start and names the command, and `warden doctor` reports
 the asset's link-channel stamp as `missing` or `stale`. The full table is in
 [Upgrading to the configurable build link](../guide/drivers.md#upgrading-to-the-configurable-build-link).
 
-Hyper-V's per-build relay channel changed the relay boot disk and the durable
-network once more. On a host set up before it, run two commands once:
-`tools/relay-vm/hyperv/refresh-cache.sh`, since a build refuses a relay boot
+In that copy of the Hyper-V driver, the per-build relay channel changed the relay
+boot disk and the durable network once more. On a host set up before it, run two
+commands once: `tools/relay-vm/hyperv/refresh-cache.sh`, since a build refuses a relay boot
 disk from before the change and names that command; and, elevated,
 `warden setup --driver hyperv`, which makes the per-build switches and retires
 the single `warden-dev` build switch of earlier setups. Until you do, durable

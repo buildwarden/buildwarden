@@ -227,7 +227,11 @@ whose [How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/m
 has its `run` and `reap`; the copy here, `cmd/warden-driver-vz` over
 `driver/vz`, is frozen. The steps below are every VM driver's, vz's
 included; "the vz copy" is the one here, whose relay is a host process, where
-the driver from its own repository boots a relay VM.
+the driver from its own repository boots a relay VM. The hyperv steps, its
+relay boot VHDX and slot switches among them, are those of the copy linked into
+warden: the driver from its own repository boots a relay release's disk and has
+no slot switches, and its [guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#a-build)
+has its build.
 
 ```
 before anything boots:
@@ -479,10 +483,9 @@ relay --mode=container|vm|host:
 
 ## Relay VM init (`tools/relay-vm/init`)
 
-The init of the relay VMs built from this repository: Hyper-V's and those of
-the qemu and Firecracker copies linked into warden. The qemu, vz and Firecracker
-drivers from their own repositories boot a relay release's image, which has its
-own. It carries
+The init of the relay VMs built from this repository: those of the qemu,
+Hyper-V and Firecracker copies linked into warden. The VM drivers from their own
+repositories boot a relay release's image, which has its own. It carries
 only the relay's pre-claim values; the build link and the resolvers come in
 the claim.
 
