@@ -405,8 +405,9 @@ func dropDriverFlags(c *cobra.Command) {
 }
 
 // checkScan refuses a line of command cmd whose parsed --driver, --config or
-// --guest is not the one the scan found, which it would otherwise have selected the driver by while
-// building with another (the design's Configuration, step 4).
+// --guest is not the one the scan found, which it would otherwise have
+// selected the driver by while building with another (the driver contract,
+// DRV-12).
 func checkScan(cmd *cobra.Command) error {
 	st := driverFlags
 	guest := cmd.Flags().Lookup("guest")

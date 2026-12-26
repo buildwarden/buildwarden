@@ -153,7 +153,8 @@ func preferenceList(cfg *Config, system string) ([]string, error) {
 func chooseDriver(cfg *Config) (*driverChoice, error) {
 	if sel, ok := namedDriver(cfg); ok {
 		c := &driverChoice{named: true, driverSource: sel.source,
-			candidates: []driverCandidate{{Name: sel.value, State: candidatePassedOver}}}
+			candidates: []driverCandidate{
+				{Name: sel.value, State: candidatePassedOver}}}
 		if sel.source == sourceConfig {
 			c.driverSource = "[runtime] driver"
 		}

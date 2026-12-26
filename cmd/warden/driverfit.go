@@ -200,7 +200,8 @@ func meetDriver(name string, env lookupEnv) (*metDriver, error) {
 func notInstalled(skipped []skippedCopy) string {
 	reason := "not installed"
 	for _, s := range skipped {
-		reason += fmt.Sprintf("; passed over %s (%s)", driver.EscapeOutside(s.Path), s.Reason)
+		reason += fmt.Sprintf("; passed over %s (%s)",
+			driver.EscapeOutside(s.Path), s.Reason)
 	}
 	return reason
 }

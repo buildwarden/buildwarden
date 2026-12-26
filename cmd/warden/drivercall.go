@@ -218,7 +218,9 @@ func otherContract(out []byte, who string) *otherContractError {
 		st.host = ""
 	}
 	if json.Unmarshal(raw["guests"], &st.guests) != nil ||
-		slices.ContainsFunc(st.guests, func(g string) bool { return !guestForm.MatchString(g) }) {
+		slices.ContainsFunc(st.guests, func(g string) bool {
+			return !guestForm.MatchString(g)
+		}) {
 		st.guests = nil
 	}
 	return &otherContractError{stated: st, err: driver.Fixable("update the driver, or "+

@@ -86,7 +86,9 @@ cannot attach an interactive session say so.`,
 func init() {
 	driver.WardenVersion = version
 	// The parse must agree with the scan that selected the driver.
-	rootCmd.PersistentPreRunE = func(c *cobra.Command, _ []string) error { return checkScan(c) }
+	rootCmd.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
+		return checkScan(c)
+	}
 	rootCmd.SetUsageTemplate(usageTemplate)
 	rootCmd.PersistentFlags().StringVar(&flagConfig, "config", "",
 		"config file to read, the only one that is "+
