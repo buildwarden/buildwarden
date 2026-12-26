@@ -161,8 +161,8 @@ The log contains:
 - DNS resolvers that did not answer
 - The build's completion and its exit code
 
-The older relay of the bundled drivers logs only the connections that failed, and
-also each artifact it stored.
+The older relay of the bundled drivers logs only the connections that failed, not
+the build's completion, and also each artifact it stored.
 
 ### artifacts/
 

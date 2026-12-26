@@ -117,7 +117,7 @@ the build's own ([The build link](https://github.com/buildwarden/buildwarden-dri
   socketpair via gvisor netstack
 - The VM sees one network interface connected to the relay — nothing else
 - SSRF filtering is active in host-mode relay (blocks connections to
-  loopback/link-local/metadata IPs)
+  loopback/private/link-local/metadata IPs)
 - The VM cannot create additional network interfaces
   (Virtualization.framework constraint)
 
