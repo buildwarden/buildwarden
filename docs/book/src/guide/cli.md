@@ -245,7 +245,8 @@ the other commands print on stderr
 Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
 virtualization entitlement (vz; where there is no `warden-driver-vz`, as in
 a release, the driver is not found), or the hypervisor and
-management stack and the privilege tier this process holds (hyperv). For
+management stack and the privilege tier this process holds (hyperv; the driver
+from its own repository also checks the relay's keys). For
 firecracker it checks `/dev/kvm`, the `firecracker` binary (v1.17.0 or later),
 the boot assets, the disk-image tools (`qemu-img`, `genisoimage`; a warning
 only), the network slots owned by this user and their sysctls, firewalld, an
@@ -310,19 +311,23 @@ link-channel stamp: `current`, or `missing`/`stale` with the one-time rebuild
 the vz prepared image). A missing or stale stamp on the Hyper-V relay boot
 VHDX or the vz prepared image is BLOCKED and fails doctor, since every build
 of that driver uses the asset; on the direct-boot initramfs, which only direct
-boot uses, it is reported only. `--build-link` checks a value before you configure it;
+boot uses, it is reported only. The Hyper-V relay boot VHDX is the asset of the
+driver copy linked into warden: the driver from its own repository has none,
+and prints no stamp. `--build-link` checks a value before you configure it;
 the container driver refuses it.
 
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
 a build would get when an entry cannot be used. It does not check that the
-driver's relay takes the setting: none does yet, and a build that sets it stops
+driver's relay takes the setting: only the hyperv driver's from its own
+repository does yet, and a build that sets it with another stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
 also prints how long the relay waits, when a build completes, for downloads
-still running. It does not check that the driver's relay takes the setting: no
-bundled driver's does, and a build that sets it stops there
+still running. It does not check that the driver's relay takes the setting:
+only the hyperv driver's from its own repository does yet, and a build that
+sets it with another stops
 ([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their
@@ -436,7 +441,8 @@ warden clean [--cache]
 Remove orphaned containers, networks and per-build images left by interrupted
 or crashed builds. Only removes resources not associated with a currently
 running warden process, and nothing a later build would reuse: prepared and
-downloaded VM images, the Hyper-V relay boot disk and the support images stay.
+downloaded VM images, the Hyper-V relay boot disk (of the driver copy linked
+into warden) and the support images stay.
 
 Under every driver it first cleans up after the selected driver's builds
 whose warden is gone: a build holds a lock in warden's lock directory

@@ -333,6 +333,10 @@ per slot; the relay VM's `/sbin/relay` is baked into its UKI boot disk by
 `tools/relay-vm/hyperv/build.sh`, and its per-build values arrive on a
 `WARDENRELAY` seed ISO (see `tools/relay-vm/README.md`).
 
+This is the copy of the driver linked into warden. The driver from its own
+repository takes the relay VM's disk from a relay release and builds none
+([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)).
+
 ### Firecracker driver
 
 ```
