@@ -312,12 +312,15 @@ default, is not redirected.
 `--driver firecracker` (x86_64 Linux with KVM)
 
 The Firecracker driver runs each build in a Firecracker microVM, for Linux
-hosts running many builds at once. It is developed in
+hosts running many builds at once, with the relay in a second one, the Linux VM
+of a [relay release](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay) the driver
+downloads, chosen and sized by five keys. It is developed in
 [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker) as the binary
 `warden-driver-firecracker`, which warden runs in place of the copy linked
-into it; that copy is frozen. The driver's
+into it; that copy is frozen, boots a relay VM built from this repository and
+reads none of the keys. The driver's
 [guide](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md) covers its requirements, boot
-assets, setup (with a systemd unit that re-creates the slots at boot),
+assets, relay, setup (with a systemd unit that re-creates the slots at boot),
 upstream DNS, images and examples, and its
 [installation](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/installation.md) builds it.
 
@@ -351,7 +354,8 @@ step, changing `[vm] build_link` needs nothing on any driver.
 | hyperv | the relay boot VHDX (it bakes the relay binary) | `tools/relay-vm/hyperv/refresh-cache.sh` |
 | vz | the prepared macOS image's `warden-boot` | `sudo warden image prepare --driver vz` (refreshes the active image in place, no IPSW restore) |
 
-The qemu and Firecracker relay initramfs need nothing: the relay addresses
+The relay initramfs of the qemu and Firecracker copies linked into warden need
+nothing: the relay addresses
 its build interface from the claim and replaces an old init's address. Disk
 image builds on qemu and Firecracker take the link from their per-build seed,
 and Windows guests from the relay's DHCP lease, and need nothing either.

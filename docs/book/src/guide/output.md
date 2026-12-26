@@ -35,8 +35,10 @@ The container driver always builds from a Dockerfile, so its output always has
 `inputs/`; the qemu, hyperv and firecracker drivers write it for a Linux guest
 built from a Dockerfile. A `--script` or a `build.sh` / `build.ps1` from the context runs as
 given, so it is not copied. The container driver also writes `console.log`.
-The container and vz drivers also write `relay.log`, and so does the qemu
-driver from [its own repository](https://github.com/buildwarden/buildwarden-driver-qemu).
+The container and vz drivers also write `relay.log`, and so do the
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu) and
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker) drivers
+from their own repositories.
 
 ## File Details
 
@@ -140,15 +142,16 @@ build printed.
 
 ### relay.log
 
-Application-level log from the relay process. Written by the container, vz
-and qemu drivers (on vz and qemu it is echoed to the terminal only with `-v`).
-On vz and qemu it is the console of the relay's VM, its kernel's lines among
+Application-level log from the relay process. Written by the container, vz,
+qemu and firecracker drivers (on all but container it is echoed to the terminal
+only with `-v`). On those three it is the console of the relay's VM, its kernel's lines among
 them, with the build's claim token replaced by `<claim token>` (The relay:
 [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
-[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay)).
-On vz it lacks the kernel's first lines on most boots. The copies of the two in
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
+On vz it lacks the kernel's first lines on most boots. The copies of the three in
 warden's own repository differ: the vz one writes its host relay's log, and the
-qemu one, linked into warden, writes none. Contains:
+qemu and firecracker ones, linked into warden, write none. Contains:
 - DNS resolution events
 - Artifact storage confirmations
 - Error messages (if any)
