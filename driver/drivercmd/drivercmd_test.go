@@ -417,8 +417,11 @@ func TestDescribeStatement(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		if s := fmt.Sprintf("%s %s %s %s", got["spec_version"], got["host"], got["guests"],
-			got["external"]); s != want {
+		// As strings: how fmt prints an absent raw message differs between Go
+		// releases.
+		s := strings.Join([]string{string(got["spec_version"]), string(got["host"]),
+			string(got["guests"]), string(got["external"])}, " ")
+		if s != want {
 			t.Errorf("describe states %s\nwant %s", s, want)
 		}
 	}
