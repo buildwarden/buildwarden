@@ -40,7 +40,9 @@ func TestDescribeRefusals(t *testing.T) {
 		"no-reap":    "value must be 'reap'",
 		"clash":      "flags: --timeout is warden's own flag on run",
 		"bad-key":    "'vm.greeting' does not match",
-		"contract-9": "speaks contract versions [9]",
+		// The words selection gives the same reason in, one wording wherever it
+		// is shown; it still names both sides' versions.
+		"contract-9": "speaks driver contract 9, and warden speaks 1",
 		"old-fields": "missing properties 'spec_version', 'host', 'guests'",
 	} {
 		t.Run(variant, func(t *testing.T) {
@@ -98,7 +100,7 @@ func TestGuestsDecideOSAndVM(t *testing.T) {
 				t.Fatal(err)
 			}
 			caps := d.caps()
-			c := &driverChoice{named: true, sd: &selectedDriver{
+			c := &driverChoice{named: true, candidates: []driverCandidate{{Name: "tst"}}, sd: &selectedDriver{
 				found: &foundDriver{Name: "tst"}, bin: &execDriver{desc: d}}}
 			host := hostFor("container")
 			host.platform = d.Host

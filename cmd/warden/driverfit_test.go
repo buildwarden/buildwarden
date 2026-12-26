@@ -333,6 +333,23 @@ func TestPreferenceListRefused(t *testing.T) {
 	}
 }
 
+// A list under a name no guest's system can have would never be read, so it is
+// refused, unless the variable replaces every list of the file.
+func TestGuestTableOfNoSystemRefused(t *testing.T) {
+	for _, system := range []string{"Windows", "linux/arm64"} {
+		inConfigFiles(t, fmt.Sprintf("[drivers.guest.%q]\nprefer = [\"container\"]\n", system))
+		_, err := runWarden(t, "driver", "which", "--guest", "container:linux")
+		wantFixable(t, err, fmt.Sprintf("[drivers.guest] in %s: %q is not a guest's system",
+			configPath(t), system), "name the table by a guest's system alone, in lower case, "+
+			"as [drivers.guest.windows]")
+		t.Setenv(envDriverPrefer, "container")
+		if _, err := runWarden(t, "driver", "which", "--guest", "container:linux"); err != nil {
+			t.Errorf("%s with the variable set: %v", system, err)
+		}
+		t.Setenv(envDriverPrefer, "")
+	}
+}
+
 // inDriverDir makes PATH one directory with nothing but what the test puts
 // there, and the test binary act as the drivers in it.
 func inDriverDir(t *testing.T, conf string) string {
@@ -478,6 +495,9 @@ func TestOtherContractIsReadLoosely(t *testing.T) {
 		`{"spec_version": [2], "host": "linux/amd64", "guests": ["vm:linux/amd64"]}`: {
 			host: "linux/amd64", guests: []string{"vm:linux/amd64"}, versions: []int{2}},
 		`{"spec_version": [2], "host": {"os": "linux"}, "guests": [{"os": "linux"}]}`: {
+			versions: []int{2}},
+		// A guest with a part left out is not one this version can compare.
+		`{"spec_version": [2], "host": "linux", "guests": ["linux"]}`: {
 			versions: []int{2}},
 		`{"spec_version": [2, 1]}`: nil,
 		`{"spec_version": []}`:     nil,

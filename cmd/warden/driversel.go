@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,6 +119,11 @@ func askedGuest(cfg *Config, arch string) (guestSpec, string, error) {
 // prefer, else [drivers] prefer, else the built-in list. Each replaces the
 // ones after it whole.
 func preferenceList(cfg *Config, system string) ([]string, error) {
+	if cfg.Drivers.EnvPrefer == "" {
+		if err := checkGuestTables(cfg); err != nil {
+			return nil, err
+		}
+	}
 	list, place := cfg.Drivers.Prefer, "[drivers] prefer"
 	if g := cfg.Drivers.Guest[system]; g.Prefer != nil {
 		list, place = g.Prefer, "[drivers.guest."+system+"] prefer"
@@ -146,6 +152,20 @@ func preferenceList(cfg *Config, system string) ([]string, error) {
 	return list, nil
 }
 
+// checkGuestTables refuses a [drivers.guest.<system>] whose name no guest's
+// system can have, as Windows or linux/amd64, which would never be read.
+func checkGuestTables(cfg *Config) error {
+	for _, system := range slices.Sorted(maps.Keys(cfg.Drivers.Guest)) {
+		if !guestSystemForm.MatchString(system) {
+			return driver.Fixable("name the table by a guest's system alone, "+
+				"in lower case, as [drivers.guest.windows]",
+				"[drivers.guest] in %s: %q is not a guest's system",
+				driver.EscapeOutside(cfg.File), system)
+		}
+	}
+	return nil
+}
+
 // chooseDriver selects the driver cfg asks for (DRV-6, DRV-11, DRV-38): the
 // named one, looked up and described, or the first of the preference list
 // that fits the guest. The choice is returned with an error too, holding what
@@ -159,13 +179,14 @@ func chooseDriver(cfg *Config) (*driverChoice, error) {
 			c.driverSource = "[runtime] driver"
 		}
 		sd, err := findNamed(cfg)
+		if sd != nil {
+			c.candidates[0] = driverCandidate{Name: sd.name(), Path: sd.found.Path,
+				Found: sd.found.Found, State: candidateSelected}
+		}
 		if err != nil {
-			c.candidates[0].Reason = firstLine(err)
-			return c, err
+			return c, c.refuse(err)
 		}
 		c.sd = sd
-		c.candidates[0] = driverCandidate{Name: sd.name(), Path: sd.found.Path,
-			Found: sd.found.Found, State: candidateSelected}
 		return c, nil
 	}
 	host := thisHost()
@@ -205,7 +226,8 @@ func firstLine(err error) string {
 }
 
 // findNamed finds the driver cfg names and, for a binary, runs its describe
-// once.
+// once. With an error of describe it returns where the driver was found, and
+// nothing else of it.
 func findNamed(cfg *Config) (*selectedDriver, error) {
 	sel, _ := namedDriver(cfg)
 	fd, err := findDriver(sel, hostLookupEnv())
@@ -214,7 +236,7 @@ func findNamed(cfg *Config) (*selectedDriver, error) {
 	}
 	sd, err := describeFound(fd)
 	if err != nil {
-		return nil, err
+		return &selectedDriver{found: fd}, err
 	}
 	if sd.bin != nil {
 		sd.bin.teardown = cfg.Build.teardown()
@@ -260,7 +282,10 @@ func choiceKey(cfg *Config) string {
 // has to fit.
 func selectForBuild(cfg *Config) (*driverChoice, error) {
 	c, err := chosenDriver(cfg)
-	if err != nil {
+	switch {
+	case err != nil && c.named:
+		return c, c.refuseNamed(cfg, thisHost(), err)
+	case err != nil:
 		return c, c.explain(err, sourceGuestFlag)
 	}
 	return c, c.requireFit(cfg, thisHost())
@@ -274,31 +299,67 @@ func (c *driverChoice) requireFit(cfg *Config, host hostFacts) error {
 		return nil
 	}
 	sd := c.sd
-	// A choice that is refused holds no driver, and the reason.
-	refuse := func(reason string, err error) error {
-		c.sd = nil
-		c.candidates = []driverCandidate{{Name: sd.name(), Path: sd.found.Path,
-			Found: sd.found.Found, State: candidatePassedOver, Reason: reason}}
+	if err := c.fitNamed(cfg, host, sd.statement()); err != nil {
 		return err
 	}
-	guest, src, err := askedGuest(cfg, platformArch(host.platform))
-	if err != nil {
-		return refuse(firstLine(err), err)
+	sd.guest = c.guest
+	return nil
+}
+
+// refuseNamed is the error of a build of a named driver that the lookup or
+// describe gave no usable driver for, by err. The guest asked for is resolved
+// first, so that driver which has it. A driver that speaks other contract
+// versions only goes through the same rule as one that does not fit, whose
+// first reason may be its host or its guests (DRV-5).
+func (c *driverChoice) refuseNamed(cfg *Config, host hostFacts, err error) error {
+	var other *otherContractError
+	if errors.As(err, &other) {
+		return c.fitNamed(cfg, host, other.stated)
 	}
-	stated := sd.statement()
-	if src == "" {
-		guest, src = statedGuest(stated.guests[0]), guestDriversFirst
+	if gerr := c.resolveGuest(cfg, host, nil); gerr != nil {
+		return c.refuse(gerr)
 	}
-	c.guest, c.guestSource = guest, src
-	why, err := stated.fit(guest, host)
+	return err
+}
+
+// fitNamed applies the rule to what the named driver states. A choice that is
+// refused holds no driver, and the reason.
+func (c *driverChoice) fitNamed(cfg *Config, host hostFacts, stated driverStatement) error {
+	if err := c.resolveGuest(cfg, host, stated.guests); err != nil {
+		return c.refuse(err)
+	}
+	why, err := stated.fit(c.guest, host)
 	if err != nil {
-		return refuse(firstLine(err), err)
+		return c.refuse(err)
 	}
 	if why != nil {
-		return refuse(why.reason, driver.Fixable(why.fix, "driver %q: %s", sd.name(),
+		err := c.refuse(driver.Fixable(why.fix, "driver %q: %s", c.candidates[0].Name,
 			why.reason))
+		c.candidates[0].Reason = why.reason
+		return err
 	}
-	sd.guest = guest
+	return nil
+}
+
+// refuse leaves the choice with no driver, for err, which it returns.
+func (c *driverChoice) refuse(err error) error {
+	c.sd = nil
+	c.candidates[0].State, c.candidates[0].Reason = candidatePassedOver, firstLine(err)
+	return err
+}
+
+// resolveGuest sets the guest a build of a named driver runs: the one asked
+// for, else the first of stated, the guests the driver states. With neither
+// it stays empty, and so does its source.
+func (c *driverChoice) resolveGuest(cfg *Config, host hostFacts, stated []string) error {
+	guest, src, err := askedGuest(cfg, platformArch(host.platform))
+	if err != nil {
+		return err
+	}
+	if src == "" && len(stated) > 0 {
+		guest, src = statedGuest(stated[0]), guestDriversFirst
+	}
+	c.guest, c.guestSource = guest, src
 	return nil
 }
 

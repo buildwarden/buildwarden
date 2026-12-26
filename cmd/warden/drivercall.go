@@ -219,14 +219,13 @@ func otherContract(out []byte, who string) *otherContractError {
 	}
 	if json.Unmarshal(raw["guests"], &st.guests) != nil ||
 		slices.ContainsFunc(st.guests, func(g string) bool {
-			return !guestForm.MatchString(g)
+			return !statedGuestForm.MatchString(g)
 		}) {
 		st.guests = nil
 	}
 	return &otherContractError{stated: st, err: driver.Fixable("update the driver, or "+
 		"warden, so they share a contract version",
-		"driver %s speaks contract versions %v, and warden speaks %d", who, st.versions,
-		contractVersion)}
+		"driver %s %s", who, st.otherVersions())}
 }
 
 // platformForm is the form of a platform a driver states, <os>/<arch>.

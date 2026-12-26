@@ -951,7 +951,7 @@ The preference list is the built-in one, `vz`, `hyperv`, `firecracker`, `qemu`, 
 2. `[drivers.guest.<os>] prefer`, for guests of that system;
 3. `WARDEN_DRIVER_PREFER`, such as `WARDEN_DRIVER_PREFER=qemu,container`.
 
-A list holds driver names. An empty list, a path, a name no driver can have or a name given twice is an error that says where the list is; a name of a driver that is not installed is passed over. A list is read only when no driver is named.
+A list holds driver names. An empty list, a path, a name no driver can have or a name given twice is an error that says where the list is, and so is a `[drivers.guest.<os>]` whose name is not a system in lower case, such as `Windows` or `linux/arm64`; a name of a driver that is not installed is passed over. A list is read only when no driver is named.
 
 The bundled drivers:
 

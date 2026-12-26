@@ -73,12 +73,7 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 			"ask for a guest it runs with --guest" + orName}, nil
 	}
 	if !slices.Contains(s.versions, contractVersion) {
-		var vs []string
-		for _, v := range s.versions {
-			vs = append(vs, fmt.Sprint(v))
-		}
-		return &misfit{fmt.Sprintf("speaks driver contract %s, and warden speaks %d",
-			strings.Join(vs, ", "), contractVersion),
+		return &misfit{s.otherVersions(),
 			"update the driver, or warden, so they share a contract version"}, nil
 	}
 	var missing, install []string
@@ -105,6 +100,17 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 		fix = "see " + driver.EscapeOutside(url)
 	}
 	return &misfit{strings.Join(missing, "; "), fix}, nil
+}
+
+// otherVersions is the reason of a driver that speaks none of warden's contract
+// versions, the same wherever it is shown.
+func (s driverStatement) otherVersions() string {
+	var vs []string
+	for _, v := range s.versions {
+		vs = append(vs, fmt.Sprint(v))
+	}
+	return fmt.Sprintf("speaks driver contract %s, and warden speaks %d",
+		strings.Join(vs, ", "), contractVersion)
 }
 
 // The states of a candidate, as driver which --json gives them.

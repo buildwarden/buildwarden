@@ -154,7 +154,8 @@ func linkedSel(cfg *Config) *selectedDriver {
 // namedChoice is the choice of the driver d, named.
 func namedChoice(d string) *driverChoice {
 	return &driverChoice{named: true, driverSource: sourceFlag,
-		sd: linkedSel(&Config{Runtime: RuntimeConfig{Driver: d}})}
+		candidates: []driverCandidate{{Name: d, State: candidateSelected}},
+		sd:         linkedSel(&Config{Runtime: RuntimeConfig{Driver: d}})}
 }
 
 // testCaps is the capabilities of the driver named d, as linkedSel finds it.

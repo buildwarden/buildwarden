@@ -169,7 +169,7 @@ func prepareDriverFlags(args []string) {
 		if st.selectDriver() != nil {
 			return
 		}
-		words, _ = scanWords(args, func(name string) (bool, bool) {
+		words, unknown = scanWords(args, func(name string) (bool, bool) {
 			if known, value := wardenFlagArity(name); known {
 				return known, value
 			}
@@ -182,9 +182,13 @@ func prepareDriverFlags(args []string) {
 		})
 	}
 	st.command = contractCommand(words)
-	if st.command != "run" && !slices.Equal(words, []string{"driver", "which"}) {
+	if unknown == "" && st.command != "run" &&
+		!slices.Equal(words, []string{"driver", "which"}) {
 		// The command has no --guest: what was read as one is another flag's
-		// value, or the parse refuses it.
+		// value, or the parse refuses it. Behind a flag still unknown, such as
+		// one of build's own before "build", the command is not known: the
+		// guest is kept, since it chose the driver, and checkScan holds the
+		// parse to it.
 		st.guestValue, st.guestGiven = "", false
 	}
 	if st.command == "" {

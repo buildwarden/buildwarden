@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -133,6 +134,58 @@ func TestNamedDriverIsTheOnlyCandidate(t *testing.T) {
 		"ask for a guest it runs with --guest, or name another driver with --driver")
 }
 
+// A named driver that gives no usable describe is refused as one that does not
+// fit is: by the first of the four that does not hold, its versions after its
+// guests (DRV-5), with where it was found and the guest asked for.
+func TestNamedDriverOfAnotherContract(t *testing.T) {
+	arch := runtime.GOARCH
+	dir := inDriverDir(t, "")
+	old := putTestDriver(t, dir, "old", "vm:linux/"+arch)
+	t.Setenv("WARDEN_TEST_DESCRIBE_old", "contract-9")
+	bad := putTestDriver(t, dir, "bad", "vm:linux/"+arch)
+	t.Setenv("WARDEN_TEST_DESCRIBE_bad", "wrong-name")
+	const versions = "speaks driver contract 9, and warden speaks 1"
+	notRun := "runs vm:linux/" + arch + ", not vm:plan9/" + arch
+	for _, tc := range []struct {
+		name, guest        string
+		path, wantGuest    string
+		wantSource, reason string // reason is a part of it
+	}{
+		{"old", "", old, "vm:linux/" + arch, "the driver's first", versions},
+		{"old", "plan9", old, "vm:plan9/" + arch, "--guest", notRun},
+		{"bad", "plan9", bad, "vm:plan9/" + arch, "--guest", "name: the driver reports"},
+		{"gone", "plan9", "", "vm:plan9/" + arch, "--guest", "gone"},
+		{"gone", "", "", "", "", "gone"},
+	} {
+		args := []string{"driver", "which", "--json", "--driver", tc.name}
+		if tc.guest != "" {
+			args = append(args, "--guest", tc.guest)
+		}
+		out, err := runWarden(t, args...)
+		if err == nil {
+			t.Errorf("%q: no error", args)
+		}
+		var got choiceJSON
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("%q: %v\n%s", args, err, out)
+		}
+		k := got.Candidates[0]
+		if got.Driver != nil || got.Guest != tc.wantGuest || got.GuestSource != tc.wantSource ||
+			k.Path != tc.path || (k.Found == foundPATH) != (tc.path != "") ||
+			k.State != candidatePassedOver || !strings.Contains(k.Reason, tc.reason) {
+			t.Errorf("%q printed\n%swant %+v", args, out, tc)
+		}
+	}
+	for _, command := range []string{"build", "shell"} {
+		_, err := runWarden(t, command, "--driver", "old")
+		wantFixable(t, err, `driver "old": `+versions,
+			"update the driver, or warden, so they share a contract version")
+		_, err = runWarden(t, command, "--driver", "old", "--guest", "plan9")
+		wantFixable(t, err, `driver "old": `+notRun,
+			"ask for a guest it runs with --guest, or name another driver with --driver")
+	}
+}
+
 // A build of a named driver asks for what it needs, and doctor and clean of
 // it do not: doctor is what explains a missing program, and clean has to work
 // once one is removed.
@@ -229,6 +282,29 @@ func TestGuestScanAndParseAgree(t *testing.T) {
 	_, err = runWarden(t, "build", "--driver", "container", "--output", "--guest",
 		"container:linux")
 	wantFixable(t, err, "--guest was not read as warden's --guest", "write --guest=<value>")
+	// Behind a flag of the command's own the scan does not find the command,
+	// and the parse does: the guest is still the one that chose the driver.
+	arch := runtime.GOARCH
+	useTestDriver(t)
+	t.Setenv("PATH", t.TempDir())
+	putTestDriver(t, os.Getenv("PATH"), "one", "vm:plan9/"+arch+",vm:linux/"+arch)
+	t.Setenv(envDriverPrefer, "one")
+	empty := t.TempDir()
+	for _, args := range [][]string{
+		{"--guest=linux", "--driver", "one", "build", empty},
+		{"--guest", "linux", "build", empty},
+		{"--output", "o", "build", "--guest", "linux", empty},
+		{"driver", "--guest", "linux", "which"},
+	} {
+		stderr := captureLog(t)
+		out, err := runWarden(t, args...)
+		if err != nil && !strings.HasPrefix(err.Error(), "nothing to build in ") {
+			t.Errorf("%q: %v, want it past the selection", args, err)
+		}
+		if !strings.Contains(stderr.String()+out, "driver: one for vm:linux/"+arch) {
+			t.Errorf("%q did not select by --guest:\n%s%s", args, stderr, out)
+		}
+	}
 	prepareDriverFlags([]string{"clean", "--driver", "container", "--guest", "windows"})
 	if driverFlags.guestGiven {
 		t.Error("clean was given a guest")

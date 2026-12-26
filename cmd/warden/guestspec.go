@@ -23,6 +23,12 @@ func (g guestSpec) String() string { return g.kind + ":" + g.os + "/" + g.arch }
 // may be left out.
 var guestForm = regexp.MustCompile(`^(?:(vm|container):)?([a-z0-9]+)(?:/([a-z0-9]+))?$`)
 
+// statedGuestForm is the form a driver states a guest in, every part given.
+var statedGuestForm = regexp.MustCompile(`^(vm|container):[a-z0-9]+/[a-z0-9]+$`)
+
+// guestSystemForm is the form of a guest's system.
+var guestSystemForm = regexp.MustCompile(`^[a-z0-9]+$`)
+
 // parseGuest reads the guest spec s, which place set (a flag, a variable or a
 // config key): with no kind it is a vm, with no architecture arch, the
 // host's. A system no driver runs is not refused here: selection says what
