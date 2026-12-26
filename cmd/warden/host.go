@@ -88,7 +88,7 @@ or agent gate.`,
 			return err
 		}
 		drv := sd.name()
-		if flagBuildLink != "" && !sd.caps().VM {
+		if flagBuildLink != "" && !sd.caps().vm() {
 			return driver.Fixable("", "--build-link requires a VM driver "+
 				"(--driver qemu, vz, hyperv or firecracker)")
 		}
@@ -96,7 +96,7 @@ or agent gate.`,
 		if err != nil {
 			return err
 		}
-		if sd.caps().VM {
+		if sd.caps().vm() {
 			if err := doctorUpstreamAllow(out, cfg); err != nil {
 				return err
 			}
@@ -349,7 +349,7 @@ func hostRequest(cfg *Config, sd *selectedDriver, command string) (map[string]an
 	req := withConfig(map[string]any{"contract": sd.bin.contract,
 		"args":    driverFlags.argsFor(command),
 		"verbose": cfg.Output.Verbose}, absConfigFile(cfg))
-	if sd.caps().VM {
+	if sd.caps().vm() {
 		link, source, err := resolveBuildLink(cfg)
 		if err != nil {
 			return nil, err

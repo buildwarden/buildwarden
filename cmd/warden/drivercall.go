@@ -80,19 +80,18 @@ type describedExt struct {
 
 // description is a driver's describe, as warden reads it.
 type description struct {
-	Contract     []int  `json:"contract"`
-	Name         string `json:"name"`
-	Version      string `json:"version"`
-	Vendor       string `json:"vendor"`
-	BugURL       string `json:"bug_url"`
+	SpecVersion  []int    `json:"spec_version"`
+	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	Vendor       string   `json:"vendor"`
+	BugURL       string   `json:"bug_url"`
+	Guests       []string `json:"guests"`
 	Commands     []string
 	Capabilities struct {
-		VM             bool     `json:"vm"`
 		Shell          bool     `json:"shell"`
 		Keep           string   `json:"keep"`
 		Exited         bool     `json:"exited"`
 		Containerfile  string   `json:"containerfile"`
-		GuestOS        []string `json:"guest_os"`
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
 		ReservedRanges []string `json:"reserved_ranges"`
@@ -104,11 +103,12 @@ type description struct {
 	Extra map[string]struct{} `json:"-"`
 }
 
-// caps is the description's capabilities as the build sequence uses them.
+// caps is the description's capabilities, with its guests, as the build
+// sequence uses them.
 func (d *description) caps() capabilities {
 	c := d.Capabilities
-	return capabilities{VM: c.VM, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited,
-		Containerfile: c.Containerfile, GuestOS: c.GuestOS}
+	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited,
+		Containerfile: c.Containerfile}
 }
 
 // lists reports whether the driver implements command.
@@ -175,7 +175,7 @@ func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
 		return nil, defectOf(who, nil, "describe: "+err.Error(), tail.String())
 	}
 	v := 0
-	for _, c := range desc.Contract {
+	for _, c := range desc.SpecVersion {
 		if c == contractVersion {
 			v = c
 		}
@@ -184,7 +184,7 @@ func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
 		return nil, driver.Fixable("update the driver, or warden, so they share a "+
 			"contract version",
 			"driver %s speaks contract versions %v, and warden speaks %d", who,
-			desc.Contract, contractVersion)
+			desc.SpecVersion, contractVersion)
 	}
 	return &execDriver{found: fd, desc: desc, contract: v, after: after,
 		teardown: defaultTeardown}, nil

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -82,6 +84,7 @@ var staticChecks = []check{
 	{"declarations", []string{"DRV-1", "DRV-3", "DRV-23", "DRV-C1", "DRV-C4", "DRV-C11"},
 		(*Suite).checkDeclarations},
 	{"capabilities", []string{"DRV-37"}, (*Suite).checkCapabilities},
+	{"statement", []string{"DRV-36", "DRV-37"}, (*Suite).checkStatement},
 	{"relay shapes", []string{"DRV-71"}, (*Suite).checkRelayShapes},
 	{"relay VM keys together", []string{"DRV-72"}, (*Suite).checkRelayVMKeys},
 	{"undeclared argument", []string{"DRV-C2", "DRV-30", "DRV-68"},
@@ -369,6 +372,23 @@ func (s *Suite) checkCapabilities() (string, string) {
 	case (len(d.Capabilities.ImageOS) > 0) != s.lists("image-prepare"):
 		return "", "capabilities.image_os is present when and only when image-prepare " +
 			"is listed is not"
+	}
+	return "", ""
+}
+
+// checkStatement: what the schema, which holds the forms of the statement's
+// fields, cannot see: host is the platform the suite runs the driver on, and
+// external.instructions, when given, is a URL that names a host.
+func (s *Suite) checkStatement() (string, string) {
+	if here := runtime.GOOS + "/" + runtime.GOARCH; s.desc.Host != here {
+		return "", fmt.Sprintf("describe reports host %q; the driver ran on %s",
+			s.desc.Host, here)
+	}
+	if i := s.desc.External.Instructions; i != "" {
+		if u, err := url.Parse(i); err != nil || u.Host == "" {
+			return "", fmt.Sprintf("external.instructions %q is not a URL that names "+
+				"a host", i)
+		}
 	}
 	return "", ""
 }

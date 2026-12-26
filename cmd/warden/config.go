@@ -552,7 +552,7 @@ func discoverDockerfile(dir string) (string, error) {
 }
 
 // resolveBuildInput resolves the build context and (optional) Dockerfile for
-// any driver. A driver without capabilities.vm always builds a Dockerfile. VM drivers
+// any driver. A driver with no vm: guest always builds a Dockerfile. VM drivers
 // build whichever the context provides, with the precedence the drivers apply
 // (driver.StageBuildScript): --script, then a Dockerfile (Linux guests), then
 // build.sh / build.ps1 in the context. A path may name the context directory

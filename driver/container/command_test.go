@@ -216,7 +216,8 @@ func TestDescribe(t *testing.T) {
 	}
 	want := []string{"run", "reap", "doctor", "clean", "attach"}
 	if strings.Join(d.Commands, " ") != strings.Join(want, " ") || !d.Capabilities.Shell ||
-		d.Capabilities.VM || d.Name != "container" {
+		d.Name != "container" || len(d.Guests) != 1 ||
+		d.Guests[0] != "container:linux/"+runtime.GOARCH {
 		t.Errorf("describe %+v", d)
 	}
 }

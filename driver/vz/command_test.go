@@ -27,8 +27,8 @@ func TestCommandDescribes(t *testing.T) {
 	}
 	c := d.Capabilities
 	if d.Name != "vz" || d.Vendor != "buildwarden" || d.Version != Version ||
-		d.BugURL != BugURL || !c.VM || c.Shell || c.Keep != "stopped" || c.Exited ||
-		c.Containerfile != "ignore" || !slices.Equal(c.GuestOS, []string{"darwin"}) ||
+		d.BugURL != BugURL || c.Shell || c.Keep != "stopped" || c.Exited ||
+		c.Containerfile != "ignore" || !slices.Equal(d.Guests, []string{"vm:darwin/arm64"}) ||
 		!slices.Equal(c.ImageOS, []string{"macos"}) || c.DefaultImageOS != "macos" ||
 		len(c.RelayShapes) != 0 {
 		t.Errorf("describe reports %+v", d)

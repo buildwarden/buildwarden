@@ -13,6 +13,8 @@ package driverconformance
 import (
 	_ "embed"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // schemaJSON is v1.schema.json, a copy of specs/driver-contract's, which a
@@ -88,15 +90,18 @@ type describeKey struct {
 
 // description is the part of describe the suite reads.
 type description struct {
-	Contract     []int    `json:"contract"`
-	Name         string   `json:"name"`
+	SpecVersion []int    `json:"spec_version"`
+	Name        string   `json:"name"`
+	Host        string   `json:"host"`
+	Guests      []string `json:"guests"`
+	External    struct {
+		Instructions string `json:"instructions"`
+	} `json:"external"`
 	Commands     []string `json:"commands"`
 	Capabilities struct {
-		VM             bool     `json:"vm"`
 		Shell          bool     `json:"shell"`
 		Keep           string   `json:"keep"`
 		Exited         bool     `json:"exited"`
-		GuestOS        []string `json:"guest_os"`
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
 		RelayShapes    []string `json:"relay_shapes"`
@@ -111,4 +116,27 @@ type description struct {
 	Ext  []struct {
 		Path []string `json:"path"`
 	} `json:"ext"`
+}
+
+// guestOS are the systems of the driver's guests, each once and in the
+// guests' order: the values its start's guest_os takes, the first the
+// default.
+func (d *description) guestOS() []string {
+	var out []string
+	for _, g := range d.Guests {
+		_, platform, _ := strings.Cut(g, ":")
+		system, _, _ := strings.Cut(platform, "/")
+		if !slices.Contains(out, system) {
+			out = append(out, system)
+		}
+	}
+	return out
+}
+
+// vm reports whether the driver is a VM driver: it has a vm: guest, and so
+// takes start.vm.
+func (d *description) vm() bool {
+	return slices.ContainsFunc(d.Guests, func(g string) bool {
+		return strings.HasPrefix(g, "vm:")
+	})
 }

@@ -726,13 +726,25 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ def, doc string }{
-		{"describe", `{"contract": [1], "name": "x", "version": "1", "commands": ["run"],
-		  "capabilities": {"vm": false, "shell": false, "keep": "none", "exited": false,
-		  "containerfile": "translate", "guest_os": ["linux"]}}`},
-		{"describe", `{"contract": [1], "name": "Bad-Name", "version": "1",
-		  "commands": ["run", "reap"], "capabilities": {"vm": false, "shell": false,
-		  "keep": "none", "exited": false, "containerfile": "translate",
-		  "guest_os": ["linux"]}}`},
+		{"describe", describeWith(`["run", "reap"]`, `["run"]`)},
+		{"describe", describeWith(`"name": "x"`, `"name": "Bad-Name"`)},
+		// The statement's fields: each required one missing (contract is
+		// spec_version's old name), and each of another form.
+		{"describe", describeWith(`"spec_version"`, `"contract"`)},
+		{"describe", describeWith(`"host": "linux/amd64",`, ``)},
+		{"describe", describeWith(`"guests": ["vm:linux/amd64"],`, ``)},
+		{"describe", describeWith(`"spec_version": [1]`, `"spec_version": []`)},
+		{"describe", describeWith(`"spec_version": [1]`, `"spec_version": [1, 1]`)},
+		{"describe", describeWith(`"host": "linux/amd64"`, `"host": "linux"`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`, `[]`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`, `["linux/amd64"]`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`, `["vm:linux"]`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`,
+			`["vm:linux/amd64", "vm:linux/amd64"]`)},
+		{"describe", describeWith(`["finch"]`, `["/usr/bin/finch"]`)},
+		{"describe", describeWith(`["finch"]`, `["finch", "finch"]`)},
+		{"describe", describeWith(`["Svc"]`, `["A Service"]`)},
+		{"describe", describeWith(`https://example.com`, `http://example.com`)},
 		{"describe-flag", `{"name": "x", "value": true, "commands": ["image-list"],
 		  "usage": "u"}`},
 		{"describe-key", `{"key": "vm.network", "type": "string", "commands": ["run"],
@@ -775,6 +787,20 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 	}
 }
 
+// describeWith is a valid describe with old replaced by with.
+func describeWith(old, with string) string {
+	const valid = `{"spec_version": [1], "name": "x", "version": "1",
+	  "host": "linux/amd64", "guests": ["vm:linux/amd64"],
+	  "external": {"executables": ["finch"], "services": ["Svc"],
+	    "instructions": "https://example.com/get"},
+	  "commands": ["run", "reap"], "capabilities": {"shell": false, "keep": "none",
+	  "exited": false, "containerfile": "translate"}}`
+	if !strings.Contains(valid, old) {
+		panic("the valid describe has no " + old)
+	}
+	return strings.Replace(valid, old, with, 1)
+}
+
 // hexToken is a claim token of the form DRV-85 gives.
 const hexToken = "9f2c4e7a1b3d5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8"
 
@@ -786,23 +812,28 @@ func startWithToken(id, token string) string {
 	  "build_script": "/s", "diagnostics_dir": "/o", "state_file": "/f"}`, id, token)
 }
 
-// The start the refusals above alter is valid as it is, so each is refused
-// for its build ID or its claim token alone.
-func TestDriverContractSchemaAcceptsStart(t *testing.T) {
+// The start and the describe the refusals above alter are valid as they are,
+// so each is refused for what was altered alone.
+func TestDriverContractSchemaAccepts(t *testing.T) {
 	c, id, err := driverContractCompiler(repo())
 	if err != nil {
 		t.Fatal(err)
 	}
-	sch, err := c.Compile(id + "#/$defs/start")
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := jsonschema.UnmarshalJSON(strings.NewReader(startWithToken("k3v9x2ab", hexToken)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sch.Validate(v); err != nil {
-		t.Errorf("start refused: %v", err)
+	for def, doc := range map[string]string{
+		"start":    startWithToken("k3v9x2ab", hexToken),
+		"describe": describeWith("", ""),
+	} {
+		sch, err := c.Compile(id + "#/$defs/" + def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := jsonschema.UnmarshalJSON(strings.NewReader(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sch.Validate(v); err != nil {
+			t.Errorf("%s refused: %v", def, err)
+		}
 	}
 }
 

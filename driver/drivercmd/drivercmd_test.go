@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -66,9 +67,10 @@ func kitDriver(t *testing.T) *Driver {
 	return &Driver{
 		Describe: Describe{Name: "kit", Version: "1.2.3", Vendor: "test",
 			BugURL: "https://example.invalid/bugs",
+			Guests: []string{"container:linux/arm64"},
 			Capabilities: Capabilities{Shell: true, Keep: "none", Exited: true,
-				Containerfile: "translate", GuestOS: []string{"linux"},
-				ImageOS: []string{"linux"}, DefaultImageOS: "linux"},
+				Containerfile: "translate", ImageOS: []string{"linux"},
+				DefaultImageOS: "linux"},
 			Settings: []Setting{
 				{Name: "greeting", Type: String, Flag: "greeting",
 					Key:      "driver.kit.greeting",
@@ -298,8 +300,8 @@ func contractSchema(t *testing.T, def string) *jsonschema.Schema {
 func TestDescribeMatchesSchema(t *testing.T) {
 	sch := contractSchema(t, "describe")
 	minimal := &Driver{Describe: Describe{Name: "min", Version: "0",
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore"}},
 		Run: func(context.Context, *driver.Start, driver.Host) ([]string,
 			error) {
 			return nil, nil
@@ -387,6 +389,87 @@ func TestDescribeRefuses(t *testing.T) {
 			if code := runMain(d, []string{CmdDescribe}, nil, nil, &out,
 				io.Discard); code == 0 {
 				t.Errorf("describe exit 0: %s", out.String())
+			}
+		})
+	}
+}
+
+// DRV-36, DRV-37: describe reports the contract versions the kit speaks, the
+// platform this binary is built for, and the driver's guests and external as
+// it gives them, with no external for a driver that gives none.
+func TestDescribeStatement(t *testing.T) {
+	d := kitDriver(t)
+	for want, external := range map[string]*External{
+		`[1] "` + runtime.GOOS + "/" + runtime.GOARCH +
+			`" ["container:linux/arm64"] {"executables":["finch"],` +
+			`"services":["WardenHyperV"],"instructions":"https://example.com/get"}`: {
+			Executables: []string{"finch"}, Services: []string{"WardenHyperV"},
+			Instructions: "https://example.com/get"},
+		`[1] "` + runtime.GOOS + "/" + runtime.GOARCH +
+			`" ["container:linux/arm64"] `: nil,
+	} {
+		d.Describe.External = external
+		var out bytes.Buffer
+		if code := runMain(d, []string{CmdDescribe}, nil, nil, &out, io.Discard); code != 0 {
+			t.Fatalf("describe exit %d", code)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		// As strings: how fmt prints an absent raw message differs between Go
+		// releases.
+		s := strings.Join([]string{string(got["spec_version"]), string(got["host"]),
+			string(got["guests"]), string(got["external"])}, " ")
+		if s != want {
+			t.Errorf("describe states %s\nwant %s", s, want)
+		}
+	}
+}
+
+// The kit refuses to describe a driver whose statement is not of the form
+// the contract gives, naming the field and the value.
+func TestDescribeRefusesStatement(t *testing.T) {
+	many := make([]string, maxStated+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("p%d", i)
+	}
+	guest := []string{"vm:linux/arm64"}
+	for name, tc := range map[string]struct {
+		guests   []string
+		external *External
+		want     string
+	}{
+		"no guest": {nil, nil, "guests is empty"},
+		"a guest twice": {[]string{"vm:linux/arm64", "vm:linux/arm64"}, nil,
+			`guests: "vm:linux/arm64" is given twice`},
+		"a guest with no kind": {[]string{"linux/arm64"}, nil, `guests: "linux/arm64" is not`},
+		"a guest with no architecture": {[]string{"vm:linux"}, nil,
+			`guests: "vm:linux" is not`},
+		"a guest of another kind": {[]string{"jail:freebsd/arm64"}, nil,
+			`guests: "jail:freebsd/arm64" is not`},
+		"a program's path": {guest, &External{Executables: []string{"/usr/bin/qemu-img"}},
+			`external.executables: "/usr/bin/qemu-img" is not`},
+		"a program twice": {guest, &External{Executables: []string{"finch", "finch"}},
+			`external.executables: "finch" is given twice`},
+		"a service with a space": {guest, &External{Services: []string{"Warden HyperV"}},
+			`external.services: "Warden HyperV" is not`},
+		"too many programs": {guest, &External{Executables: many},
+			"external.executables has 65 values"},
+		"an http URL": {guest, &External{Instructions: "http://example.com/get"},
+			`external.instructions: "http://example.com/get" is not`},
+		"a URL with no host": {guest, &External{Instructions: "https:///get"},
+			`external.instructions: "https:///get" is not`},
+		"a URL too long": {guest, &External{
+			Instructions: "https://example.com/" + strings.Repeat("a", maxInstructions)},
+			"external.instructions has 2068 bytes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := kitDriver(t)
+			d.Describe.Guests, d.Describe.External = tc.guests, tc.external
+			if _, err := d.Description(); err == nil ||
+				!strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Description() = %v, want an error with %q", err, tc.want)
 			}
 		})
 	}
@@ -548,8 +631,8 @@ func TestRunProbe(t *testing.T) {
 // stdout it inherits, during run.
 func strayDriver() *Driver {
 	return &Driver{Describe: Describe{Name: "stray", Version: "0",
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore"}},
 		Run: func(ctx context.Context, _ *driver.Start, host driver.Host) ([]string,
 			error) {
 			fmt.Println("stray line")
@@ -591,8 +674,8 @@ func TestRunRedirectsStdout(t *testing.T) {
 // done in the file DRIVERCMD_TEST_MARK names.
 func teardownDriver() *Driver {
 	return &Driver{Describe: Describe{Name: "teardown", Version: "0",
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore"}},
 		Run: func(ctx context.Context, _ *driver.Start, host driver.Host) ([]string,
 			error) {
 			_ = host.ClaimRelay(ctx, driver.RelayStarted{GuestOS: "linux",
@@ -674,8 +757,8 @@ func TestStateFile(t *testing.T) {
 // five common keys and offers a further check of its own.
 func relayDriver() *Driver {
 	return &Driver{Describe: Describe{Name: "rel", Version: "0",
+		Guests: []string{"vm:linux/arm64"},
 		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS:     []string{"linux"},
 			RelayShapes: []string{"conformance-shape/v1", "binary:linux/native"}},
 		RelayChecks: []string{"cosign"},
 		Settings: []Setting{

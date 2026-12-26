@@ -247,15 +247,64 @@
         "usage"
       ]
     },
+    "external-names": {
+      "description": "Names of programs or services, each once and never a path.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"
+      }
+    },
     "describe": {
       "description": "What describe prints.",
       "type": "object",
       "properties": {
-        "contract": {
+        "spec_version": {
+          "description": "The versions of this contract the driver speaks.",
           "type": "array",
           "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/contract-version"
+          }
+        },
+        "host": {
+          "description": "The one host platform the driver's file is built for, <os>/<arch>.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+/[a-z0-9]+$"
+        },
+        "guests": {
+          "description": "The guests the driver runs on that host, <kind>:<os>/<arch>; the first is its default.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(vm|container):[a-z0-9]+/[a-z0-9]+$"
+          }
+        },
+        "external": {
+          "description": "What must be on the host that nothing installs for the driver. Absent is nothing.",
+          "type": "object",
+          "properties": {
+            "executables": {
+              "description": "Program names, each found on the host's PATH.",
+              "$ref": "#/$defs/external-names"
+            },
+            "services": {
+              "description": "Windows service names, each registered on the host.",
+              "$ref": "#/$defs/external-names"
+            },
+            "instructions": {
+              "description": "The URL of a page that says how to get them.",
+              "type": "string",
+              "pattern": "^https://",
+              "maxLength": 2048
+            }
           }
         },
         "name": {
@@ -303,9 +352,6 @@
         "capabilities": {
           "type": "object",
           "properties": {
-            "vm": {
-              "type": "boolean"
-            },
             "shell": {
               "type": "boolean"
             },
@@ -324,14 +370,6 @@
                 "translate",
                 "ignore"
               ]
-            },
-            "guest_os": {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
             },
             "image_os": {
               "type": "array",
@@ -361,12 +399,10 @@
             }
           },
           "required": [
-            "vm",
             "shell",
             "keep",
             "exited",
-            "containerfile",
-            "guest_os"
+            "containerfile"
           ]
         },
         "flags": {
@@ -412,9 +448,11 @@
         }
       },
       "required": [
-        "contract",
+        "spec_version",
         "name",
         "version",
+        "host",
+        "guests",
         "commands",
         "capabilities"
       ]

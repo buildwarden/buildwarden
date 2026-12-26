@@ -47,9 +47,9 @@ func goroutineDriver(main string) *drivercmd.Driver {
 	return &drivercmd.Driver{
 		Describe: drivercmd.Describe{Name: "goroutine", Version: "1.2.3", Vendor: "test",
 			BugURL: "https://example.invalid/bugs",
+			Guests: []string{"vm:linux/arm64"},
 			Capabilities: drivercmd.Capabilities{Keep: "none", Containerfile: "ignore",
-				GuestOS: []string{"linux"}, ImageOS: []string{"linux"},
-				DefaultImageOS: "linux"}},
+				ImageOS: []string{"linux"}, DefaultImageOS: "linux"}},
 		Preflight: func(context.Context, *driver.Start) error {
 			record("preflight")
 			return nil

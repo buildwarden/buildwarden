@@ -21,8 +21,15 @@ const (
 	faultAcceptCase        = "accept-another-case"
 	faultAcceptRelayValue  = "accept-any-relay-value"
 	// faultOneVMKey lists relay_memory_mb without relay_cpus.
-	faultOneVMKey        = "one-relay-vm-key"
-	faultUnknownOSShape  = "unknown-os-relay-shape"
+	faultOneVMKey       = "one-relay-vm-key"
+	faultUnknownOSShape = "unknown-os-relay-shape"
+	// The four faults of the statement: a guest with no architecture, a
+	// program given as a path, the platform of another build, and a URL that
+	// names no host.
+	faultPartGuest       = "guest-not-in-full"
+	faultExternalPath    = "external-path"
+	faultAnotherHost     = "another-host"
+	faultNoURLHost       = "instructions-without-host"
 	faultNoTeardown      = "no-teardown"
 	faultIgnoreEOF       = "ignore-end-of-input"
 	faultDieClosedStderr = "die-on-closed-stderr"

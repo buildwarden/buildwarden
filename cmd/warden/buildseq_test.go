@@ -182,7 +182,7 @@ func newSequenceTest(run fakeRun, timeout time.Duration) *sequenceTest {
 		signals: make(chan os.Signal, 1), signalsStopped: make(chan struct{}),
 		out: make(chan buildOutcome, 1)}
 	d := &linkedDriver{Commands: []string{"run"},
-		Capabilities: capabilities{GuestOS: []string{"linux"}},
+		Capabilities: capabilities{Guests: []string{"container:linux/amd64"}},
 		Run: func(_ context.Context, _ *Config, _ *driver.BuildRequest,
 			start *driver.Start, h driver.Host) ([]string, error) {
 			return run(tr, start, h)
@@ -600,9 +600,9 @@ func TestNewStart(t *testing.T) {
 		vm.DiagnosticsDir == "" || vm.ClaimToken != "tok" || vm.StateFile != "/s" {
 		t.Errorf("qemu's start %+v", vm)
 	}
-	ctr := newStart(cfg, req, capabilities{Shell: true, Keep: keepNone, Exited: true,
-		Containerfile: containerfileTranslate, GuestOS: []string{"linux"}}, "k3v9x2ab",
-		"tok", "/s")
+	ctr := newStart(cfg, req, capabilities{Guests: []string{"container:linux/amd64"},
+		Shell: true, Keep: keepNone, Exited: true,
+		Containerfile: containerfileTranslate}, "k3v9x2ab", "tok", "/s")
 	if ctr.VM != nil || ctr.Keep {
 		t.Errorf("the container driver's start %+v carries the VM settings or keep", ctr)
 	}
