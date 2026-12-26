@@ -191,9 +191,9 @@ verbose = false            # Verbose output (shows container runtime commands)
 [driver]                   # Common keys, for every driver that honours them
 image_refresh_after = "7d" # qemu, hyperv: re-prepare the base in the background at this age
 image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation grace left
-# The relay's keys: the container and hyperv drivers from their own
-# repositories read them, and no bundled driver yet (see The relay's
-# release). Each is unset here; the values are examples.
+# The relay's keys: the drivers from their own repositories read them, and no
+# bundled driver does (see The relay's release). Each is unset here; the values
+# are examples.
 # relay_shapes = ["binary:linux/native"]
                            # the relay's shapes and binary entries, in order, each
                            #   one the driver can run (unset: the driver's default)
@@ -203,7 +203,7 @@ image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation gr
 # relay_verify = "manifest" # what is checked of it: none, manifest, or sha256:<hex>
                            #   (unset: none)
 # The size of the VM a driver runs its relay in (see The relay VM's size): the
-# hyperv driver from its own repository reads these two; no bundled driver
+# VM drivers from their own repositories read these two; no bundled driver
 # does, nor does the container driver.
 # relay_memory_mb = 1024   # its memory in MiB (unset: what the relay's release states)
 # relay_cpus = 2           # its CPUs (unset: 4, or half this host's, rounded up,
@@ -245,8 +245,8 @@ can hold the settings of several drivers.
   below), and `relay_memory_mb` and `relay_cpus` (The relay VM's size, below).
   A driver reads the ones it honours (qemu and hyperv honour the two ages; the
   container driver from its own repository honours the relay's first three, and
-  the hyperv driver from its own all five; no bundled driver honours any of the
-  relay's yet) and ignores the rest.
+  the VM drivers from theirs all five; no bundled driver honours any of the
+  relay's) and ignores the rest.
 - `[driver.<name>]` holds the keys of the driver `<name>` and its overrides
   of the common keys. It is read before `[driver]`: with `[driver]
   image_refresh_after = "3d"` and `[driver.hyperv] image_refresh_after =
@@ -265,16 +265,23 @@ from its own repository,
 [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
 reads them; [its guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay)
 has its default source, its one entry, and its `relay_image`, which is not
-set together with any of the three. So does the hyperv driver from
-[buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv),
-whose guide has its default source and its one entry, `hyperv-vm/v1`
-([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)). The
-bundled copies of both never read them: the container driver's keeps its own
-`relay_image` ([Relay Image](#relay-image)), and the hyperv driver's its relay
-boot disk. No other bundled driver reads them yet: each will
-from the item that moves it to the new relay (M6 of the componentization
-program), and until then the VM drivers' bundled relay files stay as they
-are.
+set together with any of the three. So do the VM drivers from their own
+repositories, each of whose guides has its default source and its one entry:
+
+- qemu, from [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu):
+  `linux-vm/v1` ([The relay](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay));
+- vz, from [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz):
+  `linux-vm/v1` ([The relay](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay));
+- hyperv, from [buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv):
+  `hyperv-vm/v1`, a disk, which is all that Hyper-V boots
+  ([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay));
+- firecracker, from [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker):
+  `linux-vm/v1` ([The relay](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
+
+The bundled copies of the five never read them. The container driver's keeps its
+own `relay_image` ([Relay Image](#relay-image)), and the VM drivers' keep the
+relay of this repository: a boot disk for hyperv, an initramfs for qemu and
+firecracker, a host process for vz.
 
 - `relay_shapes` is the order in which the driver tries the relay's
   *shapes*, prebuilt environments for it such as an image, and its *binary
@@ -350,14 +357,21 @@ relay_cpus = 4
 relay_cpus = 2             # qemu's relay VM gets 2 CPUs, and 1024 MiB
 ```
 
-**The hyperv driver from its own repository reads them**, takes up to this
-host's memory and logical processors, and refuses an odd number of MiB, which
-Hyper-V does not take
-([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)).
-The bundled drivers, the copy of the hyperv driver among them, keep the fixed
-sizes they have and ignore both keys. The other VM drivers from their own repositories
-read them once they run the new relay; each one's guide says so. The
-container driver never does: its relay runs in a container.
+**The VM drivers from their own repositories read them**, each up to limits of
+its own (The relay:
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
+[hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)):
+
+- qemu and firecracker take up to 32 CPUs and this host's memory;
+- vz takes up to what Virtualization.framework allows a VM on the Mac;
+- hyperv takes up to this host's logical processors and memory, and refuses an
+  odd number of MiB, which Hyper-V does not take.
+
+The bundled drivers ignore both keys: they keep the fixed sizes they have, and
+vz's copy has no relay VM. The container driver never reads them: its relay runs
+in a container. For the drivers that do:
 
 - The two are separate: setting one leaves the other at its default.
 - A value below the least is an error that names the file and the key, and is
@@ -752,7 +766,8 @@ sent to the relay in its claim. Every VM driver sends one:
   the build link and, per driver, one on the host itself or inside its NAT
   are left out; when none is left the build is refused, naming each server
   and why, with the fix (an off-host DNS server on the host, or `[vm] dns`).
-  No public resolver stands in.
+  No public resolver stands in. (The frozen copy of the vz driver, whose relay
+  is a process on the Mac, keeps loopback and link-local servers.)
 - **Set: used exclusively.** The listed servers, in order, are the relay's
   only resolvers: the host's are not read, added or tried when the listed
   ones fail.
@@ -779,22 +794,26 @@ prints the resolvers and where they came from.
 
 ### Private addresses a build may reach (`[vm] upstream_allow`)
 
-A relay VM refuses a build's connections to private and local addresses: the
-machine it runs on, its LAN, and a cloud's metadata service. This key lists
-the exceptions, such as an internal registry or mirror:
+A relay VM from a relay release refuses a build's connections to private and
+local addresses: the machine it runs on, its LAN, and a cloud's metadata
+service. This key lists the exceptions, such as an internal registry or mirror:
 
 ```toml
 [vm]
 upstream_allow = ["10.20.0.80", "192.168.7.0/24"]
 ```
 
-**The hyperv driver's relay takes this key**, when the driver is the one from
-[its own repository](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link).
-The relay that refuses these addresses is the one in
-[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
-which each VM driver adopts in its own release. Until a driver has, and with
-every bundled copy, its relay VM refuses none of them, and a build that sets
-the key stops:
+**The relay of every VM driver from its own repository takes this key** (The
+build link: [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link),
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link),
+[hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link)).
+It is the one in
+[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay).
+The bundled copies run an older one: the relay VMs of the qemu, hyperv and
+firecracker copies linked into warden refuse none of these addresses, and the
+host relay of vz's copy refuses them with no exceptions. With any of the four, a
+build that sets the key stops:
 
 ```
 [warden] ERROR: this driver's relay does not take [vm] upstream_allow (<the relay's reply>)
@@ -814,7 +833,8 @@ the key stops:
 - **List the mirror's own address, not its network.** The network can hold
   the machine that runs the build too: qemu's `10.0.2.2`, a Mac at
   `192.168.64.1`, or Hyper-V's host at `192.168.240.1`, whose every service
-  the build could then reach.
+  the build could then reach. With firecracker an entry opens nothing on that
+  machine: the network slot's rules drop what a relay sends to it.
 - **The build link stays refused**, also inside a network you list. An entry
   inside it stops `build`, `shell` and `doctor`.
 - **The relay's own connections need no entry**: it reaches the resolvers of
@@ -856,10 +876,14 @@ waits. `-1` waits until every one has ended, however long that takes.
 **The relay that takes this key** is the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
 from the release that has this setting, `v1.0.0-dev.1`, and not the relay
-warden's bundled drivers run. The hyperv driver from
-[its own repository](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)
-runs that release by default. With a relay that does not take it, a build that
-sets the key stops before its build environment starts:
+warden's bundled drivers run. The VM drivers from their own repositories
+([qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
+[hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay))
+run that release by default; the container driver's default is an older one,
+which does not take the key. With a relay that does not, a build that sets the
+key stops before its build environment starts:
 
 ```
 [warden] ERROR: this driver's relay does not take [relay] trailing_download_timeout_seconds (<the relay's reply>)

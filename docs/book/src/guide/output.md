@@ -35,10 +35,8 @@ The container driver always builds from a Dockerfile, so its output always has
 `inputs/`; the qemu, hyperv and firecracker drivers write it for a Linux guest
 built from a Dockerfile. A `--script` or a `build.sh` / `build.ps1` from the context runs as
 given, so it is not copied. The container driver also writes `console.log`.
-The container and vz drivers, whose relay runs as a container or host process,
-also write `relay.log`, and so does the hyperv driver from
-[its own repository](https://github.com/buildwarden/buildwarden-driver-hyperv),
-whose relay is a VM.
+Every driver also writes `relay.log`, except the copies of the qemu, hyperv and
+firecracker drivers linked into warden.
 
 ## File Details
 
@@ -84,8 +82,9 @@ After them, as comments alone, come the host's certificates that were not
 sent, each with the reason, and those of `upstream_ca_certs` that
 `malformed_ca_certs` left out or that `warden` cannot read.
 A build that sent none says so, and one that warned that some could not be read
-or checked repeats the warning at the top. The relay the drivers run today can trust CA certificates of its own image as well, which
-are not in the file. The file is not signed and is not part of the ledger.
+or checked repeats the warning at the top. The relay of the bundled drivers can
+trust CA certificates of its own image as well, which are not in the file. The
+file is not signed and is not part of the ledger.
 
 ### ledger.zst
 
@@ -142,15 +141,28 @@ build printed.
 
 ### relay.log
 
-Application-level log from the relay process. Written by the container, vz
-and hyperv drivers (on vz and hyperv it is echoed to the terminal only with
-`-v`; the copy of the hyperv driver linked into warden writes none). On hyperv
-it is the relay VM's console, the lines of its boot among them, with the
-build's claim token replaced by `<claim token>`
-([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)). Contains:
-- DNS resolution events
-- Artifact storage confirmations
-- Error messages (if any)
+The relay's log. Every driver writes it, except the copies of the qemu, hyperv
+and firecracker drivers linked into warden. On all but container it is echoed to
+the terminal only with `-v`.
+
+With a VM driver from its own repository it is the console of the relay's VM: the
+lines of its boot, then the relay's own, with the build's claim token replaced by
+`<claim token>` (The relay:
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
+[hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
+On vz it lacks the kernel's first lines on most boots. With the bundled vz copy
+it is the log of the relay's host process.
+
+The log contains:
+- What the relay was given at the claim, such as its DNS resolvers
+- Each connection it makes upstream, and why one failed or was refused
+- DNS resolvers that did not answer
+- The build's completion and its exit code
+
+The older relay of the bundled drivers logs only the connections that failed, and
+also each artifact it stored.
 
 ### artifacts/
 

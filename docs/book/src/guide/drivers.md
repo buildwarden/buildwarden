@@ -44,7 +44,11 @@ its own repository,
 [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu),
 as the binary `warden-driver-firecracker` or `warden-driver-qemu`, which, put
 beside warden or on `PATH`, runs in its place
-([Firecracker Driver](#firecracker-driver), [QEMU Driver](#qemu-driver)). A
+([Firecracker Driver](#firecracker-driver), [QEMU Driver](#qemu-driver)). The
+`hyperv` driver has its own repository too,
+[buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv),
+whose `warden-driver-hyperv.exe` runs in place of the linked one the same way
+([Hyper-V Driver](#hyper-v-driver)). A
 name is looked up once per command, and the first match wins:
 
 1. `PATH`, in order;
@@ -109,7 +113,7 @@ concurrent builds on one runtime, and examples.
 
 The QEMU driver runs builds inside a full virtual machine using QEMU's
 system emulation, in the same two-VM topology as the other VM drivers: a
-relay VM (Alpine Linux) and a build VM whose sole network path passes through
+relay VM (the Linux VM of a [relay release](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay)) and a build VM whose sole network path passes through
 it. It is developed in
 [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) as the binary
 `warden-driver-qemu`, which warden runs in place of the copy linked into it;
@@ -118,7 +122,8 @@ and its [installation](https://github.com/buildwarden/buildwarden-driver-qemu/bl
 
 ### Requirements
 
-QEMU's system emulator and `qemu-img` on an arm64 host: the driver's
+QEMU's system emulator and `qemu-img` on an arm64 Mac, or on an x86-64 or
+arm64 Linux host: the driver's
 [Requirements](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#requirements).
 
 ### Installation
@@ -128,8 +133,9 @@ Installing QEMU on macOS and Linux: the driver's
 
 ### Setup
 
-The relay VM's and the build VM's boot assets (`make assets`), and the
-relay's DNS resolvers: the driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup).
+The build VM's boot assets (`make assets`), and the relay's DNS resolvers: the
+driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup). The relay is a release
+the driver downloads, chosen and sized by five keys: [The relay](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay).
 
 ### Cloud Images
 
@@ -152,12 +158,15 @@ Preparing a Windows image and its background refresh: the driver's
 
 `--driver vz` (macOS Apple Silicon only). The vz driver, `warden-driver-vz`,
 runs builds in a macOS virtual machine on Apple's Virtualization.framework,
-with the relay as a host process. It is developed in its own repository,
+with the relay in a VM of its own, the Linux VM of a
+[relay release](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay) the
+driver downloads, chosen and sized by five keys. It is developed in its own repository,
 [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz),
 and
 [its guide](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md)
 is there: its requirements, building and signing it, first-time setup of the
-macOS image, examples and its network architecture.
+macOS image, examples and its network architecture. The frozen copy in this
+repository runs the relay as a host process and reads none of the keys.
 
 ---
 
@@ -317,12 +326,15 @@ default, is not redirected.
 `--driver firecracker` (x86_64 Linux with KVM)
 
 The Firecracker driver runs each build in a Firecracker microVM, for Linux
-hosts running many builds at once. It is developed in
+hosts running many builds at once, with the relay in a second one, the Linux VM
+of a [relay release](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay) the driver
+downloads, chosen and sized by five keys. It is developed in
 [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker) as the binary
 `warden-driver-firecracker`, which warden runs in place of the copy linked
-into it; that copy is frozen. The driver's
+into it; that copy is frozen, boots a relay VM built from this repository and
+reads none of the keys. The driver's
 [guide](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md) covers its requirements, boot
-assets, setup (with a systemd unit that re-creates the slots at boot),
+assets, relay, setup (with a systemd unit that re-creates the slots at boot),
 upstream DNS, images and examples, and its
 [installation](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/installation.md) builds it.
 
@@ -353,16 +365,17 @@ step, changing `[vm] build_link` needs nothing on any driver.
 |---|---|---|
 | qemu (direct boot only) | the direct-boot initramfs | `tools/build-vm/build-initramfs.sh` |
 | firecracker | the direct-boot launcher initramfs | `tools/firecracker-vm/build-initramfs.sh` |
-| hyperv | the relay boot VHDX (it bakes the relay binary) | `tools/relay-vm/hyperv/refresh-cache.sh` |
+| hyperv (the copy linked into warden) | the relay boot VHDX (it bakes the relay binary) | `tools/relay-vm/hyperv/refresh-cache.sh` |
 | vz | the prepared macOS image's `warden-boot` | `sudo warden image prepare --driver vz` (refreshes the active image in place, no IPSW restore) |
 
-The qemu and Firecracker relay initramfs need nothing: the relay addresses
+The relay initramfs of the qemu and Firecracker copies linked into warden need
+nothing: the relay addresses
 its build interface from the claim and replaces an old init's address. Disk
 image builds on qemu and Firecracker take the link from their per-build seed,
 and Windows guests from the relay's DHCP lease, and need nothing either.
 
-Hyper-V's relay boot VHDX is stamped once more by the per-build relay seed:
-a disk stamped before it (channel 1) is refused by a build and BLOCKED in
+The relay boot VHDX of the Hyper-V copy linked into warden is stamped once more
+by the per-build relay seed: a disk stamped before it (channel 1) is refused by a build and BLOCKED in
 doctor, naming `tools/relay-vm/hyperv/refresh-cache.sh`, the same one
 rebuild; and an older warden refuses the new disk the same way.
 
@@ -426,5 +439,5 @@ build ran in a container, a QEMU or Firecracker VM, or a macOS VZ VM.
 | **Isolation** | Network namespace + iptables | Topological (separate VM) | Topological (separate VM) | Topological (separate VM) | Topological (microVM, per-slot bridge) |
 | **Performance** | Native speed | Near-native (HVF/KVM) | Near-native (Hypervisor.framework) | Near-native (Hyper-V) | Near-native (KVM), fast boot |
 | **Build OS** | Linux (container image) | Linux or Windows | macOS | Windows or Linux | Linux |
-| **Setup effort** | Minimal | Moderate (relay VM assets) | Moderate (image prepare) | Moderate (host setup + image prepare) | Moderate (boot assets + root setup each boot) |
+| **Setup effort** | Minimal | Moderate (build VM assets) | Moderate (image prepare) | Moderate (host setup + image prepare) | Moderate (boot assets + root setup each boot) |
 | **Best for** | Linux builds, CI/CD | Linux/Windows builds needing stronger isolation | macOS-native builds (Xcode, Swift) | Windows-native builds | Many concurrent Linux builds on one host |

@@ -30,12 +30,9 @@ The relay will MITM the TLS connection to your internal registry and record all 
 ## Internal Hosts on Private Addresses
 
 An internal registry, module proxy or mirror usually has a private address.
-With a VM driver whose relay refuses those, which each has once it adopts
-the relay of
+With a VM driver whose relay refuses those, the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay)
-(the hyperv driver from
-[its own repository](https://github.com/buildwarden/buildwarden-driver-hyperv)
-has),
+(every VM driver from its own repository; not the copies bundled with warden),
 list the host's address, or the build gets `502 upstream unreachable`:
 
 ```toml
@@ -44,9 +41,10 @@ upstream_allow = ["10.20.0.80"]
 ```
 
 List the mirror's own address and not its network, which can hold the machine
-that runs the build too. Until a driver has that relay, its builds reach
-private addresses without the key and stop when it is set. The container
-driver ignores it. The details are in
+that runs the build too. The qemu, hyperv and firecracker copies linked into
+warden reach private addresses without the key, the bundled vz copy reaches none,
+and a build with any of the four stops when it is set. The container driver
+ignores it. The details are in
 [Configuration](./configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow).
 
 ## TLS Inspection
