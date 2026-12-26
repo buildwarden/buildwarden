@@ -70,7 +70,8 @@ var imagePrepareCmd = &cobra.Command{
 	Short: "Acquire, verify and ready a build-guest base image",
 	Long: `Acquire, verify and ready a build-guest base image for a VM driver.
 
-The driver comes from --driver (or warden.toml); --os defaults per driver
+The driver comes from --driver, WARDEN_DRIVER or warden.toml, else it is the
+one a build would use; --os defaults per driver
 (vz: macos, qemu and firecracker: linux, hyperv: windows). [source] (or --source) is a local
 path or URL:
 
@@ -166,10 +167,12 @@ func runImagePrepare(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	sd, err := selectDriver(cfg)
+	c, err := selectDriver(cfg)
 	if err != nil {
 		return err
 	}
+	c.reportUnnamed(cfg.Output.Verbose, log.Info)
+	sd := c.sd
 	if sd.bin != nil {
 		return prepareBinary(cfg, sd, args)
 	}

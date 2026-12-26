@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/drivercmd"
 )
 
 // DRV-36, DRV-38, DRV-C1, DRV-C4, DRV-C11: each linked driver's describe,
@@ -33,11 +35,11 @@ func TestLinkedDescriptions(t *testing.T) {
 
 // DRV-84: the kit refuses a guest the driver does not list before it calls
 // the driver. Each linked row lists every value warden can send it: a probe
-// through callLinkedRun with no guest asked for, and with each value the
-// row lists, reaches the driver's preflight.
+// through callLinkedRun with each system the row's guests have reaches the
+// driver's preflight. A build always asks for one: the selected guest's.
 func TestLinkedGuestsPassTheKit(t *testing.T) {
 	for name, row := range linkedDrivers {
-		for _, guest := range append([]string{""}, row.Capabilities.guestOS()...) {
+		for _, guest := range drivercmd.GuestSystems(row.Capabilities.Guests) {
 			t.Run(name+" "+guest, func(t *testing.T) {
 				inConfigFiles(t, "")
 				reached := false
@@ -59,45 +61,61 @@ func TestLinkedGuestsPassTheKit(t *testing.T) {
 	}
 }
 
-// warden checks --guest-os by one rule for every driver, its list: vz takes
-// darwin alone, and a value off a driver's list is refused by name with the
-// list.
-func TestValidateGuestOS(t *testing.T) {
+// warden checks the guest of a named driver by one rule for every driver, the
+// guests it states: vz takes darwin alone, and one off a driver's list is
+// refused by name with the list, its fix a guest it runs or another driver.
+func TestNamedGuests(t *testing.T) {
+	arch := runtime.GOARCH
+	vz := linkedSel(&Config{Runtime: RuntimeConfig{Driver: "vz"}}).statement().guests[0]
+	vzArch := platformArch(vz)
 	for _, tc := range []struct {
 		driver, guest, want string // want is "" when the guest is accepted
 	}{
 		{"vz", "", ""},
-		{"vz", "darwin", ""},
-		{"vz", "linux", `invalid --guest-os "linux" (driver "vz" takes darwin)`},
-		{"vz", "windows", `invalid --guest-os "windows" (driver "vz" takes darwin)`},
-		{"container", "linux", ""},
-		{"container", "windows",
-			`invalid --guest-os "windows" (driver "container" takes linux)`},
+		{"vz", "darwin/" + vzArch, ""},
+		{"vz", "linux/arm64", "runs " + vz + ", not vm:linux/arm64"},
+		{"vz", "windows/arm64", "runs " + vz + ", not vm:windows/arm64"},
+		{"container", "", ""},
+		{"container", "container:linux", ""},
+		// A guest with no kind is a VM, which the container driver does not run.
+		{"container", "linux", "runs container:linux/" + arch + ", not vm:linux/" + arch},
+		{"container", "container:windows",
+			"runs container:linux/" + arch + ", not container:windows/" + arch},
 		{"qemu", "windows", ""},
-		{"qemu", "plan9", `invalid --guest-os "plan9" (driver "qemu" takes linux, windows)`},
+		{"qemu", "plan9", "runs vm:linux/" + arch + ", vm:windows/" + arch +
+			", not vm:plan9/" + arch},
+		{"hyperv", "", ""},
 		{"hyperv", "windows", ""},
-		{"hyperv", "darwin",
-			`invalid --guest-os "darwin" (driver "hyperv" takes linux, windows)`},
-		{"firecracker", "linux", ""},
-		{"firecracker", "windows",
-			`invalid --guest-os "windows" (driver "firecracker" takes linux)`},
+		{"hyperv", "linux", "runs vm:windows/amd64, not vm:linux/amd64"},
+		{"hyperv", "darwin", "runs vm:windows/amd64, not vm:darwin/amd64"},
+		{"firecracker", "linux/" + arch, ""},
+		{"firecracker", "windows/" + arch,
+			"runs vm:linux/" + arch + ", not vm:windows/" + arch},
 	} {
 		t.Run(tc.driver+" "+tc.guest, func(t *testing.T) {
-			err := validateGuestOS(tc.guest, tc.driver, testCaps(tc.driver))
-			switch {
-			case tc.want == "" && err != nil:
-				t.Errorf("refused: %v", err)
-			case tc.want != "" && (err == nil || err.Error() != tc.want):
-				t.Errorf("got %v, want %s", err, tc.want)
+			err := namedChoice(tc.driver).requireFit(
+				&Config{Runtime: RuntimeConfig{Guest: tc.guest}}, hostFor(tc.driver))
+			if tc.want == "" {
+				if err != nil {
+					t.Errorf("refused: %v", err)
+				}
+				return
 			}
+			wantFixable(t, err, "driver \""+tc.driver+"\": "+tc.want,
+				"ask for a guest it runs with --guest, or name another driver with "+
+					"--driver")
 		})
 	}
 }
 
-// A vz build asks for the guest vz lists, darwin, with no --guest-os.
+// A vz build asks for the guest vz lists, darwin, with no --guest.
 func TestVZStartCarriesDarwin(t *testing.T) {
-	st := newStart(&Config{}, &driver.BuildRequest{}, testCaps("vz"), "k3v9x2ab", "tok",
-		"/s")
+	c := namedChoice("vz")
+	if err := c.requireFit(&Config{}, hostFor("vz")); err != nil {
+		t.Fatal(err)
+	}
+	st := newStart(&Config{}, &driver.BuildRequest{GuestOS: c.sd.guest.os}, c.sd.caps(),
+		"k3v9x2ab", "tok", "/s")
 	if st.GuestOS != "darwin" {
 		t.Errorf("vz's start carries guest_os %q, want darwin", st.GuestOS)
 	}

@@ -65,25 +65,26 @@ func TestDescribeRefusals(t *testing.T) {
 	})
 }
 
-// What warden reads from a describe's guests: the --guest-os values are their
-// systems, in order and each once, start asks for the first when none is asked
-// for, and one vm: guest anywhere in the list makes the driver a VM driver,
-// which start.vm is sent to.
+// What warden reads from a describe's guests: a build of the driver, named
+// with no guest asked for, runs the first, whose system start asks for; and
+// one vm: guest anywhere in the list makes the driver a VM driver, which
+// start.vm is sent to. The systems are no longer a list of warden's: a guest
+// asked for is held to the whole list (TestNamedGuests).
 func TestGuestsDecideOSAndVM(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		guests  []string
-		systems []string
-		vm      bool
+		name   string
+		guests []string
+		system string
+		vm     bool
 	}{
 		{"a VM driver", []string{"vm:linux/arm64", "vm:windows/arm64"},
-			[]string{"linux", "windows"}, true},
+			"linux", true},
 		{"a container driver", []string{"container:linux/amd64"},
-			[]string{"linux"}, false},
+			"linux", false},
 		{"both kinds", []string{"container:linux/amd64", "vm:windows/amd64",
-			"vm:linux/amd64"}, []string{"linux", "windows"}, true},
+			"vm:linux/amd64"}, "linux", true},
 		{"one system on two architectures", []string{"vm:darwin/arm64",
-			"vm:darwin/amd64"}, []string{"darwin"}, true},
+			"vm:darwin/amd64"}, "darwin", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			desc := testDescription("ok")
@@ -97,14 +98,18 @@ func TestGuestsDecideOSAndVM(t *testing.T) {
 				t.Fatal(err)
 			}
 			caps := d.caps()
-			if !slices.Equal(caps.guestOS(), tc.systems) || caps.vm() != tc.vm {
-				t.Errorf("guest OS values %v, vm %v; want %v, %v", caps.guestOS(),
-					caps.vm(), tc.systems, tc.vm)
+			c := &driverChoice{named: true, sd: &selectedDriver{
+				found: &foundDriver{Name: "tst"}, bin: &execDriver{desc: d}}}
+			host := hostFor("container")
+			host.platform = d.Host
+			if err := c.requireFit(&Config{}, host); err != nil {
+				t.Fatal(err)
 			}
-			st := newStart(&Config{}, &driver.BuildRequest{}, caps, "", "", "")
-			if st.GuestOS != tc.systems[0] || (st.VM != nil) != tc.vm {
+			st := newStart(&Config{}, &driver.BuildRequest{GuestOS: c.sd.guest.os}, caps,
+				"", "", "")
+			if st.GuestOS != tc.system || (st.VM != nil) != tc.vm || caps.vm() != tc.vm {
 				t.Errorf("start asks for %q with vm %+v; want %q, vm sent: %v",
-					st.GuestOS, st.VM, tc.systems[0], tc.vm)
+					st.GuestOS, st.VM, tc.system, tc.vm)
 			}
 		})
 	}

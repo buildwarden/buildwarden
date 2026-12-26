@@ -69,6 +69,7 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 	} {
 		proj := inConfigFiles(t, trailingFile(value))
 		write(t, proj, "Dockerfile", "FROM alpine")
+		write(t, proj, "build.ps1", "exit 0") // hyperv's guest is Windows
 		cfg, err := LoadConfig()
 		if err != nil {
 			t.Fatal(err)

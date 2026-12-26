@@ -115,6 +115,7 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 		t.Setenv("HOME", cache)
 	}
 	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	useHostFor(t, "qemu") // the lock is what is tested, with or without qemu here
 	args := parseBuildLine(t, "build", "--driver", "qemu", "--tmpdir", tmp,
 		"--output", out, dir)
 	if _, err := prepare(args, driver.ModeBuild); err == nil {

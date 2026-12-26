@@ -20,6 +20,11 @@ var cleanCmd = &cobra.Command{
 interrupted or crashed warden builds. Only removes resources that are not
 associated with a currently running warden process.
 
+What is removed is the selected driver's: the one named (--driver,
+WARDEN_DRIVER or the config file), else the one a build would use. Name the
+driver to clean up after its builds: --driver container removes what container
+builds left.
+
 With --driver firecracker it needs no container runtime: it kills VMMs left
 on a network slot by a warden that did not exit cleanly (or by --keep-vms)
 and removes the work dirs and per-build rootfs copies of builds that are no
@@ -47,10 +52,12 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	sd, err := selectDriver(cfg)
+	c, err := selectDriver(cfg)
 	if err != nil {
 		return err
 	}
+	c.reportUnnamed(cfg.Output.Verbose, log.Info)
+	sd := c.sd
 	if sd.bin != nil {
 		return cleanBinary(cfg, sd)
 	}
@@ -59,9 +66,9 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if _, err := linkedSettings(cfg, sd, "clean"); err != nil {
 		return err
 	}
-	removed := cleanAfterLinkedBuilds(driverName(cfg))
+	removed := cleanAfterLinkedBuilds(sd.name())
 	var clean func(io.Writer, string) int
-	switch cfg.Runtime.Driver {
+	switch sd.name() {
 	case "firecracker":
 		clean = firecracker.Clean
 	case "hyperv":

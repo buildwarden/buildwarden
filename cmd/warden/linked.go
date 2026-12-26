@@ -40,10 +40,6 @@ type capabilities struct {
 // and the VM flags: one of its guests is a vm:.
 func (c capabilities) vm() bool { return drivercmd.RunsVM(c.Guests) }
 
-// guestOS are the --guest-os values the driver accepts, its guests' systems;
-// the first is the default.
-func (c capabilities) guestOS() []string { return drivercmd.GuestSystems(c.Guests) }
-
 // The values of capabilities.containerfile and capabilities.keep.
 const (
 	containerfileTranslate = "translate"
@@ -136,7 +132,8 @@ var linkedDrivers = map[string]*linkedDriver{
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},
-	"hyperv": {Capabilities: capabilities{Guests: linkedGuests("linux", "windows"),
+	// hyperv boots no Linux build machine: it states Windows guests alone.
+	"hyperv": {Capabilities: capabilities{Guests: []string{"vm:windows/amd64"},
 		Keep: keepRunning, Exited: true, Containerfile: containerfileTranslate},
 		Commands: vmCommands, ImageOS: []string{"windows"}, Settings: hyperv.Settings,
 		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
@@ -167,6 +164,45 @@ var linkedDrivers = map[string]*linkedDriver{
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},
+}
+
+// linkedNeed is what a linked driver needs that its row does not say.
+type linkedNeed struct {
+	// host is the one platform it runs on, empty for every one.
+	host string
+	// external is what must be on a host of architecture arch.
+	external func(arch string) drivercmd.External
+}
+
+// linkedNeeds are the hosts and needs of the linked drivers, by name. They
+// stand beside the rows and not in them because the frozen rows do not
+// change. hyperv's service is Hyper-V's own: warden's helper service is one
+// it can build without.
+var linkedNeeds = map[string]linkedNeed{
+	"hyperv": {host: "windows/amd64", external: func(string) drivercmd.External {
+		return drivercmd.External{Services: []string{"vmms"}}
+	}},
+	"firecracker": {host: "linux/amd64", external: func(string) drivercmd.External {
+		return drivercmd.External{Executables: []string{"firecracker"}}
+	}},
+	"qemu": {external: func(arch string) drivercmd.External {
+		system := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[arch]
+		return drivercmd.External{Executables: []string{"qemu-img",
+			"qemu-system-" + system}}
+	}},
+}
+
+// linkedStatement is what the driver linked as name states on a host of
+// platform.
+func linkedStatement(name, platform string) driverStatement {
+	need := linkedNeeds[name]
+	st := driverStatement{host: need.host, versions: []int{contractVersion},
+		guests:   linkedDrivers[name].Capabilities.Guests,
+		external: need.external(platformArch(platform))}
+	if st.host == "" {
+		st.host = platform
+	}
+	return st
 }
 
 // linkedSettings resolves the selected linked driver's settings for command

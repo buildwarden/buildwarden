@@ -64,16 +64,20 @@ func contractCommand(words []string) string {
 // driverFlagState is what this invocation's scan found and registered.
 type driverFlagState struct {
 	// driverGiven and driverValue are --driver as the scan found it; the same
-	// for --config.
-	driverGiven, configGiven bool
-	driverValue, configValue string
+	// for --config, and for --guest on a command that takes it.
+	driverGiven, configGiven, guestGiven bool
+	driverValue, configValue, guestValue string
 	// command is the contract command the line runs, or "".
 	command string
-	// sel is the driver the scan selected, and key the selection it made;
-	// err why none could be selected, for help and for a flag error.
-	sel *selectedDriver
-	key selection
-	err error
+	// choice is the selection the scan made, choiceErr why it gave no driver,
+	// and key what it was made from; choice is nil when none was made. sel is
+	// the driver once its flags are read. err is why there is none, for help
+	// and for a flag error.
+	choice    *driverChoice
+	choiceErr error
+	key       string
+	sel       *selectedDriver
+	err       error
 	// flags are the selected driver's flags, as its describe declares them.
 	flags []describedFlag
 	// args are the driver's flags as typed, one --name=value per occurrence
@@ -119,7 +123,7 @@ func scanValue(args []string, name string) (string, bool) {
 }
 
 // scanWords finds the command's words in args: the first argument that is
-// not a flag, and for image the next one. arity tells a flag before them;
+// not a flag, and for image and driver the next one. arity tells a flag before them;
 // the scan stops at one it does not know, which it returns.
 func scanWords(args []string, arity func(string) (bool, bool)) (words []string,
 	unknown string) {
@@ -140,7 +144,7 @@ func scanWords(args []string, arity func(string) (bool, bool)) (words []string,
 			continue
 		}
 		words = append(words, a)
-		if len(words) == 2 || words[0] != "image" {
+		if len(words) == 2 || words[0] != "image" && words[0] != "driver" {
 			return words, ""
 		}
 	}
@@ -157,6 +161,7 @@ func prepareDriverFlags(args []string) {
 	driverFlags = st
 	st.driverValue, st.driverGiven = scanValue(args, "driver")
 	st.configValue, st.configGiven = scanValue(args, "config")
+	st.guestValue, st.guestGiven = scanValue(args, "guest")
 	words, unknown := scanWords(args, wardenFlagArity)
 	if unknown != "" {
 		// A flag warden does not know before the command can only be the
@@ -176,7 +181,13 @@ func prepareDriverFlags(args []string) {
 			return false, false
 		})
 	}
-	if st.command = contractCommand(words); st.command == "" {
+	st.command = contractCommand(words)
+	if st.command != "run" && !slices.Equal(words, []string{"driver", "which"}) {
+		// The command has no --guest: what was read as one is another flag's
+		// value, or the parse refuses it.
+		st.guestValue, st.guestGiven = "", false
+	}
+	if st.command == "" {
 		return
 	}
 	if st.sel == nil && st.selectDriver() != nil {
@@ -200,17 +211,19 @@ func (st *driverFlagState) selectDriver() error {
 	if st.driverGiven {
 		cfg.Runtime.Driver, cfg.Runtime.DriverSource = st.driverValue, sourceFlag
 	}
-	st.key = driverSelection(cfg)
-	sd, err := findSelected(cfg)
-	if err != nil {
+	if st.guestGiven {
+		cfg.Runtime.Guest, cfg.Runtime.GuestSource = st.guestValue, sourceGuestFlag
+	}
+	st.key = choiceKey(cfg)
+	if st.choice, st.choiceErr = chooseDriver(cfg); st.choiceErr != nil {
+		st.err = st.choice.explain(st.choiceErr, sourceGuestFlag)
+		return st.err
+	}
+	if st.flags, err = st.choice.sd.declaredFlags(); err != nil {
 		st.err = err
 		return err
 	}
-	if st.flags, err = sd.declaredFlags(); err != nil {
-		st.err = err
-		return err
-	}
-	st.sel = sd
+	st.sel = st.choice.sd
 	return nil
 }
 
@@ -391,11 +404,12 @@ func dropDriverFlags(c *cobra.Command) {
 	}
 }
 
-// checkScan refuses a line whose parsed --driver or --config is not the one
-// the scan found, which it would otherwise have selected the driver by while
+// checkScan refuses a line of command cmd whose parsed --driver, --config or
+// --guest is not the one the scan found, which it would otherwise have selected the driver by while
 // building with another (the design's Configuration, step 4).
-func checkScan() error {
+func checkScan(cmd *cobra.Command) error {
 	st := driverFlags
+	guest := cmd.Flags().Lookup("guest")
 	for _, c := range []struct {
 		name         string
 		given        bool
@@ -404,6 +418,7 @@ func checkScan() error {
 	}{
 		{"driver", st.driverGiven, st.driverValue, flagDriver, rootFlagChanged("driver")},
 		{"config", st.configGiven, st.configValue, flagConfig, rootFlagChanged("config")},
+		{"guest", st.guestGiven, st.guestValue, flagGuest, guest != nil && guest.Changed},
 	} {
 		if c.given == c.changed && (!c.given || c.scanned == c.got) {
 			continue
@@ -462,9 +477,28 @@ func execute(args []string) error {
 	if name, rest, ok := extCommand(args); ok {
 		return runExt(name, rest)
 	}
+	if err := formerGuestFlag(args); err != nil {
+		return err
+	}
 	prepareDriverFlags(args)
 	rootCmd.SetArgs(args)
 	return rootCmd.Execute()
+}
+
+// formerGuestFlag refuses --guest-os, which --guest replaced, with the
+// replacement (UX-03), before a driver is selected without the guest.
+func formerGuestFlag(args []string) error {
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
+	}
+	v, given := scanValue(args, "guest-os")
+	if !given && !slices.Contains(args, "--guest-os") {
+		return nil
+	}
+	if v == "" {
+		v = "<os>"
+	}
+	return driver.Fixable("write --guest "+v, "--guest-os is now --guest")
 }
 
 // usageTemplate is cobra's, with warden's flags and the selected driver's in
@@ -523,8 +557,13 @@ func driverFlagsHelp(c *cobra.Command) string {
 	}
 	if driverFlags.err != nil && contractCommand(strings.Fields(
 		strings.TrimPrefix(c.CommandPath(), "warden "))) != "" {
-		return "Flags of the driver: not shown: " +
-			driver.EscapeOutside(driverFlags.err.Error())
+		// The first line: the error of a list that gave no driver has one for
+		// each candidate.
+		why, _, more := strings.Cut(driverFlags.err.Error(), "\n")
+		if more {
+			why = strings.TrimSuffix(why, ":") + "; see 'warden driver which'"
+		}
+		return "Flags of the driver: not shown: " + driver.EscapeOutside(why)
 	}
 	return ""
 }

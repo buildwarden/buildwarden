@@ -39,7 +39,8 @@ func TestInputErrorsAreFixable(t *testing.T) {
 	for name, err := range map[string]error{
 		"driver":  checkDriverName("kvm-x"),
 		"capture": validateCapture("everything"),
-		"guestOS": validateGuestOS("plan9", "qemu", linkedDrivers["qemu"].Capabilities),
+		"guest": namedChoice("qemu").requireFit(
+			&Config{Runtime: RuntimeConfig{Guest: "plan9"}}, hostFor("qemu")),
 	} {
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) {

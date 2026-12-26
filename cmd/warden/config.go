@@ -26,6 +26,7 @@ type Config struct {
 	Build   BuildCfg      `toml:"build"`
 	VM      VMConfig      `toml:"vm"`
 	Output  OutputConfig  `toml:"output"`
+	Drivers DriversConfig `toml:"drivers"`
 	// File is the absolute path of the one config file that was read, empty
 	// when none was, and FileSource how it was chosen (configFromFlag,
 	// configFromEnv or configFromDir). Every message that names the file by
@@ -80,15 +81,38 @@ type RelayConfig struct {
 	TrailingSource          string `toml:"-"`
 }
 
-// RuntimeConfig is warden's key in [runtime]: the driver. The table's other
-// keys are the container driver's old names, which it reads (v1.md, Old
-// names).
+// RuntimeConfig is warden's keys in [runtime]: the driver and the guest. The
+// table's other keys are the container driver's old names, which it reads
+// (v1.md, Old names).
 type RuntimeConfig struct {
 	// Driver selects the driver, by name or, from the flag or the variable,
 	// by path; DriverSource says which set it: sourceFlag, sourceEnv, or
 	// empty for the config file.
 	Driver       string `toml:"driver"`
 	DriverSource string `toml:"-"`
+	// Guest is the guest asked for, a guest spec, checked where it is used
+	// (askedGuest); GuestSource says which set it: sourceGuestFlag,
+	// sourceGuestEnv, or empty for the config file.
+	Guest       string `toml:"guest"`
+	GuestSource string `toml:"-"`
+}
+
+// DriversConfig is [drivers], the preference list a driver is selected from
+// when none is named. Its lists are checked where they are used
+// (preferenceList); nil is a list that is not set, and an empty one is an
+// error.
+type DriversConfig struct {
+	Prefer []string `toml:"prefer"`
+	// Guest is [drivers.guest.<os>], the list for guests of one system, by
+	// its name.
+	Guest map[string]GuestDrivers `toml:"guest"`
+	// EnvPrefer is WARDEN_DRIVER_PREFER, its names separated by commas.
+	EnvPrefer string `toml:"-"`
+}
+
+// GuestDrivers is one [drivers.guest.<os>].
+type GuestDrivers struct {
+	Prefer []string `toml:"prefer"`
 }
 
 // projectConfig is the config file read when none is named: the one of this
@@ -408,6 +432,10 @@ func loadConfigFile(path, source string) (*Config, error) {
 	if d := os.Getenv("WARDEN_DRIVER"); d != "" {
 		cfg.Runtime.Driver, cfg.Runtime.DriverSource = d, sourceEnv
 	}
+	if g := os.Getenv(sourceGuestEnv); g != "" {
+		cfg.Runtime.Guest, cfg.Runtime.GuestSource = g, sourceGuestEnv
+	}
+	cfg.Drivers.EnvPrefer = os.Getenv(envDriverPrefer)
 	if os.Getenv("NO_COLOR") != "" {
 		cfg.Output.Color = "never"
 	}
