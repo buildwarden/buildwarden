@@ -109,7 +109,7 @@ concurrent builds on one runtime, and examples.
 
 The QEMU driver runs builds inside a full virtual machine using QEMU's
 system emulation, in the same two-VM topology as the other VM drivers: a
-relay VM (Alpine Linux) and a build VM whose sole network path passes through
+relay VM (the Linux VM of a [relay release](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay)) and a build VM whose sole network path passes through
 it. It is developed in
 [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) as the binary
 `warden-driver-qemu`, which warden runs in place of the copy linked into it;
@@ -118,7 +118,8 @@ and its [installation](https://github.com/buildwarden/buildwarden-driver-qemu/bl
 
 ### Requirements
 
-QEMU's system emulator and `qemu-img` on an arm64 host: the driver's
+QEMU's system emulator and `qemu-img` on an arm64 Mac, or on an x86-64 or
+arm64 Linux host: the driver's
 [Requirements](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#requirements).
 
 ### Installation
@@ -128,8 +129,9 @@ Installing QEMU on macOS and Linux: the driver's
 
 ### Setup
 
-The relay VM's and the build VM's boot assets (`make assets`), and the
-relay's DNS resolvers: the driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup).
+The build VM's boot assets (`make assets`), and the relay's DNS resolvers: the
+driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup). The relay is a release
+the driver downloads, chosen and sized by five keys: [The relay](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay).
 
 ### Cloud Images
 
@@ -419,5 +421,5 @@ build ran in a container, a QEMU or Firecracker VM, or a macOS VZ VM.
 | **Isolation** | Network namespace + iptables | Topological (separate VM) | Topological (separate VM) | Topological (separate VM) | Topological (microVM, per-slot bridge) |
 | **Performance** | Native speed | Near-native (HVF/KVM) | Near-native (Hypervisor.framework) | Near-native (Hyper-V) | Near-native (KVM), fast boot |
 | **Build OS** | Linux (container image) | Linux or Windows | macOS | Windows or Linux | Linux |
-| **Setup effort** | Minimal | Moderate (relay VM assets) | Moderate (image prepare) | Moderate (host setup + image prepare) | Moderate (boot assets + root setup each boot) |
+| **Setup effort** | Minimal | Moderate (build VM assets) | Moderate (image prepare) | Moderate (host setup + image prepare) | Moderate (boot assets + root setup each boot) |
 | **Best for** | Linux builds, CI/CD | Linux/Windows builds needing stronger isolation | macOS-native builds (Xcode, Swift) | Windows-native builds | Many concurrent Linux builds on one host |

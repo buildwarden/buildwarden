@@ -35,8 +35,8 @@ The container driver always builds from a Dockerfile, so its output always has
 `inputs/`; the qemu, hyperv and firecracker drivers write it for a Linux guest
 built from a Dockerfile. A `--script` or a `build.sh` / `build.ps1` from the context runs as
 given, so it is not copied. The container driver also writes `console.log`.
-The container and vz drivers, whose relay runs as a container or, on vz, in a
-VM of its own, also write `relay.log`.
+The container and vz drivers also write `relay.log`, and so does the qemu
+driver from [its own repository](https://github.com/buildwarden/buildwarden-driver-qemu).
 
 ## File Details
 
@@ -140,12 +140,15 @@ build printed.
 
 ### relay.log
 
-Application-level log from the relay process. Written by the container and vz
-drivers (on vz it is echoed to the terminal only with `-v`). On vz it is the
-relay VM's console, its kernel's lines among them (on most boots without the
-first ones), with the build's claim token replaced by `<claim token>`
-([The relay](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay)); the frozen
-copy of the vz driver writes its host relay's log. Contains:
+Application-level log from the relay process. Written by the container, vz
+and qemu drivers (on vz and qemu it is echoed to the terminal only with `-v`).
+On vz and qemu it is the console of the relay's VM, its kernel's lines among
+them, with the build's claim token replaced by `<claim token>` (The relay:
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay)).
+On vz it lacks the kernel's first lines on most boots. The copies of the two in
+warden's own repository differ: the vz one writes its host relay's log, and the
+qemu one, linked into warden, writes none. Contains:
 - DNS resolution events
 - Artifact storage confirmations
 - Error messages (if any)

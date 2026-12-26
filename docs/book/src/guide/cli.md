@@ -241,7 +241,9 @@ Read-only preflight for the selected driver. The report's first line says
 which config file was read and how it was chosen, the same `config:` line
 the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
-(container), `qemu-system-*` + `qemu-img` and relay VM assets (qemu), Apple
+(container), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host has it and
+the relay's keys (qemu; the copy linked into warden checks its relay VM's boot
+assets in place of the last two), Apple
 Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
 virtualization entitlement, and the relay's keys (vz; the frozen copy reads
 none; where there is no `warden-driver-vz`, as in
@@ -317,14 +319,16 @@ the container driver refuses it.
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
 a build would get when an entry cannot be used. It does not check that the
-driver's relay takes the setting: only the vz driver's from its own repository
-does yet, and a build that sets it with another stops
+driver's relay takes the setting: of the VM drivers only the qemu and vz ones
+from their own repositories have a relay that does, and a build that sets it
+with another stops
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
 also prints how long the relay waits, when a build completes, for downloads
-still running. It does not check that the driver's relay takes the setting: no
-bundled driver's does, and a build that sets it stops there
+still running. It does not check that the driver's relay takes the setting:
+only the qemu and vz drivers from their own repositories have one that does,
+and a build that sets it with another stops
 ([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their

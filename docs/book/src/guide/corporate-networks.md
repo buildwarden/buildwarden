@@ -33,9 +33,9 @@ An internal registry, module proxy or mirror usually has a private address.
 With a VM driver whose relay refuses those, which each has once it adopts
 the relay of
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay)
-(the vz driver from
-[its own repository](https://github.com/buildwarden/buildwarden-driver-vz)
-has),
+(the [qemu](https://github.com/buildwarden/buildwarden-driver-qemu) and
+[vz](https://github.com/buildwarden/buildwarden-driver-vz) drivers from their
+own repositories have),
 list the host's address, or the build gets `502 upstream unreachable`:
 
 ```toml
