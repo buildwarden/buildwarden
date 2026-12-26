@@ -31,12 +31,12 @@ Or download from [Releases](https://github.com/buildwarden/buildwarden/releases)
 make build
 ```
 
-Requires a container runtime: [Finch](https://github.com/runfinch/finch), Podman, or Docker.
+A container build requires a container runtime: [Finch](https://github.com/runfinch/finch), Podman, or Docker. The VM drivers have [their own needs](docs/book/src/getting-started/installation.md).
 
 ### Build something
 
 ```sh
-warden build
+warden build --guest container:linux
 ```
 
 That's it. BuildWarden finds the Dockerfile in the current directory, runs the build inside a network-audited container, and writes results to `warden-output/`:
@@ -52,6 +52,8 @@ warden-output/
 ├── ca.cert.pem.zst         # Ephemeral CA (destroyed after build)
 └── relay.log               # Relay event log
 ```
+
+Without `--guest`, a build runs in a virtual machine of your machine's own system, with the first driver that fits it; `warden driver which` says which one, and why ([how warden picks a driver](docs/book/src/guide/drivers.md#how-warden-picks-a-driver)).
 
 ### Inspect it
 
@@ -129,12 +131,14 @@ BuildWarden works transparently with all major package managers. CA trust is con
 ```sh
 warden build [path]           # Run a build with full network auditing
 warden build -o ./my-output   # Custom output directory
+warden build --guest windows  # Build in a Windows VM (or container:linux, ...)
 warden build --capture all    # Save request/response payloads to disk
 warden inspect <path>         # Verify and display a ledger
 warden inspect --json <path>  # Machine-readable output
-warden shell [path]           # Interactive shell in audited environment
-warden clean                  # Remove orphaned containers/networks/volumes
+warden shell [path]           # Interactive shell in audited environment (container guests)
+warden clean                  # Remove what interrupted builds of the driver left
 warden driver list            # Which driver binary each --driver name runs
+warden driver which           # Which driver a build would use here, and why
 ```
 
 A driver can be a binary of its own, `warden-driver-<name>`, which warden
@@ -150,6 +154,10 @@ other VM drivers are linked into `warden`. See
 ```toml
 # ./warden.toml, or the file --config or WARDEN_CONFIG names
 
+[runtime]
+guest = ""                   # what to build in, e.g. "container:linux"
+                             #   (default: this machine's own system as a VM)
+
 [driver.container]
 cli = "finch"                # container runtime (finch, podman, docker)
 relay_image = ""             # relay image override ("dev" = build from source)
@@ -164,7 +172,7 @@ color = "auto"               # auto, always, never
 verbose = false
 ```
 
-Environment overrides: `WARDEN_CONFIG`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
+Environment overrides: `WARDEN_CONFIG`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
 
 A driver's settings live in `[driver]` and `[driver.<name>]`, and their keys
 are case-sensitive. The earlier `[runtime] cli` and `[runtime] relay_image`
@@ -174,9 +182,9 @@ are still read, with a warning, until 1.0; see
 ## Examples
 
 ```sh
-warden build examples/Dockerfile.simple
-warden build examples/Dockerfile.npm
-warden build examples/Dockerfile.cargo
+warden build --guest container:linux examples/Dockerfile.simple
+warden build --guest container:linux examples/Dockerfile.npm
+warden build --guest container:linux examples/Dockerfile.cargo
 ```
 
 See [`examples/`](examples/) for Dockerfiles covering Python, Node.js, Rust, Go, Java, Ruby, PHP, .NET, Nix, Elixir, and more.

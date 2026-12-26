@@ -5,7 +5,7 @@ BuildWarden ships with example Dockerfiles demonstrating progressively complex b
 ## Running Examples
 
 ```sh
-warden build examples/Dockerfile.simple
+warden build --guest container:linux examples/Dockerfile.simple
 warden inspect warden-output
 ```
 

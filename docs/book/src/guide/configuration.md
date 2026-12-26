@@ -65,18 +65,19 @@ whatever its name; the `config:` line gives its path.
 
 With no file named, `cd repo && warden build` reads the repository's
 `warden.toml`, and that file decides how the repository is measured: the
-driver, the container runtime among finch, podman and docker, the relay
-image, the relay's extra trust roots, the private addresses the build may
-reach through a relay VM, how long the relay waits for downloads when the
-build completes (`-1` can hold it open), whether payloads are captured, where
-the output and work directories go, and, with `--driver hyperv`, a base image
-that later builds of every project boot. The `config:` line says the file was
+driver, the guest and the list warden picks a driver from, the container
+runtime among finch, podman and docker, the relay image, the relay's extra
+trust roots, the private addresses the build may reach through a relay VM, how
+long the relay waits for downloads when the build completes (`-1` can hold it
+open), whether payloads are captured, where the output and work directories
+go, and, with `--driver hyperv`, a base image that later builds of every
+project boot. The `config:` line says the file was
 read; it does not stop it. On a machine that builds repositories it does not
 control:
 
 - name the file: `--config /etc/warden/ci.toml`, or an absolute
   `WARDEN_CONFIG` in the machine's environment. An empty file gives the
-  defaults. `WARDEN_DRIVER`, `WARDEN_CTR_CLI`, `WARDEN_IMAGE` and
+  defaults. `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_CTR_CLI`, `WARDEN_IMAGE` and
   `WARDEN_UPSTREAM_CA_CERTS` pin those settings whatever file is read;
 - under `sudo`, pass `--config`: `sudo` resets the environment by default, so
   a `WARDEN_CONFIG` you set is dropped and the repository's `./warden.toml`
@@ -128,9 +129,18 @@ of the two.
 
 ```toml
 [runtime]
-driver = ""                # Build driver: container, qemu, vz, hyperv, firecracker,
+driver = ""                # Build driver: vz, hyperv, firecracker, qemu, container,
                            #   or the name of another driver binary
-                           #   (default: the container driver)
+                           #   (default: the first that fits; see Driver Selection)
+guest = ""                 # Guest to build in: [vm:|container:]<os>[/<arch>],
+                           #   such as "linux" or "container:linux"
+                           #   (default: this machine's own system as a VM)
+
+[drivers]                  # Which driver warden picks when none is named
+prefer = ["vz", "hyperv", "firecracker", "qemu", "container"]  # the default
+
+[drivers.guest.windows]    # ... and for guests of one system: linux, windows, ...
+prefer = ["hyperv", "qemu"]  # replaces the list above for them (default: unset)
 
 [build]
 dockerfile = ""            # Override Dockerfile discovery
@@ -231,7 +241,7 @@ image_refresh_after = "7d" # overrides [driver] image_refresh_after for hyperv o
 
 ## Driver settings
 
-warden reads its own keys: `[runtime] driver`, `[build]`, `[relay]`, `[vm]
+warden reads its own keys: `[runtime] driver` and `guest`, `[drivers]`, `[build]`, `[relay]`, `[vm]
 cpus`, `memory_mb`, `build_link` and `dns`, and `[output]`. Every other key is
 a driver's, and only the selected driver reads it, in its own process for a
 driver binary, from the config file warden read (warden passes the file's
@@ -669,7 +679,9 @@ flag, variable, file, default.
 
 | Variable | Overrides | Description |
 |----------|-----------|-------------|
-| `WARDEN_DRIVER` | `runtime.driver` | Override driver selection |
+| `WARDEN_DRIVER` | `runtime.driver` | The driver to run, by name or path (see [Driver Selection](#driver-selection)) |
+| `WARDEN_GUEST` | `runtime.guest` | The guest to build in, as `--guest` takes it |
+| `WARDEN_DRIVER_PREFER` | `drivers.prefer` and `drivers.guest.<os>.prefer` | The preference list for every guest: names separated by commas |
 | `WARDEN_IMAGE` | `driver.container.relay_image` | Relay image override (container driver) |
 | `WARDEN_CTR_CLI` | `driver.container.cli` | Container runtime: finch, podman or docker (see [The container runtime](#the-container-runtime)) |
 | `WARDEN_CONFIG` | the config file | The config file to read when `--config` is not given (see [The config file](#the-config-file)); set it absolute |
@@ -687,7 +699,7 @@ takes is refused as an unknown flag for that driver.
 | Flag | Scope | Description |
 |------|-------|-------------|
 | `--config` | Global | The config file to read, the only one that is (see [The config file](#the-config-file)) |
-| `--driver` | Global | Driver to run: container, qemu, vz, hyperv, firecracker, or the name or path of a driver binary |
+| `--driver` | Global | Driver to run: vz, hyperv, firecracker, qemu, container, or the name or path of a driver binary (default: the first that fits; see [Driver Selection](#driver-selection)) |
 | `--runtime` | container driver: build/shell/doctor/clean | Container runtime: finch, podman or docker (see [The container runtime](#the-container-runtime)) |
 | `--color` | Global | Color mode |
 | `-v, --verbose` | Global | Verbose output |
@@ -697,7 +709,7 @@ takes is refused as an unknown flag for that driver.
 | `--timeout` | build/shell | Maximum build duration (all drivers) |
 | `--image` | build/shell | Base disk image for the build VM (VM drivers) |
 | `--script` | build/shell | Build script (VM drivers) |
-| `--guest-os` | build/shell | Guest OS: linux, windows (qemu, hyperv) or darwin (vz); default per driver |
+| `--guest` | build/shell/driver which | Guest to build in: `[vm:\|container:]<os>[/<arch>]` (default: this machine's own system as a VM, or a named driver's first guest) |
 | `--cpus` | build/shell | Build VM vCPUs (VM drivers) |
 | `--memory` | build/shell | Build VM memory in MiB (VM drivers) |
 | `--network` | hyperv driver: build/shell/doctor/setup | Durable switch to reuse |
@@ -929,9 +941,21 @@ errors, and finch's VM with `start_finch_vm`, are in the driver's guide:
 
 ## Driver Selection
 
-When `driver` is empty (the default), the **container** driver is used. Use `--driver` or `WARDEN_DRIVER` to select another; either may also give the path of a driver binary, which `driver` in a config file may not ([Drivers](drivers.md#where-a-driver-comes-from)). The bundled drivers:
+When `driver` is empty (the default), warden uses the first driver of its preference list that fits the guest and this machine ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)). Name one with `--driver`, `WARDEN_DRIVER` or `driver`; the first two may also give the path of a driver binary, which `driver` in a config file may not ([Drivers](drivers.md#where-a-driver-comes-from)).
 
-- `container` — Unprivileged container with iptables isolation (default)
+The guest is `--guest`, else `WARDEN_GUEST`, else `[runtime] guest`. With none, it is this machine's own system as a virtual machine, or the first guest of the driver you named.
+
+The preference list is the built-in one, `vz`, `hyperv`, `firecracker`, `qemu`, `container`, unless you give your own. Each of these replaces the one before it whole:
+
+1. `[drivers] prefer`;
+2. `[drivers.guest.<os>] prefer`, for guests of that system;
+3. `WARDEN_DRIVER_PREFER`, such as `WARDEN_DRIVER_PREFER=qemu,container`.
+
+A list holds driver names. An empty list, a path, a name no driver can have or a name given twice is an error that says where the list is; a name of a driver that is not installed is passed over. A list is read only when no driver is named.
+
+The bundled drivers:
+
+- `container` — Unprivileged container with iptables isolation; the only one that runs container guests
 - `qemu` — Two-VM topology, cross-platform, requires `qemu-system-*`
 - `vz` — macOS/arm64 only, uses Virtualization.framework; needs the driver
   `warden-driver-vz`, which `make build` builds and signs from source on an

@@ -19,7 +19,7 @@
 # the ledger. On the Hyper-V driver this needs more than the default build-VM
 # resources; run with --memory 8192 --cpus 6.
 #
-#   warden build --driver hyperv --guest-os windows examples/numpy-source-win
+#   warden build --driver hyperv --guest windows examples/numpy-source-win
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

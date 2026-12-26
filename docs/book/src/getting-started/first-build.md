@@ -2,15 +2,25 @@
 
 ## Run a warden build
 
-The basic flow is the same regardless of driver:
+With nothing named, `warden build` runs in a virtual machine of your machine's
+own system, with the first driver that fits it. To build a Dockerfile in a
+container, ask for a container guest. The basic flow is the same regardless of
+driver:
 
 ```sh
-warden build .                           # Container driver (default)
+warden build .                           # The first driver that fits this machine
+warden build --guest container:linux .   # Container driver, for a Dockerfile
 warden build --driver qemu .             # QEMU driver
 warden build --driver vz --script ./build.sh .  # VZ driver
 warden build --driver hyperv .           # Hyper-V driver
 warden build --driver firecracker .      # Firecracker driver
 ```
+
+`warden driver which` says which driver a build would use, and why each other
+one was passed over; every build prints its choice too
+([how warden picks a driver](../guide/drivers.md#how-warden-picks-a-driver)).
+On a Mac with only a release installed no VM driver runs macOS, so the first
+line stops and says so.
 
 The VM drivers need a one-time setup first; see
 [Installation](./installation.md) and the [drivers guide](../guide/drivers.md).
@@ -20,7 +30,7 @@ vz driver.
 For the container driver you can also point at a specific Dockerfile:
 
 ```sh
-warden build ./my-project/Dockerfile.prod
+warden build --guest container:linux ./my-project/Dockerfile.prod
 ```
 
 The container driver uses the first of `finch`, `podman` and `docker` that
@@ -30,7 +40,7 @@ that is up, and used, its VM started, only when none is. To choose one,
 name it (`--runtime docker` for docker):
 
 ```sh
-warden build --runtime podman .
+warden build --driver container --runtime podman .
 ```
 
 Those three names are the only values the runtime takes, on the command
@@ -62,8 +72,8 @@ fails with the fix to run `finch vm start`. [finch's
 VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm) has the details.
 
 Built from its own directory, a repository's `warden.toml` is the config
-file, and it chooses more than the runtime: the driver, the relay image and
-its trust roots. It must be a regular file of at most 1 MiB. To build a
+file, and it chooses more than the runtime: the driver, the guest, the relay
+image and its trust roots. It must be a regular file of at most 1 MiB. To build a
 repository you do not control, name your own file with `--config` or
 `WARDEN_CONFIG`; [Building a repository you do not
 control](../guide/configuration.md#building-a-repository-you-do-not-control)
@@ -192,7 +202,7 @@ in Hyper-V Administrators (no elevation needed):
 
 ```sh
 warden doctor --driver hyperv                         # every check should pass
-warden build --driver hyperv --guest-os windows ./win-project
+warden build --driver hyperv --guest windows ./win-project
 ```
 
 Each build gets its own relay address on the NAT, its own claim token and one
@@ -211,7 +221,7 @@ where it came from (`WellKnown, no DHCP lease from the relay`).
 ## Interactive debugging (container driver)
 
 ```sh
-warden shell .
+warden shell --guest container:linux .
 # Drops into isolated container — all traffic still audited
 ```
 

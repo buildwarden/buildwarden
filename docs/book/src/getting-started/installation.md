@@ -52,7 +52,7 @@ has the requirements, the Xcode Command Line Tools among them.
 curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
 ```
 
-This detects your OS and architecture, downloads the latest release, and installs `warden`, the container driver `warden-driver-container` and `warden-io` to `/usr/local/bin/`. The container driver is a program of its own, which warden finds beside itself; with it, the release is ready for the container driver out of the box. It ships no vz driver: the vz driver is a program of its own, `warden-driver-vz`, and `--driver vz` is not found without it. For vz, build from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
+This detects your OS and architecture, downloads the latest release, and installs `warden`, the container driver `warden-driver-container` and `warden-io` to `/usr/local/bin/`. The container driver is a program of its own, which warden finds beside itself; with it, the release is ready for container builds (`warden build --guest container:linux`) out of the box. It ships no vz driver: the vz driver is a program of its own, `warden-driver-vz`, and `--driver vz` is not found without it. For vz, build from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
 
 ## From Releases
 
@@ -253,6 +253,12 @@ case-sensitive: `[Runtime] CLI` is refused with the spelling to write, see
 warden --version
 warden --help
 warden driver list   # the drivers warden finds, and the file each one runs
+warden driver which  # the driver a build would use here, and why
 ```
+
+With nothing configured a build runs in a virtual machine of the machine's own
+system. For Linux container builds add `--guest container:linux`, or put
+`guest = "container:linux"` under `[runtime]` in `warden.toml`
+([how warden picks a driver](../guide/drivers.md#how-warden-picks-a-driver)).
 
 BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running; on macOS and Windows a finch whose VM is stopped is passed over for one that is up, and its VM is started only when none is, see [finch's VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm)). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).
