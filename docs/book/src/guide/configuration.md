@@ -851,9 +851,11 @@ waits. `-1` waits until every one has ended, however long that takes.
 
 **The relay that takes this key** is the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
-from the release that has this setting, and not the relay warden's bundled
-drivers run. With a relay that does not take it, a build that sets the key
-stops before its build environment starts:
+from the release that has this setting, `v1.0.0-dev.1`, and not the relay
+warden's bundled drivers run. The qemu driver from
+[its own repository](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay)
+runs that release by default. With a relay that does not take it, a build that
+sets the key stops before its build environment starts:
 
 ```
 [warden] ERROR: this driver's relay does not take [relay] trailing_download_timeout_seconds (<the relay's reply>)

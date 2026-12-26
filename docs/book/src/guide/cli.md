@@ -324,8 +324,9 @@ repository does yet, and a build that sets it with another stops
 
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
 also prints how long the relay waits, when a build completes, for downloads
-still running. It does not check that the driver's relay takes the setting: no
-bundled driver's does, and a build that sets it stops there
+still running. It does not check that the driver's relay takes the setting:
+only the qemu driver's from its own repository does yet, and a build that sets
+it with another stops
 ([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their
