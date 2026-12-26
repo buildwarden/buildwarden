@@ -123,3 +123,45 @@ func TestLauncherStampWant(t *testing.T) {
 		}
 	}
 }
+
+// TestLauncherStampEmbedded: a stamp the driver embeds is judged by its
+// content, as a file is, and named without a path. Path, which a mistaken
+// caller could set too, is not looked at.
+func TestLauncherStampEmbedded(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, state, cause string
+		want                     int
+	}{
+		{"current", "WARDEN_LINK_CHANNEL=1\n", "current", "", 0},
+		{"stale", "WARDEN_LINK_CHANNEL=0\n", "stale",
+			"the embedded stamp holds link channel 0; this warden needs 1", 0},
+		{"malformed", "WARDEN_LINK_CHANNEL=one\n", "stale",
+			`the embedded stamp: malformed WARDEN_LINK_CHANNEL "one"`, 0},
+		{"empty", "", "stale", "the embedded stamp: no WARDEN_LINK_CHANNEL line", 0},
+		{"its own channel", "WARDEN_LINK_CHANNEL=2\n", "current", "", 2},
+		{"not its own channel", "WARDEN_LINK_CHANNEL=1\n", "stale",
+			"the embedded stamp holds link channel 1; this warden needs 2", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := LauncherStamp{What: "the asset", Rebuild: "make build", Embedded: true,
+				Content: []byte(tc.body), Want: tc.want, Required: true,
+				Path: filepath.Join(t.TempDir(), "none")}
+			err := st.Check()
+			var fe *FixableError
+			if (tc.cause == "") != (err == nil) || err != nil &&
+				(!errors.As(err, &fe) || fe.Fix != "make build" ||
+					!strings.Contains(fe.Msg, "the asset ") ||
+					!strings.Contains(fe.Msg, "("+tc.cause+")")) {
+				t.Errorf("Check = %v", err)
+			}
+			if st.Blocks() != (err != nil) ||
+				!strings.Contains(st.Report(), "link-channel stamp "+tc.state) {
+				t.Errorf("Blocks = %v, Report = %q", st.Blocks(), st.Report())
+			}
+			st.Required = false
+			if st.Blocks() {
+				t.Error("a stamp only some builds need blocks")
+			}
+		})
+	}
+}

@@ -2,8 +2,10 @@ package linuxguest
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,11 +16,7 @@ import (
 // the default build link, to golden bytes (TEST-04).
 func TestSeedGolden(t *testing.T) {
 	dir := t.TempDir()
-	agent := filepath.Join(dir, "agent")
-	if err := os.WriteFile(agent, []byte("io"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	seed, err := writeSeed(filepath.Join(dir, "cidata"), agent, PowerOff, buildlink.Default())
+	seed, err := SeedFrom(dir, []byte("io"), PowerOff, buildlink.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +32,53 @@ func TestSeedGolden(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(seed, "warden-io")); string(b) != "io" {
 		t.Errorf("warden-io = %q", b)
+	}
+}
+
+// The seed made from bytes is the one made from the file the lookup finds:
+// the same files, each with the same content and mode, and warden-io 0755
+// though the file found is not.
+func TestSeedFromEqualsSeed(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := filepath.Join(filepath.Dir(exe), "warden-io-linux-riscv64")
+	if err := os.WriteFile(found, []byte("io"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(found) })
+	link := buildlink.Default()
+	fromFile, err := Seed(t.TempDir(), "riscv64", PowerOff, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromBytes, err := SeedFrom(t.TempDir(), []byte("io"), PowerOff, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(dir string) map[string]string {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{}
+		for _, e := range entries {
+			b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			fi, statErr := e.Info()
+			if err != nil || statErr != nil {
+				t.Fatal(err, statErr)
+			}
+			files[e.Name()] = fi.Mode().String() + " " + string(b)
+		}
+		return files
+	}
+	a, b := read(fromFile), read(fromBytes)
+	if len(a) != 4 || !maps.Equal(a, b) {
+		t.Errorf("from the file: %v\nfrom bytes: %v", a, b)
+	}
+	if runtime.GOOS != "windows" && b["warden-io"] != "-rwxr-xr-x io" {
+		t.Errorf("warden-io = %q", b["warden-io"])
 	}
 }
 

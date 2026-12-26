@@ -96,6 +96,11 @@ when it needs any, `External`; the kit fills in the other two. A driver whose
 does, is refused with an error that names its file and the field: update the
 driver, or warden, so that they match.
 
+Such a driver embeds the files its guests need, `warden-io` and any kernel or
+initramfs of its own, when it is built, and hands them to the kit from there.
+One built without them refuses the build and names the fix, and looks nowhere
+else.
+
 A run of the suite is by default its qualification tier: every case,
 once for each guest OS among the driver's `guests`, with one
 verdict line per guest (`pass`, `fail`, `not run` where the driver refused
@@ -148,8 +153,8 @@ Installing QEMU on macOS and Linux: the driver's
 
 ### Setup
 
-The build VM's boot assets (`make assets`), and the relay's DNS resolvers: the
-driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup). The relay is a release
+The driver's guest files, which its `make build` embeds, and the relay's DNS
+resolvers: the driver's [Setup](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#setup). The relay is a release
 the driver downloads, chosen and sized by five keys: [The relay](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay).
 
 ### Cloud Images

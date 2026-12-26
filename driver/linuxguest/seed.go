@@ -20,28 +20,45 @@ const (
 	Reboot   = "reboot -f"
 )
 
-// Seed generates a NoCloud seed directory, <workDir>/cidata, holding
-// meta-data, network-config, user-data and the warden-io binary for
-// linux/goarch. The caller packs it into a CIDATA volume. last is the final
+// Seed is SeedFrom with the warden-io for linux/goarch that
+// driver.GuestBinary finds or builds.
+//
+// It serves the frozen copies of the drivers in this repository and goes with
+// them. It is not for a driver in its own repository, which embeds warden-io
+// and calls SeedFrom.
+func Seed(workDir, goarch, last string, link buildlink.Link) (string, error) {
+	path, err := driver.GuestBinary("warden-io", "linux", goarch)
+	if err != nil {
+		return "", err
+	}
+	wardenIO, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading warden-io for the seed: %w", err)
+	}
+	return SeedFrom(workDir, wardenIO, last, link)
+}
+
+// SeedFrom generates a NoCloud seed directory, <workDir>/cidata, holding
+// meta-data, network-config, user-data and wardenIO, the warden-io program for
+// the guest. The caller packs it into a CIDATA volume. last is the final
 // runcmd line (PowerOff or Reboot). The guest's address, gateway, resolver
 // and initialize's --gateway come from link, the build's link to the relay.
 //
 // The build script is NOT embedded in cloud-init. Instead, warden-io
 // initialize fetches it from the relay's context endpoint at runtime.
-func Seed(workDir, goarch, last string, link buildlink.Link) (string, error) {
-	agentBin, err := driver.GuestBinary("warden-io", "linux", goarch)
-	if err != nil {
-		return "", err
-	}
-	return writeSeed(filepath.Join(workDir, "cidata"), agentBin, last, link)
-}
-
-func writeSeed(seedDir, agentBin, last string, link buildlink.Link) (string, error) {
+func SeedFrom(workDir string, wardenIO []byte, last string, link buildlink.Link) (string,
+	error) {
+	seedDir := filepath.Join(workDir, "cidata")
 	if err := os.MkdirAll(seedDir, 0755); err != nil {
 		return "", err
 	}
-	if err := driver.CopyFile(agentBin, filepath.Join(seedDir, "warden-io")); err != nil {
-		return "", fmt.Errorf("copying warden-io to seed: %w", err)
+	agent := filepath.Join(seedDir, "warden-io")
+	if err := os.WriteFile(agent, wardenIO, 0755); err != nil {
+		return "", fmt.Errorf("writing warden-io to seed: %w", err)
+	}
+	// WriteFile's mode is under the umask, which would drop execute bits.
+	if err := os.Chmod(agent, 0755); err != nil {
+		return "", fmt.Errorf("writing warden-io to seed: %w", err)
 	}
 
 	metaData := "instance-id: warden-build\nlocal-hostname: build\n"
