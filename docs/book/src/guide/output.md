@@ -36,7 +36,9 @@ The container driver always builds from a Dockerfile, so its output always has
 built from a Dockerfile. A `--script` or a `build.sh` / `build.ps1` from the context runs as
 given, so it is not copied. The container driver also writes `console.log`.
 The container and vz drivers, whose relay runs as a container or host process,
-also write `relay.log`.
+also write `relay.log`, and so does the hyperv driver from
+[its own repository](https://github.com/buildwarden/buildwarden-driver-hyperv),
+whose relay is a VM.
 
 ## File Details
 
@@ -140,8 +142,12 @@ build printed.
 
 ### relay.log
 
-Application-level log from the relay process. Written by the container and vz
-drivers (on vz it is echoed to the terminal only with `-v`). Contains:
+Application-level log from the relay process. Written by the container, vz
+and hyperv drivers (on vz and hyperv it is echoed to the terminal only with
+`-v`; the copy of the hyperv driver linked into warden writes none). On hyperv
+it is the relay VM's console, the lines of its boot among them, with the
+build's claim token replaced by `<claim token>`
+([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)). Contains:
 - DNS resolution events
 - Artifact storage confirmations
 - Error messages (if any)

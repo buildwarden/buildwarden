@@ -146,6 +146,11 @@ port until its claim: its services are bound at its build-link address, and
 its init drops every other new flow on the NAT interface. Such a request is
 answered `502 upstream unreachable` by the build's own relay.
 
+This is the copy of the driver linked into warden. The driver from its own
+repository boots a relay release's disk, which sets its own firewall and
+refuses private and local addresses, and has no slot switches
+([The build link](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link)).
+
 ## Firecracker Driver — Isolation by Configuration
 
 The build link's class, its parts and their checks are in the driver's guide, [The build link](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/program/componentization/docs/driver.md#the-build-link).
@@ -259,7 +264,7 @@ All drivers configure the build environment to use the relay as its DNS server:
 |--------|-------------------|
 | Direct internet access bypassing the relay | All traffic forced through relay by topology or iptables |
 | DNS tunneling to external servers | All DNS queries go through the relay |
-| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz). Not blocked in a relay VM (qemu, hyperv, firecracker), which carries a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
+| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz), and by the relay VM of the hyperv driver from its own repository ([The build link](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link)). Not blocked in the other relay VMs (qemu, firecracker, and the hyperv copy linked into warden), which carry a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
 | Build environment modifying its own network | No CAP_NET_ADMIN (container); no additional interfaces (VM) |
 
 ## What Isolation Does NOT Prevent

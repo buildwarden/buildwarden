@@ -32,7 +32,10 @@ The relay will MITM the TLS connection to your internal registry and record all 
 An internal registry, module proxy or mirror usually has a private address.
 With a VM driver whose relay refuses those, which each has once it adopts
 the relay of
-[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
+[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay)
+(the hyperv driver from
+[its own repository](https://github.com/buildwarden/buildwarden-driver-hyperv)
+has),
 list the host's address, or the build gets `502 upstream unreachable`:
 
 ```toml

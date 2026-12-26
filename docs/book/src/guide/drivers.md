@@ -172,6 +172,16 @@ supported on Hyper-V; use the QEMU driver). The relay VM reaches
 upstream through an Internal NAT switch; the build VM sits on a Private build
 switch with no other path.
 
+It is developed in
+[buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv)
+as the binary `warden-driver-hyperv.exe`, which warden runs in place of the copy
+linked into it; its [guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md)
+has that driver's setup, settings and messages. Its relay VM boots a relay
+release the driver downloads, chosen and sized by five keys
+([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)),
+so it needs neither a relay boot disk nor WSL. The rest of this section is the
+linked copy.
+
 ### Requirements
 
 - Windows with Hyper-V and its management stack enabled
