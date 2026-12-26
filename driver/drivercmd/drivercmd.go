@@ -97,13 +97,20 @@ type Driver struct {
 	Ext func(ctx context.Context, req *ExtRequest, args []string) error
 }
 
-// Describe is what the driver's describe reports, besides the commands and
-// flags and keys the kit derives.
+// Describe is what the driver's describe reports, besides what the kit
+// derives: the commands, the flags and keys, spec_version and host.
 type Describe struct {
 	Name    string
 	Version string
 	Vendor  string
 	BugURL  string
+	// Guests are the guests the driver runs on this host, each written in
+	// full, <kind>:<os>/<arch> with the kind vm or container; the first is
+	// what it runs when it is named and no guest is asked for.
+	Guests []string
+	// External is what the driver needs on the host that nothing installs
+	// for it. Nil is nothing.
+	External *External
 	// Capabilities are reported as they are.
 	Capabilities Capabilities
 	// Settings are the driver's flags and keys; describe's flags and keys
@@ -126,12 +133,10 @@ type Describe struct {
 
 // Capabilities are describe's capabilities (v1.md, describe).
 type Capabilities struct {
-	VM             bool     `json:"vm"`
 	Shell          bool     `json:"shell"`
 	Keep           string   `json:"keep"`
 	Exited         bool     `json:"exited"`
 	Containerfile  string   `json:"containerfile"`
-	GuestOS        []string `json:"guest_os"`
 	ImageOS        []string `json:"image_os,omitempty"`
 	DefaultImageOS string   `json:"default_image_os,omitempty"`
 	ReservedRanges []string `json:"reserved_ranges,omitempty"`
@@ -373,15 +378,15 @@ func checkContract(v int, command string) error {
 	return nil
 }
 
-// checkGuest refuses a start whose guest_os the driver does not list, in a
+// checkGuest refuses a start whose guest_os none of the driver's guests has, in a
 // probe and in a build alike, before any function of the driver's runs and
 // so before any check of the host (DRV-84). An empty value is not listed.
 func checkGuest(d *Driver, guest string) error {
-	listed := d.Describe.Capabilities.GuestOS
+	listed := GuestSystems(d.Describe.Guests)
 	if slices.Contains(listed, guest) {
 		return nil
 	}
-	return driver.Fixable("ask for a guest the driver lists in capabilities.guest_os",
+	return driver.Fixable("ask for the system of a guest the driver lists in guests",
 		"guest_os %q is not one this driver runs (%s)", guest,
 		strings.Join(listed, ", "))
 }

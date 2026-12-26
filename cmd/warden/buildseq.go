@@ -513,13 +513,13 @@ func newStart(cfg *Config, req *driver.BuildRequest, caps capabilities,
 		Keep: req.KeepVMs && caps.Keep != keepNone, Verbose: cfg.Output.Verbose,
 		ConfigFile: absConfigFile(cfg), Args: driverFlags.argsFor("run"),
 	}
-	if st.GuestOS == "" && len(caps.GuestOS) > 0 {
-		st.GuestOS = caps.GuestOS[0]
+	if systems := caps.guestOS(); st.GuestOS == "" && len(systems) > 0 {
+		st.GuestOS = systems[0]
 	}
 	if id != "" {
 		st.DiagnosticsDir, _ = filepath.Abs(req.OutputDir)
 	}
-	if caps.VM {
+	if caps.vm() {
 		st.VM = &driver.StartVM{CPUs: req.CPUs, MemoryMB: req.MemoryMB,
 			BuildLink: req.BuildLink.String(), DNS: []string{}}
 		if _, source, err := resolveBuildLink(cfg); err == nil {

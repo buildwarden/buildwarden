@@ -13,8 +13,9 @@
 // binary:linux/native; it runs no relay of seam 8 and no virtual machine, so
 // it resolves nothing from them.
 //
-// It lists one guest, linux. WARDEN_FAKE_SECOND_GUEST names a second one it
-// lists after it, and WARDEN_FAKE_CANNOT_RUN a listed guest it refuses with a
+// It lists one guest, a linux container of the host's architecture.
+// WARDEN_FAKE_SECOND_GUEST names the system of a second one it lists after it,
+// and WARDEN_FAKE_CANNOT_RUN the system of a listed guest it refuses with a
 // fixable error, in a probe and in a build, as a host that cannot run that
 // guest does: the suite's tests of more than one guest use both.
 //
@@ -31,6 +32,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,12 +48,15 @@ func describe() map[string]any {
 		commands = slices.DeleteFunc(commands, func(c string) bool { return c == "setup" })
 	}
 	return map[string]any{
-		"contract": []int{1}, "name": name, "version": "1.0.0", "vendor": "buildwarden",
+		"spec_version": []int{1}, "name": name, "version": "1.0.0",
+		"vendor":   "buildwarden",
 		"bug_url":  "https://github.com/buildwarden/buildwarden/issues/new",
+		"host":     host(),
+		"guests":   guests(),
+		"external": external(),
 		"commands": commands,
-		"capabilities": map[string]any{"vm": false, "shell": true, "keep": "stopped",
+		"capabilities": map[string]any{"shell": true, "keep": "stopped",
 			"exited": true, "containerfile": "translate",
-			"guest_os": guests(),
 			"image_os": []string{"linux"}, "default_image_os": "linux",
 			"relay_shapes": relayShapes()},
 		"flags": []map[string]any{
@@ -106,27 +111,63 @@ func keys() []map[string]any {
 			"whichever is lower); only checked and echoed"})
 }
 
-// guests are the guests the fake lists: linux, and the one
-// WARDEN_FAKE_SECOND_GUEST names.
+// host is the platform this binary is built for, less what a fault changes.
+func host() string {
+	if fault == faultAnotherHost {
+		return "plan9/" + runtime.GOARCH
+	}
+	return runtime.GOOS + "/" + runtime.GOARCH
+}
+
+// guests are describe's guests, one container of the host's architecture for
+// each of the fake's systems, less what a fault changes.
 func guests() []string {
+	var out []string
+	for _, system := range systems() {
+		g := "container:" + system
+		if fault != faultPartGuest {
+			g += "/" + runtime.GOARCH
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// external is what the fake says it needs on the host: nothing, with the page
+// that says so, less what a fault changes.
+func external() map[string]any {
+	out := map[string]any{"executables": []string{},
+		"instructions": "https://github.com/buildwarden/buildwarden"}
+	switch fault {
+	case faultExternalPath:
+		out["executables"] = []string{"/usr/bin/fake"}
+	case faultNoURLHost:
+		out["instructions"] = "https:///fake"
+	}
+	return out
+}
+
+// systems are the systems of the fake's guests, the guest_os values it takes:
+// linux, and the one WARDEN_FAKE_SECOND_GUEST names.
+func systems() []string {
 	if second := os.Getenv("WARDEN_FAKE_SECOND_GUEST"); second != "" {
 		return []string{"linux", second}
 	}
 	return []string{"linux"}
 }
 
-// checkGuest checks start's guest against the list by hand (DRV-84): one the
+// checkGuest checks start's guest against the systems by hand (DRV-84): one the
 // fake does not list is refused by name, and the listed one
 // WARDEN_FAKE_CANNOT_RUN names is refused as a host that cannot run it.
 func checkGuest(st *start) error {
 	accept := fault == faultAcceptGuest || (fault == faultAcceptGuestBuild && !st.Probe)
 	switch {
-	case !slices.Contains(guests(), st.GuestOS):
+	case !slices.Contains(systems(), st.GuestOS):
 		if accept {
 			return nil
 		}
 		return &fixable{msg: fmt.Sprintf("guest_os %q is not one the fake runs (%s)",
-			st.GuestOS, strings.Join(guests(), ", ")),
+			st.GuestOS, strings.Join(systems(), ", ")),
 			fix: "ask for a guest the fake lists"}
 	case fault == faultGuestInternal:
 		return fmt.Errorf("the fake broke checking guest %q", st.GuestOS)

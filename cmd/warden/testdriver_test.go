@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -153,20 +154,29 @@ func testDescription(variant string) map[string]any {
 	if variant == "bad-key" {
 		keys[0]["key"] = "vm.greeting"
 	}
-	name, contract := "tst", []int{1}
+	name, versions := "tst", []int{1}
 	switch variant {
 	case "wrong-name":
 		name = "other"
 	case "contract-9":
-		contract = []int{9}
+		versions = []int{9}
 	}
-	return map[string]any{"contract": contract, "name": name, "version": "0.1.0",
+	caps := map[string]any{"shell": true, "keep": "none", "exited": true,
+		"containerfile": "translate"}
+	d := map[string]any{"spec_version": versions, "name": name, "version": "0.1.0",
 		"vendor": "test", "bug_url": "https://example.com/tst/bugs",
-		"commands": commands,
-		"capabilities": map[string]any{"vm": false, "shell": true, "keep": "none",
-			"exited": true, "containerfile": "translate",
-			"guest_os": []string{"linux"}},
+		"host":     runtime.GOOS + "/" + runtime.GOARCH,
+		"guests":   []string{"container:linux/" + runtime.GOARCH},
+		"commands": commands, "capabilities": caps,
 		"flags": flags, "keys": keys, "ext": []any{}, "help": map[string]string{}}
+	if variant == "old-fields" {
+		// What a driver built before the statement reports.
+		for _, f := range []string{"spec_version", "host", "guests"} {
+			delete(d, f)
+		}
+		d["contract"], caps["vm"], caps["guest_os"] = versions, false, []string{"linux"}
+	}
+	return d
 }
 
 // testDriver is the test binary acting as a driver.

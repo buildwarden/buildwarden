@@ -41,12 +41,15 @@ func TestDescribeRefusals(t *testing.T) {
 		"clash":      "flags: --timeout is warden's own flag on run",
 		"bad-key":    "'vm.greeting' does not match",
 		"contract-9": "speaks contract versions [9]",
+		"old-fields": "missing properties 'spec_version', 'host', 'guests'",
 	} {
 		t.Run(variant, func(t *testing.T) {
 			useTestDriver(t, "WARDEN_TEST_DESCRIBE", variant)
 			_, err := describeDriver(testFound(), time.After)
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("describe: %v, want %q", err, want)
+			// Each refusal names the driver's file, for the user to replace.
+			if err == nil || !strings.Contains(err.Error(), want) ||
+				!strings.Contains(err.Error(), testDriverPath) {
+				t.Errorf("describe: %v, want %q and the driver's path", err, want)
 			}
 		})
 	}
@@ -60,6 +63,51 @@ func TestDescribeRefusals(t *testing.T) {
 			t.Errorf("describe that hangs: %v", err)
 		}
 	})
+}
+
+// What warden reads from a describe's guests: the --guest-os values are their
+// systems, in order and each once, start asks for the first when none is asked
+// for, and one vm: guest anywhere in the list makes the driver a VM driver,
+// which start.vm is sent to.
+func TestGuestsDecideOSAndVM(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		guests  []string
+		systems []string
+		vm      bool
+	}{
+		{"a VM driver", []string{"vm:linux/arm64", "vm:windows/arm64"},
+			[]string{"linux", "windows"}, true},
+		{"a container driver", []string{"container:linux/amd64"},
+			[]string{"linux"}, false},
+		{"both kinds", []string{"container:linux/amd64", "vm:windows/amd64",
+			"vm:linux/amd64"}, []string{"linux", "windows"}, true},
+		{"one system on two architectures", []string{"vm:darwin/arm64",
+			"vm:darwin/amd64"}, []string{"darwin"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			desc := testDescription("ok")
+			desc["guests"] = tc.guests
+			out, err := json.Marshal(desc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := parseDescription(out, "tst")
+			if err != nil {
+				t.Fatal(err)
+			}
+			caps := d.caps()
+			if !slices.Equal(caps.guestOS(), tc.systems) || caps.vm() != tc.vm {
+				t.Errorf("guest OS values %v, vm %v; want %v, %v", caps.guestOS(),
+					caps.vm(), tc.systems, tc.vm)
+			}
+			st := newStart(&Config{}, &driver.BuildRequest{}, caps, "", "", "")
+			if st.GuestOS != tc.systems[0] || (st.VM != nil) != tc.vm {
+				t.Errorf("start asks for %q with vm %+v; want %q, vm sent: %v",
+					st.GuestOS, st.VM, tc.systems[0], tc.vm)
+			}
+		})
+	}
 }
 
 // Each exit code of a command maps to its error, and anything the contract

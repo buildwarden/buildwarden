@@ -77,8 +77,23 @@ To write a driver, implement the commands of the driver contract
 and check it from a source tree with `make driver-conformance
 DRIVER=<path>`, which runs the contract's suite against it, real builds
 included ([CONTRIBUTING.md](https://github.com/buildwarden/buildwarden/blob/main/CONTRIBUTING.md)
-lists its options). That run is the suite's qualification tier: every case,
-once for each guest OS the driver lists in `capabilities.guest_os`, with one
+lists its options). The program's `describe` states what the driver is for:
+
+| Field | States |
+|---|---|
+| `spec_version` | The versions of the driver contract it speaks, `[1]` today |
+| `host` | The platform its file is built for, as `linux/amd64`; a driver for several is built once for each |
+| `guests` | The guests it runs there, each in full, as `vm:linux/amd64` or `container:linux/arm64`; the first is the default. Their systems are the values `--guest-os` takes, and a `vm:` guest makes it a VM driver, which takes warden's VM flags |
+| `external` | Optional: the programs (`executables`) and Windows services (`services`) it needs on the host, all of them, and an `https` page (`instructions`) that says how to get them. warden checks its form and does not act on it yet |
+
+A driver written in Go on the kit (`driver/drivercmd`) gives `Guests` and,
+when it needs any, `External`; the kit fills in the other two. A driver whose
+`describe` lacks one of the first three, as one built before they were added
+does, is refused with an error that names its file and the field: update the
+driver, or warden, so that they match.
+
+A run of the suite is by default its qualification tier: every case,
+once for each guest OS among the driver's `guests`, with one
 verdict line per guest (`pass`, `fail`, `not run` where the driver refused
 the guest on this host, or `not selected`). A driver lists only the guests
 it runs: it refuses any other `guest_os`, and reports the one it was asked

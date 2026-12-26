@@ -61,10 +61,12 @@ func noFailure(t *testing.T, results []Result) {
 	}
 }
 
-// listing is a suite whose describe lists guests.
-func listing(guests ...string) *Suite {
+// listing is a suite whose describe lists a guest of each of systems.
+func listing(systems ...string) *Suite {
 	d := &description{}
-	d.Capabilities.GuestOS = guests
+	for _, system := range systems {
+		d.Guests = append(d.Guests, "vm:"+system+"/arm64")
+	}
 	return &Suite{desc: d}
 }
 
@@ -83,6 +85,9 @@ func TestPlan(t *testing.T) {
 		{name: "smoke", listed: both, tier: TierAll, o: LifecycleOptions{Smoke: true},
 			label: "smoke; guest linux", guests: []string{"linux"}},
 		{name: "qualification", listed: both, tier: TierAll,
+			label: "qualification; guests linux, windows", guests: both},
+		{name: "a system two guests have runs once",
+			listed: []string{"linux", "windows", "linux"}, tier: TierAll,
 			label: "qualification; guests linux, windows", guests: both},
 		{name: "one listed guest is a qualification", listed: []string{"darwin"},
 			tier: TierAll, label: "qualification; guests darwin",

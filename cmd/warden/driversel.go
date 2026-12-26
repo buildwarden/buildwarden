@@ -33,7 +33,7 @@ func (s *selectedDriver) lists(command string) bool {
 	return slices.Contains(s.linked.Commands, command)
 }
 
-// caps is what the driver's describe reports under capabilities.
+// caps is what the driver's describe reports under capabilities, and its guests.
 func (s *selectedDriver) caps() capabilities {
 	if s.bin != nil {
 		return s.bin.desc.caps()

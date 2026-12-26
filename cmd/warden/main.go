@@ -219,11 +219,11 @@ func announcedConfig() (*Config, error) {
 // validateGuestOS refuses a --guest-os the driver does not list: one rule
 // for every driver, by its describe's list or its linked row's.
 func validateGuestOS(guestOS, driverName string, caps capabilities) error {
-	if guestOS == "" || contains(caps.GuestOS, guestOS) {
+	if guestOS == "" || contains(caps.guestOS(), guestOS) {
 		return nil
 	}
 	return driver.Fixable("", "invalid --guest-os %q (driver %q takes %s)",
-		guestOS, driverName, strings.Join(caps.GuestOS, ", "))
+		guestOS, driverName, strings.Join(caps.guestOS(), ", "))
 }
 
 // newRequest resolves config and flags into the BuildRequest every driver
@@ -231,7 +231,7 @@ func validateGuestOS(guestOS, driverName string, caps capabilities) error {
 // the config file, then the driver's default.
 func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRequest,
 	error) {
-	isVM := sd.caps().VM
+	isVM := sd.caps().vm()
 	if err := checkDriverFlags(sd); err != nil {
 		return nil, err
 	}
@@ -317,7 +317,7 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 // use; the driver's own it checks itself, in its probe.
 func checkDriverFlags(sd *selectedDriver) error {
 	d, caps := sd.name(), sd.caps()
-	if err := validateFlagsForDriver(caps.VM); err != nil {
+	if err := validateFlagsForDriver(caps.vm()); err != nil {
 		return err
 	}
 	return validateGuestOS(flagGuestOS, d, caps)

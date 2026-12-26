@@ -61,7 +61,7 @@ warden build <context>:
            before anything is created; none is an error. Where Windows
            has no list to check them against, system_ca_unchecked: a
            warning ("warn", the default) or an error ("stop")
-    VM drivers (capabilities.vm): req.BuildLink := --build-link, else
+    VM drivers (a vm: guest): req.BuildLink := --build-link, else
                 [vm] build_link (checked as the file loads), else
                 100.127.255.252/30, disjoint from BuildWarden's own ranges;
                 req.DNS := [vm] dns (checked as the file loads), else none

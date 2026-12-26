@@ -28,13 +28,13 @@ func (s *Suite) request(command string, fields map[string]any) []byte {
 	case "run":
 		req["type"] = "start"
 		req["mode"] = "build"
-		req["guest_os"] = s.desc.Capabilities.GuestOS[0]
+		req["guest_os"] = s.desc.guestOS()[0]
 		req["context_dir"] = s.scratch
 		req["tmpdir"] = s.tmp
 		req["image"], req["base_image"] = "", ""
 		req["keep"], req["verbose"] = false, false
 		req["args"] = []string{}
-		if s.desc.Capabilities.VM {
+		if s.desc.vm() {
 			req["vm"] = map[string]any{}
 		}
 	case "reap":
@@ -44,7 +44,7 @@ func (s *Suite) request(command string, fields map[string]any) []byte {
 		req["build_id"], req["state_file"], req["args"] = unknownID, state, []string{}
 	case "doctor", "setup":
 		req["args"] = []string{}
-		if s.desc.Capabilities.VM {
+		if s.desc.vm() {
 			req["vm"] = map[string]any{}
 		}
 	case "image-prepare":
@@ -444,7 +444,7 @@ func (s *Suite) checkUnlisted() (string, string) {
 // checkContractVersion: a version the driver does not list exits 4.
 func (s *Suite) checkContractVersion() (string, string) {
 	v := 2
-	for slices.Contains(s.desc.Contract, v) {
+	for slices.Contains(s.desc.SpecVersion, v) {
 		v++
 	}
 	o := s.reap(map[string]any{"contract": v})

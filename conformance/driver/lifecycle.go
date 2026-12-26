@@ -120,7 +120,7 @@ func (s *Suite) Lifecycle(o LifecycleOptions) ([]Result, []Verdict) {
 				Failure: failure}}, nil
 		}
 	}
-	listed := s.desc.Capabilities.GuestOS
+	listed := s.desc.guestOS()
 	selected, err := selectGuests(listed, o)
 	if err != nil {
 		return []Result{{Check: "setup", Failure: err.Error()}}, nil
@@ -432,7 +432,7 @@ func (l *lifecycle) startMessage(b *buildRun, mode string, keep, probe bool) map
 		"keep": keep, "verbose": false, "args": nonNil(l.o.DriverArgs),
 		// A field the driver does not know, which it ignores (DRV-20).
 		"conformance_unknown_field": true}
-	if l.s.desc.Capabilities.VM {
+	if l.s.desc.vm() {
 		m["vm"] = map[string]any{}
 	}
 	if probe {
@@ -1414,7 +1414,7 @@ func (l *lifecycle) caseDoctor() (string, string) {
 	if l.o.ConfigFile != "" {
 		req["config_file"] = l.o.ConfigFile
 	}
-	if l.s.desc.Capabilities.VM {
+	if l.s.desc.vm() {
 		req["vm"] = map[string]any{}
 	}
 	data, _ := json.Marshal(req)

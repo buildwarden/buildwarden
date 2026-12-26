@@ -51,7 +51,7 @@ type Start struct {
 	// Keep leaves what the driver's capabilities.keep names in place.
 	Keep    bool `json:"keep"`
 	Verbose bool `json:"verbose"`
-	// VM is the shared VM settings, sent to a driver with capabilities.vm.
+	// VM is the shared VM settings, sent to a driver with a vm: guest.
 	VM *StartVM `json:"vm,omitempty"`
 	// ConfigFile and Args are the driver's own configuration: the one config
 	// file warden read, and the driver's flags as --name=value or --name.

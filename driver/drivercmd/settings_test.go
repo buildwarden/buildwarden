@@ -594,8 +594,8 @@ func TestResolveSameThroughEveryPath(t *testing.T) {
 
 	var got []time.Duration
 	d := &Driver{Describe: Describe{Name: "qemu", Settings: qemuSettings,
-		Capabilities: Capabilities{Keep: "none", Containerfile: "translate",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "translate"}},
 		Preflight: func(_ context.Context, start *driver.Start) error {
 			v, _ := start.Settings.Age("image-refresh-after")
 			got = append(got, v)

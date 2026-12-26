@@ -37,7 +37,7 @@ func TestLinkedDescriptions(t *testing.T) {
 // row lists, reaches the driver's preflight.
 func TestLinkedGuestsPassTheKit(t *testing.T) {
 	for name, row := range linkedDrivers {
-		for _, guest := range append([]string{""}, row.Capabilities.GuestOS...) {
+		for _, guest := range append([]string{""}, row.Capabilities.guestOS()...) {
 			t.Run(name+" "+guest, func(t *testing.T) {
 				inConfigFiles(t, "")
 				reached := false

@@ -78,7 +78,7 @@ func (s *Suite) Plan(tier string, o LifecycleOptions) (*Plan, error) {
 			return p, nil
 		}
 	}
-	p.Listed = s.desc.Capabilities.GuestOS
+	p.Listed = s.desc.guestOS()
 	guests, err := selectGuests(p.Listed, o)
 	p.Guests = guests
 	return p, err
@@ -257,7 +257,7 @@ func powershellScript(code int, sleep bool) string {
 // and creates nothing; a probe for a guest the driver does not list is
 // refused with a fixable error that names the value.
 func (s *Suite) checkGuests() (string, string) {
-	for _, g := range s.desc.Capabilities.GuestOS {
+	for _, g := range s.desc.guestOS() {
 		o := s.probe("run", map[string]any{"guest_os": g})
 		switch {
 		case o.timedOut:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
@@ -19,11 +20,12 @@ import (
 // same build sequence as a driver binary (buildseq.go), with the messages as
 // Go calls.
 
-// capabilities is what a driver's describe reports under capabilities
-// (specs/driver-contract/v1.md, describe), as warden uses it.
+// capabilities is what a driver's describe reports under capabilities, and
+// its guests (specs/driver-contract/v1.md, describe), as warden uses them.
 type capabilities struct {
-	// VM: it boots a build machine, takes start.vm and the VM flags.
-	VM bool
+	// Guests are the guests it runs, <kind>:<os>/<arch>; the first is the
+	// default.
+	Guests []string
 	// Shell: run takes mode shell, and attach is implemented.
 	Shell bool
 	// Keep is what --keep-vms leaves: running, stopped or none.
@@ -32,9 +34,15 @@ type capabilities struct {
 	Exited bool
 	// Containerfile is translate or ignore.
 	Containerfile string
-	// GuestOS are the --guest-os values it accepts; the first is the default.
-	GuestOS []string
 }
+
+// vm reports whether the driver boots a build machine, and so takes start.vm
+// and the VM flags: one of its guests is a vm:.
+func (c capabilities) vm() bool { return drivercmd.RunsVM(c.Guests) }
+
+// guestOS are the --guest-os values the driver accepts, its guests' systems;
+// the first is the default.
+func (c capabilities) guestOS() []string { return drivercmd.GuestSystems(c.Guests) }
 
 // The values of capabilities.containerfile and capabilities.keep.
 const (
@@ -86,16 +94,26 @@ var vmCommands = []string{drivercmd.CmdRun, drivercmd.CmdReap, drivercmd.CmdDoct
 // the kit from its declarations as a driver binary's is.
 func (l *linkedDriver) description(name string) (*drivercmd.Description, error) {
 	c := l.Capabilities
-	caps := drivercmd.Capabilities{VM: c.VM, Shell: c.Shell, Keep: c.Keep,
-		Exited: c.Exited, Containerfile: c.Containerfile, GuestOS: c.GuestOS,
-		ImageOS: l.ImageOS}
+	caps := drivercmd.Capabilities{Shell: c.Shell, Keep: c.Keep,
+		Exited: c.Exited, Containerfile: c.Containerfile, ImageOS: l.ImageOS}
 	if len(l.ImageOS) > 0 {
 		caps.DefaultImageOS = l.ImageOS[0]
 	}
 	d := &drivercmd.Driver{Describe: drivercmd.Describe{Name: name, Version: version,
-		Vendor: "buildwarden", BugURL: bugURL, Capabilities: caps,
+		Vendor: "buildwarden", BugURL: bugURL, Guests: c.Guests, Capabilities: caps,
 		Settings: l.Settings, Commands: l.Commands}}
 	return d.Description()
+}
+
+// linkedGuests are a linked driver's guests: virtual machines of systems,
+// each of the host's own architecture, which is what every linked driver
+// runs.
+func linkedGuests(systems ...string) []string {
+	var out []string
+	for _, s := range systems {
+		out = append(out, "vm:"+s+"/"+runtime.GOARCH)
+	}
+	return out
 }
 
 // linkedDrivers are the drivers linked into warden, by name.
@@ -104,8 +122,8 @@ var linkedDrivers = map[string]*linkedDriver{
 	// removes it. The driver is developed in buildwarden/buildwarden-driver-qemu,
 	// and its binary warden-driver-qemu, when warden finds it, runs in this
 	// row's place.
-	"qemu": {Capabilities: capabilities{VM: true, Keep: keepStopped,
-		Containerfile: containerfileTranslate, GuestOS: []string{"linux", "windows"}},
+	"qemu": {Capabilities: capabilities{Guests: linkedGuests("linux", "windows"),
+		Keep: keepStopped, Containerfile: containerfileTranslate},
 		Commands: vmCommands, ImageOS: []string{"linux", "windows"},
 		Settings: qemu.Settings,
 		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
@@ -118,8 +136,8 @@ var linkedDrivers = map[string]*linkedDriver{
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},
-	"hyperv": {Capabilities: capabilities{VM: true, Keep: keepRunning, Exited: true,
-		Containerfile: containerfileTranslate, GuestOS: []string{"linux", "windows"}},
+	"hyperv": {Capabilities: capabilities{Guests: linkedGuests("linux", "windows"),
+		Keep: keepRunning, Exited: true, Containerfile: containerfileTranslate},
 		Commands: vmCommands, ImageOS: []string{"windows"}, Settings: hyperv.Settings,
 		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
 			_ *driver.Start) error {
@@ -136,8 +154,8 @@ var linkedDrivers = map[string]*linkedDriver{
 	// buildwarden/buildwarden-driver-firecracker, and its binary
 	// warden-driver-firecracker, when warden finds it, runs in this row's
 	// place.
-	"firecracker": {Capabilities: capabilities{VM: true, Keep: keepRunning, Exited: true,
-		Containerfile: containerfileTranslate, GuestOS: []string{"linux"}},
+	"firecracker": {Capabilities: capabilities{Guests: linkedGuests("linux"),
+		Keep: keepRunning, Exited: true, Containerfile: containerfileTranslate},
 		Commands: vmCommands, ImageOS: []string{"linux"}, Settings: firecracker.Settings,
 		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
 			_ *driver.Start) error {
@@ -179,9 +197,9 @@ func (l *linkedDriver) kit(name string, cfg *Config,
 	c := l.Capabilities
 	return &drivercmd.Driver{
 		Describe: drivercmd.Describe{Name: name, Settings: l.Settings,
-			Commands: l.Commands, Capabilities: drivercmd.Capabilities{VM: c.VM,
-				Shell: c.Shell, Keep: c.Keep, Exited: c.Exited,
-				Containerfile: c.Containerfile, GuestOS: c.GuestOS,
+			Commands: l.Commands, Guests: c.Guests,
+			Capabilities: drivercmd.Capabilities{Shell: c.Shell, Keep: c.Keep,
+				Exited: c.Exited, Containerfile: c.Containerfile,
 				ImageOS: l.ImageOS}},
 		Preflight: func(ctx context.Context, start *driver.Start) error {
 			settingsToRequest(start.Settings, req)

@@ -2,6 +2,7 @@ package drivercmd
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 
 	"github.com/buildwarden/buildwarden/driver/relaysource"
@@ -9,11 +10,14 @@ import (
 
 // Description is what describe prints (v1.md, describe).
 type Description struct {
-	Contract     []int             `json:"contract"`
+	SpecVersion  []int             `json:"spec_version"`
 	Name         string            `json:"name"`
 	Version      string            `json:"version"`
 	Vendor       string            `json:"vendor,omitempty"`
 	BugURL       string            `json:"bug_url,omitempty"`
+	Host         string            `json:"host"`
+	Guests       []string          `json:"guests"`
+	External     *External         `json:"external,omitempty"`
 	Commands     []string          `json:"commands"`
 	Capabilities Capabilities      `json:"capabilities"`
 	Flags        []DescribeFlag    `json:"flags"`
@@ -52,13 +56,15 @@ var ReservedFlags = map[string][]string{
 }
 
 // Description builds d's describe from its Go value: the commands whose
-// function is set (or Describe.Commands), and the flags and keys of its
-// settings. It refuses a value describe could not report truthfully: a
+// function is set (or Describe.Commands), the flags and keys of its
+// settings, the contract versions the kit speaks, and as host the platform
+// this binary is built for. It refuses a value describe could not report truthfully: a
 // setting that breaks the contract's rules, a flag of an orchestrator's name
 // or of a command the driver does not list (DRV-C1, DRV-C4), and
 // capabilities that do not match the commands (DRV-37), compatible entries
-// that are not shapes or binary entries, or that repeat (DRV-71), and one of
-// relay_memory_mb and relay_cpus without the other (DRV-72).
+// that are not shapes or binary entries, or that repeat (DRV-71), one of
+// relay_memory_mb and relay_cpus without the other (DRV-72), and guests or
+// external of another form than the contract's (DRV-36).
 func (d *Driver) Description() (*Description, error) {
 	ds := &d.Describe
 	if err := checkSettings(ds.Name, ds.Settings); err != nil {
@@ -83,6 +89,9 @@ func (d *Driver) Description() (*Description, error) {
 	if err := relaysource.CheckCompatible(ds.Capabilities.RelayShapes); err != nil {
 		return nil, fmt.Errorf("driver %q: capabilities.relay_shapes: %w", ds.Name, err)
 	}
+	if err := checkStatement(ds); err != nil {
+		return nil, fmt.Errorf("driver %q: %w", ds.Name, err)
+	}
 	lists := func(common string) bool {
 		return slices.ContainsFunc(ds.Settings, func(s Setting) bool {
 			return s.Common == common
@@ -92,8 +101,10 @@ func (d *Driver) Description() (*Description, error) {
 		return nil, fmt.Errorf("driver %q lists one of the common keys relay_memory_mb "+
 			"and relay_cpus without the other", ds.Name)
 	}
-	out := &Description{Contract: ContractVersions, Name: ds.Name, Version: ds.Version,
-		Vendor: ds.Vendor, BugURL: ds.BugURL, Commands: listed,
+	out := &Description{SpecVersion: ContractVersions, Name: ds.Name,
+		Version: ds.Version, Vendor: ds.Vendor, BugURL: ds.BugURL,
+		Host:   runtime.GOOS + "/" + runtime.GOARCH,
+		Guests: ds.Guests, External: ds.External, Commands: listed,
 		Capabilities: ds.Capabilities, Flags: []DescribeFlag{}, Keys: []DescribeKey{},
 		Ext: ds.Ext, Help: ds.Help}
 	if out.Ext == nil {
