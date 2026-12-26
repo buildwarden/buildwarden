@@ -109,6 +109,10 @@ entire network.
 
 ### How it works
 
+This is the host relay of the frozen copy of the driver in this repository. The
+driver from its own repository puts the socketpair's other end in a relay VM of
+the build's own ([The build link](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link)).
+
 - The relay runs on the host and reads raw Ethernet frames from its end of the
   socketpair via gvisor netstack
 - The VM sees one network interface connected to the relay — nothing else
@@ -136,8 +140,8 @@ ISO. The build VM has one interface, on the relay's Private switch, so its
 only path is the relay; before it starts, the driver refuses a slot that holds
 any adapter but the relay's build NIC and its own.
 
-The same relay-VM iptables rules apply (the init script is shared with QEMU):
-`PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, an `INPUT`
+The same relay-VM iptables rules apply (the init script is shared with the qemu
+copy linked into warden): `PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, an `INPUT`
 rule that lets the build VM reach the control plane but drops it from the claim
 port, and the upstream `INPUT` rules. The claim endpoint lives only on the
 host-only NAT switch, so the build VM cannot reach it even before iptables, and
@@ -154,8 +158,8 @@ answered `502 upstream unreachable` by the build's own relay.
 
 The build link's class, its parts and their checks are in the driver's guide, [The build link](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/program/componentization/docs/driver.md#the-build-link).
 
-The Firecracker driver uses the same two VMs and the same relay init as QEMU,
-but the link between them is on the host: a network slot that `sudo warden
+The Firecracker driver uses the same two VMs as QEMU, and the same relay
+init as the qemu copy linked into warden, but the link between them is on the host: a network slot that `sudo warden
 setup --driver firecracker` makes once per boot, so builds need no privilege.
 
 <a id="firecracker-slots"></a>
@@ -196,7 +200,7 @@ and `100.127.255.254`): each bridge is its own segment with no host route. The T
   `br_netfilter` is loaded.
 - `WARDEN-FC-NAT`: MASQUERADE from `100.64.88.0/22` out of the uplink.
 
-Inside the relay VM the same iptables rules as QEMU's apply. Setup refuses to
+Inside the relay VM the iptables rules of [Relay VM iptables](#relay-vm-iptables) apply. Setup refuses to
 run on a host whose filter FORWARD policy is ACCEPT, or whose firewalld or
 nftables ruleset would drop the relays' traffic, because a DROP in WARDEN-FC
 is final but an ACCEPT there cannot override another table's drop.
@@ -214,8 +218,8 @@ reaches every component per build:
 
 - the relay, in its claim (`build_link`): in vm mode the relay addresses its
   build interface over netlink before it answers the claim, refusing a link
-  another of its interfaces already uses; in host mode (vz) it builds its
-  netstack from it;
+  another of its interfaces already uses; in host mode (vz's frozen copy) it
+  builds its netstack from it;
 - the build VM, from its seed (cloud-init `network-config`), or by DHCP from
   the relay (Windows guests, whose `warden-run.ps1` passes `initialize` no
   `--ip`; the direct-boot inits, with the kernel command line's
@@ -263,7 +267,7 @@ All drivers configure the build environment to use the relay as its DNS server:
 |--------|-------------------|
 | Direct internet access bypassing the relay | All traffic forced through relay by topology or iptables |
 | DNS tunneling to external servers | All DNS queries go through the relay |
-| Metadata service access (169.254.169.254) | Blocked by the relay's SSRF filter in host mode (vz), and by the relay VM of the qemu driver from its own repository ([The build link](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link)). Not blocked in the other relay VMs (hyperv, firecracker, and the qemu copy linked into warden), which carry a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
+| Metadata service access (169.254.169.254) | Blocked by the relay VM of the qemu and vz drivers from their own repositories (The build link: [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link), [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link)), and by the SSRF filter of the host relay of vz's frozen copy. Not blocked in the other relay VMs (hyperv, firecracker, and the qemu copy linked into warden), which carry a request to any address outside the build link, private ones included, until the driver has the relay that refuses them ([Configuration](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)) |
 | Build environment modifying its own network | No CAP_NET_ADMIN (container); no additional interfaces (VM) |
 
 ## What Isolation Does NOT Prevent
