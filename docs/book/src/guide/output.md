@@ -142,8 +142,8 @@ build printed.
 
 Application-level log from the relay process. Written by the container and vz
 drivers (on vz it is echoed to the terminal only with `-v`). On vz it is the
-relay VM's whole console, its kernel's lines among them, with the build's claim
-token replaced by `<claim token>`
+relay VM's console, its kernel's lines among them (on most boots without the
+first ones), with the build's claim token replaced by `<claim token>`
 ([The relay](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay)); the frozen
 copy of the vz driver writes its host relay's log. Contains:
 - DNS resolution events
