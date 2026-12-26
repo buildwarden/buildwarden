@@ -69,13 +69,6 @@ func CheckHostLink(link buildlink.Link) error {
 	return CheckHostOverlap(link, host)
 }
 
-// CheckLauncherStamp refuses a launcher asset built before its launcher read
-// the build link per build: stamp is the asset's link-channel file, what
-// names the asset, and rebuild the one-time command that replaces it.
-func CheckLauncherStamp(stamp, what, rebuild string) error {
-	return LauncherStamp{What: what, Path: stamp, Rebuild: rebuild}.Check()
-}
-
 // LauncherStamp names one launcher asset's link-channel stamp, for doctor and
 // the build-start check: a file, or the content of one the driver embeds.
 type LauncherStamp struct {
@@ -100,7 +93,9 @@ type LauncherStamp struct {
 	Want int
 }
 
-// Check refuses the asset when its stamp is missing or different.
+// Check refuses the asset when its stamp is missing or different: it was
+// built before its launcher read the build link per build, or for another
+// channel.
 func (s LauncherStamp) Check() error {
 	err := s.compare()
 	if err == nil {

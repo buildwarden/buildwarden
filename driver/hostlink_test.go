@@ -40,18 +40,20 @@ func TestCheckHostOverlap(t *testing.T) {
 	}
 }
 
+// TestCheckLauncherStamp: a stamp file is refused while missing, with the
+// asset and its rebuild command named, and accepted once current.
 func TestCheckLauncherStamp(t *testing.T) {
-	dir := t.TempDir()
-	stamp := filepath.Join(dir, "link-channel")
+	stamp := filepath.Join(t.TempDir(), "link-channel")
+	st := LauncherStamp{What: "the initramfs", Path: stamp, Rebuild: "rebuild.sh"}
 	var fe *FixableError
-	if err := CheckLauncherStamp(stamp, "the initramfs", "rebuild.sh"); !errors.As(err, &fe) ||
+	if err := st.Check(); !errors.As(err, &fe) ||
 		fe.Fix != "rebuild.sh" || !strings.Contains(fe.Msg, "the initramfs") {
 		t.Fatalf("missing stamp: %#v", err)
 	}
 	if err := os.WriteFile(stamp, []byte("WARDEN_LINK_CHANNEL=1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckLauncherStamp(stamp, "the initramfs", "rebuild.sh"); err != nil {
+	if err := st.Check(); err != nil {
 		t.Fatalf("current stamp: %v", err)
 	}
 }
