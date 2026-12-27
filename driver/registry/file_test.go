@@ -96,18 +96,16 @@ func TestParseFileRefuses(t *testing.T) {
 		"another digest":     {at("q#sha512:00"), "has a fragment that is not sha256:"},
 		"an empty digest":    {at("q#"), "has a fragment that is not sha256:"},
 		"capitals in digest": {at("q#sha256:" + strings.Repeat("A", 64)), "has a fragment that is not sha256:"},
-		// A location with an @ in it is not shown: what stands before the @
-		// is not removed reliably from one that does not parse. This was shown
-		// without its user before; no password shown is the intent, and holds.
-		"a password in a bad location": {at("http://u:hidden@a.example/q"),
-			"(not shown, as it has an @ in it) " + badLocation},
-		"a password, no scheme":    {at("ana:hidden@a.example/q"), "(not shown"},
-		"a password, a bad scheme": {at("https:/u:hidden@a.example/q"), "(not shown"},
-		"a password, a question":   {at("http://u:hid?den@a.example/q"), "(not shown"},
-		"a password, its @ after #": {at("http://u:hidden#x@a.example/q"),
-			"(not shown, as it has an @ in it) has a fragment"},
-		"a query, shown without it": {at("http://a.example/q?key=hidden"),
-			`"http://a.example/q?..." ` + badLocation},
+		// A refused location is not shown: the entry that has it is named.
+		"a password": {at("http://u:hidden@a.example/q"),
+			"entry 2 (2.0.0 for linux/amd64): its location " + badLocation},
+		"a password, no scheme":     {at("ana:hidden@a.example/q"), badLocation},
+		"a password, slashes only":  {at("//ana:hidden@a.example/q"), badLocation},
+		"a password, a bad scheme":  {at("https:/u:hidden@a.example/q"), badLocation},
+		"a password, a question":    {at("http://u:hid?hidden@a.example/q"), badLocation},
+		"a password, its @ escaped": {at("https://u:hidden%40a.example/q"), badLocation},
+		"a password, its @ after #": {at("http://u:hidden#x@a.example/q"), "has a fragment"},
+		"a query":                   {at("http://a.example/q?key=hidden"), badLocation},
 	} {
 		ask := "qemu"
 		if name == "another name" {

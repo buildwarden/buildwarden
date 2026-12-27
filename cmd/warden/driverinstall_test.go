@@ -445,6 +445,36 @@ func TestDriverInstallFails(t *testing.T) {
 	b.holds(map[string]string{"fake": "1.0.0"})
 }
 
+// No command shows the password of an address that is mistyped, on stdout or
+// stderr or in its error.
+func TestDriverCommandsHidePasswords(t *testing.T) {
+	b := newInstallBox(t)
+	b.fakesListed("1.0.0")
+	for _, list := range []string{
+		"//ana:hidden@reg.invalid/drivers",
+		"ana:hidden@reg.invalid/drivers",
+		"https:/ana:hidden@reg.invalid/x",
+		"https://ana:hidden,x@reg.invalid/x",
+		"https://ana:hidden?x@reg.invalid/x",
+		"https://ana:12/hidden@reg.invalid/x",
+		"https://hidden/x@reg.invalid/x",
+		"https://ana:hidden%40reg.invalid/x",
+		b.reg + ",https://hidden/x@reg.invalid/x",
+	} {
+		t.Setenv(envRegistries, list)
+		for _, c := range [][]string{{"install", "fake"}, {"refresh"}, {"outdated"},
+			{"upgrade"}} {
+			out, lines, err := b.run(c...)
+			if err == nil || !strings.Contains(err.Error(), "(not shown") {
+				t.Errorf("%s: %v: %v", list, c, err)
+			}
+			if shown := fmt.Sprint(out, lines, err); strings.Contains(shown, "hidden") {
+				t.Errorf("%s: %v shows it: %s", list, c, shown)
+			}
+		}
+	}
+}
+
 // What is refused before a registry is read, and by which it has.
 func TestDriverInstallRefuses(t *testing.T) {
 	b := newInstallBox(t)
@@ -475,12 +505,12 @@ func TestDriverInstallRefuses(t *testing.T) {
 		refuses(c, "no driver registry is configured", "set WARDEN_REGISTRIES to a registry's "+
 			"https address or directory, such as WARDEN_REGISTRIES=/srv/warden-registry; "+
 			"separate several by commas")
-		// With an @ in the list, the refused registry is named by its place
-		// (f1); that the message names it and shows no password holds.
+		// With an @ in the list, the refused registry is named by its place.
 		t.Setenv(envRegistries, "http://ana:hidden@a.example/x")
 		refuses(c, "WARDEN_REGISTRIES: registry 1 (not shown, as the list has an @ in it) "+
 			"is not an https address or an "+
-			"absolute directory", "give each registry's https address, or its directory as an "+
+			"absolute directory; in a user or a password, write / ? # @ , and % as "+
+			"%2F %3F %23 %40 %2C and %25", "give each registry's https address, or its directory as an "+
 			"absolute path, once, separated by commas")
 	}
 	t.Setenv(envRegistries, b.reg)
@@ -749,7 +779,7 @@ func TestCleanCacheKeepsDrivers(t *testing.T) {
 
 // A kept folder is spared, and not counted, when it is named otherwise than
 // the walk finds it: with a separator at its end, and on Windows in other
-// letter case (f3), where such a folder of installed drivers was deleted.
+// letter case, where such a folder of installed drivers was deleted.
 func TestRemoveAllButKeepsAFolderNamedOtherwise(t *testing.T) {
 	dir := t.TempDir()
 	kept := filepath.Join(dir, "Local", "warden", "tools")

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,6 +162,8 @@ func TestRedirects(t *testing.T) {
 		{11, "", "redirects more than 10 times"},
 		{0, strings.Replace(s.URL, "https", "http", 1) + "/?sig=hidden", "is not https"},
 		{0, "https://127.0.0.1:1/?sig=hidden", "refused"},
+		{0, "https://127.0.0.1:1/%zz?sig=hidden", "redirects to what is not an address"},
+		{0, "https://127.0.0.1:x/?sig=hidden", "redirects to what is not an address"},
 	} {
 		most, last = tc.most, tc.last
 		_, err := reg.Read(t.Context(), "qemu")
@@ -168,6 +171,26 @@ func TestRedirects(t *testing.T) {
 			strings.Contains(err.Error(), "hidden") {
 			t.Errorf("%+v: %v", tc, err)
 		}
+	}
+}
+
+// A proxy that is not an address is named by its variable: Go's error has the
+// whole of it, with its password.
+func TestProxyRefused(t *testing.T) {
+	d, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		t.Fatal("no transport")
+	}
+	was := d.Proxy
+	t.Cleanup(func() { d.Proxy = was })
+	d.Proxy = func(*http.Request) (*url.URL, error) {
+		return nil, errors.New(`invalid proxy address "ana:hidden%zz@proxy"`)
+	}
+	_, err := parseOne(t, "https://a.example").Read(t.Context(), "qemu")
+	var fe *driver.FixableError
+	if !errors.As(err, &fe) || !strings.Contains(err.Error(), "HTTPS_PROXY is not an address") ||
+		strings.Contains(err.Error(), "hidden") {
+		t.Errorf("%v", err)
 	}
 }
 

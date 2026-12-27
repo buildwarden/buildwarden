@@ -1,10 +1,13 @@
 package registry
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/driver"
 )
 
 func TestParseList(t *testing.T) {
@@ -30,8 +33,8 @@ func TestParseList(t *testing.T) {
 	}
 }
 
-// Each refusal names what was given, and none shows a password or a query,
-// where a token can stand.
+// Each refusal names what was given, and none shows a password, or a query or
+// a fragment, where a token can stand.
 func TestParseListRefuses(t *testing.T) {
 	const neither = " is not an https address or an absolute directory"
 	for list, want := range map[string]string{
@@ -44,30 +47,107 @@ func TestParseListRefuses(t *testing.T) {
 		"":                                     `""` + neither,
 		"https://a.example,":                   `""` + neither,
 		"https://a.example,https://a.example/": `"https://a.example" is given twice`,
-		"https://a.example/x?key=secret":       "has a query or a fragment",
-		"https://a.example/#secret":            "has a query or a fragment",
-		// A list with an @ in it names a refused registry by its place: what
-		// stands before an @ cannot be removed reliably from a value that does
-		// not parse. These were shown without their user before; the intent,
-		// a refusal that names the registry and no password, holds.
-		"http://user:secret@a.example/x":          "registry 1 (not shown" + ", as the list has an @ in it)" + neither,
-		"https://user:secret@a.example/%zz":       "registry 1 (not shown",
-		"https://user:se/cret@secret@a.example:x": "registry 1 (not shown",
-		// The forms of f1: the scheme forgotten or mistyped, a comma in the
-		// password, which splits the list before its @, and a "?" in it.
-		"user:secret@a.example/drivers":            "registry 1 (not shown",
-		"https:/user:secret@a.example/x":           "registry 1 (not shown",
-		"https://user:secret,x@a.example/x":        "registry 1 (not shown",
-		"https://a.example,https://user:sec?ret@b": "registry 2 (not shown",
+		"https://a.example/x?key=hidden":       `"https://a.example/x?..." has a query`,
+		"https://a.example/#hidden":            `"https://a.example/#..." has a query`,
 	} {
-		_, err := ParseList(list)
-		if err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := ParseList(list); err == nil || !strings.HasPrefix(err.Error(), want) ||
+			strings.Contains(err.Error(), "hidden") {
 			t.Errorf("%q: %v, want %s", list, err, want)
 		}
-		if err != nil && strings.Contains(err.Error(), "secret") &&
-			!strings.Contains(list, "#secret") {
-			t.Errorf("%q: the error shows it: %v", list, err)
+	}
+}
+
+// However an address with a password is mistyped, it is refused by its place
+// in the list, with how to write it, and no part of the password is shown. In
+// each list "hid" and "den" are parts of a password or a token.
+func TestParseListHidesPasswords(t *testing.T) {
+	const (
+		first = "registry 1 (not shown, as the list has an @ in it) "
+		later = "registry 2 (not shown, as the list has an @ in it) "
+		form  = "is not an https address or an absolute directory; in a user or a password, "
+		path  = "has an @ after its host, "
+	)
+	refused := map[string]string{
+		// The scheme is another, forgotten or mistyped.
+		"http://ana:hidden@a.example/x":          first + form,
+		"ana:hidden@a.example/x":                 first + form,
+		"hidden@a.example/x":                     first + form,
+		"https:/ana:hidden@a.example/x":          first + form,
+		"https:ana:hidden@a.example/x":           first + form,
+		"https//ana:hidden@a.example/x":          first + form,
+		"https://https://ana:hidden@a.example/x": first + path,
+		// A character that has to be escaped in a password is not.
+		"https://hid/den@a.example/x":               first + path,
+		"https://ana:12/hidden@a.example/x":         first + path,
+		"https://ana:hid/den@a.example/x":           first + form,
+		"https://ana:hid?den@a.example/x":           first + form,
+		"https://hid?den@a.example/x":               first + "has a query",
+		"https://hid#den@a.example/x":               first + "has a query",
+		"https://ana:hid%xden@a.example/x":          first + form,
+		"https://ana:hid den@a.example/x":           first + form,
+		`https://ana:hid\den@a.example/x`:           first + form,
+		"https://ana:hid,den@a.example/x":           first + form,
+		"https://hid,den@a.example/x":               later + form,
+		"https://ana:12,hidden@a.example/x":         later + form,
+		"https://a.example,https://ana:hid?den@b/x": later + form,
+		// The @ is written as in a password.
+		"https://ana:hidden%40a.example/x":    first + form,
+		"https://ana:12/hidden%40a.example":   first + path,
+		"https://ana:12/hidden%2540a.example": first + path,
+		// The rest is not an address, or the list is separated otherwise.
+		"https://ana:hidden@a.example/%zz":            first + form,
+		"https://ana:hidden@a.example:x":              first + form,
+		"https://ana:hidden@":                         first + form,
+		"https://ana:hidden@a.example/x?key=hidden":   first + "has a query",
+		"https://a.example;https://ana:hidden@b/x":    first + path,
+		"https://a.example/x https://ana:hidden@b/x":  first + path,
+		"https://a.example/x\nhttps://ana:hidden@b/x": first + form,
+	}
+	if runtime.GOOS != "windows" { // where some of these are not absolute
+		const gone = "has an @ in it, does not start with https:// and is not a directory"
+		for list, want := range map[string]string{
+			"//ana:hidden@a.example/x":     first + gone,
+			"//hidden@a.example/x":         first + gone,
+			"///ana:hidden@a.example/x":    first + gone,
+			"/ana:hidden@a.example/x":      first + gone,
+			"//ana:hidden%40a.example/x":   first + gone,
+			"https://hid,/den@a.example/x": later + gone,
+		} {
+			refused[list] = want
 		}
+	}
+	for list, want := range refused {
+		_, err := ParseList(list)
+		if err == nil || !strings.HasPrefix(err.Error(), want) ||
+			!strings.HasSuffix(err.Error(), "as %2F %3F %23 %40 %2C and %25") {
+			t.Errorf("%q: %v, want %s", list, err, want)
+			continue
+		}
+		for _, part := range []string{"hid", "den", "ana"} {
+			if strings.Contains(err.Error(), part) {
+				t.Errorf("%q: the error shows %q: %v", list, part, err)
+			}
+		}
+	}
+}
+
+// An @ is right in two places: after an address's user, whose password may hold
+// any character when it is escaped, and in the name of a directory that is
+// there, as a shared folder named for an account is.
+func TestParseListTakesAnAt(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Drive-ana@example.com")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	regs, err := ParseList(dir + ",https://ana%40corp:a%2Fb%3Fc%23d%40e%2Cf%25@a.example/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regs[0].String() != driver.EscapeOutside(dir) || regs[1].String() != "https://a.example/x" {
+		t.Errorf("read as %v", regs)
+	}
+	if pw, _ := regs[1].url.User.Password(); pw != "a/b?c#d@e,f%" {
+		t.Errorf("the password is %q", pw)
 	}
 }
 
@@ -109,10 +189,12 @@ func TestAddress(t *testing.T) {
 	}{
 		{over, "/etc/passwd", "is a path of this machine"},
 		{over, "C:/windows/qemu.exe", "is a path of this machine"},
-		{in, "q?x=1", "has a query"},
+		{in, "q?hidden=1", "has a query"},
+		{in, "hidden%zz", "is not a URI reference"},
+		{over, "http://u:hidden@b.example/q", "is not at an https address"},
 	} {
 		if got, err := tc.reg.Address(Entry{Name: "qemu", Location: tc.loc}); err == nil ||
-			!strings.Contains(err.Error(), tc.want) {
+			!strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "hidden") {
 			t.Errorf("%s in %s: %q, %v, want %s", tc.loc, tc.reg, got, err, tc.want)
 		}
 	}

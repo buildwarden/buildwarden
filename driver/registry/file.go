@@ -191,8 +191,7 @@ func (e Entry) check(name string) error {
 	}
 	if e.External != nil && e.External.Instructions != "" {
 		if u, err := url.Parse(e.External.Instructions); err != nil || u.Host == "" {
-			return fmt.Errorf("its external.instructions %q is not an https URL",
-				e.External.Instructions)
+			return errors.New("its external.instructions is not an https URL")
 		}
 	}
 	return checkLocation(e.Location)
@@ -200,21 +199,14 @@ func (e Entry) check(name string) error {
 
 // checkLocation refuses a location of none of the three forms of REG-23, and a
 // fragment that is not a SHA-256 digest: one of an algorithm this package does
-// not know must not be passed over (REG-26).
+// not know must not be passed over (REG-26). The error does not repeat the
+// location, which can hold a password in a form that nothing removes reliably;
+// parseFile names the entry.
 func checkLocation(location string) error {
 	ref, fragment, has := strings.Cut(location, "#")
-	// The whole location is tested for an @: "https://u:p#x@host" holds a
-	// password before its "#" and the @ after it.
-	name := quoted(location)
-	if !strings.Contains(location, "@") {
-		name = quoted(ref)
-	}
 	if has && !digestForm.MatchString(fragment) {
-		if !strings.Contains(location, "@") {
-			name += fmt.Sprintf(", with %q,", driver.EscapeOutside("#"+fragment))
-		}
-		return fmt.Errorf("its location %s has a fragment that is not sha256: and 64 "+
-			"lowercase hexadecimal digits", name)
+		return errors.New("its location has a fragment that is not sha256: and 64 " +
+			"lowercase hexadecimal digits")
 	}
 	if absolutePath(ref) {
 		return nil
@@ -227,8 +219,8 @@ func checkLocation(location string) error {
 	case u.Scheme == "" && u.Host == "" && u.Path != "" && !strings.HasPrefix(ref, "//"):
 		return nil
 	}
-	return fmt.Errorf("its location %s is not an https URL, an absolute path or a "+
-		"relative reference", name)
+	return errors.New("its location is not an https URL, an absolute path or a " +
+		"relative reference")
 }
 
 // member is the member of o with exactly this name.

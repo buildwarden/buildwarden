@@ -9,10 +9,13 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
@@ -26,25 +29,32 @@ type Registry struct {
 
 // ParseList reads the registries list names, in its order, separated by
 // commas. Each is an https address or an absolute directory: a relative one
-// would be another directory in each one warden is started from. The error
-// never holds a password: where the list has an @ in it, a refused registry is
-// named by its place in the list, not shown.
+// would be another directory in each one warden is started from.
+//
+// No message shows a password, by one rule: an @ is accepted only where it
+// cannot end a mistyped password, which is after the user of an address and in
+// the path of a directory that is there. So an accepted registry can be shown,
+// without its user. A refused one is shown only when the whole list has no @,
+// and is else named by its place: a comma in a password splits it, and the
+// part before the comma has no @.
 func ParseList(list string) ([]Registry, error) {
 	var out []Registry
 	seen := map[string]bool{}
 	for i, part := range strings.Split(list, ",") {
 		part = strings.TrimSpace(part)
-		// The whole list is tested, not the part: a comma in a password splits
-		// it, and the part before the comma holds the password but no @.
-		name := fmt.Sprintf("registry %d (not shown, as the list has an @ in it)", i+1)
-		if !strings.Contains(list, "@") {
-			name = quoted(part)
+		r, err := parse(part)
+		if err != nil && hasAt(list) {
+			return nil, fmt.Errorf("registry %d (not shown, as the list has an @ "+
+				"in it) %w; in a user or a password, write / ? # @ , and %% as "+
+				"%%2F %%3F %%23 %%40 %%2C and %%25", i+1, err)
 		}
-		r, err := parse(part, name)
 		if err != nil {
-			return nil, err
+			// A token can stand in a query or a fragment.
+			if end := strings.IndexAny(part, "?#"); end >= 0 {
+				part = part[:end+1] + "..."
+			}
+			return nil, fmt.Errorf("%q %w", driver.EscapeOutside(part), err)
 		}
-		// String is of a parsed registry, without its user and password.
 		if seen[r.String()] {
 			return nil, fmt.Errorf("%q is given twice", r.String())
 		}
@@ -54,39 +64,51 @@ func ParseList(list string) ([]Registry, error) {
 	return out, nil
 }
 
-// parse reads one registry's base; name is how an error shows it.
-func parse(base, name string) (Registry, error) {
+// at is an @, or one escaped as an address can write it, any number of times.
+var at = regexp.MustCompile(`@|%(25)*40`)
+
+func hasAt(s string) bool { return at.MatchString(s) }
+
+// parse reads one registry's base. Its error says what is wrong and never
+// repeats the base or a part of it.
+func parse(base string) (Registry, error) {
 	if filepath.IsAbs(base) {
+		// "//user:password@host" is an absolute path too.
+		if hasAt(base) && !isDirectory(base) {
+			return Registry{}, errors.New("has an @ in it, does not start with " +
+				"https:// and is not a directory that is there")
+		}
 		return Registry{dir: filepath.Clean(base)}, nil
 	}
 	u, err := url.Parse(base)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Opaque != "" {
-		return Registry{}, fmt.Errorf("%s is not an https address or an "+
-			"absolute directory", name)
+		return Registry{}, errors.New("is not an https address or an absolute directory")
 	}
 	if strings.ContainsAny(base, "?#") { // an empty query or fragment too
-		return Registry{}, fmt.Errorf("%s has a query or a fragment, which a registry's "+
-			"address cannot have", name)
+		return Registry{}, errors.New("has a query or a fragment, which a registry's " +
+			"address cannot have")
+	}
+	// A "/" in a password ends the host there, and the rest is taken as a path.
+	if hasAt(u.Path) {
+		return Registry{}, errors.New("has an @ after its host, which a registry's " +
+			"address cannot have")
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawPath = strings.TrimRight(u.RawPath, "/")
 	return Registry{url: u}, nil
 }
 
-// quoted is a value refused as an address, quoted as a message shows it, and
-// without its query, where a signature or a token can stand. A value with an
-// @ in it is not shown at all: a user and a password stand before one, and no
-// reading of a value that may not parse removes them reliably (a scheme
-// forgotten, a "?" in the password).
-func quoted(address string) string {
-	if strings.Contains(address, "@") {
-		return "(not shown, as it has an @ in it)"
-	}
-	rest, _, query := strings.Cut(address, "?")
-	if query {
-		rest += "?..."
-	}
-	return fmt.Sprintf("%q", driver.EscapeOutside(rest))
+// isDirectory reports whether path is a directory that is there. One on a
+// server that does not answer is not, after the time a registry's file has.
+func isDirectory(path string) bool {
+	return bounded(context.Background(), fileTime, fileTime,
+		func(context.Context, func()) error {
+			info, err := os.Stat(path)
+			if err == nil && !info.IsDir() {
+				err = errNotThere
+			}
+			return err
+		}) == nil
 }
 
 // String is the registry's base as it may be shown: without a user or a
@@ -144,27 +166,27 @@ func (r Registry) FromDirectory(e Entry) bool {
 
 // locate resolves the location of e against the driver file that lists it
 // (REG-23). A registry read over the network does not name files of this
-// machine (REG-24).
+// machine (REG-24). An error does not repeat the location, which can hold a
+// password where it is not what its author meant; its caller names the entry.
 func (r Registry) locate(e Entry) (source, error) {
 	ref, _, _ := strings.Cut(e.Location, "#")
 	if absolutePath(ref) {
 		if r.url != nil {
-			return source{}, fmt.Errorf("its location %q is a path of this machine, "+
-				"which a registry at an https address cannot name", ref)
+			return source{}, errors.New("its location is a path of this machine, " +
+				"which a registry at an https address cannot name")
 		}
 		return localFile(ref)
 	}
 	u, err := url.Parse(ref)
 	if err != nil {
-		return source{}, fmt.Errorf("its location %q: %w", ref, err)
+		return source{}, errors.New("its location is not a URI reference")
 	}
 	place := r.place(e.Name)
 	switch {
 	case place.url != nil:
 		u = place.url.ResolveReference(u)
 		if u.Scheme != "https" {
-			return source{}, fmt.Errorf("its location %q is not at an https address",
-				ref)
+			return source{}, errors.New("its location is not at an https address")
 		}
 		return source{url: u}, nil
 	case u.Scheme == "https":
@@ -195,8 +217,7 @@ func localFile(ref string) (source, error) {
 	}
 	path = filepath.FromSlash(path)
 	if onDrive(ref) && !filepath.IsAbs(path) {
-		return source{}, fmt.Errorf("its location %q is not an absolute path of this "+
-			"machine", ref)
+		return source{}, errors.New("its location is not an absolute path of this machine")
 	}
 	return source{path: path}, nil
 }
@@ -205,11 +226,11 @@ func localFile(ref string) (source, error) {
 // space in a file's name is %20 in it.
 func unescape(ref string) (string, error) {
 	if strings.Contains(ref, "?") {
-		return "", fmt.Errorf("its location %q has a query, and names a file", ref)
+		return "", errors.New("its location has a query, and names a file")
 	}
 	path, err := url.PathUnescape(ref)
 	if err != nil {
-		return "", fmt.Errorf("its location %q: %w", ref, err)
+		return "", errors.New("its location has a % that no two hexadecimal digits follow")
 	}
 	return path, nil
 }

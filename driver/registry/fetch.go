@@ -213,8 +213,10 @@ func open(ctx context.Context, s source) (io.ReadCloser, error) {
 }
 
 // get is a GET of an https address (REG-3). The proxy is that of the
-// environment. No error names an address a redirect led to: it can carry a
-// signature in its query.
+// environment. No error holds an address a redirect led to, which can carry a
+// signature in its query, or the proxy's, which can carry a password: Go's
+// errors name the first only in a url.Error, which is taken off here, and in
+// what goodRedirects and hidingAddress keep from it.
 func get(ctx context.Context, u *url.URL) (io.ReadCloser, error) {
 	t, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
@@ -230,11 +232,12 @@ func get(ctx context.Context, u *url.URL) (io.ReadCloser, error) {
 	if roots != nil {
 		t.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
+	t.Proxy = hidingAddress(t.Proxy)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, errors.New("is not an address that can be asked")
 	}
-	resp, err := (&http.Client{Transport: t, CheckRedirect: onlyHTTPS}).Do(req)
+	resp, err := (&http.Client{Transport: goodRedirects{t}, CheckRedirect: onlyHTTPS}).Do(req)
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		return nil, ue.Err
@@ -251,6 +254,40 @@ func get(ctx context.Context, u *url.URL) (io.ReadCloser, error) {
 	}
 	return nil, fmt.Errorf("the server answered %d %s", resp.StatusCode,
 		http.StatusText(resp.StatusCode))
+}
+
+// goodRedirects refuses a redirect to what is not an address before
+// http.Client reads it, whose error repeats it whole.
+type goodRedirects struct{ http.RoundTripper }
+
+func (g goodRedirects) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := g.RoundTripper.RoundTrip(req)
+	if err != nil || resp.StatusCode/100 != 3 {
+		return resp, err
+	}
+	if _, err := resp.Location(); err != nil && !errors.Is(err, http.ErrNoLocation) {
+		resp.Body.Close()
+		return nil, errors.New("the server redirects to what is not an address")
+	}
+	return resp, nil
+}
+
+// hidingAddress is proxy, with an error that does not repeat the proxy's
+// address.
+func hidingAddress(proxy func(*http.Request) (*url.URL, error),
+) func(*http.Request) (*url.URL, error) {
+	if proxy == nil {
+		return nil
+	}
+	return func(req *http.Request) (*url.URL, error) {
+		u, err := proxy(req)
+		if err != nil {
+			err = driver.Fixable("set HTTPS_PROXY to the proxy's address, such as "+
+				"http://proxy.example.com:3128",
+				"HTTPS_PROXY is not an address (not shown)")
+		}
+		return u, err
+	}
 }
 
 const maxRedirects = 10
