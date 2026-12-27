@@ -77,7 +77,8 @@ In a guest spec, a missing kind is `vm` and a missing architecture is this
 machine's. A Linux container is always asked for: `--guest container:linux`.
 
 When no driver fits, the command exits 1 before anything is made and gives each
-driver's reason:
+driver's reason. The fix names what to install on this machine for that guest,
+where warden knows it:
 
 ```
 ERROR: no driver fits vm:darwin/arm64 (this machine's own):
@@ -87,6 +88,15 @@ ERROR: no driver fits vm:darwin/arm64 (this machine's own):
   qemu: runs vm:linux/arm64, vm:windows/arm64, not vm:darwin/arm64
   container: runs container:linux/arm64, not vm:darwin/arm64
 To fix: install what one of them lacks, ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
+```
+
+On an x86-64 Linux host without Firecracker the last lines are:
+
+```
+  firecracker: firecracker is not on PATH
+  qemu: runs on darwin/arm64, linux/arm64, windows/arm64, not linux/amd64
+  container: runs container:linux/amd64, not vm:linux/amd64
+To fix: install firecracker, or warden-driver-qemu (https://github.com/buildwarden/buildwarden-driver-qemu), ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
 ```
 
 A driver you name is the only one considered. Its guest, when you ask for
@@ -596,7 +606,7 @@ driver: qemu for vm:linux/amd64 (driver: first that fits; guest: this machine's 
   vz           not installed
   hyperv       runs on windows/amd64, not linux/amd64
   firecracker  firecracker is not on PATH
-  qemu         fits (linked into warden)
+  qemu         fits (/home/ana/bin/warden-driver-qemu)
   container    not considered
 ```
 

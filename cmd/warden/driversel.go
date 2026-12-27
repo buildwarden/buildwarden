@@ -367,19 +367,30 @@ func (c *driverChoice) resolveGuest(cfg *Config, host hostFacts, stated []string
 var errNoneFits = errors.New("no driver fits")
 
 // explain is err, or for errNoneFits every candidate with its reason and the
-// fix. guestBy is how the command takes a guest: --guest, or WARDEN_GUEST for
-// one that has no such flag.
+// fix, which names what to install where that is known. guestBy is how the
+// command takes a guest: --guest, or WARDEN_GUEST for one that has no such flag.
 func (c *driverChoice) explain(err error, guestBy string) error {
 	if !errors.Is(err, errNoneFits) {
 		return err
 	}
 	msg := fmt.Sprintf("no driver fits %s (%s):", c.guest, c.guestSource)
+	var installs []string
 	for _, k := range c.candidates {
 		msg += "\n  " + k.Name + ": " + k.Reason
+		if k.install != "" {
+			installs = append(installs, k.install)
+		}
 	}
-	fix := "install what one of them lacks, ask for another guest with " + guestBy +
+	what := "what one of them lacks"
+	if len(installs) > 0 {
+		what = strings.Join(installs, ", or ")
+	}
+	fix := "install " + what + ", ask for another guest with " + guestBy +
 		", or name a driver with --driver"
-	if c.guestSource == guestMachinesOwn && guestBy == sourceGuestFlag {
+	// A user who asked for a Linux VM may do with a Linux container, which on
+	// some hosts, as x86-64 Windows, is all there is.
+	linuxVM := c.guest.kind == kindVM && c.guest.os == "linux"
+	if (c.guestSource == guestMachinesOwn || linuxVM) && guestBy == sourceGuestFlag {
 		fix += "; a container build is --guest container:linux"
 	}
 	return driver.Fixable(fix, "%s", msg)

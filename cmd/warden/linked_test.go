@@ -94,7 +94,7 @@ func TestNamedGuests(t *testing.T) {
 	} {
 		t.Run(tc.driver+" "+tc.guest, func(t *testing.T) {
 			err := namedChoice(tc.driver).requireFit(
-				&Config{Runtime: RuntimeConfig{Guest: tc.guest}}, hostFor(tc.driver))
+				&Config{Runtime: RuntimeConfig{Guest: tc.guest}}, hostFor(t, tc.driver))
 			if tc.want == "" {
 				if err != nil {
 					t.Errorf("refused: %v", err)
@@ -111,7 +111,7 @@ func TestNamedGuests(t *testing.T) {
 // A vz build asks for the guest vz lists, darwin, with no --guest.
 func TestVZStartCarriesDarwin(t *testing.T) {
 	c := namedChoice("vz")
-	if err := c.requireFit(&Config{}, hostFor("vz")); err != nil {
+	if err := c.requireFit(&Config{}, hostFor(t, "vz")); err != nil {
 		t.Fatal(err)
 	}
 	st := newStart(&Config{}, &driver.BuildRequest{GuestOS: c.sd.guest.os}, c.sd.caps(),

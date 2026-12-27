@@ -102,7 +102,7 @@ func TestGuestsDecideOSAndVM(t *testing.T) {
 			caps := d.caps()
 			c := &driverChoice{named: true, candidates: []driverCandidate{{Name: "tst"}}, sd: &selectedDriver{
 				found: &foundDriver{Name: "tst"}, bin: &execDriver{desc: d}}}
-			host := hostFor("container")
+			host := hostFor(t, "container")
 			host.platform = d.Host
 			if err := c.requireFit(&Config{}, host); err != nil {
 				t.Fatal(err)

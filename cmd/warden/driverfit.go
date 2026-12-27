@@ -25,10 +25,15 @@ var builtinPrefer = []string{"vz", "hyperv", "firecracker", "qemu", "container"}
 
 // driverStatement is what a driver states of itself that selection reads.
 type driverStatement struct {
+	// host is its platform; a linked driver that does not run on warden's own
+	// has every one it runs on here, for the reason.
 	host     string
 	guests   []string
 	versions []int
 	external drivercmd.External
+	// install is what to install on this host when the driver does not fit it,
+	// for a linked driver whose external does not say.
+	install string
 }
 
 // hostFacts is what selection reads of the host.
@@ -51,30 +56,32 @@ var thisHost = func() hostFacts {
 		}, registered: serviceRegistered}
 }
 
-// misfit is why a driver does not fit: the reason, and the fix when the
-// driver was named.
-type misfit struct{ reason, fix string }
+// misfit is why a driver does not fit: the reason, the fix when the driver was
+// named, and what to install to have a driver of its name that fits, empty
+// when that is not known.
+type misfit struct{ reason, fix, install string }
+
+// orName ends the fix of a named driver that another driver could stand in for.
+const orName = ", or name another driver with --driver"
 
 // fit checks a driver's statement against the guest asked for and the host.
 // It returns nil when the driver fits, else the first thing that does not
 // hold. The error is a host that could not be read, which is not a misfit:
 // passing the driver over for it would be a fall-through on a failure.
 func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
-	const orName = ", or name another driver with --driver"
 	// A driver of another contract version may state its host and its guests
 	// in a form this one cannot read; they are then left out, and the version
 	// is the reason.
 	if s.host != "" && s.host != h.platform {
-		return &misfit{fmt.Sprintf("runs on %s, not %s", s.host, h.platform),
-			"install the driver's file for " + h.platform + orName}, nil
+		return s.otherHost(guest, h), nil
 	}
 	if len(s.guests) > 0 && !slices.Contains(s.guests, guest.String()) {
 		return &misfit{fmt.Sprintf("runs %s, not %s", strings.Join(s.guests, ", "), guest),
-			"ask for a guest it runs with --guest" + orName}, nil
+			"ask for a guest it runs with --guest" + orName, ""}, nil
 	}
 	if !slices.Contains(s.versions, contractVersion) {
 		return &misfit{s.otherVersions(),
-			"update the driver, or warden, so they share a contract version"}, nil
+			"update the driver, or warden, so they share a contract version", ""}, nil
 	}
 	var missing, install []string
 	for _, p := range s.external.Executables {
@@ -95,11 +102,30 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 	if len(missing) == 0 {
 		return nil, nil
 	}
-	fix := "install " + strings.Join(install, " and ")
-	if url := s.external.Instructions; url != "" {
-		fix = "see " + driver.EscapeOutside(url)
+	what := s.install
+	if what == "" {
+		what = strings.Join(install, " and ")
 	}
-	return &misfit{strings.Join(missing, "; "), fix}, nil
+	fix := "install " + what
+	if url := s.external.Instructions; url != "" {
+		url = driver.EscapeOutside(url)
+		fix, what = "see "+url, what+" (see "+url+")"
+	}
+	return &misfit{strings.Join(missing, "; "), fix, what}, nil
+}
+
+// otherHost is the misfit of a driver for another host than h.
+func (s driverStatement) otherHost(guest guestSpec, h hostFacts) *misfit {
+	m := &misfit{reason: fmt.Sprintf("runs on %s, not %s", s.host, h.platform),
+		fix: "install the driver's file for " + h.platform + orName}
+	if s.install != "" {
+		m.fix = "install " + s.install + orName
+		// Another file of the driver is no help for a guest it does not run.
+		if slices.Contains(s.guests, guest.String()) {
+			m.install = s.install
+		}
+	}
+	return m
 }
 
 // otherVersions is the reason of a driver that speaks none of warden's contract
@@ -130,6 +156,8 @@ type driverCandidate struct {
 	State string `json:"state"`
 	// Reason is why it was passed over, or what stopped the selection at it.
 	Reason string `json:"reason"`
+	// install is its misfit's, for the error when nothing fits.
+	install string
 }
 
 // metDriver is what the lookup and describe of a name gave: the driver and
@@ -169,7 +197,7 @@ func pickDriver(names []string, guest guestSpec, h hostFacts,
 			return nil, cands, err
 		}
 		if why != nil {
-			c.State, c.Reason = candidatePassedOver, why.reason
+			c.State, c.Reason, c.install = candidatePassedOver, why.reason, why.install
 			continue
 		}
 		c.State = candidateSelected

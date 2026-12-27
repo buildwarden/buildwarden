@@ -58,7 +58,8 @@ warden build <context>:
             driver := find(name); d := driver.describe
             stop with an error if describe fails
             take the first that fits guest; none after it is looked up
-        none fits: an error with every candidate's reason
+        none fits: an error with every candidate's reason, and what to
+            install here where that is known
     fits := installed and built for this platform, the guest is one of
             d.guests, a contract version in common, and all of d.external
             there (programs on PATH, Windows services registered)

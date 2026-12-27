@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -117,7 +118,7 @@ func TestFirecrackerIsAVMDriver(t *testing.T) {
 	flagCPUs, flagKeepVMs, flagImage = 0, false, ""
 	c := namedChoice("firecracker")
 	if err := c.requireFit(&Config{Runtime: RuntimeConfig{Guest: "windows"}},
-		hostFor("firecracker")); err == nil {
+		hostFor(t, "firecracker")); err == nil {
 		t.Fatal("--guest windows accepted by firecracker")
 	}
 	caches, err := layerCaches("firecracker")
@@ -165,8 +166,19 @@ func testCaps(d string) capabilities {
 
 // hostFor is a host on which the driver named d has all it needs: its own
 // platform, every program and every service. A test of what follows the
-// selection uses it, so that its result is the same on every host.
-func hostFor(d string) hostFacts {
+// selection uses it, so that its result is the same on every host. The linked
+// qemu copy is stated for arm64 hosts alone, and its guests are of the
+// architecture the test was built for, so until the test ends it is stated for
+// the platform the test runs on as well.
+func hostFor(t *testing.T, d string) hostFacts {
+	t.Helper()
+	if d == "qemu" {
+		was := linkedNeeds[d]
+		here := was
+		here.hosts = []string{runtime.GOOS + "/" + runtime.GOARCH}
+		linkedNeeds[d] = here
+		t.Cleanup(func() { linkedNeeds[d] = was })
+	}
 	st := linkedSel(&Config{Runtime: RuntimeConfig{Driver: d}}).statement()
 	return hostFacts{platform: st.host, onPath: func(string) bool { return true },
 		registered: func(string) (bool, error) { return true, nil }}
@@ -176,7 +188,7 @@ func hostFor(d string) hostFacts {
 func useHostFor(t *testing.T, d string) {
 	t.Helper()
 	was := thisHost
-	h := hostFor(d)
+	h := hostFor(t, d)
 	thisHost = func() hostFacts { return h }
 	t.Cleanup(func() { thisHost = was })
 }

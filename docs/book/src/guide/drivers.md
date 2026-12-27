@@ -56,13 +56,20 @@ warden state none, so warden holds it for them:
 |---|---|---|
 | `hyperv` | `windows/amd64` | the service `vmms`, which Hyper-V itself registers |
 | `firecracker` | `linux/amd64` | `firecracker` |
-| `qemu` | every host | `qemu-img` and the `qemu-system-*` of the host's architecture |
+| `qemu` | `darwin/arm64`, `linux/arm64`, `windows/arm64` | `qemu-img` and `qemu-system-aarch64` |
+
+The linked `qemu` copy boots only QEMU's Arm machine, so on an x86-64 host it is
+passed over. On x86-64 Linux, install the
+[QEMU driver](#qemu-driver)'s own `warden-driver-qemu`, which takes the copy's
+place in the list. No driver runs a Linux VM on x86-64 Windows: use
+`--guest container:linux` there.
 
 The choice is made once, before anything is created. A failure after it, such
 as a missing KVM, stops the build: warden never moves on to another driver. A
 driver on the list that is there but broken (its `describe` fails, or it is
 reached through a relative `PATH` entry) also stops the command rather than be
-passed over. When none fits, the error gives each one's reason.
+passed over. When none fits, the error gives each one's reason and says what to
+install.
 
 `warden driver which` shows the choice and the reasons without building
 ([warden driver which](cli.md#warden-driver-which)). Your own list replaces the
@@ -202,7 +209,7 @@ relay VM (the Linux VM of a [relay release](https://github.com/buildwarden/build
 it. It is developed in
 [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) as the binary
 `warden-driver-qemu`, which warden runs in place of the copy linked into it;
-that copy is frozen. The driver's [guide](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md)
+that copy is frozen, and runs on arm64 hosts only. The driver's [guide](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md)
 and its [installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md) cover it.
 
 ### Requirements
@@ -262,7 +269,7 @@ repository runs the relay as a host process and reads none of the keys.
 The Hyper-V driver runs builds inside a Hyper-V virtual machine. Like QEMU it
 uses a two-VM topology: an Alpine relay VM provides the network bridge, and a
 Windows build VM connects only through it (Linux build guests are not yet
-supported on Hyper-V; use the QEMU driver). The relay VM reaches
+supported on Hyper-V; use a container guest). The relay VM reaches
 upstream through an Internal NAT switch; the build VM sits on a Private build
 switch with no other path.
 
@@ -520,7 +527,7 @@ build ran in a container, a QEMU or Firecracker VM, or a macOS VZ VM.
 
 | | Container | QEMU | VZ | Hyper-V | Firecracker |
 |---|---|---|---|---|---|
-| **Platforms** | macOS, Linux, Windows | macOS, Linux, Windows | macOS (Apple Silicon) | Windows | Linux x86_64 with KVM |
+| **Platforms** | macOS, Linux, Windows | macOS (Apple Silicon), Linux (x86-64 with the driver's own binary) | macOS (Apple Silicon) | Windows | Linux x86_64 with KVM |
 | **Isolation** | Network namespace + iptables | Topological (separate VM) | Topological (separate VM) | Topological (separate VM) | Topological (microVM, per-slot bridge) |
 | **Performance** | Native speed | Near-native (HVF/KVM) | Near-native (Hypervisor.framework) | Near-native (Hyper-V) | Near-native (KVM), fast boot |
 | **Build OS** | Linux (container image) | Linux or Windows | macOS | Windows or Linux | Linux |

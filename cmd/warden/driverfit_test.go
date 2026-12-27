@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
 )
 
@@ -77,34 +78,37 @@ func TestFitReasons(t *testing.T) {
 		Services: []string{"vmms"}, Instructions: "https://example.com/get"}
 	bare := needs
 	bare.Instructions = ""
-	guests := []string{"vm:linux/amd64", "vm:windows/amd64"}
-	const orName = ", or name another driver with --driver"
+	stated := func(host string, external drivercmd.External, versions ...int) driverStatement {
+		return driverStatement{host: host, guests: []string{"vm:linux/amd64", "vm:windows/amd64"},
+			versions: versions, external: external}
+	}
 	for _, tc := range []struct {
 		name        string
 		stated      driverStatement
 		guest       string
 		missing     []string
 		reason, fix string
+		install     string // for the error when nothing fits; checked where given
 	}{
-		{name: "fits", stated: driverStatement{"linux/amd64", guests, []int{2, 1}, needs},
+		{name: "fits", stated: stated("linux/amd64", needs, 2, 1),
 			guest: "windows"},
-		{name: "another host", stated: driverStatement{"windows/amd64", guests, []int{2}, needs},
+		{name: "another host", stated: stated("windows/amd64", needs, 2),
 			guest: "darwin", missing: needs.Executables,
 			reason: "runs on windows/amd64, not linux/amd64",
 			fix:    "install the driver's file for linux/amd64" + orName},
-		{name: "another guest", stated: driverStatement{"linux/amd64", guests, []int{2}, needs},
+		{name: "another guest", stated: stated("linux/amd64", needs, 2),
 			guest: "darwin", missing: needs.Executables,
 			reason: "runs vm:linux/amd64, vm:windows/amd64, not vm:darwin/amd64",
 			fix:    "ask for a guest it runs with --guest" + orName},
-		{name: "another kind", stated: driverStatement{"linux/amd64", guests, []int{1}, needs},
+		{name: "another kind", stated: stated("linux/amd64", needs, 1),
 			guest:  "container:linux",
 			reason: "runs vm:linux/amd64, vm:windows/amd64, not container:linux/amd64",
 			fix:    "ask for a guest it runs with --guest" + orName},
-		{name: "another architecture", stated: driverStatement{"linux/amd64", guests, []int{1}, needs},
+		{name: "another architecture", stated: stated("linux/amd64", needs, 1),
 			guest:  "linux/arm64",
 			reason: "runs vm:linux/amd64, vm:windows/amd64, not vm:linux/arm64",
 			fix:    "ask for a guest it runs with --guest" + orName},
-		{name: "another contract", stated: driverStatement{"linux/amd64", guests, []int{2, 3}, needs},
+		{name: "another contract", stated: stated("linux/amd64", needs, 2, 3),
 			guest: "linux", missing: needs.Executables,
 			reason: "speaks driver contract 2, 3, and warden speaks 1",
 			fix:    "update the driver, or warden, so they share a contract version"},
@@ -112,19 +116,20 @@ func TestFitReasons(t *testing.T) {
 			stated: driverStatement{versions: []int{2}}, guest: "linux",
 			reason: "speaks driver contract 2, and warden speaks 1",
 			fix:    "update the driver, or warden, so they share a contract version"},
-		{name: "one program missing", stated: driverStatement{"linux/amd64", guests, []int{1}, bare},
+		{name: "one program missing", stated: stated("linux/amd64", bare, 1),
 			guest: "linux", missing: []string{"qemu-img"},
 			reason: "qemu-img is not on PATH", fix: "install qemu-img"},
 		{name: "everything missing, each named",
-			stated: driverStatement{"linux/amd64", guests, []int{1}, bare}, guest: "linux",
+			stated: stated("linux/amd64", bare, 1), guest: "linux",
 			missing: []string{"qemu-img", "qemu-system-x86_64", "vmms"},
 			reason: "qemu-img is not on PATH; qemu-system-x86_64 is not on PATH; the Windows " +
 				"service vmms is not registered",
 			fix: "install qemu-img and qemu-system-x86_64 and the Windows service vmms"},
 		{name: "a service missing, with instructions",
-			stated: driverStatement{"linux/amd64", guests, []int{1}, needs}, guest: "linux",
+			stated: stated("linux/amd64", needs, 1), guest: "linux",
 			missing: []string{"vmms"}, reason: "the Windows service vmms is not registered",
-			fix: "see https://example.com/get"},
+			fix:     "see https://example.com/get",
+			install: "the Windows service vmms (see https://example.com/get)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, err := parseGuest(tc.guest, sourceGuestFlag, "amd64")
@@ -138,8 +143,11 @@ func TestFitReasons(t *testing.T) {
 			if why == nil {
 				why = &misfit{}
 			}
-			if *why != (misfit{tc.reason, tc.fix}) {
-				t.Errorf("got  %q\nwant %q", *why, misfit{tc.reason, tc.fix})
+			if why.reason != tc.reason || why.fix != tc.fix {
+				t.Errorf("got  %q\nwant %q, %q", *why, tc.reason, tc.fix)
+			}
+			if tc.install != "" && why.install != tc.install {
+				t.Errorf("install %q, want %q", why.install, tc.install)
 			}
 		})
 	}
@@ -227,20 +235,21 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 		{"darwin/arm64", "windows", []string{"qemu-system-aarch64"}, ""},
 		{"darwin/arm64", "container:linux", nil, "container"},
 		{"darwin/amd64", "", nil, ""},
-		{"darwin/amd64", "linux", nil, "qemu"},
+		{"darwin/amd64", "linux", nil, ""},
 		{"linux/amd64", "", nil, "firecracker"},
-		{"linux/amd64", "", []string{"firecracker"}, "qemu"},
-		{"linux/amd64", "", []string{"firecracker", "qemu-system-x86_64"}, ""},
-		{"linux/amd64", "windows", nil, "qemu"},
+		// The linked qemu copy boots nothing on x86-64, so it is not offered there
+		// with every program of QEMU's installed.
+		{"linux/amd64", "", []string{"firecracker"}, ""},
+		{"linux/amd64", "windows", nil, ""},
 		{"linux/amd64", "container:linux", nil, "container"},
 		{"linux/arm64", "", nil, "qemu"},
 		{"linux/arm64", "", []string{"qemu-system-aarch64"}, ""},
 		{"windows/amd64", "", nil, "hyperv"},
-		{"windows/amd64", "", []string{"vmms"}, "qemu"},
-		{"windows/amd64", "", []string{"vmms", "qemu-img"}, ""},
-		{"windows/amd64", "linux", nil, "qemu"},
+		{"windows/amd64", "", []string{"vmms"}, ""},
+		{"windows/amd64", "linux", nil, ""},
 		{"windows/amd64", "container:linux", nil, "container"},
 		{"windows/arm64", "", nil, "qemu"},
+		{"windows/arm64", "", []string{"qemu-img"}, ""},
 	} {
 		t.Run(fmt.Sprint(tc.platform, " ", tc.guest, " ", tc.missing), func(t *testing.T) {
 			guest := statedGuest("vm:" + tc.platform)
@@ -259,6 +268,108 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 			if want := slices.Index(builtinPrefer, tc.want) + 1; want > 0 &&
 				!slices.Equal(asked, builtinPrefer[:want]) {
 				t.Errorf("looked up %v, want none after %s", asked, tc.want)
+			}
+		})
+	}
+}
+
+// On x86-64 Linux the qemu driver from its own repository takes the linked
+// copy's turn in the list, after firecracker, and holds to what it states
+// itself.
+func TestInstalledQemuOnX86(t *testing.T) {
+	const platform, system = "linux/amd64", "qemu-system-x86_64"
+	stated := shipped(platform)
+	stated["qemu"] = driverStatement{host: platform, versions: []int{1},
+		guests:   []string{"vm:linux/amd64", "vm:windows/amd64"},
+		external: drivercmd.External{Executables: []string{"qemu-img", system}}}
+	for _, tc := range []struct {
+		guest   string
+		missing []string
+		want    string
+	}{
+		{"vm:linux/amd64", nil, "firecracker"},
+		{"vm:linux/amd64", []string{"firecracker"}, "qemu"},
+		{"vm:linux/amd64", []string{"firecracker", system}, ""},
+		{"vm:windows/amd64", nil, "qemu"},
+	} {
+		got, reasons, _ := pickOf(t, builtinPrefer, statedGuest(tc.guest),
+			facts(platform, tc.missing...), stated)
+		if got != tc.want {
+			t.Errorf("%s without %v selected %q, want %q: %v", tc.guest, tc.missing, got,
+				tc.want, reasons)
+		}
+	}
+}
+
+// When nothing fits, the fix says what to install on this machine for the guest
+// asked for: the qemu driver's own file where the linked copy cannot boot, and
+// nothing that would not run there. qemu's reason on x86-64 is the ordinary
+// one of a driver for another host, in the error and where it is named.
+func TestNothingFitsSaysWhatToInstall(t *testing.T) {
+	const qemuFile = "warden-driver-qemu (https://github.com/buildwarden/buildwarden-driver-qemu)"
+	const container = "; a container build is --guest container:linux"
+	const elsewhere = "runs on darwin/arm64, linux/arm64, windows/arm64, not "
+	for _, tc := range []struct {
+		platform, guest string // guest "" is the default one
+		missing         []string
+		install, hint   string
+		qemu            string // its reason
+	}{
+		{"linux/amd64", "", []string{"firecracker"}, "firecracker, or " + qemuFile, container,
+			elsewhere + "linux/amd64"},
+		{"linux/amd64", "windows", nil, qemuFile, "", elsewhere + "linux/amd64"},
+		// The qemu driver runs no darwin guest, so its file is no help.
+		{"linux/amd64", "darwin", nil, "what one of them lacks", "", elsewhere + "linux/amd64"},
+		// The qemu driver refuses a Windows host, so it is not named there.
+		{"windows/amd64", "", []string{"vmms"},
+			"Hyper-V, a Windows feature, with its management tools", container,
+			elsewhere + "windows/amd64"},
+		{"windows/amd64", "linux", nil, "what one of them lacks", container,
+			elsewhere + "windows/amd64"},
+		{"darwin/amd64", "linux", nil, "what one of them lacks", container,
+			elsewhere + "darwin/amd64"},
+		{"linux/arm64", "", []string{"qemu-img"}, "qemu-img", container,
+			"qemu-img is not on PATH"},
+	} {
+		t.Run(tc.platform+" "+tc.guest, func(t *testing.T) {
+			c := &driverChoice{guest: statedGuest("vm:" + tc.platform),
+				guestSource: guestMachinesOwn}
+			if tc.guest != "" {
+				c.guest = statedGuest("vm:" + tc.guest + "/" + platformArch(tc.platform))
+				c.guestSource = sourceGuestFlag
+			}
+			h, stated := facts(tc.platform, tc.missing...), shipped(tc.platform)
+			var err error
+			c.sd, c.candidates, err = pickDriver(builtinPrefer, c.guest, h,
+				func(n string) (*metDriver, error) {
+					st, ok := stated[n]
+					if !ok {
+						return &metDriver{absent: "not installed"}, nil
+					}
+					return &metDriver{stated: st,
+						sd: &selectedDriver{found: &foundDriver{Name: n}}}, nil
+				})
+			if err != nil || c.sd != nil {
+				t.Fatalf("selected %v, %v; want none", c.sd, err)
+			}
+			var fe *driver.FixableError
+			if err := c.explain(errNoneFits, sourceGuestFlag); !errors.As(err, &fe) {
+				t.Fatalf("%v has no fix", err)
+			}
+			want := "install " + tc.install + ", ask for another guest with --guest, or name a " +
+				"driver with --driver" + tc.hint
+			if fe.Fix != want {
+				t.Errorf("fix  %s\nwant %s", fe.Fix, want)
+			}
+			if !strings.Contains(fe.Msg, "\n  qemu: "+tc.qemu+"\n") {
+				t.Errorf("want qemu passed over since it %s:\n%s", tc.qemu, fe.Msg)
+			}
+			if tc.platform == "linux/amd64" && tc.guest == "windows" {
+				why, err := stated["qemu"].fit(c.guest, h)
+				named := "install " + qemuFile + ", or name another driver with --driver"
+				if err != nil || why == nil || why.fix != named {
+					t.Errorf("named: %v, %v; want the fix %s", why, err, named)
+				}
 			}
 		})
 	}
@@ -379,6 +490,7 @@ func describedDrivers(t *testing.T) func() []string {
 // and none after the selected one (DRV-38).
 func TestSelectionOverInstalledDrivers(t *testing.T) {
 	dir := inDriverDir(t, "")
+	hostFor(t, "qemu") // the linked copy is stated here, and lacks its programs
 	arch := platformArch(thisHost().platform)
 	described := describedDrivers(t)
 	putTestDriver(t, dir, "one", "vm:plan9/"+arch)
@@ -390,7 +502,7 @@ func TestSelectionOverInstalledDrivers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	system := linkedStatement("qemu", thisHost().platform).external.Executables[1]
+	const system = "qemu-system-aarch64"
 	want := "driver: two for vm:linux/" + arch + " (driver: first that fits; guest: --guest)\n" +
 		"  gone   not installed\n" +
 		"  one    runs vm:plan9/" + arch + ", not vm:linux/" + arch + "\n" +

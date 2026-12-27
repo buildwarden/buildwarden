@@ -7,7 +7,7 @@ same lifecycle on different platforms:
 | Driver | Flag | Platform | Isolation mechanism |
 |--------|------|----------|---------------------|
 | Container | `--driver container`, or `--guest container:linux` | Any Docker/Podman host | iptables sidecar |
-| QEMU | `--driver qemu` | macOS, Linux, Windows | Topological (separate VM) |
+| QEMU | `--driver qemu` | macOS/arm64, Linux | Topological (separate VM) |
 | VZ | `--driver vz` | macOS/arm64 only | Topological (socketpair, no vmnet) |
 | Hyper-V | `--driver hyperv` | Windows | Topological (separate VM, host-only NAT) |
 | Firecracker | `--driver firecracker` | x86_64 Linux with KVM | Topological (microVM on a per-slot host bridge) |
@@ -257,7 +257,8 @@ container exists. The build container has no `CAP_NET_ADMIN`.
 
 ### QEMU driver
 
-This is the copy of the driver linked into warden, which is frozen. The driver
+This is the copy of the driver linked into warden, which is frozen and runs on
+arm64 hosts only. The driver
 from its own repository boots a relay release's image, with nothing appended,
 in place of the relay VM built here ([How it works](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#how-it-works)).
 

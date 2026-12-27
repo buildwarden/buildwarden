@@ -957,7 +957,7 @@ A list holds driver names. An empty list, a path, a name no driver can have or a
 The bundled drivers:
 
 - `container` — Unprivileged container with iptables isolation; the only one that runs container guests
-- `qemu` — Two-VM topology, cross-platform, requires `qemu-system-*`
+- `qemu` — Two-VM topology, cross-platform, requires `qemu-system-*`; on x86-64 it needs the driver's own `warden-driver-qemu`, since the copy linked into warden runs on arm64 hosts only
 - `vz` — macOS/arm64 only, uses Virtualization.framework; needs the driver
   `warden-driver-vz`, which `make build` builds and signs from source on an
   Apple Silicon Mac (a release has no vz driver, so `--driver vz` is not

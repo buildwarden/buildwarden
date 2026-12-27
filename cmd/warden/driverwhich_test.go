@@ -193,6 +193,7 @@ func TestNamedDriverWithItsProgramAbsent(t *testing.T) {
 	inDriverDir(t, "")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
+	hostFor(t, "qemu") // the linked copy is stated here, so that a program is what is absent
 	_, err := runWarden(t, "build", "--driver", "qemu")
 	if err == nil || !strings.HasPrefix(err.Error(), `driver "qemu": qemu-img is not on PATH`) {
 		t.Errorf("build: %v, want the program named", err)

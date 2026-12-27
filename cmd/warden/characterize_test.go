@@ -410,7 +410,7 @@ func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	sd := linkedSel(cfg)
 	named := &driverChoice{named: true, sd: sd,
 		candidates: []driverCandidate{{Name: sd.name(), State: candidateSelected}}}
-	if err := named.requireFit(cfg, hostFor(sd.name())); err != nil {
+	if err := named.requireFit(cfg, hostFor(t, sd.name())); err != nil {
 		return nil, err
 	}
 	req, err := newRequest(cfg, sd, c.Flags().Args())
