@@ -34,28 +34,30 @@ type File struct {
 }
 
 // Entry is one released build of a driver for one host platform: what the
-// driver states of itself, and where its file is.
+// driver states of itself, and where its file is. Its JSON is the entry a
+// release makes, in cmd/driver-release; a registry's file is read by parseFile.
 type Entry struct {
-	Name        string
-	Version     string
-	SpecVersion []int
-	Host        string
-	Guests      []string
-	External    *drivercmd.External
+	drivercmd.Statement
 	// Location is as the registry gives it, with its digest.
-	Location string
-	// Yanked is why the entry is withdrawn, and empty for one that is not.
-	Yanked string
+	Location string `json:"location"`
+	// Yanked is why the entry is withdrawn, and empty for one that is not. Only
+	// a registry says it, so it is no member of the entry a release makes.
+	Yanked string `json:"-"`
 }
 
-// digestForm is a location's fragment (REG-25).
-var digestForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+// DigestMark is what stands in a location between the file's address and its
+// digest (REG-25).
+const DigestMark = "#sha256:"
+
+// digestForm is a location's fragment with its #.
+var digestForm = regexp.MustCompile(`^` + DigestMark + `[0-9a-f]{64}$`)
 
 // Digest is the SHA-256 of e's file in hexadecimal, and empty when the registry
-// gives none, which is allowed (REG-27).
+// gives none, which is allowed (REG-27). It is all that follows the first mark,
+// so that a second mark is part of a digest no file has.
 func (e Entry) Digest() string {
-	_, fragment, _ := strings.Cut(e.Location, "#")
-	return strings.TrimPrefix(fragment, "sha256:")
+	_, digest, _ := strings.Cut(e.Location, DigestMark)
+	return digest
 }
 
 // parseFile reads the file of the driver called name and holds it to the
@@ -165,8 +167,9 @@ func firstReason(err error) string {
 // newEntry takes from m, an entry the schema has passed, the members warden
 // reads. relay is held to its form by the schema and is not used.
 func newEntry(m map[string]any) Entry {
-	e := Entry{Name: member[string](m, "name"), Version: member[string](m, "version"),
-		Host: member[string](m, "host"), Guests: strs(m, "guests"),
+	e := Entry{Statement: drivercmd.Statement{Name: member[string](m, "name"),
+		Version: member[string](m, "version"), Host: member[string](m, "host"),
+		Guests: strs(m, "guests")},
 		Location: member[string](m, "location"), Yanked: member[string](m, "yanked")}
 	for _, n := range member[[]any](m, "spec_version") {
 		e.SpecVersion = append(e.SpecVersion, integer(n))
@@ -204,7 +207,7 @@ func (e Entry) check(name string) error {
 // parseFile names the entry.
 func checkLocation(location string) error {
 	ref, fragment, has := strings.Cut(location, "#")
-	if has && !digestForm.MatchString(fragment) {
+	if has && !digestForm.MatchString("#"+fragment) {
 		return errors.New("its location has a fragment that is not sha256: and 64 " +
 			"lowercase hexadecimal digits")
 	}

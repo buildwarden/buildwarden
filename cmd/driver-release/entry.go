@@ -20,20 +20,10 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
+	"github.com/buildwarden/buildwarden/driver/registry"
 )
 
-// Entry is a driver registry's entry: the driver's statement, then where its
-// file is, with the file's digest. The registry keeps a release's entry byte
-// for byte (docs/design/driver-registry.md, "The registry").
-type Entry struct {
-	drivercmd.Statement
-	Location string `json:"location"`
-}
-
 const (
-	// preRelease is one identifier of a version's pre-release.
-	preRelease = `(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`
-	digestMark = "#sha256:"
 	// maxLocation is the most bytes a registry takes in a location (REG-43).
 	maxLocation = 2048
 	// describeTimeout is what the contract's suite gives describe.
@@ -46,10 +36,6 @@ var (
 	// which for a file of several drivers is none of theirs.
 	fileForm = regexp.MustCompile(
 		`^warden-driver-([a-z][a-z0-9]{0,31})-([a-z0-9]+)-([a-z0-9]+)(\.exe)?$`)
-	// versionForm is a semantic version with no build metadata: a number of
-	// the pre-release has no leading zero.
-	versionForm = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)` +
-		`(-` + preRelease + `(\.` + preRelease + `)*)?$`)
 )
 
 // hostPlatform is the platform this program runs on.
@@ -86,19 +72,19 @@ func runEntry(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	e := &Entry{*st, strings.TrimSuffix(*base, "/") + "/" + filepath.Base(file) +
-		digestMark + digest}
-	if err := e.check(*name, platform, filepath.Base(file)); err != nil {
+	e := registry.Entry{Statement: *st, Location: strings.TrimSuffix(*base, "/") + "/" +
+		filepath.Base(file) + registry.DigestMark + digest}
+	if err := check(e, *name, platform, filepath.Base(file)); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
-	data, err := e.encode()
+	data, err := encode(e)
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(*dir, 0o755); err != nil {
 		return err
 	}
-	out := filepath.Join(*dir, e.fileName())
+	out := filepath.Join(*dir, fileName(e))
 	if err := os.WriteFile(out, data, 0o644); err != nil {
 		return err
 	}
@@ -237,11 +223,11 @@ func decode(data []byte, v any) error {
 
 // check refuses an entry that a registry would, and one that is not of the
 // driver name, of platform or of the release's file.
-func (e *Entry) check(name, platform, file string) error {
+func check(e registry.Entry, name, platform, file string) error {
 	switch {
 	case !nameForm.MatchString(e.Name) || e.Name != name:
 		return fmt.Errorf("name is %q, want %q", e.Name, name)
-	case !versionForm.MatchString(e.Version):
+	case !registry.ValidVersion(e.Version):
 		return fmt.Errorf("version is %q, want a semantic version with no build "+
 			"metadata, as 1.0.0-dev.1", e.Version)
 	case len(e.SpecVersion) == 0:
@@ -257,21 +243,22 @@ func (e *Entry) check(name, platform, file string) error {
 	if err := e.Check(); err != nil {
 		return err
 	}
-	address, digest, _ := strings.Cut(e.Location, digestMark)
+	address, _, _ := strings.Cut(e.Location, registry.DigestMark)
 	if len(e.Location) > maxLocation {
 		return fmt.Errorf("location has %d bytes, want at most %d", len(e.Location),
 			maxLocation)
 	}
 	if !strings.HasPrefix(address, "https://") || !strings.HasSuffix(address, "/"+file) ||
-		digest == "" {
+		e.Digest() == "" {
 		return fmt.Errorf("location is %q, want the https address of %s, then %s<digest>",
-			e.Location, file, digestMark)
+			e.Location, file, registry.DigestMark)
 	}
 	return nil
 }
 
-// encode is the entry as its file holds it.
-func (e *Entry) encode() ([]byte, error) {
+// encode is the entry as its file holds it, which a registry keeps byte for byte
+// (docs/design/driver-registry.md, "The registry").
+func encode(e registry.Entry) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // a URL's & stays one
@@ -283,7 +270,7 @@ func (e *Entry) encode() ([]byte, error) {
 }
 
 // fileName is the name of the entry's file in a release.
-func (e *Entry) fileName() string {
+func fileName(e registry.Entry) string {
 	return "registry-entry-" + e.Name + "-" + strings.Replace(e.Host, "/", "-", 1) + ".json"
 }
 
@@ -299,7 +286,7 @@ func runCheck(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var e Entry
+	var e registry.Entry
 	if err := decode(data, &e); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -307,13 +294,13 @@ func runCheck(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := e.check(e.Name, platform, filepath.Base(file)); err != nil {
+	if err := check(e, e.Name, platform, filepath.Base(file)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if got := filepath.Base(path); got != e.fileName() {
-		return fmt.Errorf("%s: want the name %s", path, e.fileName())
+	if got := filepath.Base(path); got != fileName(e) {
+		return fmt.Errorf("%s: want the name %s", path, fileName(e))
 	}
-	want, err := e.encode()
+	want, err := encode(e)
 	if err != nil {
 		return err
 	}
@@ -324,9 +311,7 @@ func runCheck(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// All that follows the first mark, where a registry's reader takes the digest
-	// from, and not the location's end alone.
-	if _, stated, _ := strings.Cut(e.Location, digestMark); stated != digest {
+	if e.Digest() != digest {
 		return fmt.Errorf("%s: location is %s, and the digest of %s is %s", path,
 			e.Location, file, digest)
 	}
@@ -341,8 +326,7 @@ func runCheck(args []string, stdout io.Writer) error {
 	}
 	// As their files would be, so that a list left out and an empty one, which
 	// say the same, are the same.
-	described := Entry{*st, e.Location}
-	got, err := described.encode()
+	got, err := encode(registry.Entry{Statement: *st, Location: e.Location})
 	if err != nil {
 		return err
 	}

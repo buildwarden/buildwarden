@@ -164,7 +164,7 @@ func TestParseListNamesByPlace(t *testing.T) {
 		if got := r.place("qemu").String(); got != "drivers/qemu.json of registry 2" {
 			t.Errorf("%q: a driver's file is at %s", base, got)
 		}
-		if got, err := r.Address(Entry{Name: "qemu", Location: "../files/q"}); err != nil ||
+		if got, err := r.Address(qemuAt("../files/q")); err != nil ||
 			got != "files/q of registry 2" {
 			t.Errorf("%q: a relative location is at %q, %v", base, got, err)
 		}
@@ -221,7 +221,7 @@ func TestAddress(t *testing.T) {
 		{in, "../files/a%20q", filepath.Join(dir, "files", "a q"), true},
 		{in, absRef, abs, true},
 	} {
-		e := Entry{Name: "qemu", Location: tc.loc + digest}
+		e := qemuAt(tc.loc + digest)
 		got, err := tc.reg.Address(e)
 		if err != nil || got != tc.want || tc.reg.FromDirectory(e) != tc.copied {
 			t.Errorf("%s in %s is at %q, %v", tc.loc, tc.reg, got, err)
@@ -241,7 +241,7 @@ func TestAddress(t *testing.T) {
 		"https://a.example/x?": "/x? on the host of registry 1",
 		"https://u:hidden@A.example:443/gh/acme/x/../registry%401.2.0/q": "q of registry 1",
 	} {
-		if got, err := hidden.Address(Entry{Name: "qemu", Location: loc}); err != nil ||
+		if got, err := hidden.Address(qemuAt(loc)); err != nil ||
 			got != want {
 			t.Errorf("%s is at %q, %v, want %q", loc, got, err, want)
 		}
@@ -256,7 +256,7 @@ func TestAddress(t *testing.T) {
 		{in, "hidden%zz", "is not a URI reference"},
 		{over, "http://u:hidden@b.example/q", "is not at an https address"},
 	} {
-		if got, err := tc.reg.Address(Entry{Name: "qemu", Location: tc.loc}); err == nil ||
+		if got, err := tc.reg.Address(qemuAt(tc.loc)); err == nil ||
 			!strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "hidden") {
 			t.Errorf("%s in %s: %q, %v, want %s", tc.loc, tc.reg, got, err, tc.want)
 		}

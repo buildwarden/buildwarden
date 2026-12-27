@@ -205,7 +205,7 @@ func TestFailuresHoldNoAddress(t *testing.T) {
 		if err == nil || err.Error() != "drivers/qemu.json of registry 1: "+want {
 			t.Errorf("%s: %v, want %s", what, err, want)
 		}
-		err = reg.Fetch(t.Context(), Entry{Name: "qemu", Location: "../q"},
+		err = reg.Fetch(t.Context(), qemuAt("../q"),
 			filepath.Join(t.TempDir(), "q"))
 		if err == nil || err.Error() != "q of registry 1: "+want {
 			t.Errorf("%s, of a driver: %v, want %s", what, err, want)
@@ -322,7 +322,7 @@ func TestBounds(t *testing.T) {
 		}
 	})
 	e := testEntry()
-	entry := Entry{Name: "qemu", Location: fmt.Sprint(e["location"])}
+	entry := qemuAt(fmt.Sprint(e["location"]))
 	path := filepath.Join(t.TempDir(), "qemu")
 	fetch := func(ctx context.Context) error { return reg.Fetch(ctx, entry, path) }
 
@@ -369,7 +369,7 @@ func TestFetch(t *testing.T) {
 	for _, r := range []Registry{reg, parseOne(t, dir)} {
 		fetch := func(location string) (string, error) {
 			path := filepath.Join(t.TempDir(), "got")
-			err := r.Fetch(t.Context(), Entry{Name: "qemu", Location: location}, path)
+			err := r.Fetch(t.Context(), qemuAt(location), path)
 			got, _ := os.ReadFile(path)
 			if info, serr := os.Stat(path); err != nil && serr == nil {
 				t.Errorf("%s: a file of %d bytes is left after %v", r, info.Size(), err)

@@ -366,7 +366,8 @@ func TestInstallSaysWhatIsMissing(t *testing.T) {
 			"has what qemu needs: looking up the Windows service ask: no service manager"},
 	} {
 		log.Reset()
-		m.sayLacks(registry.Entry{Name: "qemu", External: tc.external})
+		m.sayLacks(registry.Entry{Statement: drivercmd.Statement{Name: "qemu",
+			External: tc.external}})
 		if got := strings.TrimPrefix(strings.TrimSpace(log.String()), "[warden] "); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.external, got, tc.want)
 		}

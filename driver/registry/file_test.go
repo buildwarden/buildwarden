@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/driver/drivercmd"
 )
 
 // testEntry is an entry a test can change.
@@ -13,6 +15,11 @@ func testEntry() map[string]any {
 		"relay":    map[string]any{"forms": []any{"a/v1"}, "spec_version": []any{1}},
 		"external": map[string]any{"executables": []any{"qemu-system-x86_64"}},
 		"location": "../files/qemu#sha256:" + strings.Repeat("0", 64)}
+}
+
+// qemuAt is an entry of qemu of which a test uses the location alone.
+func qemuAt(location string) Entry {
+	return Entry{Statement: drivercmd.Statement{Name: "qemu"}, Location: location}
 }
 
 func testFile(entries ...map[string]any) map[string]any {

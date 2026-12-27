@@ -13,6 +13,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
+	"github.com/buildwarden/buildwarden/driver/registry"
 )
 
 const base = "https://example.com/releases/download/v1.2.3-dev.4"
@@ -66,13 +67,13 @@ func writeStatement(t *testing.T, platform string, edit func(*drivercmd.Statemen
 
 func unedited(*drivercmd.Statement) {}
 
-func readEntry(t *testing.T, path string) (Entry, []byte) {
+func readEntry(t *testing.T, path string) (registry.Entry, []byte) {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var e Entry
+	var e registry.Entry
 	if err := decode(data, &e); err != nil {
 		t.Fatal(err)
 	}
@@ -81,19 +82,19 @@ func readEntry(t *testing.T, path string) (Entry, []byte) {
 
 // The form of an entry is what a registry keeps, to the byte: the golden file
 // is the design's example, and is valid where a registry serves it, under the
-// schema of buildwarden-specs' driver-registry/v0.1.0-dev.1, copied here.
+// schema driver/registry reads its files with.
 func TestEntryForm(t *testing.T) {
 	const golden = "testdata/registry-entry-qemu-linux-amd64.json"
 	e, data := readEntry(t, golden)
-	if got, err := e.encode(); err != nil || !bytes.Equal(got, data) {
+	if got, err := encode(e); err != nil || !bytes.Equal(got, data) {
 		t.Errorf("the entry is written as (%v)\n%s\nwant\n%s", err, got, data)
 	}
-	if err := e.check("qemu", "linux/amd64", "warden-driver-qemu-linux-amd64"); err != nil ||
-		e.fileName() != filepath.Base(golden) {
-		t.Errorf("the entry %s: %v", e.fileName(), err)
+	if err := check(e, "qemu", "linux/amd64", "warden-driver-qemu-linux-amd64"); err != nil ||
+		fileName(e) != filepath.Base(golden) {
+		t.Errorf("the entry %s: %v", fileName(e), err)
 	}
 	sch, err := jsonschema.NewCompiler().Compile(
-		"testdata/driver-registry-v1.driver.schema.json")
+		"../../driver/registry/v1.driver.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

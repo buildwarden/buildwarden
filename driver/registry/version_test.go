@@ -3,6 +3,8 @@ package registry
 import (
 	"slices"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/driver/drivercmd"
 )
 
 func TestValidVersion(t *testing.T) {
@@ -41,8 +43,8 @@ func TestCountsPreReleases(t *testing.T) {
 func TestNewest(t *testing.T) {
 	const host = "linux/amd64"
 	e := func(version, host string, contract int, yanked string) Entry {
-		return Entry{Version: version, Host: host, SpecVersion: []int{contract},
-			Yanked: yanked}
+		return Entry{Statement: drivercmd.Statement{Version: version, Host: host,
+			SpecVersion: []int{contract}}, Yanked: yanked}
 	}
 	f := &File{Entries: []Entry{e("1.2.0", host, 1, ""), e("1.10.0", host, 1, ""),
 		e("1.11.0", host, 1, "broken"), e("1.12.0", "linux/arm64", 1, ""),
