@@ -20,6 +20,7 @@ buildwarden/
 │   ├── warden/             # Host binary (CLI + driver dispatch)
 │   │   ├── main.go            # Cobra commands: build, shell
 │   │   ├── config.go          # Config loading (TOML), runtime detection, validation
+│   │   ├── input.go           # What a build builds: resolved from flags, environment, config
 │   │   ├── guestspec.go       # Guest specs: [vm:|container:]<os>[/<arch>]
 │   │   ├── driverfit.go       # Which driver fits a guest on this host (the rule)
 │   │   ├── driversel.go       # Selects the driver of a command, named or picked
@@ -142,7 +143,7 @@ buildwarden/
 │   ├── relayvm/               # Relay VM lifecycle shared by qemu and firecracker
 │   │   ├── assets.go             # Boot asset lookup (beside warden, then the tools output), for the frozen copies
 │   │   └── initrd.go             # Append a binary to a prebuilt initramfs as a cpio
-│   └── script/                # Dockerfile-to-shell-script translator (every driver)
+│   └── script/                # Dockerfile-to-shell-script translator (container guests)
 │       └── translate.go          # COPY expanded against the context on the host
 ├── conformance/
 │   └── driver/                # The driver contract's suite (driver-conformance), the reference

@@ -1,9 +1,9 @@
 # Examples
 
-Each Dockerfile demonstrates BuildWarden with a progressively more complex build. Run any of them with:
+Each Dockerfile demonstrates BuildWarden with a progressively more complex build. Name the one to run:
 
 ```sh
-warden build --guest container:linux examples/Dockerfile.simple
+warden build --guest container:linux --dockerfile examples/Dockerfile.simple examples
 ```
 
 ## Dockerfiles

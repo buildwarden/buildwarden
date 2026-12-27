@@ -53,8 +53,9 @@ func main() {
 	flag.Var(&args, "driver-arg", "a flag of the driver's, passed on in args (repeated)")
 	flag.StringVar(&o.ConfigFile, "config-file", "", "a config file for this host, "+
 		"passed on as config_file")
-	flag.StringVar(&o.BaseImage, "base-image", "", "the build's base image (start.base_image)")
-	flag.StringVar(&o.Image, "image", "", "the build's image (start.image)")
+	flag.StringVar(&o.BaseImage, "base-image", "", "what a container guest's build runs "+
+		"in (start.base_image)")
+	flag.StringVar(&o.Image, "image", "", "what a VM guest boots (start.image)")
 	flag.BoolVar(&o.StubRelay, "stub-relay", false,
 		"the driver runs stubrelay, which writes no ledger: skip the ledger checks")
 	flag.Var(&skip, "skip", "a lifecycle case not to run on this host (repeated)")

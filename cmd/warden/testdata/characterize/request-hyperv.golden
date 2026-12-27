@@ -1,5 +1,5 @@
 == defaults: warden build --driver hyperv $CTX
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows
@@ -23,7 +23,7 @@
   DNS               []
   Env               map[]
 == flags: warden build --driver hyperv --capture headers --output out --no-compress --timeout 10m --tmpdir tmp --quiet $CTX
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows
@@ -47,7 +47,7 @@
   DNS               []
   Env               map[]
 == vm flags: warden build --driver hyperv --image base.qcow2 --cpus 8 --memory 16384 --keep-vms --build-link 10.9.0.0/30 --script build.sh $CTX
-  Script            build.sh
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             base.qcow2
   GuestOS           windows
@@ -89,7 +89,7 @@ warden.toml:
     image_min_grace = "6h"
     build_link = "10.9.0.4/30"
     dns = ["10.20.0.53"]
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows
@@ -113,7 +113,7 @@ warden.toml:
   DNS               [10.20.0.53]
   Env               map[]
 == network flag: warden build --driver hyperv --network warden-x $CTX
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows
@@ -140,7 +140,7 @@ warden.toml:
 warden.toml:
     [Runtime]
     cli = "podman"
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows
@@ -167,7 +167,7 @@ warden.toml:
 warden.toml:
     [runtime]
     Relay_Image = "dev"
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows
@@ -221,7 +221,7 @@ warden.toml:
   error: $CTX/warden.toml: [vm] WINDOWS_IMAGE_UPDATE: keys are case-sensitive, and the hyperv driver reads [driver.hyperv] windows_image_update (old name [vm] windows_image_update)
   fix:   write it as [driver.hyperv] windows_image_update
 == windows guest: warden build --driver hyperv --guest windows $CTX
-  Script            
+  Script            $CTX/build.sh
   ContextDir        $CTX
   Image             
   GuestOS           windows

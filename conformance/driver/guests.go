@@ -81,7 +81,38 @@ func (s *Suite) Plan(tier string, o LifecycleOptions) (*Plan, error) {
 	p.Listed = s.desc.guestOS()
 	guests, err := selectGuests(p.Listed, o)
 	p.Guests = guests
+	if err == nil {
+		err = s.desc.checkImages(guests, o)
+	}
 	return p, err
+}
+
+// checkImages refuses an image given for a kind of guest that takes the other
+// one: start.image is a VM guest's and start.base_image a container guest's,
+// and an orchestrator sends only one of them. selected holds one guest when
+// either is given (selectGuests).
+func (d *description) checkImages(selected []string, o LifecycleOptions) error {
+	if o.Image != "" && o.BaseImage != "" {
+		return errors.New("--image is a VM guest's and --base-image a container " +
+			"guest's; give the one of the guest that runs")
+	}
+	for _, f := range []struct{ name, value, kind, other string }{
+		{"--image", o.Image, "vm", "a container guest's image is --base-image"},
+		{"--base-image", o.BaseImage, "container", "a VM guest's image is --image"},
+	} {
+		if f.value != "" && !d.runs(f.kind, selected[0]) {
+			return fmt.Errorf("%s: the driver lists no %s:%s guest; %s", f.name,
+				f.kind, selected[0], f.other)
+		}
+	}
+	return nil
+}
+
+// runs reports whether the driver lists a guest of kind and system.
+func (d *description) runs(kind, system string) bool {
+	return slices.ContainsFunc(d.Guests, func(g string) bool {
+		return strings.HasPrefix(g, kind+":"+system+"/")
+	})
 }
 
 // selectGuests are the guests of listed whose lifecycle runs under o, in

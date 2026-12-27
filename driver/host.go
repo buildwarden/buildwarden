@@ -31,10 +31,11 @@ type Start struct {
 	ClaimToken string `json:"claim_token,omitempty"`
 	// GuestOS is the guest asked for, or the first the driver accepts.
 	GuestOS string `json:"guest_os"`
-	// Image is the image the user named, or empty.
+	// Image is the image a VM guest boots, as the user named it; empty is the
+	// driver's own, and for a container guest.
 	Image string `json:"image"`
-	// BaseImage is the FROM image of the build's Containerfile, for a driver
-	// that translates one; the driver resolves it.
+	// BaseImage is the image a container guest's build runs in: named beside
+	// the script, or the Containerfile's FROM. Empty for a VM guest.
 	BaseImage string `json:"base_image"`
 	// BuildScript is the staged build script's absolute path, which the
 	// collector serves; the driver may read it to describe the environment.

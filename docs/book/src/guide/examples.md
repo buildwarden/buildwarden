@@ -5,15 +5,14 @@ BuildWarden ships with example Dockerfiles demonstrating progressively complex b
 ## Running Examples
 
 ```sh
-warden build --guest container:linux examples/Dockerfile.simple
+warden build --guest container:linux --dockerfile examples/Dockerfile.simple examples
 warden inspect warden-output
 ```
 
-The examples are written for the container driver: their `FROM` images
-(`python:3.12-slim` and the like) are container images, not ones the VM
-drivers' image catalogs resolve. To run one under `--driver qemu` or
-`--driver firecracker`, base it on a catalog image such as `ubuntu:24.04`
-and install the toolchain it expects (see
+A Dockerfile builds in a container only. To run one of these under `--driver
+qemu` or `--driver firecracker`, write its steps as a script, prepare a disk
+image such as `ubuntu:24.04` with `warden image prepare`, and give both, as
+`--script` and `--image`; the script installs the toolchain it expects (see
 [Cloud Images](./drivers.md#cloud-images) and the Firecracker
 [Images](./drivers.md#images)).
 
@@ -55,7 +54,8 @@ Builds PyTorch from source with CUDA support on ARM64.
 
 ## Writing Your Own
 
-Any standard Dockerfile works. To post build outputs to the ledger:
+Any standard Dockerfile works, named with `--dockerfile`, and so does a script in
+an image, with `--script` and `--image`. To post build outputs to the ledger:
 
 ```dockerfile
 RUN curl -fsSL -X POST --data-binary @/path/to/output \

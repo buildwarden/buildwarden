@@ -8,6 +8,7 @@ package script
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -28,6 +29,9 @@ type builder struct {
 	sb         strings.Builder
 	env        map[string]string
 }
+
+// ErrNoFrom is a Containerfile with no FROM.
+var ErrNoFrom = errors.New("no FROM directive found")
 
 // Translate converts the Containerfile at path into a shell script, resolving
 // COPY sources against contextDir (the current directory when empty).
@@ -74,7 +78,7 @@ func Translate(path, contextDir string) (*Result, error) {
 		return nil, fmt.Errorf("reading containerfile: %w", err)
 	}
 	if b.image == "" {
-		return nil, fmt.Errorf("no FROM directive found")
+		return nil, ErrNoFrom
 	}
 
 	return &Result{

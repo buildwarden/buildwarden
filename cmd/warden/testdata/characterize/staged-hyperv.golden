@@ -1,14 +1,21 @@
-== Dockerfile
-  error: nothing to build in $CTX: pass --script, or add build.ps1
-== Containerfile
-  error: nothing to build in $CTX: pass --script, or add build.ps1
-== build.sh
-  error: nothing to build in $CTX: pass --script, or add build.ps1
-== Dockerfile and build.sh
-  error: nothing to build in $CTX: pass --script, or add build.ps1
-== --script and Dockerfile
+== a Containerfile
+  error: Dockerfile (--dockerfile) is a Containerfile, which builds only in a container, and this build runs in vm:windows/amd64 (the driver's first)
+  fix:   use --guest container:linux and drop --driver, or name a script with --script or in [build.driver.hyperv] of warden.toml
+== a Containerfile by another name
+  error: prod.df (--dockerfile) is a Containerfile, which builds only in a container, and this build runs in vm:windows/amd64 (the driver's first)
+  fix:   use --guest container:linux and drop --driver, or name a script with --script or in [build.driver.hyperv] of warden.toml
+== a script
   staged/build.ps1:
     echo own
-== windows build.ps1
+== a script and an image, beside a Dockerfile
+  staged/build.ps1:
+    echo own
+== a script for Windows
   staged/build.ps1:
     Write-Output ps
+== nothing named, the four names there
+  error: nothing names what to build in vm:windows/amd64
+  fix:   name a script with --script, WARDEN_SCRIPT, or script in [build], [build.guest.windows] or [build.driver.hyperv] of warden.toml; to build a Dockerfile, use --guest container:linux --dockerfile Dockerfile and drop --driver
+== nothing named for Windows, the four names there
+  error: nothing names what to build in vm:windows/amd64
+  fix:   name a script with --script, WARDEN_SCRIPT, or script in [build], [build.guest.windows] or [build.driver.hyperv] of warden.toml; to build a Dockerfile, use --guest container:linux --dockerfile Dockerfile and drop --driver

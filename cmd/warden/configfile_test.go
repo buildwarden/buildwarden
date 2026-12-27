@@ -394,18 +394,17 @@ func TestRelativeConfigFile(t *testing.T) {
 }
 
 // The default is the working directory's file, not the build context's: a
-// [path] argument naming a directory that holds a warden.toml does not make
+// [directory] argument naming a directory that holds a warden.toml does not make
 // that file the one read.
 func TestBuildContextConfigIsNotRead(t *testing.T) {
 	inConfigFiles(t, "")
 	context := t.TempDir()
-	write(t, context, "Dockerfile", "FROM alpine\n")
 	write(t, context, "warden.toml", outputDirFile("from-context"))
 	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatalf("resolveConfig: %v", err)
 	}
-	req, err := newRequest(cfg, linkedSel(cfg), []string{context})
+	req, err := newRequest(cfg, linkedSel(cfg), scriptIn(context))
 	if err != nil {
 		t.Fatalf("newRequest: %v", err)
 	}

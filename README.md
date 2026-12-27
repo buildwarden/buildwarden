@@ -36,10 +36,10 @@ A container build requires a container runtime: [Finch](https://github.com/runfi
 ### Build something
 
 ```sh
-warden build --guest container:linux
+warden build --guest container:linux --dockerfile Dockerfile
 ```
 
-That's it. BuildWarden finds the Dockerfile in the current directory, runs the build inside a network-audited container, and writes results to `warden-output/`:
+That's it. BuildWarden runs the Dockerfile's build inside a network-audited container, and writes results to `warden-output/`:
 
 ```
 warden-output/
@@ -52,6 +52,8 @@ warden-output/
 ├── ca.cert.pem.zst         # Ephemeral CA (destroyed after build)
 └── relay.log               # Relay event log
 ```
+
+What to build is always named, never looked for: a Dockerfile, for a container, or a script with `--script`, for a container (with the `--image` it runs in) or a virtual machine. `[build]` in `warden.toml` names it once ([the build input](docs/book/src/guide/configuration.md#the-build-input)).
 
 Without `--guest`, a build runs in a virtual machine of your machine's own system, with the first driver that fits it; `warden driver which` says which one, and why ([how warden picks a driver](docs/book/src/guide/drivers.md#how-warden-picks-a-driver)).
 
@@ -129,13 +131,14 @@ BuildWarden works transparently with all major package managers. CA trust is con
 ## Commands
 
 ```sh
-warden build [path]           # Run a build with full network auditing
-warden build -o ./my-output   # Custom output directory
-warden build --guest windows  # Build in a Windows VM (or container:linux, ...)
+warden build --script build.sh    # Run a build with full network auditing
+warden build --guest container:linux --dockerfile Dockerfile  # A Dockerfile, in a container
+warden build -o ./my-output   # What [build] in warden.toml names; custom output directory
+warden build --guest windows  # The same, in a Windows VM (or container:linux, ...)
 warden build --capture all    # Save request/response payloads to disk
 warden inspect <path>         # Verify and display a ledger
 warden inspect --json <path>  # Machine-readable output
-warden shell [path]           # Interactive shell in audited environment (container guests)
+warden shell [directory]      # Interactive shell in audited environment (container guests)
 warden clean                  # Remove what interrupted builds of the driver left
 warden driver list            # Which driver binary each --driver name runs
 warden driver install qemu    # Install a driver from a registry you name
@@ -166,6 +169,7 @@ cli = "finch"                # container runtime (finch, podman, docker)
 relay_image = ""             # relay image override ("dev" = build from source)
 
 [build]
+script = "build.sh"          # what to build: a script (and image), or a dockerfile
 output_dir = "warden-output" # where results are written
 compress = true              # zstd compression of ledger and payloads
 capture = ""                 # payload capture (none, headers, bodies, all)
@@ -175,7 +179,7 @@ color = "auto"               # auto, always, never
 verbose = false
 ```
 
-Environment overrides: `WARDEN_CONFIG`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
+Environment overrides: `WARDEN_CONFIG`, `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
 
 A driver's settings live in `[driver]` and `[driver.<name>]`, and their keys
 are case-sensitive. The earlier `[runtime] cli` and `[runtime] relay_image`
@@ -185,9 +189,9 @@ are still read, with a warning, until 1.0; see
 ## Examples
 
 ```sh
-warden build --guest container:linux examples/Dockerfile.simple
-warden build --guest container:linux examples/Dockerfile.npm
-warden build --guest container:linux examples/Dockerfile.cargo
+warden build --guest container:linux --dockerfile examples/Dockerfile.simple examples
+warden build --guest container:linux --dockerfile examples/Dockerfile.npm examples
+warden build --guest container:linux --dockerfile examples/Dockerfile.cargo examples
 ```
 
 See [`examples/`](examples/) for Dockerfiles covering Python, Node.js, Rust, Go, Java, Ruby, PHP, .NET, Nix, Elixir, and more.

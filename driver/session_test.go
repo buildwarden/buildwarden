@@ -146,50 +146,50 @@ func TestSessionClaimAndWait(t *testing.T) {
 	}
 }
 
-func TestStageBuildScriptPrecedence(t *testing.T) {
-	work := t.TempDir()
+// The script a build runs is the one named, as given, or the Containerfile
+// named, translated. It was also looked for in the context, with an empty script
+// when there was none (TestStageBuildScriptPrecedence); what a user did not name
+// is now an error, for every guest, whatever the context holds.
+func TestStageBuildScriptForms(t *testing.T) {
 	ctx := t.TempDir()
 	_ = os.WriteFile(filepath.Join(ctx, "build.sh"), []byte("from-context"), 0o755)
 	_ = os.WriteFile(filepath.Join(ctx, "build.ps1"), []byte("from-context-ps"), 0o644)
-	explicit := filepath.Join(t.TempDir(), "x.sh")
-	_ = os.WriteFile(explicit, []byte("explicit"), 0o755)
+	own := filepath.Join(t.TempDir(), "x.sh")
+	_ = os.WriteFile(own, []byte("own"), 0o755)
 	df := filepath.Join(t.TempDir(), "Dockerfile")
 	_ = os.WriteFile(df, []byte("FROM alpine\nRUN echo translated\n"), 0o644)
-
-	read := func(req *BuildRequest) string {
-		p, err := StageBuildScript(req, work)
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct {
+		name string
+		req  BuildRequest
+		file string
+		want string // part of the staged script; empty is a refusal
+	}{
+		{"a script", BuildRequest{Script: own}, "build.sh", "own"},
+		{"a script for Windows", BuildRequest{Script: own, GuestOS: "windows"},
+			"build.ps1", "own"},
+		{"a Containerfile", BuildRequest{Containerfile: df}, "build.sh", "translated"},
+		{"neither", BuildRequest{}, "", ""},
+		{"neither for Windows", BuildRequest{GuestOS: "windows"}, "", ""},
+	} {
+		work := t.TempDir()
+		tc.req.ContextDir = ctx
+		p, err := StageBuildScript(&tc.req, work)
+		if tc.want == "" {
+			if left, _ := os.ReadDir(work); err == nil || len(left) != 0 {
+				t.Errorf("%s: staged %v, %v; want a refusal", tc.name, left, err)
+			}
+			continue
 		}
-		b, _ := os.ReadFile(p)
-		return string(b)
-	}
-	if got := read(&BuildRequest{
-		Script: explicit, ContextDir: ctx, Containerfile: df,
-	}); got != "explicit" {
-		t.Fatalf("explicit script: %q", got)
-	}
-	if got := read(&BuildRequest{
-		ContextDir: ctx, Containerfile: df,
-	}); !strings.Contains(got, "translated") {
-		t.Fatalf("containerfile translation: %q", got)
-	}
-	if got := read(&BuildRequest{ContextDir: ctx}); got != "from-context" {
-		t.Fatalf("context build.sh: %q", got)
-	}
-	if got := read(&BuildRequest{
-		ContextDir: ctx, GuestOS: "windows", Containerfile: df,
-	}); got != "from-context-ps" {
-		t.Fatalf("windows ignores containerfile, uses build.ps1: %q", got)
-	}
-	if got := read(&BuildRequest{GuestOS: "windows"}); got != "exit 0\r\n" {
-		t.Fatalf("windows no-op: %q", got)
+		got, _ := os.ReadFile(p)
+		if err != nil || filepath.Base(p) != tc.file || !strings.Contains(string(got), tc.want) {
+			t.Errorf("%s: %s holds %q, %v; want %s with %q", tc.name, p, got, err,
+				tc.file, tc.want)
+		}
 	}
 }
 
 func TestRecordInputsOnlyWhenTranslated(t *testing.T) {
 	ctx := t.TempDir()
-	_ = os.WriteFile(filepath.Join(ctx, "build.sh"), []byte("from-context"), 0o755)
 	explicit := filepath.Join(t.TempDir(), "x.sh")
 	_ = os.WriteFile(explicit, []byte("explicit"), 0o755)
 	df := filepath.Join(t.TempDir(), "Dockerfile")
@@ -202,12 +202,7 @@ func TestRecordInputsOnlyWhenTranslated(t *testing.T) {
 		recorded bool
 	}{
 		{"translated", BuildRequest{ContextDir: ctx, Containerfile: df}, true},
-		{"explicit script",
-			BuildRequest{Script: explicit, ContextDir: ctx, Containerfile: df}, false},
-		{"context script", BuildRequest{ContextDir: ctx}, false},
-		{"windows guest",
-			BuildRequest{ContextDir: ctx, GuestOS: "windows", Containerfile: df},
-			false},
+		{"a script", BuildRequest{Script: explicit, ContextDir: ctx}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := t.TempDir()

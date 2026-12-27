@@ -365,12 +365,6 @@
             "exited": {
               "type": "boolean"
             },
-            "containerfile": {
-              "enum": [
-                "translate",
-                "ignore"
-              ]
-            },
             "image_os": {
               "type": "array",
               "minItems": 1,
@@ -401,8 +395,7 @@
           "required": [
             "shell",
             "keep",
-            "exited",
-            "containerfile"
+            "exited"
           ]
         },
         "flags": {

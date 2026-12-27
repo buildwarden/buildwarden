@@ -299,7 +299,7 @@ func TestGuestScanAndParseAgree(t *testing.T) {
 	} {
 		stderr := captureLog(t)
 		out, err := runWarden(t, args...)
-		if err != nil && !strings.HasPrefix(err.Error(), "nothing to build in ") {
+		if err != nil && !strings.HasPrefix(err.Error(), "nothing names what to build in ") {
 			t.Errorf("%q: %v, want it past the selection", args, err)
 		}
 		if !strings.Contains(stderr.String()+out, "driver: one for vm:linux/"+arch) {

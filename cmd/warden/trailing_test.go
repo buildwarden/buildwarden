@@ -68,8 +68,6 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 			"bounded only by --timeout " + source},
 	} {
 		proj := inConfigFiles(t, trailingFile(value))
-		write(t, proj, "Dockerfile", "FROM alpine")
-		write(t, proj, "build.ps1", "exit 0") // hyperv's guest is Windows
 		cfg, err := LoadConfig()
 		if err != nil {
 			t.Fatal(err)
@@ -85,7 +83,7 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 		for _, d := range []string{"qemu", "vz", "hyperv", "firecracker", "container", ""} {
 			cfg.Runtime.Driver = d
 			stderr := captureLog(t)
-			req, err := newRequest(cfg, linkedSel(cfg), []string{proj})
+			req, err := newRequest(cfg, linkedSel(cfg), scriptIn(proj))
 			if err != nil {
 				t.Fatalf("%q: %v", d, err)
 			}

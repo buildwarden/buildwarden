@@ -49,7 +49,7 @@ type DescribeKey struct {
 var ReservedFlags = map[string][]string{
 	everyCommand: {"driver", "config", "verbose", "color", "help", "version"},
 	CmdRun: {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
-		"script", "image", "cpus", "memory", "keep-vms", "build-link"},
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link"},
 	CmdDoctor:       {"build-link"},
 	CmdImagePrepare: {"os", "source"},
 	CmdClean:        {"cache"},

@@ -95,7 +95,6 @@ type description struct {
 		Shell          bool     `json:"shell"`
 		Keep           string   `json:"keep"`
 		Exited         bool     `json:"exited"`
-		Containerfile  string   `json:"containerfile"`
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
 		ReservedRanges []string `json:"reserved_ranges"`
@@ -111,8 +110,7 @@ type description struct {
 // sequence uses them.
 func (d *description) caps() capabilities {
 	c := d.Capabilities
-	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited,
-		Containerfile: c.Containerfile}
+	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited}
 }
 
 // statement is what selection reads of the description.
@@ -161,10 +159,23 @@ func (d *execDriver) in() io.Reader {
 	return d.stdin
 }
 
+// driverEnviron is the environment every process of a driver is given:
+// warden's own, with the relay image's variable under its old name,
+// WARDEN_IMAGE, too. A container driver built before the variable was renamed
+// reads only that name, and would otherwise take the build's image for its
+// relay, or miss the new variable in silence. The user's own WARDEN_IMAGE is
+// the build's and reaches no driver: it is set last, so that it is the one
+// value of its name, and empty, which is not set (DRV-C8), when there is no
+// relay image. It ends with the old copies of the drivers (K3b).
+func driverEnviron() []string {
+	return append(os.Environ(), inputVars.image+"="+os.Getenv(envRelayImage))
+}
+
 // describeDriver runs describe on the driver fd names and checks what it
 // reports (DRV-36, DRV-38, DRV-69).
 func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
 	cmd := exec.Command(fd.Path, "describe")
+	cmd.Env = driverEnviron()
 	var stdout bytes.Buffer
 	tail := &tailWriter{max: stderrTail}
 	cmd.Stdout, cmd.Stderr = &stdout, tail
@@ -318,7 +329,7 @@ func validateSchema(def string, data []byte) error {
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
 	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
-		"script", "image", "cpus", "memory", "keep-vms", "build-link"},
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},
 	"clean":         {"cache"},
@@ -469,7 +480,7 @@ func (d *execDriver) command(command string, req any, argv []string,
 		return nil, nil, err
 	}
 	cmd := exec.Command(d.found.Path, append([]string{command}, argv...)...)
-	cmd.Env = os.Environ()
+	cmd.Env = driverEnviron()
 	tail := &tailWriter{max: stderrTail}
 	if command == "attach" || command == "ext" {
 		reqFile := filepath.Join(dir, "request.json")
@@ -675,6 +686,7 @@ func (d *execDriver) probeRun(start *driver.Start) error {
 		return err
 	}
 	cmd := exec.Command(d.found.Path, "run")
+	cmd.Env = driverEnviron()
 	cmd.Stdin = bytes.NewReader(append(line, '\n'))
 	var stdout bytes.Buffer
 	tail := &tailWriter{max: stderrTail}
@@ -813,6 +825,7 @@ func (p *execPeer) startRun() (*runPipes, error) {
 	r := &runPipes{cmd: exec.Command(d.found.Path, "run"), exited: make(chan struct{}),
 		lines: make(chan []byte), bad: make(chan string, 1),
 		tail: &tailWriter{max: stderrTail}}
+	r.cmd.Env = driverEnviron()
 	ownGroup(r.cmd)
 	var err error
 	if r.stdin, err = r.cmd.StdinPipe(); err != nil {

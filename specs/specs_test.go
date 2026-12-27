@@ -795,7 +795,7 @@ func describeWith(old, with string) string {
 	  "external": {"executables": ["finch"], "services": ["Svc"],
 	    "instructions": "https://example.com/get"},
 	  "commands": ["run", "reap"], "capabilities": {"shell": false, "keep": "none",
-	  "exited": false, "containerfile": "translate"}}`
+	  "exited": false}}`
 	if !strings.Contains(valid, old) {
 		panic("the valid describe has no " + old)
 	}
@@ -820,10 +820,15 @@ func TestDriverContractSchemaAccepts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for def, doc := range map[string]string{
-		"start":    startWithToken("k3v9x2ab", hexToken),
-		"describe": describeWith("", ""),
+	for _, tc := range []struct{ def, doc string }{
+		{"start", startWithToken("k3v9x2ab", hexToken)},
+		{"describe", describeWith("", "")},
+		// A capability of an earlier text, which a driver's binary still prints
+		// (DRV-20).
+		{"describe", describeWith(`"exited": false`,
+			`"exited": false, "containerfile": "translate"`)},
 	} {
+		def, doc := tc.def, tc.doc
 		sch, err := c.Compile(id + "#/$defs/" + def)
 		if err != nil {
 			t.Fatal(err)

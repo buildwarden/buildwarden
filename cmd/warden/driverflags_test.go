@@ -28,15 +28,13 @@ func TestScanAndParseAgree(t *testing.T) {
 		}
 	})
 	t.Run("--driver read as the value of --network", func(t *testing.T) {
-		dir := inConfigFiles(t, "")
-		write(t, dir, "Dockerfile", "FROM alpine\n")
+		inConfigFiles(t, "")
 		_, err := runWarden(t, "build", "--network", "--driver", "hyperv")
 		wantFixable(t, err, "--driver was read as the value of --network",
 			"give --network its value, or write --network=<value>")
 	})
 	t.Run("--config read as the value of --network", func(t *testing.T) {
-		dir := inConfigFiles(t, "")
-		write(t, dir, "Dockerfile", "FROM alpine\n")
+		inConfigFiles(t, "")
 		cfg := write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"hyperv\"\n")
 		_, err := runWarden(t, "build", "--network", "--config", cfg)
 		wantFixable(t, err, "--config was read as the value of --network",

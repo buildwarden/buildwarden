@@ -30,8 +30,8 @@ type LifecycleOptions struct {
 	// that the Kill case can delete and overwrite it).
 	DriverArgs []string
 	ConfigFile string
-	// BaseImage and Image say what the build runs in (start.base_image and
-	// start.image).
+	// BaseImage and Image say what the build runs in: start.base_image for a
+	// container guest, start.image for a VM guest.
 	BaseImage, Image string
 	// Guests are the guests whose lifecycle runs, each one the driver lists,
 	// with --guest; with none, the first listed guest under Smoke and every

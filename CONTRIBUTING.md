@@ -154,8 +154,8 @@ changing the relay or orchestrator, a quick end-to-end check is:
 
 ```sh
 export WARDEN_DRIVER=container            # both are Dockerfiles for the container driver
-./warden build .                          # self-build: COPY provenance, Go modules, artifacts
-./warden build examples/Dockerfile.simple # pip and Debian packages
+./warden build --dockerfile Dockerfile    # self-build: COPY provenance, Go modules, artifacts
+./warden build --dockerfile examples/Dockerfile.simple examples # pip and Debian packages
 ./warden inspect warden-output            # check the ledger
 ./warden clean                            # if a build crashed or was interrupted
 ```

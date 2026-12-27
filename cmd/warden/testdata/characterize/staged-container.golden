@@ -1,4 +1,4 @@
-== Dockerfile
+== a Containerfile
   inputs/Containerfile:
     FROM alpine
     RUN echo hi
@@ -10,7 +10,7 @@
     #!/bin/sh
     set -e
     echo hi
-== Containerfile
+== a Containerfile by another name
   inputs/Containerfile:
     FROM alpine
     RUN echo hi
@@ -22,23 +22,18 @@
     #!/bin/sh
     set -e
     echo hi
-== build.sh
-  error: no Dockerfile or Containerfile found in $CTX
-  fix:   pass the Dockerfile's path, or the directory that holds it
-== Dockerfile and build.sh
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
+== a script
+  error: own.sh (--script) needs an image to run in container:linux/$ARCH
+  fix:   name one with it, as --image alpine:3.21
+== a script and an image, beside a Dockerfile
   staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-== --script and Dockerfile
-  error: --script requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-== windows build.ps1
+    echo own
+== a script for Windows
+  error: driver "container": runs container:linux/$ARCH, not vm:windows/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+== nothing named, the four names there
+  error: nothing names what to build in container:linux/$ARCH
+  fix:   name a Containerfile with --dockerfile, WARDEN_DOCKERFILE, or dockerfile in [build], [build.guest.linux] or [build.driver.container] of warden.toml; or a script and its image, as --script build.sh --image alpine:3.21
+== nothing named for Windows, the four names there
   error: driver "container": runs container:linux/$ARCH, not vm:windows/$ARCH
   fix:   ask for a guest it runs with --guest, or name another driver with --driver

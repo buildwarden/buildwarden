@@ -22,7 +22,7 @@ func main() {
 		Describe: drivercmd.Describe{Name: name, Version: version,
 			Guests:       []string{"container:linux/" + runtime.GOARCH},
 			External:     &drivercmd.External{Executables: []string{name}},
-			Capabilities: drivercmd.Capabilities{Keep: "none", Containerfile: "ignore"}},
+			Capabilities: drivercmd.Capabilities{Keep: "none"}},
 		Run: func(context.Context, *driver.Start, driver.Host) ([]string, error) {
 			return nil, nil
 		},

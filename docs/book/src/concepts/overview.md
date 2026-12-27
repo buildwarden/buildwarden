@@ -28,7 +28,7 @@ Three rules hold for every driver (the full model is
 ## warden build (orchestrator, `cmd/warden`)
 
 ```
-warden build <context>:
+warden build [directory]:
     load warden's own configuration from the one config file (--config,
         found by a scan of the raw arguments, else WARDEN_CONFIG, else
         ./warden.toml if it exists, else none; a named file that cannot
@@ -70,6 +70,17 @@ warden build <context>:
         flags, whose values are passed on unread; a flag neither declares
         is refused, and so is a line whose parsed --driver, --config or
         --guest is not the scanned one
+    refuse a [directory] that is a file; the context := it, else the
+        working directory
+    input := the highest of these that sets dockerfile, script or image,
+        alone: the flags; WARDEN_DOCKERFILE, WARDEN_SCRIPT and
+        WARDEN_IMAGE; [build.driver.<driver>]; [build.guest.<os>];
+        [build]. None is an error: no file is looked for
+        refuse a dockerfile with a script or an image, an image alone, a
+            dockerfile in a vm: guest, a file that is missing
+        image := the input's, or its Containerfile's FROM; a container:
+            guest needs one, not scratch, shaped like an image reference
+        print the input, where it was set, and the lower levels not used
     req := resolve warden's flags and config (output dir, capture, ...)
     req.UpstreamCACerts := the valid PEM certificates under each
            upstream CA path (WARDEN_UPSTREAM_CA_CERTS, else [relay]
@@ -101,10 +112,11 @@ warden build <context>:
                                             # its preflight
     lock build-<driver>-<id>; write the build record beside the lock
     write <output>/driver.json
-    script := translate(Containerfile, context)     # see Translator; not when
-                                                    # the driver ignores one
+    script := the input's script, as it is, or
+              translate(its Containerfile, context)     # see Translator
     if script was translated: keep both under <output>/inputs/   # ORCH-02
-    start `driver run`; send start{id, claim token, script, base image,
+    start `driver run`; send start{id, claim token, script, the image (in
+        image for a vm: guest, in base_image for a container: one),
         state file, the config file's path, the driver's flags, ...}
     <- relay-started{claim address, environment, build link, resolvers}
     session := StartSession(output dir, context, script, the guest's OS)
@@ -219,13 +231,13 @@ Wait():
 
 ## Translator (`driver/script`)
 
-Your Containerfile becomes a shell script on the host, because translating
-needs the build context.
+A Containerfile, which only a container guest takes, becomes a shell script on
+the host, because translating needs the build context.
 
 ```
 translate(containerfile, context):
     for each instruction:
-        FROM x       -> the base image (one stage only)
+        FROM x       -> the image it runs in (one stage only)
         RUN cmd      -> cmd
         ENV k=v      -> export k="v"            ($VAR expands, as in Docker)
         ARG k=v      -> : ${k:=v}; export k

@@ -14,16 +14,19 @@ named driver that is not found is an error that says where warden looked.
 
 **Guest:**
 ```sh
-warden build .                          # a VM of this machine's own system
-warden build --guest windows .          # a Windows VM
-warden build --guest container:linux .  # a Linux container
+warden build --script build.sh                            # a VM of this machine's own system
+warden build --guest windows --script build.ps1           # a Windows VM
+warden build --guest container:linux --dockerfile Dockerfile  # a Linux container
 ```
+
+What to build is named too, on the command line as here, or once in
+`warden.toml` ([the build input](configuration.md#the-build-input)).
 
 **Flag:**
 ```sh
-warden build --driver qemu .
-warden build --driver vz --script ./build.sh .
-warden build --driver container .
+warden build --driver qemu --script build.sh
+warden build --driver vz --script build.sh
+warden build --driver container --dockerfile Dockerfile
 ```
 
 **Config file** (`warden.toml`):
@@ -267,12 +270,12 @@ the driver downloads, chosen and sized by five keys: [The relay](https://github.
 
 ### Cloud Images
 
-The `FROM` names that resolve to cloud images, and where they are cached:
+The names `warden image prepare` takes for cloud images, and where they are cached:
 the driver's [Cloud Images](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#cloud-images).
 
 ### Examples
 
-Builds with an image path and with a Dockerfile's `FROM`: the driver's
+Builds of a script, with no image and in a prepared one: the driver's
 [Examples](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#examples).
 
 ### Windows guests
@@ -422,7 +425,7 @@ WardenHyperV` (elevated) to check it.
 ### Examples
 
 ```sh
-warden build --driver hyperv --guest windows ./win-project
+warden build --driver hyperv --guest windows --script ./win-project/build.ps1 ./win-project
 ```
 
 `--image <disk>` overrides the prepared base with a disk that already carries
