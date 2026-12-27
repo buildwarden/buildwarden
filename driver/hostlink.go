@@ -1,7 +1,6 @@
 package driver
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -70,25 +69,18 @@ func CheckHostLink(link buildlink.Link) error {
 	return CheckHostOverlap(link, host)
 }
 
-// CheckLauncherStamp refuses a launcher asset built before its launcher read
-// the build link per build: stamp is the asset's link-channel file, what
-// names the asset, and rebuild the one-time command that replaces it.
-func CheckLauncherStamp(stamp, what, rebuild string) error {
-	if err := buildlink.CheckStamp(stamp); err != nil {
-		return Fixable(rebuild,
-			"%s predates the configurable build link and must be rebuilt once (%v)",
-			what, err)
-	}
-	return nil
-}
-
 // LauncherStamp names one launcher asset's link-channel stamp, for doctor and
-// the build-start check.
+// the build-start check: a file, or the content of one the driver embeds.
 type LauncherStamp struct {
 	// What names the asset, e.g. "qemu direct-boot initramfs".
 	What string
 	// Path is the stamp file; empty when the asset itself was not found.
 	Path string
+	// Embedded says that the driver embeds the asset and its stamp: Content
+	// is judged and Path is not looked at.
+	Embedded bool
+	// Content is the embedded stamp's content.
+	Content []byte
 	// Rebuild is the one-time command that replaces the asset.
 	Rebuild string
 	// Required is true when every build of the driver uses the asset, so a
@@ -101,58 +93,47 @@ type LauncherStamp struct {
 	Want int
 }
 
-// Check refuses the asset when its stamp is missing or different.
+// Check refuses the asset when its stamp is missing or different: it was
+// built before its launcher read the build link per build, or for another
+// channel.
 func (s LauncherStamp) Check() error {
-	if s.Want == 0 {
-		return CheckLauncherStamp(s.Path, s.What, s.Rebuild)
-	}
-	if err := s.compare(); err != nil {
-		return Fixable(s.Rebuild, "%s was built for an older warden and must be "+
-			"rebuilt once (%v)", s.What, err)
-	}
-	return nil
-}
-
-// compare is buildlink.CheckStamp against Want.
-func (s LauncherStamp) compare() error {
-	n, err := buildlink.ReadStamp(s.Path)
-	if err != nil {
-		return err
-	}
-	if n != s.Want {
-		return fmt.Errorf("%s holds link channel %d; this warden needs %d", s.Path, n,
-			s.Want)
-	}
-	return nil
-}
-
-// state is the stamp as one doctor word: "current", "missing" or "stale".
-func (s LauncherStamp) state() string {
-	if s.Want == 0 {
-		return buildlink.StampState(s.Path)
-	}
 	err := s.compare()
-	switch {
-	case err == nil:
-		return "current"
-	case errors.Is(err, buildlink.ErrNoStamp):
-		return "missing"
+	if err == nil {
+		return nil
 	}
-	return "stale"
+	if s.Want == 0 {
+		return Fixable(s.Rebuild,
+			"%s predates the configurable build link and must be rebuilt once (%v)",
+			s.What, err)
+	}
+	return Fixable(s.Rebuild, "%s was built for an older warden and must be "+
+		"rebuilt once (%v)", s.What, err)
 }
+
+// compare checks the stamp, a file or embedded, against Want.
+func (s LauncherStamp) compare() error {
+	want := OrDefault(s.Want, buildlink.Channel)
+	if s.Embedded {
+		return buildlink.CheckEmbeddedStamp(s.Content, want)
+	}
+	return buildlink.CheckStamp(s.Path, want)
+}
+
+// found reports whether the driver has the asset at all.
+func (s LauncherStamp) found() bool { return s.Embedded || s.Path != "" }
 
 // Blocks reports whether doctor fails on the stamp: the asset is required
 // by every build, was found, and its stamp is missing or stale.
 func (s LauncherStamp) Blocks() bool {
-	return s.Required && s.Path != "" && s.Check() != nil
+	return s.Required && s.found() && s.Check() != nil
 }
 
 // Report is the stamp's doctor line.
 func (s LauncherStamp) Report() string {
-	if s.Path == "" {
+	if !s.found() {
 		return s.What + ": not found"
 	}
-	state := s.state()
+	state := buildlink.StampState(s.compare())
 	if state == "current" {
 		return s.What + ": link-channel stamp current"
 	}

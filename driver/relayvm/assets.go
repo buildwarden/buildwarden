@@ -58,6 +58,10 @@ func StampPath(a Asset, path string) string {
 // Find returns the path of every asset, in order, all from beside the warden
 // binary or all from the source tree, so one build never mixes the two. ok is
 // false when neither place has them all.
+//
+// It serves the frozen copies of the drivers in this repository and goes with
+// them. It is not for a driver in its own repository, which embeds its guest
+// files.
 func Find(assets []Asset) (paths []string, ok bool) {
 	var dirs []func(Asset) string
 	if exe, err := os.Executable(); err == nil {

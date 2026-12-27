@@ -2,9 +2,11 @@ package driver
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -268,4 +270,33 @@ func hashString(t *testing.T, s string) string {
 		t.Fatal(err)
 	}
 	return sum
+}
+
+// A boot file the build wrote is described from its content on every build,
+// and leaves no trace in the layer cache, whose entry would outlive it.
+func TestDiskChainBootFile(t *testing.T) {
+	dir := t.TempDir()
+	c := newTestCache(t, dir)
+	kernel := filepath.Join(dir, "vmlinuz")
+	for _, content := range []string{"kernel", "another"} {
+		writeFile(t, kernel, content)
+		b := NewDiskChain(c, "qemu", "linux", "amd64", 0)
+		if err := b.AddBootFile(ledger.LayerRoleKernel, kernel); err != nil {
+			t.Fatal(err)
+		}
+		want := ledger.DiskLayer{Role: ledger.LayerRoleKernel, Name: "vmlinuz",
+			Path: kernel, SHA256: hashString(t, content), Size: int64(len(content)),
+			Source: localSource}
+		if got := b.Descriptor().Layers; len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+			t.Errorf("layers = %+v, want %+v", got, want)
+		}
+	}
+	if _, err := os.Stat(c.Path); !os.IsNotExist(err) {
+		t.Errorf("the layer cache was written: %v", err)
+	}
+	b := NewDiskChain(c, "qemu", "linux", "amd64", 0)
+	if err := b.AddBootFile(ledger.LayerRoleInitrd,
+		filepath.Join(dir, "none")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v", err)
+	}
 }

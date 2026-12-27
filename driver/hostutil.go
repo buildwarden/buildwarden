@@ -36,6 +36,10 @@ func CacheDir() string {
 // shares CacheDir(): one flat cache let a newer warden from another checkout
 // rebuild a guest binary from its own source, which this checkout's builds
 // then staged.
+//
+// It serves the frozen copies of the drivers in this repository and goes with
+// them. It is not for a driver in its own repository, which embeds its guest
+// files.
 func GuestBinary(pkg, goos, goarch string) (string, error) {
 	name := pkg + "-" + goos + "-" + goarch
 	if pkg == "relay" {
@@ -129,6 +133,10 @@ func SetModuleRootForTests(root string) { testModuleRoot = root }
 // the module is not warden's source, and go build on it would run its code
 // on the host. A nested module of the tree (tools/tier1) or a module whose
 // path only starts the same does not match.
+//
+// It serves the frozen copies of the drivers in this repository and goes with
+// them. It is not for a driver in its own repository, which embeds its guest
+// files.
 func ModuleRoot() (string, error) {
 	if testModuleRoot != "" {
 		return testModuleRoot, nil
