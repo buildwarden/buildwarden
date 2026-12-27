@@ -475,8 +475,11 @@ func TestDriverInstallRefuses(t *testing.T) {
 		refuses(c, "no driver registry is configured", "set WARDEN_REGISTRIES to a registry's "+
 			"https address or directory, such as WARDEN_REGISTRIES=/srv/warden-registry; "+
 			"separate several by commas")
+		// With an @ in the list, the refused registry is named by its place
+		// (f1); that the message names it and shows no password holds.
 		t.Setenv(envRegistries, "http://ana:hidden@a.example/x")
-		refuses(c, `WARDEN_REGISTRIES: "http://a.example/x" is not an https address or an `+
+		refuses(c, "WARDEN_REGISTRIES: registry 1 (not shown, as the list has an @ in it) "+
+			"is not an https address or an "+
 			"absolute directory", "give each registry's https address, or its directory as an "+
 			"absolute path, once, separated by commas")
 	}
