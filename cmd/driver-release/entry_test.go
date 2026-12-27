@@ -222,6 +222,9 @@ func TestAnotherPlatformsFile(t *testing.T) {
 		"more than one JSON value": append(bytes.Clone(data), '{'),
 		"want the https address of": bytes.Replace(data, []byte("warden-driver-ctr-"),
 			[]byte("warden-driver-other-"), 1),
+		// Its end is the file's digest, and what follows the first mark is not.
+		"and the digest of": bytes.Replace(data, []byte("#sha256:"),
+			[]byte("#sha256:x#sha256:"), 1),
 	} {
 		if err := os.WriteFile(path, edited, 0o600); err != nil {
 			t.Fatal(err)

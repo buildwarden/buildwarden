@@ -324,7 +324,9 @@ func runCheck(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if !strings.HasSuffix(e.Location, digestMark+digest) {
+	// All that follows the first mark, where a registry's reader takes the digest
+	// from, and not the location's end alone.
+	if _, stated, _ := strings.Cut(e.Location, digestMark); stated != digest {
 		return fmt.Errorf("%s: location is %s, and the digest of %s is %s", path,
 			e.Location, file, digest)
 	}
