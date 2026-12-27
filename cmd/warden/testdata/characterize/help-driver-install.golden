@@ -1,0 +1,29 @@
+Install each named driver from the first registry of WARDEN_REGISTRIES
+that has it: the newest version for this machine, or the one given. From then on
+builds use it in place of the old copy warden ships, if there is one.
+
+A driver that is installed already is left as it is. A version given by number
+replaces it, and so does warden driver upgrade.
+
+The driver's file is compared with the digest its registry lists, when it lists
+one, and is then run once, to compare what it says of itself with what the
+registry says. A file that differs is removed and is not installed. Installing a
+driver is trusting its registry: a driver runs on this machine with your rights.
+
+A released warden installs a pre-release only when it is given by number.
+
+Usage:
+  warden driver install <name>[@<version>]... [flags]
+
+Examples:
+  WARDEN_REGISTRIES=https://example.com/drivers warden driver install qemu
+  warden driver install qemu@1.2.0 container
+
+Flags:
+  -h, --help   help for install
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: container, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+  -v, --verbose         verbose output

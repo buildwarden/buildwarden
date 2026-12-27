@@ -40,6 +40,10 @@ import (
 
 const name = "fake"
 
+// version is what describe reports. A test that needs two versions of a driver
+// builds the fake twice, with -ldflags "-X main.version=<version>".
+var version = "1.0.0"
+
 // describe is what the fake's describe prints, less what a fault changes.
 func describe() map[string]any {
 	commands := []string{"run", "reap", "doctor", "setup", "image-prepare", "image-list",
@@ -48,7 +52,7 @@ func describe() map[string]any {
 		commands = slices.DeleteFunc(commands, func(c string) bool { return c == "setup" })
 	}
 	return map[string]any{
-		"spec_version": []int{1}, "name": name, "version": "1.0.0",
+		"spec_version": []int{1}, "name": name, "version": version,
 		"vendor":   "buildwarden",
 		"bug_url":  "https://github.com/buildwarden/buildwarden/issues/new",
 		"host":     host(),

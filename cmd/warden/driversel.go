@@ -171,6 +171,9 @@ func checkGuestTables(cfg *Config) error {
 // that fits the guest. The choice is returned with an error too, holding what
 // was found before it.
 func chooseDriver(cfg *Config) (*driverChoice, error) {
+	if err := checkDriverKeys(cfg); err != nil {
+		return &driverChoice{driverSource: driverFirstThatFit}, err
+	}
 	if sel, ok := namedDriver(cfg); ok {
 		c := &driverChoice{named: true, driverSource: sel.source,
 			candidates: []driverCandidate{
@@ -202,7 +205,10 @@ func chooseDriver(cfg *Config) (*driverChoice, error) {
 	if err != nil {
 		return c, err
 	}
-	env := hostLookupEnv()
+	env, err := hostLookupEnv()
+	if err != nil {
+		return c, err
+	}
 	c.sd, c.candidates, err = pickDriver(names, guest, host,
 		func(name string) (*metDriver, error) { return meetDriver(name, env) })
 	if err != nil {
@@ -230,7 +236,11 @@ func firstLine(err error) string {
 // nothing else of it.
 func findNamed(cfg *Config) (*selectedDriver, error) {
 	sel, _ := namedDriver(cfg)
-	fd, err := findDriver(sel, hostLookupEnv())
+	env, err := hostLookupEnv()
+	if err != nil {
+		return nil, err
+	}
+	fd, err := findDriver(sel, env)
 	if err != nil {
 		return nil, err
 	}

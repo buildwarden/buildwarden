@@ -163,7 +163,8 @@ export WARDEN_DRIVER=container            # both are Dockerfiles for the contain
 ### Seam specifications and conformance
 
 The specifications of the component seams (the claim, the collector, the
-relay's guest API, the executor's `initialize` and the bootstrap config) live in
+relay's guest API, the executor's `initialize` and the bootstrap config), and of
+a driver registry, live in
 [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs).
 This repository pins one version of each in a Go module of its own,
 `tools/conformance/<directory>/go.mod`, which the root module does not require;
@@ -177,18 +178,19 @@ make conformance SUITES="relay-claim"              # Exactly those specification
 make conformance SPECS_DIR=../buildwarden-specs    # Suites from a specs checkout, not the pins
 OCI_RUNTIME=podman make conformance                # relay-oci with podman in place of docker
 make pin-specs SPECS="relay-claim@v0.2.0"          # Move named pins to those releases
-make pin-specs SPECS=latest                        # Move all seven pins to their newest releases
-make pin-specs REF=<commit>                        # Pin all seven at one commit, on a branch only
+make pin-specs SPECS=latest                        # Move all eight pins to their newest releases
+make pin-specs REF=<commit>                        # Pin all eight at one commit, on a branch only
 ```
 
 - **`make conformance`** runs the seam specifications' suites against the
-  relay and the disk collector built from this checkout. It builds each pinned
+  relay, the disk collector and `warden` built from this checkout. It builds each pinned
   specification's command, `bw-conformance-<directory>`, from its own module
   with `GOWORK=off`, so each runs with the harness its own release names, and
-  builds what the targets run into `dist/conformance/`: `relay`, `collector`
-  and, for `relay-oci`, the image `buildwarden-relay:conformance` from
+  builds what the targets run into `dist/conformance/`: `relay`, `collector`,
+  `warden-client` (a `warden` stamped as version 1.0.0) and, for `relay-oci`, the image `buildwarden-relay:conformance` from
   `Dockerfile.relay`. A target is a file in `tools/conformance/targets/`
-  (`relay-host`, `relay-vm`, `relay-container`, `relay-oci`, `collector-disk`)
+  (`relay-host`, `relay-vm`, `relay-container`, `relay-oci`, `collector-disk`,
+  `warden-client`)
   that declares the operating systems it runs on. With `TARGETS` unset it runs
   every target that declares this host's, and prints a line for each one it
   leaves out; a target named in `TARGETS` that cannot run here is an error.
@@ -201,7 +203,8 @@ make pin-specs REF=<commit>                        # Pin all seven at one commit
   the specifications instead, and says so. The `conformance` workflow runs it
   on pull requests and on pushes to branches other than `main` that change a
   path on its list, weekly and on demand: the relay targets as root on Linux,
-  `collector-disk` on Linux and Windows. On macOS a maintainer runs it
+  `collector-disk` and `warden-client` on Linux and Windows. `warden-client` runs
+  with the suite of `driver-registry` alone, and that suite with no other target. On macOS a maintainer runs it
   ([`testing.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/testing.md)).
 - **`make pin-specs`** is the only way a pin moves. It takes `SPECS` or `REF`,
   never both and never neither. It writes each module it moves from nothing,

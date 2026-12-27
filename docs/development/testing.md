@@ -61,10 +61,11 @@ Where each tier runs today:
   (`gh workflow run integration.yml --ref <branch>`). The `conformance`
   workflow (TEST-05) is tier 1 too: it runs the seams' suites on hosted
   runners, on PRs and on pushes to a branch other than `main` that change
-  a package the relay or the disk collector is built from, a file their
-  builds read, the pins of the specification releases and the target
-  files (`tools/conformance/`) or the workflow itself; weekly on `main`;
-  and on demand.
+  a package the relay or the disk collector is built from, or one that makes
+  `warden` a client of driver registries, a file their builds
+  read, the pins of the specification releases and the target files
+  (`tools/conformance/`) or the workflow itself; weekly on `main`; and on
+  demand.
   `conformance.yml`'s `paths` list is that set's implementation.
   The `ci` workflow's `test` job also runs, after `make test`, the tests that
   need a real host and the network (`WARDEN_LIVE_TESTS=1`): the CA
@@ -111,7 +112,7 @@ downloads the published relay and claims it with them.
 make build
 ./dist/warden --help
 make test
-make conformance TARGETS=collector-disk
+make conformance TARGETS="collector-disk warden-client"
 WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource -run '^TestLive' -count=1 -p 1 -v
 ```
 
@@ -153,7 +154,10 @@ suites against the components it holds, in the `conformance` workflow
   config as the relay carries it;
 - against the disk collector (`cmd/collector`): the suites of both
   specifications of the collector protocol, of the claim protocol as
-  its claimant, and of the bootstrap config as it is produced.
+  its claimant, and of the bootstrap config as it is produced;
+- against `warden` as a client of driver registries, built as a release: the
+  suite of `driver-registry`, which is no numbered seam and runs against
+  nothing else here.
 
 The contract tests of a seam specified there are added to the suite of
 its specification in the specs repository, not to this repository. Two

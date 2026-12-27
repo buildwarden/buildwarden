@@ -54,6 +54,20 @@ the host that runs `warden` does: the relay is sent the host's CA certificates
 (see [Configuration](configuration.md#the-hosts-ca-certificates)). To add one
 the host does not trust, list it in `[relay] upstream_ca_certs`.
 
+## Driver Registries
+
+`warden driver install` reads a driver registry and downloads a driver on the host,
+before any build, so it uses the host's network settings and not the relay's: the
+proxy of `HTTPS_PROXY` and `NO_PROXY`, and the machine's CA certificates. To trust
+others, set `SSL_CERT_FILE` to a file or `SSL_CERT_DIR` to directories of
+certificates in PEM form. They replace the machine's, on Linux, macOS and Windows
+alike.
+
+On a network that cannot reach a registry, copy it: a registry whose files name
+their drivers by relative locations is a directory that can be copied whole, to a
+file share or an internal web server, and `WARDEN_REGISTRIES` takes either
+([Configuration](configuration.md#driver-registries)).
+
 ## HTTP Proxies
 
 BuildWarden doesn't currently support explicit forward proxy (`http_proxy`/`https_proxy`) mode. All traffic is intercepted transparently via iptables DNAT. If your network requires an explicit proxy to reach the internet, the relay handles this — it has unrestricted outbound access and forwards traffic upstream.

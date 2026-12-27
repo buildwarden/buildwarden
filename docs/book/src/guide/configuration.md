@@ -142,6 +142,9 @@ prefer = ["vz", "hyperv", "firecracker", "qemu", "container"]  # the default
 [drivers.guest.windows]    # ... and for guests of one system: linux, windows, ...
 prefer = ["hyperv", "qemu"]  # replaces the list above for them (default: unset)
 
+# Where drivers are installed from, and to, is not set here but in the
+# environment (see Driver registries).
+
 [build]
 dockerfile = ""            # Override Dockerfile discovery
 context = ""               # Override context directory
@@ -682,6 +685,8 @@ flag, variable, file, default.
 | `WARDEN_DRIVER` | `runtime.driver` | The driver to run, by name or path (see [Driver Selection](#driver-selection)) |
 | `WARDEN_GUEST` | `runtime.guest` | The guest to build in, as `--guest` takes it |
 | `WARDEN_DRIVER_PREFER` | `drivers.prefer` and `drivers.guest.<os>.prefer` | The preference list for every guest: names separated by commas |
+| `WARDEN_REGISTRIES` | nothing: no config file sets it | The driver registries `warden driver install` reads, in order, separated by commas: each an `https` address or an absolute directory. No default (see [Driver registries](#driver-registries)) |
+| `WARDEN_DRIVER_DIR` | nothing: no config file sets it | The folder drivers are installed in and looked up in: an absolute directory (see [Driver registries](#driver-registries)) |
 | `WARDEN_IMAGE` | `driver.container.relay_image` | Relay image override (container driver) |
 | `WARDEN_CTR_CLI` | `driver.container.cli` | Container runtime: finch, podman or docker (see [The container runtime](#the-container-runtime)) |
 | `WARDEN_CONFIG` | the config file | The config file to read when `--config` is not given (see [The config file](#the-config-file)); set it absolute |
@@ -965,6 +970,54 @@ The bundled drivers:
 - `hyperv` — Windows, two-VM topology on Hyper-V with a host-only NAT switch
 - `firecracker` — x86_64 Linux with KVM, two Firecracker microVMs on a network
   slot made by `sudo warden setup --driver firecracker`; no config keys of its own
+
+### Driver registries
+
+A driver registry is a set of files, served from an `https` address or kept in a
+directory, that says which released drivers there are and where each one's file
+is. Its format is
+[specified](../concepts/seams.md), so anyone can run one. `warden driver
+install`, `refresh`, `outdated` and `upgrade` ([CLI](cli.md#warden-driver-install))
+read the registries that `WARDEN_REGISTRIES` names; no build reads one.
+
+```sh
+export WARDEN_REGISTRIES=https://registry.example.com/drivers
+export WARDEN_REGISTRIES=/srv/warden-registry,https://registry.example.com/drivers
+```
+
+- There is no default: with the variable unset those commands stop and say so.
+- With several, the first that has a driver's name is the only one asked for it.
+  A registry that fails stops the command; the next one is not tried in its
+  place.
+- An address has to be `https`, and a directory absolute. A user and a password in
+  an address are used and never shown. The file behind an address may not redirect
+  to one that is not `https`. Downloads go through the proxy `HTTPS_PROXY` names
+  and trust the machine's CA certificates, or, in their place, those of
+  `SSL_CERT_FILE` and `SSL_CERT_DIR`
+  ([Corporate networks](corporate-networks.md#driver-registries)).
+- A registry's file has 30 seconds to arrive and is at most 4 MiB. A driver's file
+  may pause for a minute and take an hour. Nothing is retried.
+
+Drivers are installed in one folder, one file for each driver:
+
+| System | Folder, unless `WARDEN_DRIVER_DIR` names another |
+|---|---|
+| Linux | `$XDG_DATA_HOME/warden/drivers`, else `~/.local/share/warden/drivers` |
+| macOS | `~/Library/Application Support/warden/drivers` |
+| Windows | `%LOCALAPPDATA%\warden\drivers` |
+
+Every command that looks up a driver looks there, after `PATH`
+([Drivers](drivers.md#where-a-driver-comes-from)). Under `sudo` it is the folder
+of the user who ran `sudo`, so that `sudo warden setup` runs the driver that
+user's builds run. That means root then runs a program that user can replace. If
+that is not acceptable on a machine, install no driver there: put its file, owned
+by root, beside a `warden` owned by root.
+
+No config file can say where drivers come from or where they are kept. A
+`[drivers] registries` or `dir` key stops every command that picks a driver by the
+file, with an error that names the variable to use, because a repository's
+`warden.toml` could otherwise make warden run a program of the repository's
+choice. For the same reason neither variable takes a relative path.
 
 ## Relay Image
 

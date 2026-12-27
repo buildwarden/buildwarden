@@ -28,10 +28,11 @@ specification is the contract.
 | 6, the bootstrap config | Its producer and the executor, carried by the relay | [bootstrap-config](https://github.com/buildwarden/buildwarden-specs/blob/bootstrap-config/v0.1.0/bootstrap-config/v1.md) | `bootstrap/` | [bootstrap-config cases](https://github.com/buildwarden/buildwarden-specs/tree/bootstrap-config/v0.1.0/bootstrap-config/cases) | `bootstrap-config@v0.1.0` |
 | 8, a relay's release | Whoever publishes a relay and the driver that runs it | [relay-release-forms](https://github.com/buildwarden/buildwarden-specs/blob/relay-release-forms/v0.1.0-dev.2/relay-release-forms/v1.md) | The driver's side, `driver/relaysource/` | `driver/relaysource/`'s own tests; the specification's suite judges a release, and none is published here | `relay-release-forms@v0.1.0-dev.2` |
 | 9, the driver contract | `warden` and a driver binary | [Driver contract v1](../specs/driver-contract/v1.md) and its schema, in this repository until phase K2. It also states seam 7, the build-link guarantee every driver keeps (DRV-79 to DRV-83) | `cmd/warden/` (warden's side); `driver/drivercmd/` (the kit) and `cmd/warden-driver-container/` (the container driver) | `conformance/driver/` (`make driver-conformance`) | Not pinned: it is in this repository |
+| The driver registry (not one of the numbered seams) | Whoever serves a registry and the client that installs drivers from it | [driver-registry](https://github.com/buildwarden/buildwarden-specs/blob/driver-registry/v0.1.0-dev.1/driver-registry/v1.md) | The client's side, `cmd/warden/` and `driver/registry/` | [driver-registry cases](https://github.com/buildwarden/buildwarden-specs/tree/driver-registry/v0.1.0-dev.1/driver-registry/cases) | `driver-registry@v0.1.0-dev.1` |
 
 ## Which version this repository implements
 
-This repository pins one version of each of the seven specifications, in a Go
+This repository pins one version of each of the eight specifications, in a Go
 module of its own, `tools/conformance/<directory>/go.mod`, which requires that
 specification's module and names its command, `bw-conformance-<directory>`, in
 a `tool` directive. The last column above is that pin, as
@@ -51,17 +52,20 @@ Go relay refuses each as an unknown field. The pin stays where it is because the
 is not held to those releases' other cases.
 
 The `conformance` workflow builds each pinned command and runs its suite
-against the relay and the disk collector built from this repository, each
-described by a target file in `tools/conformance/targets/`: the relay in host,
-vm and container mode and as its container image, and the disk collector on
-Linux and Windows. On macOS a maintainer runs the disk collector's suites.
+against the relay, the disk collector and `warden` built from this repository,
+each described by a target file in `tools/conformance/targets/`: the relay in
+host, vm and container mode and as its container image, and the disk collector
+and `warden`, as a client of driver registries, on Linux and Windows. On macOS a
+maintainer runs the suites of those two. The suite of `driver-registry` runs
+against `warden` alone, and `warden` is given no other.
 `make conformance` runs the same locally. A pin is
 moved with `make pin-specs`, which rewrites the module and the refs on this
-page together (and, for `relay-release-forms`, the copy of its manifest schema
-in `driver/relaysource/`), and never with `go get`:
+page together (and the copies of two schemas: the manifest's of
+`relay-release-forms` in `driver/relaysource/`, and the driver file's of
+`driver-registry` in `driver/registry/`), and never with `go get`:
 
 ```sh
 make pin-specs SPECS="relay-claim@v0.2.0"   # the named specifications, to releases
-make pin-specs SPECS=latest                 # all seven, to their newest releases
-make pin-specs REF=<commit>                 # all seven, to one unreleased commit
+make pin-specs SPECS=latest                 # all eight, to their newest releases
+make pin-specs REF=<commit>                 # all eight, to one unreleased commit
 ```

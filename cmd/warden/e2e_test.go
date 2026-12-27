@@ -108,7 +108,7 @@ func newE2E(t *testing.T) *e2e {
 		k, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(k) {
 		case "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "USERPROFILE", "XDG_CACHE_HOME",
-			"LOCALAPPDATA", "WARDEN_CONFIG", "WARDEN_DRIVER":
+			"XDG_DATA_HOME", "SUDO_USER", "LOCALAPPDATA":
 			continue
 		}
 		if strings.HasPrefix(k, "WARDEN_") {
@@ -330,11 +330,11 @@ func TestE2EDriverList(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"container": filepath.Join(e.bin, driverFileName("container", isWindows)) +
+		"container": "dev " + filepath.Join(e.bin, driverFileName("container", isWindows)) +
 			" beside warden",
-		"qemu": "(linked into warden) linked",
-		"vz":   filepath.Join(e.bin, driverFileName("vz", isWindows)) + " beside warden",
-		"fake": filepath.Join(e.bin, driverFileName("fake", isWindows)) +
+		"qemu": "dev (the old copy compiled into warden) linked",
+		"vz":   "dev " + filepath.Join(e.bin, driverFileName("vz", isWindows)) + " beside warden",
+		"fake": "1.0.0 " + filepath.Join(e.bin, driverFileName("fake", isWindows)) +
 			" beside warden",
 	} {
 		if rows[name] != want {

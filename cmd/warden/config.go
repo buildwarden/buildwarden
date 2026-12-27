@@ -108,6 +108,10 @@ type DriversConfig struct {
 	Guest map[string]GuestDrivers `toml:"guest"`
 	// EnvPrefer is WARDEN_DRIVER_PREFER, its names separated by commas.
 	EnvPrefer string `toml:"-"`
+	// Registries and Dir are keys a config file may not have, of any type:
+	// they are read only to be refused (checkDriverKeys).
+	Registries any `toml:"registries"`
+	Dir        any `toml:"dir"`
 }
 
 // GuestDrivers is one [drivers.guest.<os>].

@@ -1,10 +1,15 @@
-Show the drivers warden can find
+Install drivers, and show the ones warden can find
 
 Usage:
   warden driver [command]
 
 Available Commands:
+  install     Install drivers from the configured registries
   list        List the drivers warden can find, and which file runs for each
+  outdated    List the installed drivers that have a newer version
+  refresh     Read the registries again
+  uninstall   Remove an installed driver
+  upgrade     Install the newest version of the installed drivers
   which       Show the driver a build would use, and why
 
 Flags:

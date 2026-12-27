@@ -72,7 +72,8 @@ mv warden warden-driver-container warden-io /usr/local/bin/
 ```
 
 Keep `warden-driver-container` in the same directory as `warden`: warden
-looks for its drivers on `PATH`, then beside itself ([Drivers](../guide/drivers.md#where-a-driver-comes-from)).
+looks for its drivers on `PATH`, then in the folder `warden driver install` puts
+them in, then beside itself ([Drivers](../guide/drivers.md#where-a-driver-comes-from)).
 
 These are the same binaries the one-liner installs, so the macOS archive has
 no vz driver either: the vz driver is a program of its own,
@@ -103,6 +104,22 @@ The build produces the following binaries in `dist/`:
 | `dist/warden-relay-linux-arm64` | Relay binary for VM/container use |
 | `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
 | `dist/warden-io-darwin-arm64` | Agent binary for macOS VZ builds |
+
+## Drivers from a Registry
+
+What a release and a source build have are old copies of the drivers, which are now
+developed in their own repositories ([Drivers](../guide/drivers.md#where-a-driver-comes-from)).
+Once you have a driver registry to name, `warden` installs a driver itself:
+
+```sh
+export WARDEN_REGISTRIES=https://registry.example.com/drivers
+warden driver install qemu
+warden driver list
+```
+
+BuildWarden has no public registry yet, so none is configured. Until then a
+registry is one you keep or are given, and a driver can still be built in its
+repository, as the sections below say, and put on `PATH`.
 
 ## First-time VZ Setup
 

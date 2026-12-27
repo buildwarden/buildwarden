@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs the seam specifications' suites against the relay and the disk
-# collector built from this checkout. Run it through make:
+# Runs the seam specifications' suites against the relay, the disk collector
+# and warden, a client of driver registries, built from this checkout. Run it
+# through make:
 #
 #   make conformance                                  # every target this host's OS can run
 #   make conformance TARGETS="relay-host collector-disk"
@@ -13,15 +14,18 @@
 # left out is printed with its reason; a target named in TARGETS that does not
 # declare it is an error. With SUITES unset, every pinned specification's
 # suite runs against each target; a suite with no case for the target's role
-# says so and does not fail.
+# says so and does not fail. A client target is the exception, both ways: the
+# suite of driver-registry runs against it alone, and it is given no other. The
+# harnesses the other suites carry are older than the role client and refuse its
+# target file.
 #
 # Each suite's command, bw-conformance-<directory>, is built from its own pin
 # module, tools/conformance/<directory>/, with GOWORK=off, so it carries the
 # harness its own release names; with SPECS_DIR it is built from that
 # checkout's workspace instead. What the targets run is built into
 # dist/conformance/: relay (CGO_ENABLED=0, Linux only, for the relay
-# targets), collector (collector.exe on Windows), and, for a target whose
-# launcher is oci, the image buildwarden-relay:conformance from
+# targets), collector (collector.exe on Windows), warden-client (.exe there
+# too), and, for a target whose launcher is oci, the image buildwarden-relay:conformance from
 # Dockerfile.relay. Every suite runs against every target before the run
 # fails; no case is retried. One table is printed for each target.
 set -eu
@@ -29,13 +33,13 @@ set -eu
 repo=github.com/buildwarden/buildwarden-specs
 # relay-release-forms is pinned too, and is not here: its suite judges a
 # relay's release, and nothing in this repository publishes one.
-dirs="bootstrap-config collector-inputs collector-outputs executor-initialize relay-claim relay-guest-api"
+dirs="bootstrap-config collector-inputs collector-outputs driver-registry executor-initialize relay-claim relay-guest-api"
 targets_dir=tools/conformance/targets
 out=dist/conformance
 image=buildwarden-relay:conformance
 
-# A go.work above the checkout would give the seven pin modules one build
-# list, and so one harness for all seven; and it would take part in building
+# A go.work above the checkout would give the eight pin modules one build
+# list, and so one harness for all eight; and it would take part in building
 # the relay and the collector.
 GOWORK=off
 export GOWORK
@@ -65,6 +69,15 @@ key() {
 }
 os_of() {
 	sed -n 's/^os[[:space:]]*=[[:space:]]*\[\(.*\)\].*/\1/p' "$1" | tr -d ' "' | tr ',' ' '
+}
+# suits reports whether the suite of specification $1 is for a target of role
+# $2.
+suits() {
+	case "$1 $2" in
+	"driver-registry client") return 0 ;;
+	"driver-registry "* | *" client") return 1 ;;
+	esac
+	return 0
 }
 runs_here() {
 	case " $(os_of "$1") " in *" $host "*) return 0 ;; esac
@@ -96,7 +109,7 @@ fi
 run_suites=""
 if [ -n "$SUITES" ]; then
 	for s in $SUITES; do
-		case " $dirs " in *" $s "*) ;; *) die "$s is not a specification; the six are: $dirs" ;; esac
+		case " $dirs " in *" $s "*) ;; *) die "$s is not a specification; the seven are: $dirs" ;; esac
 		run_suites="$run_suites $s"
 	done
 else
@@ -111,8 +124,13 @@ fi
 
 mkdir -p "$out/bin" "$out/reports"
 
-# Each suite's command.
+# Each suite's command, for the suites that a target of this run is for.
 for d in $run_suites; do
+	needed=0
+	for t in $run_targets; do
+		if suits "$d" "$(key "$targets_dir/$t.toml" role)"; then needed=1; fi
+	done
+	[ "$needed" = 1 ] || continue
 	bin="$root/$out/bin/bw-conformance-$d$exe"
 	pkg=$repo/$d/cmd/bw-conformance-$d
 	if [ -n "$SPECS_DIR" ]; then
@@ -127,12 +145,14 @@ done
 # What the targets run.
 need_relay=0
 need_collector=0
+need_client=0
 oci_runtimes=""
 for t in $run_targets; do
 	f="$targets_dir/$t.toml"
 	case "$(key "$f" role)" in
 	relay) need_relay=1 ;;
 	collector) need_collector=1 ;;
+	client) need_client=1 ;;
 	esac
 	if [ "$(key "$f" launcher)" = oci ]; then
 		rt=${OCI_RUNTIME:-$(sed -n 's/^runtime[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | sed -n 1p)}
@@ -145,6 +165,12 @@ if [ "$need_relay" = 1 ]; then
 fi
 if [ "$need_collector" = 1 ]; then
 	go build -buildvcs=false -o "$out/collector$exe" ./cmd/collector || die "the collector does not build"
+fi
+if [ "$need_client" = 1 ]; then
+	# As a release: a warden built from source counts pre-release drivers, which
+	# a released client may not (REG-32).
+	CGO_ENABLED=0 go build -buildvcs=false -ldflags "-X main.version=1.0.0" \
+		-o "$out/warden-client$exe" ./cmd/warden || die "warden does not build"
 fi
 if [ -n "$oci_runtimes" ]; then
 	rm -rf "$out/oci"
@@ -172,7 +198,10 @@ for t in $run_targets; do
 	mkdir -p "$out/reports/$t"
 	table="$out/reports/$t/table"
 	: >"$table"
+	ran=0
 	for d in $run_suites; do
+		suits "$d" "$(key "$f" role)" || continue
+		ran=1
 		report="$out/reports/$t/$d.txt"
 		echo "== $t: $d"
 		status=0
@@ -190,6 +219,7 @@ for t in $run_targets; do
 			echo "$d $counts ok" >>"$table"
 		fi
 	done
+	[ "$ran" = 1 ] || die "no suite of$run_suites is for the target $t"
 	echo
 	echo "== $t ($f)"
 	{

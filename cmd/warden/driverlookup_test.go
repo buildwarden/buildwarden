@@ -307,7 +307,7 @@ func TestDriverListPathSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, k := range []string{"name", "path", "found", "source", "selected",
-			"shadowed", "skipped"} {
+			"shadowed", "skipped", "version", "error"} {
 			if _, ok := got.Drivers[0][k]; !ok {
 				t.Errorf("driver list --json has no %s: %s", k, buf.String())
 			}
@@ -315,11 +315,14 @@ func TestDriverListPathSelection(t *testing.T) {
 	}
 }
 
-// driverCmd's lookup environment is this process's: PATH, and warden's own
-// directory with links resolved.
+// driverCmd's lookup environment is this process's: PATH, the folder drivers
+// are installed in, and warden's own directory with links resolved.
 func TestHostLookupEnv(t *testing.T) {
-	env := hostLookupEnv()
-	if env.selfDir == "" || !env.linked("qemu") || env.linked("nomad") {
+	env, err := hostLookupEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.selfDir == "" || env.installDir != os.Getenv(envDriverDir) || !env.linked("qemu") || env.linked("nomad") {
 		t.Errorf("host lookup environment %+v", env)
 	}
 }

@@ -2,10 +2,13 @@ name: conformance
 
 # Tier 1 (TEST-02): the seam specifications' suites, each built from the release
 # of buildwarden/buildwarden-specs that tools/conformance/<directory>/ pins,
-# against the relay and the disk collector built from this repository. Its paths
-# are every package the relay and the disk collector are built from (go list
-# -deps ./cmd/relay ./cmd/collector), so a change to a shared package runs the
-# suites (the TEST-02 caveat), with the pins, the target files and this file.
+# against the relay, the disk collector and warden, a client of driver
+# registries, built from this repository. Its paths are every package the relay
+# and the disk collector are built from (go list -deps ./cmd/relay
+# ./cmd/collector), so a change to a shared package runs the suites (the TEST-02
+# caveat); warden's commands and every package driver/registry is built from
+# (what the client does; the drivers linked into warden take no part in it); and
+# the pins, the target files and this file.
 #
 # It runs on pull requests and on pushes to any branch but main that reach
 # those paths, weekly on main, and on demand. The push trigger is how a branch
@@ -24,10 +27,15 @@ on:
       - 'ledger/**'
       - 'cmd/relay/**'
       - 'cmd/collector/**'
+      - 'cmd/warden/**'
       - 'driver/*.go'
       - 'driver/buildlink/**'
+      - 'driver/drivercmd/**'
       - 'driver/hostroots/**'
       - 'driver/internal/**'
+      - 'driver/registry/**'
+      - 'driver/relaysource/**'
+      - 'driver/resolvers/**'
       - 'driver/script/**'
       - 'go.mod'
       - 'go.sum'
@@ -45,10 +53,15 @@ on:
       - 'ledger/**'
       - 'cmd/relay/**'
       - 'cmd/collector/**'
+      - 'cmd/warden/**'
       - 'driver/*.go'
       - 'driver/buildlink/**'
+      - 'driver/drivercmd/**'
       - 'driver/hostroots/**'
       - 'driver/internal/**'
+      - 'driver/registry/**'
+      - 'driver/relaysource/**'
+      - 'driver/resolvers/**'
       - 'driver/script/**'
       - 'go.mod'
       - 'go.sum'
@@ -130,5 +143,35 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: conformance-collector-${{ matrix.os }}
+          path: dist/conformance/reports/
+          if-no-files-found: ignore
+
+  # warden as a client of driver registries. The folder it installs into and the
+  # replacing of a file there differ by system, so it runs on Linux and Windows,
+  # and on macOS as the collector's suites do. It is a job of its own: the client
+  # is given the suite of driver-registry alone, and no other target is.
+  client:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make conformance TARGETS=warden-client
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-client-${{ matrix.os }}
           path: dist/conformance/reports/
           if-no-files-found: ignore

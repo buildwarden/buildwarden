@@ -296,3 +296,60 @@ func TestE2EShell(t *testing.T) {
 	wantExit(t, code, 5, stderr)
 	e.noLeftovers(0)
 }
+
+// An upgrade and an uninstall while a build runs with the driver stop and name
+// the build, which goes on to its end; after it, both work.
+func TestE2EDriverInUse(t *testing.T) {
+	e, env, folder := installSandbox(t)
+	e.installFake(env, folder, "fake@1.0.0")
+	e.script("output started", "sleep 1h")
+	r := e.start(env, e.buildArgs()...)
+	r.waitFor("started")
+	for _, args := range [][]string{{"upgrade"}, {"uninstall", "fake"}} {
+		_, stderr, code := e.run("", env, append([]string{"driver"}, args...)...)
+		wantExit(t, code, 1, stderr)
+		wantIn(t, args[0], stderr, " is running with fake", "wait for the build, or stop it")
+	}
+	select {
+	case <-r.done:
+		t.Fatalf("the build ended:\n%s", r.output.String())
+	default:
+	}
+	if err := r.cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	<-r.done
+	_, stderr, code := e.run("", env, "driver", "upgrade")
+	wantExit(t, code, 0, stderr)
+	wantIn(t, "upgrade", stderr, "installed fake 1.1.0")
+}
+
+// An install the user stops ends with 130 and leaves no part of a driver.
+func TestE2EInstallInterrupted(t *testing.T) {
+	e, env, folder := installSandbox(t)
+	reg := strings.TrimPrefix(env[0], envRegistries+"=")
+	// A driver's file that never ends, as a server that is slow.
+	files, err := filepath.Glob(filepath.Join(reg, "files", "fake-1.1.0"))
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(files[0], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := e.start(env, "driver", "install", "fake@1.1.0")
+	r.waitFor("copying fake 1.1.0")
+	if err := r.cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	<-r.done
+	if code := r.cmd.ProcessState.ExitCode(); code != 130 {
+		t.Errorf("exit code %d:\n%s", code, r.output.String())
+	}
+	left, err := os.ReadDir(folder)
+	if err != nil || len(left) != 1 || left[0].Name() != lockName {
+		t.Errorf("the folder has %v, %v", left, err)
+	}
+}

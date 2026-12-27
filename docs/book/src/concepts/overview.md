@@ -36,7 +36,8 @@ warden build <context>:
         regular file or that gives more than 1 MiB)
                                             # the driver may be named in it
     find(name) := a path as given, else warden-driver-<name> on PATH in
-              PATH's order, else beside warden, else a linked driver
+              PATH's order, else in the folder of warden driver install,
+              else beside warden, else an old copy linked into warden
     guest := --guest (found by the same scan), WARDEN_GUEST or [runtime]
               guest, as [vm:|container:]<os>[/<arch>], else none
     named := --driver (found by the same scan), WARDEN_DRIVER or
@@ -157,7 +158,8 @@ IDs as `keep_ids`, `shell`, which runs a build in mode shell and then the
 driver's `attach`, and `warden <name> ...`, a driver's own commands. Each
 takes the driver a build would, except that a named driver need not fit a
 guest there, and finds it by the same lookup: a path as given, else `PATH`,
-else beside warden, else a linked driver (`warden driver list` shows it, and
+else the folder of `warden driver install`, else beside warden, else an old copy
+linked into warden (`warden driver list` shows it, and
 `warden driver which` the choice). `warden <name>` names its driver itself,
 and `image list` and `image verify` ask every one.
 

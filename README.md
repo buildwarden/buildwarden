@@ -138,11 +138,13 @@ warden inspect --json <path>  # Machine-readable output
 warden shell [path]           # Interactive shell in audited environment (container guests)
 warden clean                  # Remove what interrupted builds of the driver left
 warden driver list            # Which driver binary each --driver name runs
+warden driver install qemu    # Install a driver from a registry you name
 warden driver which           # Which driver a build would use here, and why
 ```
 
 A driver can be a binary of its own, `warden-driver-<name>`, which warden
-finds on `PATH` or beside itself, the way git finds its subcommands;
+finds on `PATH`, among those it installed (`warden driver install`) or beside
+itself, the way git finds its subcommands;
 `--driver` also takes a driver's path. The container driver is one,
 `warden-driver-container`, installed beside `warden`, and the vz driver
 another, `warden-driver-vz`, built from source on an Apple Silicon Mac; the
@@ -173,7 +175,7 @@ color = "auto"               # auto, always, never
 verbose = false
 ```
 
-Environment overrides: `WARDEN_CONFIG`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
+Environment overrides: `WARDEN_CONFIG`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
 
 A driver's settings live in `[driver]` and `[driver.<name>]`, and their keys
 are case-sensitive. The earlier `[runtime] cli` and `[runtime] relay_image`

@@ -24,6 +24,10 @@ buildwarden/
 │   │   ├── driverfit.go       # Which driver fits a guest on this host (the rule)
 │   │   ├── driversel.go       # Selects the driver of a command, named or picked
 │   │   ├── driverwhich.go     # warden driver which
+│   │   ├── driverdir.go       # The folder drivers are installed in, the registries, the config keys refused
+│   │   ├── driverinstall.go   # warden driver install / uninstall
+│   │   ├── driverupgrade.go   # warden driver refresh / outdated / upgrade
+│   │   ├── driverinuse.go     # Whether a build, or a cleanup, still needs an installed driver
 │   │   ├── host.go            # warden doctor, setup, hyperv service
 │   │   ├── image.go           # warden image prepare / list (all drivers)
 │   │   ├── inspect.go         # warden inspect (subcommand registration)
@@ -71,6 +75,7 @@ buildwarden/
 │   ├── host.go                # Start, Host, RelayStarted: the build dialogue's Go types
 │   ├── drivercmd/             # The driver contract for a Go driver: Main, Call, Setting, Resolve
 │   ├── hostroots/             # The host's CA certificates that it trusts for TLS
+│   ├── registry/              # The client side of driver registries: reads a registry's files, picks an entry, fetches the driver
 │   ├── relaysource/           # The relay a driver runs: Get, shapes, binary entries, Check, Release, Resolve, CheckVMSize
 │   ├── session.go             # Shared Session: collector, claim, wait, output finalize
 │   ├── hostlink.go            # Build-link checks every VM driver runs: host overlap, launcher stamps (a file, or embedded)
@@ -149,7 +154,7 @@ buildwarden/
 ├── tools/
 │   ├── conformance/          # Pins of the seam specifications (buildwarden/buildwarden-specs)
 │   │   ├── <directory>/          # One Go module per specification: go.mod pins it, a tool directive names its command
-│   │   ├── targets/              # Target files: the relay in each mode and as an image, the disk collector
+│   │   ├── targets/              # Target files: the relay in each mode and as an image, the disk collector, warden as a registry client
 │   │   ├── conformance.sh        # make conformance: every pinned suite against each target
 │   │   ├── pin-specs.sh          # make pin-specs: moves the pins and the seams page's refs together
 │   │   └── check-pins.sh         # The conformance workflow's pin job: release tags only, no replace line
@@ -210,6 +215,7 @@ buildwarden/
 - **`driver/`** — The kit for writing a driver, warden's session (`Session`: collector, claim, wait, output finalize), and the drivers. A driver is a binary that speaks the driver contract (`specs/driver-contract/`), or, until each becomes one, linked into warden; either runs through warden's one build sequence.
 - **`driver/drivercmd/`** — The driver contract for a driver written in Go: command dispatch, `describe` from the `Setting` declarations, reading the driver's configuration (`Resolve`), the result file and the run dialogue.
 - **`driver/hostroots/`** — The CA certificates of this host that it trusts for TLS without a condition: a Linux bundle, a Mac's keychains through `/usr/bin/security`, or Windows' store and full list, held to Windows' own lists; and `ParseRoot`, the check for a malformed certificate, by its bytes as the relay reads them, which holds the configured ones too. `warden` and `cmd/collector` read them; `driver.Session` sends them and saves `upstream-roots.pem`. The rules for each system are in files that build everywhere, so their tests run everywhere; only `read_<os>.go` asks the system.
+- **`driver/registry/`** — The client side of a driver registry, as `driver-registry` in the specs repository gives it: a registry's base, its files and their schema (a copy that `make pin-specs` writes), an entry, the order of versions, the fetch of a driver with its digest, and warden's copies of the files. The one definition of an entry, a version and a digest here. `cmd/warden` uses it; no driver does.
 - **`driver/relaysource/`** — The relay a driver runs, in seam 8's vocabulary: shapes (`<name>/v<N>`) and binary entries (`binary:<os>/<arch>`); `Get`, which takes a release from a source (a directory, a manifest, one binary, or an `https` URL), resolves an entry, copies its files into the build's directory and checks them; the files beside the binary or in the source tree (`Bundled`, for the frozen copies), or a path or an image the user named; the `Check` that `relay_verify` configures, which `Relay.Verify` applies and nothing else; the `Release` interface of what a source carries, a single binary read by its header, the resolver that tries `relay_shapes` in order with no fallback; and `CheckVMSize`, the one check of the relay VM's memory and CPUs (`relay_memory_mb`, `relay_cpus`), with their defaults and floors, that every VM driver calls.
 - **`driver/internal/wholefile/`** — Writes a file whole or not at all, for the packages under `driver/` that keep a cache.
 - **The kit boundary.** A driver (`driver/container`, `driver/qemu`, `driver/vz`, `driver/hyperv`, `driver/firecracker`) may import, of this module, exactly `driver`, `driver/buildlink`, `driver/drivercmd`, `driver/linuxguest`, `driver/relaysource`, `driver/relayvm`, `driver/resolvers`, `driver/winguest`, `ledger` and `relaycfg`, and its own package. That is what a driver takes with it when it leaves this repository. No check enforces the list yet: the tier-1 check comes with the split into modules.
@@ -223,7 +229,7 @@ buildwarden/
 - **`ledger/`** — Shared wire format library. Binary ledger types, reader, verifier. Used by `warden inspect` and the relay's test suite.
 - **`specs/`** — The ledger format's documents, not code: one wire-format spec per ledger major version and each schema's document beside its machine schema (RELAY-05). `docs/book/src/specs/` mirrors it with one-line includes. Its only Go file is a test.
 - **`specs/specs_test.go`** — Besides the ledger documents, holds the seams page to the pins: a tier-0 test fails when a row of `docs/book/src/concepts/seams.md` links a specification at a ref other than the version its module in `tools/conformance/` pins.
-- **`tools/conformance/`** — Not part of any binary. Seven Go modules, one per seam specification kept in [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs), each pinning one version of that specification and naming its conformance command; the root module requires none of them. The pins are moved with `make pin-specs` and never with `go get`, and `make conformance` builds each pinned command from its own module and runs it against each target file in `tools/conformance/targets/`, which the `conformance` workflow does on every change to the relay, the disk collector or a pin. See [Component seams](../concepts/seams.md).
+- **`tools/conformance/`** — Not part of any binary. Eight Go modules, one per seam specification kept in [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs), each pinning one version of that specification and naming its conformance command; the root module requires none of them. The pins are moved with `make pin-specs` and never with `go get`, and `make conformance` builds each pinned command from its own module and runs it against each target file in `tools/conformance/targets/`, which the `conformance` workflow does on every change to the relay, the disk collector or a pin. See [Component seams](../concepts/seams.md).
 
 ## Key Patterns
 

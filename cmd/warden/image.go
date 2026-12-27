@@ -421,7 +421,10 @@ func prepareBinary(cfg *Config, sd *selectedDriver, args []string) error {
 // and image verify with no --driver): a copy on PATH answers for its name
 // there, as it would in a build. A name that is not found is left out.
 func bundledBinaries() (map[string]*execDriver, error) {
-	env := hostLookupEnv()
+	env, err := hostLookupEnv()
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]*execDriver{}
 	for _, name := range bundledDrivers {
 		fd, err := findByName(name, env)

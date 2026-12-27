@@ -90,21 +90,9 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 		return &misfit{s.otherVersions(),
 			"update the driver, or warden, so they share a contract version", ""}, nil
 	}
-	var missing, install []string
-	for _, p := range s.external.Executables {
-		if !h.onPath(p) {
-			missing, install = append(missing, p+" is not on PATH"), append(install, p)
-		}
-	}
-	for _, name := range s.external.Services {
-		ok, err := h.registered(name)
-		if err != nil {
-			return nil, fmt.Errorf("looking up the Windows service %s: %w", name, err)
-		}
-		if !ok {
-			missing = append(missing, "the Windows service "+name+" is not registered")
-			install = append(install, "the Windows service "+name)
-		}
+	missing, install, err := h.lacks(s.external)
+	if err != nil {
+		return nil, err
 	}
 	if len(missing) == 0 {
 		return nil, nil
@@ -119,6 +107,29 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 		fix, what = "see "+url, what+" (see "+url+")"
 	}
 	return &misfit{strings.Join(missing, "; "), fix, what}, nil
+}
+
+// lacks is what of a driver's external the host does not have: a reason for
+// each, and what to install for it.
+func (h hostFacts) lacks(external drivercmd.External) (missing, install []string,
+	err error) {
+	for _, p := range external.Executables {
+		if !h.onPath(p) {
+			missing, install = append(missing, p+" is not on PATH"), append(install, p)
+		}
+	}
+	for _, name := range external.Services {
+		ok, err := h.registered(name)
+		if err != nil {
+			return nil, nil, fmt.Errorf("looking up the Windows service %s: %w",
+				name, err)
+		}
+		if !ok {
+			missing = append(missing, "the Windows service "+name+" is not registered")
+			install = append(install, "the Windows service "+name)
+		}
+	}
+	return missing, install, nil
 }
 
 // otherHost is the misfit of a driver for another host than h.

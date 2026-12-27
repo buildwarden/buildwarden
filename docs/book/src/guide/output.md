@@ -44,9 +44,9 @@ firecracker drivers linked into warden.
 
 Written before the driver starts. It names the driver, its version and
 contract version, the file that ran and its SHA-256 digest, where it was found
-(`path` when `--driver` or `WARDEN_DRIVER` named the file, `PATH`,
-`beside-warden`, or `linked`, for a driver linked into warden, whose path and
-digest are warden's own), and the copies the lookup passed over:
+(`path` when `--driver` or `WARDEN_DRIVER` named the file, `PATH`, `installed`
+in the folder of `warden driver install`, `beside-warden`, or `linked`, for an old
+copy compiled into warden, whose path and digest are warden's own), and the copies the lookup passed over:
 
 ```json
 {"name": "container", "version": "0.9.0", "contract": 1,
@@ -56,8 +56,8 @@ digest are warden's own), and the copies the lookup passed over:
                "found": "beside-warden"}]}
 ```
 
-A bundled driver was replaced exactly when `found` is `PATH` or `path` and
-`shadowed` holds a `beside-warden` or `linked` entry. The file is not signed
+An old copy that warden ships was replaced exactly when `found` is `PATH`,
+`installed` or `path` and `shadowed` holds a `beside-warden` or `linked` entry. The file is not signed
 and is not part of the ledger.
 
 ### upstream-roots.pem

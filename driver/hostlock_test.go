@@ -69,6 +69,30 @@ func TestTryHostLock(t *testing.T) {
 
 // TestLockDir checks that locks live in LockDir, where drivers keep state
 // tied to a lock (the Firecracker slots' pid files).
+// LockFile and TryLockFile are the same lock on a file by its path, which stays.
+func TestLockFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".lock")
+	unlock, err := LockFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := TryLockFile(path); ok || err != nil {
+		t.Fatalf("while it is held: ok=%v err=%v, want false, nil", ok, err)
+	}
+	unlock()
+	unlock, ok, err := TryLockFile(path)
+	if err != nil || !ok {
+		t.Fatalf("after its release: ok=%v err=%v", ok, err)
+	}
+	unlock()
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the file is gone: %v", err)
+	}
+	if _, _, err := TryLockFile(filepath.Join(path, "x")); err == nil {
+		t.Error("a file that cannot be opened was locked")
+	}
+}
+
 func TestLockDir(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())

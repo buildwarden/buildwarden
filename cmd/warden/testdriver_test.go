@@ -69,6 +69,10 @@ func TestMain(m *testing.M) {
 	if err := isolateCache(filepath.Join(dir, "cache")); err != nil {
 		panic(err)
 	}
+	// Nor does one see the drivers installed on this host, or install any.
+	if err := os.Setenv(envDriverDir, filepath.Join(dir, "drivers")); err != nil {
+		panic(err)
+	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	for _, file := range builtDrivers {

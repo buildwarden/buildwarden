@@ -276,8 +276,9 @@ form (a branch or a pages site) is settled in the step that creates it.
 name owns that name: entries for it in later registries are not read, so a
 public registry cannot supply a "newer" version of a privately named driver.
 
-**The cache.** `warden` keeps a copy of each per-name file it has read. A
-build reads the copy. The network is used only when a candidate is neither
+**The cache.** `warden` keeps a copy of each per-name file it has read.
+`install` reads the registry each time it runs; `outdated` and `upgrade` work
+from the copies, and `refresh` renews them. A build reads the copy. The network is used only when a candidate is neither
 installed nor in the cache, and by `warden driver refresh`. A build with its
 driver installed contacts no registry, and nothing checks for updates on its
 own.
@@ -288,8 +289,6 @@ own.
 [drivers]
 prefer     = ["vz", "hyperv", "firecracker", "qemu", "finch", "podman", "docker"]
 install    = "auto"        # auto | never
-registries = ["<BuildWarden's registry>"]
-dir        = ""            # default: the per-user data directory, warden/drivers
 
 [drivers.guest.windows]    # optional: the list for one guest OS
 prefer     = ["qemu", "hyperv"]
@@ -309,14 +308,28 @@ replaces it whole for builds whose guest is that OS; the two are not merged.
   or on `PATH` by any other means work as they do today.
 - **Which version.** A named version is that version. Otherwise an installed
   driver is used as it is; nothing upgrades it implicitly. A driver being
-  installed is the newest entry for the host that is not yanked, not a
-  pre-release, and shares a `spec_version` with `warden`.
+  installed is the newest entry for the host that is not yanked and shares a
+  `spec_version` with `warden`. Pre-releases count only for a `warden` that is
+  itself a pre-release or built from source.
 - **Install writes one file** and does nothing else: it does not elevate,
-  register a service, or fetch a driver's externals.
+  register a service, or fetch a driver's externals. One version of a driver is
+  installed at a time, and a driver's file is not replaced or removed while a
+  build uses it or `warden clean` still needs it.
 
-Lookup (DRV-6) gains the managed directory, after `PATH` and before
+**Where drivers come from and where they are kept is set by the environment
+only**: `WARDEN_REGISTRIES`, the registries in order, and `WARDEN_DRIVER_DIR`, the
+managed directory, by default the user's data directory, `warden/drivers`. A
+config file that has `[drivers] registries` or `[drivers] dir` is refused with the
+variable's name, because `warden.toml` may come with the repository being built,
+and either key would let that repository choose a program that runs on the host.
+Under `sudo` the managed directory is that of the user who ran it. There is no
+default registry until BuildWarden's exists.
+
+Lookup (DRV-6) has the managed directory after `PATH` and before
 `warden`'s own directory: what the user arranged on `PATH` still wins, and
-`warden driver list` shows a managed driver that a `PATH` one shadows. A
+`warden driver list` shows a managed driver that a `PATH` one shadows. A driver
+in the managed directory runs in place of the old copy of its name that `warden`
+ships. A
 request for `name@version` that lookup answers with another version is an
 error that names the file found.
 
@@ -324,10 +337,10 @@ Commands:
 
 | Command | Does |
 |---|---|
-| `warden driver list` | Installed drivers, where each was found, what shadows what (exists; gains versions and the managed directory) |
+| `warden driver list` | Installed drivers, where each was found, what shadows what with their versions |
 | `warden driver which [--guest <spec>]` | The selection a build would make, and why |
 | `warden driver install <name>[@<version>]...` | Fetch into the managed directory |
-| `warden driver uninstall <name>[@<version>]` | Remove from it |
+| `warden driver uninstall <name>[@<version>]` | Remove from it, and say what the name then runs |
 | `warden driver refresh` | Re-read the cached registry files |
 | `warden driver outdated` | Installed drivers with a newer fitting entry in the cache |
 | `warden driver upgrade [<name>...]` | Install those |
@@ -413,7 +426,8 @@ only `guests` and `external`.
 | Preference list: the built-in one | Native hypervisor first; container order as today | `[drivers] prefer`, then `[drivers.guest.<os>] prefer`, then `WARDEN_DRIVER_PREFER`, each replacing it whole |
 | Build input: none | Nothing is discovered; a build with no input stops | The five levels of The build input |
 | `install = "auto"` | A fresh machine works without a setup step | `[drivers] install`, `WARDEN_DRIVER_INSTALL` |
-| Registries: BuildWarden's | A default source, not a preferred one (GLOBAL-12) | `[drivers] registries`, `WARDEN_REGISTRIES`, replacing it whole |
+| Registries: BuildWarden's | A default source, not a preferred one (GLOBAL-12) | `WARDEN_REGISTRIES`, replacing it whole; no config key |
+| Managed directory: the user's data directory | Needs no privileges, and survives a cleared cache | `WARDEN_DRIVER_DIR`; no config key |
 | Version: installed, else newest fitting | Nothing changes under a user unasked | `name@version` |
 
 Named selections and fallbacks (GLOBAL-10, GLOBAL-11):

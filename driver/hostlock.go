@@ -43,7 +43,30 @@ func hostLock(name string, wait bool) (func(), error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating lock dir: %w", err)
 	}
-	f, err := os.OpenFile(filepath.Join(dir, name+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	return lockAt(filepath.Join(dir, name+".lock"), name, wait)
+}
+
+// LockFile takes an exclusive lock on the file path, creating it when it is not
+// there, waits until it is free, and returns the function that releases it. It
+// is HostLock for a directory with a lock file of its own, which is meant to
+// stay: warden's folder of installed drivers.
+func LockFile(path string) (func(), error) {
+	return lockAt(path, path, true)
+}
+
+// TryLockFile is LockFile without waiting: ok is false (and err nil) when
+// another process holds the lock.
+func TryLockFile(path string) (unlock func(), ok bool, err error) {
+	unlock, err = lockAt(path, path, false)
+	if errors.Is(err, errLockHeld) {
+		return nil, false, nil
+	}
+	return unlock, err == nil, err
+}
+
+// lockAt locks the file path, which errors call name.
+func lockAt(path, name string, wait bool) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("opening lock %s: %w", name, err)
 	}
