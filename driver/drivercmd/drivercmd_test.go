@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -424,6 +425,47 @@ func TestDescribeStatement(t *testing.T) {
 		if s != want {
 			t.Errorf("describe states %s\nwant %s", s, want)
 		}
+	}
+}
+
+// A driver's statement for the platform it runs on is what its describe
+// prints, member for member; asked for another platform it differs in host
+// alone; and a host that is no platform is refused. It is what a release takes
+// for a file its own machine cannot run.
+func TestStatementIsDescribes(t *testing.T) {
+	d := kitDriver(t)
+	d.Describe.External = &External{Executables: []string{"finch"},
+		Instructions: "https://example.com/get"}
+	own := runtime.GOOS + "/" + runtime.GOARCH
+	stated, err := d.Describe.Statement(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := runMain(d, []string{CmdDescribe}, nil, nil, &out, io.Discard); code != 0 {
+		t.Fatalf("describe exit %d", code)
+	}
+	var described Statement
+	if err := json.Unmarshal(out.Bytes(), &described); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(&described, stated) {
+		t.Errorf("describe states %+v, the statement for %s is %+v", described, own, stated)
+	}
+	other, err := d.Describe.Statement("plan9/mips")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.Host != "plan9/mips" {
+		t.Errorf("host %q, want the one asked for", other.Host)
+	}
+	other.Host = own
+	if !reflect.DeepEqual(other, stated) {
+		t.Errorf("another host's statement is %+v, want %+v but for host", other, stated)
+	}
+	if _, err := d.Describe.Statement("linux"); err == nil ||
+		!strings.Contains(err.Error(), `host: "linux" is not a platform`) {
+		t.Errorf("the host linux gives %v, want its refusal", err)
 	}
 }
 
