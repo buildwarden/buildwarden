@@ -141,6 +141,27 @@ func TestResolvePrecedenceContainer(t *testing.T) {
 	}
 }
 
+// The relay image's variable is WARDEN_RELAY_IMAGE: a driver that declares it
+// does not read WARDEN_IMAGE, which names the build's image.
+func TestRelayImageVariable(t *testing.T) {
+	settings := []Setting{{Name: "relay-image", Type: String,
+		Key: "driver.container.relay_image", Env: "WARDEN_RELAY_IMAGE",
+		Commands: []string{CmdRun}, Usage: "relay image reference"}}
+	s := mustResolve(t, "container", settings, CmdRun, nil, "",
+		[]string{"WARDEN_IMAGE=alpine:3.21", "WARDEN_RELAY_IMAGE=relay:1"})
+	if v, ok := s.String("relay-image"); !ok || v != "relay:1" {
+		t.Errorf("relay-image = %q, %v; want relay:1", v, ok)
+	}
+	if src := s.Source("relay-image"); !strings.Contains(src, "WARDEN_RELAY_IMAGE") {
+		t.Errorf("Source = %q, want it to name WARDEN_RELAY_IMAGE", src)
+	}
+	s = mustResolve(t, "container", settings, CmdRun, nil, "",
+		[]string{"WARDEN_IMAGE=alpine:3.21"})
+	if v, ok := s.String("relay-image"); ok {
+		t.Errorf("relay-image = %q from WARDEN_IMAGE", v)
+	}
+}
+
 // DRV-C8: the five steps for a common key, with the worked example of
 // v1.md as cases, for hyperv, qemu and the container driver.
 func TestResolveWorkedExample(t *testing.T) {
