@@ -35,20 +35,30 @@ func TestParseList(t *testing.T) {
 func TestParseListRefuses(t *testing.T) {
 	const neither = " is not an https address or an absolute directory"
 	for list, want := range map[string]string{
-		"http://a.example/x":                      `"http://a.example/x"` + neither,
-		"ftp://a.example":                         `"ftp://a.example"` + neither,
-		"registry":                                `"registry"` + neither,
-		"./registry":                              `"./registry"` + neither,
-		"https://":                                `"https://"` + neither,
-		"https:/a.example":                        `"https:/a.example"` + neither,
-		"":                                        `""` + neither,
-		"https://a.example,":                      `""` + neither,
-		"https://a.example,https://a.example/":    `"https://a.example" is given twice`,
-		"https://a.example/x?key=secret":          "has a query or a fragment",
-		"https://a.example/#secret":               "has a query or a fragment",
-		"http://user:secret@a.example/x":          `"http://a.example/x"` + neither,
-		"https://user:secret@a.example/%zz":       `"https://a.example/%zz"` + neither,
-		"https://user:se/cret@secret@a.example:x": `"https://a.example:x"` + neither,
+		"http://a.example/x":                   `"http://a.example/x"` + neither,
+		"ftp://a.example":                      `"ftp://a.example"` + neither,
+		"registry":                             `"registry"` + neither,
+		"./registry":                           `"./registry"` + neither,
+		"https://":                             `"https://"` + neither,
+		"https:/a.example":                     `"https:/a.example"` + neither,
+		"":                                     `""` + neither,
+		"https://a.example,":                   `""` + neither,
+		"https://a.example,https://a.example/": `"https://a.example" is given twice`,
+		"https://a.example/x?key=secret":       "has a query or a fragment",
+		"https://a.example/#secret":            "has a query or a fragment",
+		// A list with an @ in it names a refused registry by its place: what
+		// stands before an @ cannot be removed reliably from a value that does
+		// not parse. These were shown without their user before; the intent,
+		// a refusal that names the registry and no password, holds.
+		"http://user:secret@a.example/x":          "registry 1 (not shown" + ", as the list has an @ in it)" + neither,
+		"https://user:secret@a.example/%zz":       "registry 1 (not shown",
+		"https://user:se/cret@secret@a.example:x": "registry 1 (not shown",
+		// The forms of f1: the scheme forgotten or mistyped, a comma in the
+		// password, which splits the list before its @, and a "?" in it.
+		"user:secret@a.example/drivers":            "registry 1 (not shown",
+		"https:/user:secret@a.example/x":           "registry 1 (not shown",
+		"https://user:secret,x@a.example/x":        "registry 1 (not shown",
+		"https://a.example,https://user:sec?ret@b": "registry 2 (not shown",
 	} {
 		_, err := ParseList(list)
 		if err == nil || !strings.Contains(err.Error(), want) {

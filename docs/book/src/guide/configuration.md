@@ -990,7 +990,8 @@ export WARDEN_REGISTRIES=/srv/warden-registry,https://registry.example.com/drive
   A registry that fails stops the command; the next one is not tried in its
   place.
 - An address has to be `https`, and a directory absolute. A user and a password in
-  an address are used and never shown. The file behind an address may not redirect
+  an address are used and never shown: when the variable has an `@` in it, an error
+  names a registry it refuses by its place in the list. The file behind an address may not redirect
   to one that is not `https`. Downloads go through the proxy `HTTPS_PROXY` names
   and trust the machine's CA certificates, or, in their place, those of
   `SSL_CERT_FILE` and `SSL_CERT_DIR`

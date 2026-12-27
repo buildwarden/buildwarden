@@ -203,9 +203,18 @@ func (e Entry) check(name string) error {
 // not know must not be passed over (REG-26).
 func checkLocation(location string) error {
 	ref, fragment, has := strings.Cut(location, "#")
+	// The whole location is tested for an @: "https://u:p#x@host" holds a
+	// password before its "#" and the @ after it.
+	name := quoted(location)
+	if !strings.Contains(location, "@") {
+		name = quoted(ref)
+	}
 	if has && !digestForm.MatchString(fragment) {
-		return fmt.Errorf("its location %q has a fragment that is not sha256: and 64 "+
-			"lowercase hexadecimal digits", withoutSecrets(ref)+"#"+fragment)
+		if !strings.Contains(location, "@") {
+			name += fmt.Sprintf(", with %q,", driver.EscapeOutside("#"+fragment))
+		}
+		return fmt.Errorf("its location %s has a fragment that is not sha256: and 64 "+
+			"lowercase hexadecimal digits", name)
 	}
 	if absolutePath(ref) {
 		return nil
@@ -218,8 +227,8 @@ func checkLocation(location string) error {
 	case u.Scheme == "" && u.Host == "" && u.Path != "" && !strings.HasPrefix(ref, "//"):
 		return nil
 	}
-	return fmt.Errorf("its location %q is not an https URL, an absolute path or a "+
-		"relative reference", withoutSecrets(ref))
+	return fmt.Errorf("its location %s is not an https URL, an absolute path or a "+
+		"relative reference", name)
 }
 
 // member is the member of o with exactly this name.
