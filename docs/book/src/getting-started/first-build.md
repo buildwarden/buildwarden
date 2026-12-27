@@ -2,19 +2,38 @@
 
 ## Run a warden build
 
-With nothing named, `warden build` runs in a virtual machine of your machine's
-own system, with the first driver that fits it. To build a Dockerfile in a
-container, ask for a container guest. The basic flow is the same regardless of
-driver:
+With no driver or guest named, `warden build` runs in a virtual machine of your machine's
+own system, with the first driver that fits it. To build a Dockerfile, ask for a
+container guest. What to build is always named: a script with `--script`, or a
+Dockerfile with `--dockerfile`. The basic flow is the same regardless of driver:
 
 ```sh
-warden build .                           # The first driver that fits this machine
-warden build --guest container:linux .   # Container driver, for a Dockerfile
-warden build --driver qemu .             # QEMU driver
-warden build --driver vz --script ./build.sh .  # VZ driver
-warden build --driver hyperv .           # Hyper-V driver
-warden build --driver firecracker .      # Firecracker driver
+warden build --script build.sh                        # The first driver that fits this machine
+warden build --guest container:linux --dockerfile Dockerfile  # Container driver
+warden build --driver qemu --script build.sh          # QEMU driver
+warden build --driver vz --script build.sh            # VZ driver
+warden build --driver hyperv --guest windows --script build.ps1  # Hyper-V driver
+warden build --driver firecracker --script build.sh   # Firecracker driver
 ```
+
+To give it once, put it in `warden.toml`, and `warden build` alone runs it:
+
+```toml
+[build]
+script = "build.sh"            # Linux and macOS guests
+
+[build.guest.windows]
+script = "build.ps1"
+
+[build.driver.container]       # warden build --guest container:linux
+dockerfile = "Dockerfile"
+```
+
+A `Dockerfile` or a `build.sh` that nothing names is not used: the build stops
+with `nothing names what to build`, and says where to name it. Each build prints
+the input it uses. [The build
+input](../guide/configuration.md#the-build-input) has every place it can be set
+and which one wins.
 
 `warden driver which` says which driver a build would use, and why each other
 one was passed over; every build prints its choice too
@@ -27,10 +46,13 @@ The VM drivers need a one-time setup first; see
 For vz that starts with building from source on the Mac: a release ships no
 vz driver.
 
-For the container driver you can also point at a specific Dockerfile:
+A container also runs a script, in the image you name with it, and the directory
+a build may fetch files from, the working directory otherwise, is `warden
+build`'s argument:
 
 ```sh
-warden build --guest container:linux ./my-project/Dockerfile.prod
+warden build --guest container:linux --script build.sh --image alpine:3.21
+warden build --guest container:linux --dockerfile ./my-project/Dockerfile.prod ./my-project
 ```
 
 The container driver uses the first of `finch`, `podman` and `docker` that
@@ -40,7 +62,7 @@ that is up, and used, its VM started, only when none is. To choose one,
 name it (`--runtime docker` for docker):
 
 ```sh
-warden build --driver container --runtime podman .
+warden build --driver container --runtime podman --dockerfile Dockerfile
 ```
 
 Those three names are the only values the runtime takes, on the command
@@ -72,7 +94,7 @@ fails with the fix to run `finch vm start`. [finch's
 VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm) has the details.
 
 Built from its own directory, a repository's `warden.toml` is the config
-file, and it chooses more than the runtime: the driver, the guest, the relay
+file, and it chooses more than the runtime: what is built, the driver, the guest, the relay
 image and its trust roots. It must be a regular file of at most 1 MiB. To build a
 repository you do not control, name your own file with `--config` or
 `WARDEN_CONFIG`; [Building a repository you do not
@@ -155,8 +177,8 @@ On an x86_64 Linux host with KVM, after the
 
 ```sh
 warden doctor --driver firecracker           # every check should pass
-warden image prepare --driver firecracker    # optional: caches ubuntu:24.04
-warden build --driver firecracker .          # a Dockerfile FROM ubuntu:24.04
+warden image prepare --driver firecracker ubuntu:24.04   # prints the image's file
+warden build --driver firecracker --script build.sh --image <that file> ./src
 ```
 
 Doctor's output includes the build link and its source, for example
@@ -167,10 +189,9 @@ Doctor's output includes the build link and its source, for example
 build link is `missing` or `stale` until `tools/firecracker-vm/build-initramfs.sh`
 rebuilds it once.
 
-A Dockerfile whose `FROM` is `ubuntu:24.04`, `debian:bookworm` or
-`alpine:3.21` (or a build given `--image <path>`) boots that disk image, and
-the first build converts it once if you skipped `image prepare`. A
-`--script` build with no image boots straight from a small initramfs instead,
+`image prepare` takes `ubuntu:24.04`, `debian:bookworm`, `alpine:3.21` or a disk
+image file, converts it once and prints the file to give as `--image`, which the
+build boots. A `--script` build with no image boots straight from a small initramfs instead,
 which is faster but has only what your script brings:
 
 ```sh
@@ -202,7 +223,7 @@ in Hyper-V Administrators (no elevation needed):
 
 ```sh
 warden doctor --driver hyperv                         # every check should pass
-warden build --driver hyperv --guest windows ./win-project
+warden build --driver hyperv --guest windows --script ./win-project/build.ps1 ./win-project
 ```
 
 Each build gets its own relay address on the NAT, its own claim token and one
@@ -221,7 +242,7 @@ where it came from (`WellKnown, no DHCP lease from the relay`).
 ## Interactive debugging (container driver)
 
 ```sh
-warden shell --guest container:linux .
+warden shell --guest container:linux --dockerfile Dockerfile
 # Drops into isolated container — all traffic still audited
 ```
 
@@ -232,11 +253,11 @@ build, while its `warden-driver-container` runs; see
 ## Custom output location
 
 ```sh
-warden build -o ./my-custom-output .
+warden build --script build.sh -o ./my-custom-output
 ```
 
 ## Disabling compression
 
 ```sh
-warden build --no-compress .
+warden build --script build.sh --no-compress
 ```

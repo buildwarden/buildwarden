@@ -344,7 +344,8 @@ build's input is configured explicitly, in one of two forms:
 | An image and a script | `image`, `script` | `container:` and `vm:` |
 
 For a `container:` guest the image is an OCI image reference and the script
-runs in it; for a `vm:` guest the image is the base disk image, as today.
+runs in it; for a `vm:` guest the image is the base disk image, as today: a
+file (vz: or a URL), which `warden image prepare` prints for a catalog name.
 
 Each key may be set at five levels, and the highest level that sets any of
 the three is the build's input, used exclusively: nothing of a lower level's
@@ -370,12 +371,20 @@ dockerfile = "Dockerfile"
 ```
 
 - A level that sets both `dockerfile` and `script` is an error that names
-  it.
+  it, and so is one that sets `dockerfile` and `image` (a Containerfile's image
+  is its `FROM`) or `image` alone.
 - A build with no input at any level stops and names the levels.
 - A Containerfile that reaches a `vm:` guest is an error with the two fixes:
   `--guest container:<os>`, or an image and a script.
-- A level may set `script` alone; the image is then the driver's default
-  one, as today.
+- A level may set `script` alone for a `vm:` guest; the image is then the
+  driver's default one, as today. For a `container:` guest it is an error: the
+  container driver has no default image.
+- Every build prints the input it uses, where it was set, and the lower levels
+  that are set and not used.
+- `warden build` and `warden shell` take the context directory, not a file.
+
+`WARDEN_IMAGE`, which named the container driver's relay image, is the build's
+image here, and `WARDEN_RELAY_IMAGE` takes its old meaning.
 
 Default file names that a project would not have to configure are a later
 discussion.
@@ -473,7 +482,9 @@ container micro-drivers on each host it is released for.
 | `--runtime`, `WARDEN_CTR_CLI`, `[driver.container] cli` | `--driver <runtime>` |
 | `--guest-os <os>` | `--guest <spec>` |
 | A Containerfile with a `vm:` guest | `--guest container:linux`, or a script and where to configure it |
-| A build whose input was discovered (`Dockerfile`, `build.sh` or `build.ps1` in the directory) | The levels at which an input is set |
+| A build whose input was discovered (`Dockerfile`, `Containerfile`, `build.sh` or `build.ps1` in the directory) | The levels at which an input is set |
+| `warden build <file>` | The directory, and `--dockerfile` or `--script` for the file |
+| `WARDEN_IMAGE` as the relay's image | `WARDEN_RELAY_IMAGE`, when `WARDEN_IMAGE` is set with no script; else the build's `input:` line shows `WARDEN_IMAGE` used or not used |
 | `contract` in `describe` | n/a (drivers; the kit carries it) |
 | The default build, formerly a Linux container | Not an error: the selection line on every build says what was chosen |
 

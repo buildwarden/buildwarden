@@ -92,7 +92,7 @@ ledger.
 
 Runs on the host. Responsibilities:
 
-1. Resolve the build script (translate a Dockerfile on the host, or stage build.sh / build.ps1)
+1. Resolve the build input that a flag, a variable or the config file names, and stage its script (a script as given, or a Containerfile translated on the host, for a container)
 2. Start a collector that serves the build script, the bootstrap config and the context, and receives all outputs
 3. Prepare and start the relay, unconfigured (build container image, cross-compile binary, or launch host process / boot relay VM)
 4. Claim the relay: open the collector tunnel, push the build config, receive the relay identity (MITM CA cert + ledger public key)
@@ -233,7 +233,7 @@ Each driver implements a common interface covering:
 ### Container driver
 
 ```
-warden build --driver container .
+warden build --driver container --dockerfile Dockerfile
   |-- Translate the Dockerfile to build.sh (COPY expanded against the context)
   |-- Start a collector serving the build script, bootstrap config + context
   |-- Create isolated Docker network (100.64.x.0/29); check it against the runtime's
@@ -242,7 +242,7 @@ warden build --driver container .
   |-- Claim the relay (tunnel + build config); write ca.cert.pem
   |-- Start the namespace holder on the network (no capabilities)
   |-- Run the iptables sidecar in the holder's netns (applies rules, exits)
-  |-- Create the build container from the FROM image in the holder's netns,
+  |-- Create the build container from the input's image in the holder's netns,
   |     entrypoint warden-io initialize --gateway=<relay_ip> (not started)
   |-- Copy warden-io in (tar stream, mode 0755)
   |-- Start it: warden-io initialize runs as PID 1
@@ -263,7 +263,7 @@ from its own repository boots a relay release's image, with nothing appended,
 in place of the relay VM built here ([How it works](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#how-it-works)).
 
 ```
-warden build --driver qemu .
+warden build --driver qemu --script build.sh --image <file>
   |-- Cross-compile relay + warden-io for linux
   |-- Start a collector serving the build script + context
   |-- Prepare relay VM (Alpine direct-boot; the current relay binary is appended to the prebuilt initramfs as a second cpio at /sbin/relay)
@@ -291,7 +291,7 @@ own repository boots a relay VM on the socketpair's other end in place of the
 host process ([How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md)).
 
 ```
-warden build --driver vz .
+warden build --driver vz --script build.sh
   |-- Prepare macOS disk image (warden image prepare: personalize, inject warden-io)
   |-- Start a collector serving the build script + context
   |-- Start relay as host process on 127.0.0.1:<free port>, unconfigured
@@ -321,7 +321,7 @@ repository takes the relay VM's disk from a relay release and builds none
 ([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay)).
 
 ```
-warden build --driver hyperv .
+warden build --driver hyperv --guest windows --script build.ps1
   |-- Preflight: the relay boot VHDX's stamp, the NAT read back from the host
   |     (prefix, host IP; one overlapping the build link refused), the relay's
   |     resolvers ([vm] dns, or the host's default route interface's)
@@ -354,7 +354,7 @@ from its own repository boots a relay release's image, with nothing appended,
 in place of the relay VM built here ([The relay](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
 
 ```
-warden build --driver firecracker .
+warden build --driver firecracker --script build.sh [--image <file>]
   |-- Preflight: /dev/kvm, firecracker >= v1.17.0, boot assets, a slot, an off-host resolver
   |-- Stage the build script; record inputs
   |-- Prepare build VM: raw rootfs (converted once, reflink-copied per build) + CIDATA
@@ -380,9 +380,9 @@ firecracker` makes the slots once per boot, so builds run unprivileged.
 ## Lifecycle (common)
 
 ```
-warden build .
+warden build
   |-- Pick the driver: the one named, else the first that fits the guest and the host
-  |-- Resolve the build script (translate Dockerfile, or stage build.sh / build.ps1)
+  |-- Resolve the build input that is named, and stage its script (a Dockerfile, for a container, is translated)
   |-- Start a collector serving the build script + context
   |-- Start relay (unconfigured)
   |-- Claim the relay (open tunnel, push config, receive CA + ledger key)

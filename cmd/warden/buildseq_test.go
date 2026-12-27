@@ -601,8 +601,7 @@ func TestNewStart(t *testing.T) {
 		t.Errorf("qemu's start %+v", vm)
 	}
 	ctr := newStart(cfg, req, capabilities{Guests: []string{"container:linux/amd64"},
-		Shell: true, Keep: keepNone, Exited: true,
-		Containerfile: containerfileTranslate}, "k3v9x2ab", "tok", "/s")
+		Shell: true, Keep: keepNone, Exited: true}, "k3v9x2ab", "tok", "/s")
 	if ctr.VM != nil || ctr.Keep {
 		t.Errorf("the container driver's start %+v carries the VM settings or keep", ctr)
 	}

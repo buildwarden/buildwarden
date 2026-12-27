@@ -176,7 +176,7 @@ func TestConfigLineBeforeAnUnknownDriver(t *testing.T) {
 // doctor as the first line of its report, on stdout.
 func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 	// Each command is stopped soon after its configuration has loaded: build
-	// and shell find no Dockerfile, clean and doctor find no container
+	// and shell are named no input, clean and doctor find no container
 	// runtime, image prepare has no image for the container driver.
 	onStderr := map[string]func() error{
 		"build":         func() error { return runBuild(buildCmd, nil) },

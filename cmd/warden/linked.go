@@ -34,7 +34,9 @@ type capabilities struct {
 	Keep string
 	// Exited: it reports a relay or environment that stopped on its own.
 	Exited bool
-	// Containerfile is translate or ignore.
+	// Containerfile is a capability the contract no longer has, which nothing
+	// reads. The frozen rows of qemu and firecracker set it, and it goes with
+	// them (K3b).
 	Containerfile string
 }
 
@@ -42,10 +44,10 @@ type capabilities struct {
 // and the VM flags: one of its guests is a vm:.
 func (c capabilities) vm() bool { return drivercmd.RunsVM(c.Guests) }
 
-// The values of capabilities.containerfile and capabilities.keep.
+// The values of capabilities.keep, and the one the frozen rows give
+// capabilities.containerfile.
 const (
 	containerfileTranslate = "translate"
-	containerfileIgnore    = "ignore"
 	keepRunning            = "running"
 	keepStopped            = "stopped"
 	keepNone               = "none"
@@ -136,7 +138,7 @@ var linkedDrivers = map[string]*linkedDriver{
 		}},
 	// hyperv boots no Linux build machine: it states Windows guests alone.
 	"hyperv": {Capabilities: capabilities{Guests: []string{"vm:windows/amd64"},
-		Keep: keepRunning, Exited: true, Containerfile: containerfileTranslate},
+		Keep: keepRunning, Exited: true},
 		Commands: vmCommands, ImageOS: []string{"windows"}, Settings: hyperv.Settings,
 		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
 			_ *driver.Start) error {

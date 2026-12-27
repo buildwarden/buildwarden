@@ -3,9 +3,29 @@ warden build --driver container --cpus 2
 warden build --driver container --memory 512
   error: --memory requires a VM driver (--driver qemu, vz, hyperv or firecracker)
 warden build --driver container --script x.sh
-  error: --script requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --driver container --image x.qcow2
-  error: --image requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: the script x.sh (--script) does not exist: $CTX/x.sh
+  fix:   correct the path: a relative one is taken from the directory warden runs in
+warden build --driver container --script build.sh
+  error: build.sh (--script) needs an image to run in container:linux/$ARCH
+  fix:   name one with it, as --image alpine:3.21
+warden build --driver container --image alpine:3.21
+  error: --image names an image, and --script names no script to run in it
+  fix:   give --script too, or drop --image
+warden build --driver container --script=
+  error: --script was given an empty value
+  fix:   name a script with --script, or drop it
+warden build --driver container --dockerfile Dockerfile --script build.sh
+  error: --dockerfile and --script are both set
+  fix:   keep one of them
+warden build --driver container Dockerfile
+  error: Dockerfile is a file, and warden build takes a directory
+  fix:   give the directory, and name the file with --dockerfile or --script
+warden shell --driver container build.sh
+  error: build.sh is a file, and warden shell takes a directory
+  fix:   give the directory, and name the file with --dockerfile or --script
+warden build --driver qemu --dockerfile Dockerfile
+  error: Dockerfile (--dockerfile) is a Containerfile, which builds only in a container, and this build runs in vm:linux/$ARCH (the driver's first)
+  fix:   use --guest container:linux and drop --driver, or name a script with --script or in [build.driver.qemu] of warden.toml
 warden build --driver container --keep-vms
   error: --keep-vms requires a VM driver (--driver qemu, vz, hyperv or firecracker)
 warden build --driver container --build-link 10.9.0.0/30
@@ -61,12 +81,14 @@ warden build --driver container a b
   error: accepts at most 1 arg(s), received 2
   fix:   see 'warden build --help'
 warden build --driver container
-  error: no Dockerfile or Containerfile found in $CTX
-  fix:   pass the Dockerfile's path, or the directory that holds it
+  error: nothing names what to build in container:linux/$ARCH
+  fix:   name a Containerfile with --dockerfile, WARDEN_DOCKERFILE, or dockerfile in [build], [build.guest.linux] or [build.driver.container] of warden.toml; or a script and its image, as --script build.sh --image alpine:3.21
 warden build --driver qemu
-  error: nothing to build in $CTX: pass --script, or add build.sh or a Dockerfile
+  error: nothing names what to build in vm:linux/$ARCH
+  fix:   name a script with --script, WARDEN_SCRIPT, or script in [build], [build.guest.linux] or [build.driver.qemu] of warden.toml; to build a Dockerfile, use --guest container:linux --dockerfile Dockerfile and drop --driver
 warden build --driver hyperv --guest windows
-  error: nothing to build in $CTX: pass --script, or add build.ps1
+  error: nothing names what to build in vm:windows/amd64
+  fix:   name a script with --script, WARDEN_SCRIPT, or script in [build], [build.guest.windows] or [build.driver.hyperv] of warden.toml; to build a Dockerfile, use --guest container:linux --dockerfile Dockerfile and drop --driver
 warden build  (warden.toml: "[runtime]\ndriver = \"nomad\"\n")
   error: driver "nomad" not found (searched PATH, then $WARDEN_DIR, where warden is installed)
   fix:   put warden-driver-nomad on PATH or beside warden, or name its file: --driver /path/to/warden-driver-nomad. `warden driver list` shows the drivers warden can find

@@ -69,7 +69,7 @@ var oldNames = map[string]map[string]string{
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
 	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
-		"script", "image", "cpus", "memory", "keep-vms", "build-link"},
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},
 	"clean":         {"cache"},

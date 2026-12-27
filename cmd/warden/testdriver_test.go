@@ -168,8 +168,7 @@ func testDescription(variant string) map[string]any {
 	case "contract-9":
 		versions = []int{9}
 	}
-	caps := map[string]any{"shell": true, "keep": "none", "exited": true,
-		"containerfile": "translate"}
+	caps := map[string]any{"shell": true, "keep": "none", "exited": true}
 	d := map[string]any{"spec_version": versions, "name": name, "version": "0.1.0",
 		"vendor": "test", "bug_url": "https://example.com/tst/bugs",
 		"host":     runtime.GOOS + "/" + runtime.GOARCH,

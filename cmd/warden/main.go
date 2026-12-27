@@ -29,6 +29,7 @@ var (
 	flagCapture    string
 	flagOutput     string
 	flagNoCompress bool
+	flagDockerfile string
 	flagScript     string
 	flagImage      string
 	flagGuest      string
@@ -50,36 +51,44 @@ var rootCmd = &cobra.Command{
 }
 
 var buildCmd = &cobra.Command{
-	Use:   "build [path]",
+	Use:   "build [directory]",
 	Args:  cobra.MaximumNArgs(1),
 	Short: "Run a build with network auditing",
 	Long: `Run a build with full network auditing, on any driver.
 
-The path argument can be:
-  - A directory (default: current directory) holding a Dockerfile, or for
-    VM drivers a build.sh / build.ps1
-  - A path to a specific Dockerfile or build script (context = its directory)
+The directory is the build context (default: the working directory).
+
+What to build is named, never found: a Containerfile, which builds only in a
+container, or a script, with the image it runs in. A script in a container
+needs an image; in a VM it is optional. The first of these that names
+anything is used, and nothing below it:
+  - --dockerfile, --script and --image
+  - WARDEN_DOCKERFILE, WARDEN_SCRIPT and WARDEN_IMAGE
+  - dockerfile, script and image in [build.driver.<name>], then
+    [build.guest.<os>], then [build] of warden.toml
 
 All network traffic during the build is recorded to a cryptographically
 signed ledger. The output directory is printed on completion.`,
-	Example: `  warden build
-  warden build ./my-project
-  warden build ./my-project/Dockerfile.prod
-  warden build --driver qemu --guest windows --cpus 8 --memory 16384 ./win-project`,
+	Example: `  warden build --script build.sh
+  warden build --guest container:linux --dockerfile Dockerfile
+  warden build --guest container:linux --script build.sh --image alpine:3.21
+  warden build --guest windows --script win/build.ps1 --cpus 8 ./win`,
 	RunE: runBuild,
 }
 
 var shellCmd = &cobra.Command{
-	Use:   "shell [path]",
+	Use:   "shell [directory]",
 	Args:  cobra.MaximumNArgs(1),
 	Short: "Open an interactive shell in the build environment",
 	Long: `Open an interactive shell in a network-audited build environment.
 
 Useful for debugging builds or exploring what network requests a build makes.
 All traffic is recorded to the ledger just as in a normal build. Drivers that
-cannot attach an interactive session say so.`,
-	Example: `  warden shell
-  warden shell ./my-project`,
+cannot attach an interactive session say so.
+
+The environment is a build's, so what to build is named as for warden build.`,
+	Example: `  warden shell --guest container:linux --dockerfile Dockerfile
+  warden shell --guest container:linux --script build.sh --image alpine:3.21`,
 	RunE: runShell,
 }
 
@@ -112,10 +121,16 @@ func init() {
 			"disable zstd compression of the ledger and CA certificate")
 		f.StringVar(&flagTimeout, "timeout", "",
 			"maximum build duration (e.g., 10m, 1h)")
+		f.StringVar(&flagDockerfile, "dockerfile", "",
+			"Containerfile to build, in a container only (default: "+
+				"WARDEN_DOCKERFILE, then dockerfile in warden.toml)")
 		f.StringVar(&flagScript, "script", "",
-			"build script to run (VM drivers)")
+			"script to run as the build (default: WARDEN_SCRIPT, then script in "+
+				"warden.toml)")
 		f.StringVar(&flagImage, "image", "",
-			"base disk image for the build VM (VM drivers)")
+			"what the script runs in: an image reference for a container, a disk "+
+				"image for a VM (default: WARDEN_IMAGE, then image in "+
+				"warden.toml)")
 		addGuestFlag(c)
 		f.IntVar(&flagCPUs, "cpus", 0,
 			"build VM vCPUs (VM drivers; default per driver)")
@@ -224,9 +239,9 @@ func announcedConfig() (*Config, error) {
 }
 
 // newRequest resolves config and flags into the BuildRequest every driver
-// takes. Precedence everywhere: flag, then the environment variable, then
-// the config file, then the driver's default.
-func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRequest,
+// takes, for a build of in. Precedence everywhere: flag, then the environment
+// variable, then the config file, then the driver's default.
+func newRequest(cfg *Config, sd *selectedDriver, in *buildInput) (*driver.BuildRequest,
 	error) {
 	isVM := sd.caps().vm()
 	// The driver's own flags it checks itself, in its probe.
@@ -262,16 +277,6 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 	}
 	printTrailing(cfg, log.Info)
 
-	path := ""
-	if len(args) > 0 {
-		path = args[0]
-	}
-	dockerfile, contextDir, script, err := resolveBuildInput(path, isVM, sd.guest.os,
-		flagScript)
-	if err != nil {
-		return nil, err
-	}
-
 	// Read here, before the output directory, the work directory or the
 	// relay exists; the claim sends what was read.
 	cas, err := resolveCAs(cfg, log.Info)
@@ -279,12 +284,18 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 		return nil, err
 	}
 
+	// The contract has a field for the image of each kind of guest.
+	image, baseImage := in.image, ""
+	if sd.guest.kind == kindContainer {
+		image, baseImage = "", in.image
+	}
 	return &driver.BuildRequest{
-		Script:        script,
-		ContextDir:    contextDir,
-		Image:         flagImage,
+		Script:        in.script,
+		ContextDir:    in.contextDir,
+		Image:         image,
+		BaseImage:     baseImage,
 		GuestOS:       sd.guest.os,
-		Containerfile: dockerfile,
+		Containerfile: in.containerfile,
 		OutputDir:     resolveOutputDir(cfg),
 		CaptureMode:   capture,
 		Compress:      resolveCompress(cfg),
@@ -450,17 +461,17 @@ type prepared struct {
 // record, and creates the output directory with driver.json and stages the
 // build script, in that order (DRV-33, DRV-45, DRV-56). A shell needs a
 // driver with capabilities.shell.
-func prepare(args []string, mode string) (*prepared, error) {
+func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 	cfg, err := announcedConfig()
 	if err != nil {
 		return nil, err
 	}
-	c, err := selectForBuild(cfg)
+	choice, err := selectForBuild(cfg)
 	if err != nil {
 		return nil, err
 	}
-	c.report(cfg.Output.Verbose, log.Info)
-	sd := c.sd
+	choice.report(cfg.Output.Verbose, log.Info)
+	sd := choice.sd
 	// A shell stays in the environment a build would have: it does not move to
 	// a driver that has one.
 	if mode == driver.ModeShell && !sd.caps().Shell {
@@ -469,7 +480,12 @@ func prepare(args []string, mode string) (*prepared, error) {
 				"container:linux",
 			"warden shell is not supported by --driver %s", sd.name())
 	}
-	req, err := newRequest(cfg, sd, args)
+	in, err := resolveInput(cfg, sd, c, args)
+	if err != nil {
+		return nil, err
+	}
+	log.Info(in.line)
+	req, err := newRequest(cfg, sd, in)
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +508,7 @@ func prepare(args []string, mode string) (*prepared, error) {
 	if p.live, err = startBuildRecord(newRecord(p)); err != nil {
 		return nil, err
 	}
-	unstage, err := stageBuild(req, sd.caps(), p.id, dj)
+	unstage, err := stageBuild(req, p.id, dj)
 	if err != nil {
 		_ = p.live.end()
 		return nil, err
@@ -555,8 +571,8 @@ func absConfigFile(cfg *Config) string {
 	return cfg.File
 }
 
-func runBuild(_ *cobra.Command, args []string) error {
-	p, err := prepare(args, driver.ModeBuild)
+func runBuild(c *cobra.Command, args []string) error {
+	p, err := prepare(c, args, driver.ModeBuild)
 	if err != nil {
 		return err
 	}
@@ -568,8 +584,8 @@ func runBuild(_ *cobra.Command, args []string) error {
 	return reportBuild(out, p.req)
 }
 
-func runShell(_ *cobra.Command, args []string) error {
-	p, err := prepare(args, driver.ModeShell)
+func runShell(c *cobra.Command, args []string) error {
+	p, err := prepare(c, args, driver.ModeShell)
 	if err != nil {
 		return err
 	}

@@ -3,13 +3,16 @@
 ## warden build
 
 ```
-warden build [path] [flags]
+warden build [directory] [flags]
 ```
 
-Run an audited build with full network recording. The `path` argument can be a
-directory (default: current directory), a specific Dockerfile, or, for VM
-drivers, a `build.sh` / `build.ps1` script. All network traffic during the
-build is recorded to a cryptographically signed ledger.
+Run an audited build with full network recording. `directory` is the build
+context, the files a build may fetch (default: the working directory). All
+network traffic during the build is recorded to a cryptographically signed
+ledger.
+
+What to build is always named, never found: a Containerfile, or a script and,
+for a container, the image it runs in ([what to build](#what-to-build)).
 
 `build` and `shell` share one flag set. Every driver accepts it; each driver
 rejects only the flags it genuinely cannot use.
@@ -19,8 +22,9 @@ rejects only the flags it genuinely cannot use.
 - `--capture <mode>` — Capture payloads: none, headers, bodies, all
 - `--no-compress` — Disable zstd compression of the ledger and CA certificate
 - `--timeout <duration>` — Maximum build duration (e.g. "10m", "1h"); all drivers
-- `--script <path>` — Build script to run (VM drivers)
-- `--image <path>` — Base disk image for the build VM (VM drivers)
+- `--dockerfile <file>` — Containerfile to build, in a container guest only
+- `--script <file>` — Build script to run
+- `--image <image>` — What the script runs in: an image reference for a container guest, which needs one; a disk image file for a VM guest (vz: or a URL), whose driver otherwise boots its own
 - `--guest <spec>` — Guest to build in, `[vm:|container:]<os>[/<arch>]`, such as `linux`, `vm:windows` or `container:linux`; warden picks a driver that runs it (default: this machine's own system as a VM; see [the driver and the guest](#the-driver-and-the-guest))
 - `--cpus <n>` — Build VM vCPUs (VM drivers; default per driver)
 - `--memory <MiB>` — Build VM memory in MiB (VM drivers; default per driver)
@@ -32,8 +36,8 @@ rejects only the flags it genuinely cannot use.
   [Configuration](configuration.md#the-build-link-vm-build_link---build-link))
 - `-q, --quiet` — Do not echo the guest build console (still captured to `build-output.log`)
 
-The container driver refuses the VM-only flags (`--script`, `--image`, `--cpus`,
-`--memory`, `--keep-vms`, `--build-link`). A driver's own flags, such as the
+The container driver refuses the VM-only flags (`--cpus`, `--memory`,
+`--keep-vms`, `--build-link`). A driver's own flags, such as the
 container driver's `--runtime` and hyperv's `--network`, are taken only when
 that driver is selected, and `--help` lists the selected driver's under
 `Flags of driver "<name>":`; with another driver each is refused as `unknown
@@ -53,6 +57,39 @@ network slot held. The relay VM goes on running; the build VM ends with its
 script, so after a finished build only its files are left, though both pids are
 printed. `warden clean --driver firecracker` stops what still runs and removes
 the files.
+
+### What to build
+
+A build's input is one of two forms:
+
+| Form | Flags | Guests |
+|---|---|---|
+| A Containerfile | `--dockerfile` | containers |
+| A script, with an image | `--script`, `--image` | containers and VMs; in a VM the image may be left out |
+
+Each can also be set with a variable (`WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`,
+`WARDEN_IMAGE`) or in `warden.toml`, for every build or for one guest system or
+driver. The highest place that sets any of the three is the whole input: nothing
+of a lower one is added to it. [The build
+input](configuration.md#the-build-input) has the places, their order and the
+errors.
+
+A `Dockerfile` or a `build.sh` that merely lies in the directory is not used.
+With nothing named, the build stops before it makes anything:
+
+```
+[warden] ERROR: nothing names what to build in vm:linux/amd64
+  To fix: name a script with --script, WARDEN_SCRIPT, or script in [build], [build.guest.linux] or [build.driver.qemu] of warden.toml; to build a Dockerfile, use --guest container:linux --dockerfile Dockerfile
+```
+
+Every build and shell prints the input it uses on stderr, after the `driver:`
+line, with where it was set and which lower places are set and not used:
+
+```
+[warden] input: Dockerfile (--dockerfile; not used: WARDEN_IMAGE, [build])
+[warden] input: script build.ps1 ([build.guest.windows]; not used: [build])
+[warden] input: script build.sh in alpine:3.21 (--script, --image)
+```
 
 ### The driver and the guest
 
@@ -133,35 +170,39 @@ other failure. `--timeout` does not limit a shell.
 **Example:**
 ```sh
 # A VM of this machine's own system, with the first driver that fits
-warden build ./my-project -o ./audit-results
+warden build --script ./my-project/build.sh -o ./audit-results ./my-project
 
-# A Linux container, from a directory with a Dockerfile
-warden build --guest container:linux ./my-project
+# A Linux container, from a Dockerfile
+warden build --guest container:linux --dockerfile ./my-project/Dockerfile ./my-project
 
-# QEMU driver with a cloud image
-warden build --driver qemu --image ubuntu-24.04.qcow2 ./my-project
+# A Linux container, from a script and the image it runs in
+warden build --guest container:linux --script build.sh --image alpine:3.21
+
+# QEMU driver with a cloud image, by the file image prepare printed
+warden build --driver qemu --script build.sh --image ubuntu-24.04.qcow2 ./my-project
 
 # VZ driver with a macOS build script
 warden build --driver vz --script build.sh ./my-project
 
 # Windows build in a sized VM
-warden build --driver qemu --guest windows --cpus 8 --memory 16384 ./win-project
+warden build --driver qemu --guest windows --script ./win-project/build.ps1 --cpus 8 --memory 16384 ./win-project
 ```
 
 ## warden shell
 
 ```
-warden shell [path] [flags]
+warden shell [directory] [flags]
 ```
 
 Open an interactive shell in the audited build environment. Useful for
 debugging network behavior or exploring what a build fetches. Same flags as
-`build` (minus `-q/--quiet`). The driver is picked as a build's is, and only
+`build` (minus `-q/--quiet`), and the same input: the shell opens in the
+environment of the build that input names. The driver is picked as a build's is, and only
 the container driver has a shell today: with another one the command stops and
 names the line that works.
 
 ```sh
-warden shell --guest container:linux ./my-project
+warden shell --guest container:linux --dockerfile ./my-project/Dockerfile ./my-project
 # Now inside the isolated environment — try curl, apt-get, etc.
 # All traffic is recorded to the ledger.
 ```

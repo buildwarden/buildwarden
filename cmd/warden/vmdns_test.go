@@ -16,8 +16,8 @@ import (
 // its warden.toml when body is not empty, and returns that directory. The
 // home directory is a fresh one, so that no test meets the transitional
 // error for a ~/.config/warden/config.toml of whoever runs the tests. The
-// variables that name the config file, the runtime, the driver and the CA
-// paths start unset, and --config and the flags a case sets for the runtime,
+// variables that name the config file, the build's input, the runtime, the relay
+// image, the driver and the CA paths start unset, and --config and the flags a case sets for the runtime,
 // the driver and --tmpdir are cleared when the test ends, so a case sees only
 // the levels it sets. It enters the directory as a shell does, setting PWD,
 // so the paths warden prints are the directory as t.TempDir named it, not
@@ -28,8 +28,8 @@ func inConfigFiles(t *testing.T, body string) string {
 	home, dir := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	for _, name := range []string{configFromEnv, "WARDEN_CTR_CLI", "WARDEN_IMAGE",
-		"WARDEN_DRIVER", sourceGuestEnv, envDriverPrefer, "WARDEN_UPSTREAM_CA_CERTS"} {
+	for _, name := range []string{configFromEnv, "WARDEN_CTR_CLI", envRelayImage,
+		inputVars.dockerfile, inputVars.script, inputVars.image, "WARDEN_DRIVER", sourceGuestEnv, envDriverPrefer, "WARDEN_UPSTREAM_CA_CERTS"} {
 		t.Setenv(name, "")
 	}
 	// No command line has been scanned: the driver's flags are none.
@@ -149,8 +149,6 @@ func TestBadVMDNSFailsAtLoad(t *testing.T) {
 func TestBuildRequestDNSForVMDriversOnly(t *testing.T) {
 	defer func() { flagDriver = "" }()
 	proj := inConfigFiles(t, vmDNSFile(`"10.20.0.53", "10.20.0.54"`))
-	write(t, proj, "Dockerfile", "FROM alpine")
-	write(t, proj, "build.ps1", "exit 0") // hyperv's guest is Windows
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +162,7 @@ func TestBuildRequestDNSForVMDriversOnly(t *testing.T) {
 		"":            nil,
 	} {
 		cfg.Runtime.Driver = d
-		req, err := newRequest(cfg, linkedSel(cfg), []string{proj})
+		req, err := newRequest(cfg, linkedSel(cfg), scriptIn(proj))
 		if err != nil {
 			t.Fatalf("%q: %v", d, err)
 		}

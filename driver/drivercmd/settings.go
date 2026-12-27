@@ -89,7 +89,7 @@ type Setting struct {
 	// Aliases are the key's deprecated old names, each one the contract
 	// lists for this driver: "runtime.cli".
 	Aliases []string
-	// Env is WARDEN_CTR_CLI or WARDEN_IMAGE, the container driver's two
+	// Env is WARDEN_CTR_CLI or WARDEN_RELAY_IMAGE, the container driver's two
 	// variables, and "" for every other setting (DRV-C9, UX-07).
 	Env string
 	// Commands are the commands that take it; EveryCommand is every command
@@ -202,10 +202,13 @@ var oldNames = map[string]map[string]string{
 }
 
 // envKeys are the two environment variables of version 1 and the key each
-// sets (v1.md, Old names; DRV-C9).
+// sets (v1.md, Old names; DRV-C9). WARDEN_IMAGE is WARDEN_RELAY_IMAGE's old
+// name, which the frozen copy of the container driver declares and warden
+// sets for it; no other driver declares it.
 var envKeys = map[string]string{
-	"WARDEN_CTR_CLI": "driver.container.cli",
-	"WARDEN_IMAGE":   "driver.container.relay_image",
+	"WARDEN_CTR_CLI":     "driver.container.cli",
+	"WARDEN_RELAY_IMAGE": "driver.container.relay_image",
+	"WARDEN_IMAGE":       "driver.container.relay_image",
 }
 
 var (

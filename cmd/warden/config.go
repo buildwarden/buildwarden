@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -128,11 +127,17 @@ const (
 )
 
 type BuildCfg struct {
-	Dockerfile string `toml:"dockerfile"`
-	Context    string `toml:"context"`
-	Capture    string `toml:"capture"`
-	OutputDir  string `toml:"output_dir"`
-	Compress   *bool  `toml:"compress"`
+	// InputCfg is the build's input for every guest and driver. Guest is
+	// [build.guest.<os>], by a guest's system, and Driver
+	// [build.driver.<name>]: each replaces the ones before it whole
+	// (inputFor.resolve).
+	InputCfg
+	Guest     map[string]InputCfg `toml:"guest"`
+	Driver    map[string]InputCfg `toml:"driver"`
+	Context   string              `toml:"context"`
+	Capture   string              `toml:"capture"`
+	OutputDir string              `toml:"output_dir"`
+	Compress  *bool               `toml:"compress"`
 	// TempDir is where each build's private work dir is created; --tmpdir
 	// wins, and empty means the OS temp dir.
 	TempDir string `toml:"tmpdir"`
@@ -427,8 +432,9 @@ func loadConfigFile(path, source string) (*Config, error) {
 		cfg.File, cfg.FileSource = path, source
 	}
 
-	// Environment variable overrides. WARDEN_CTR_CLI and WARDEN_IMAGE are the
-	// container driver's, which it reads (DRV-C9).
+	// Environment variable overrides. WARDEN_CTR_CLI and WARDEN_RELAY_IMAGE are
+	// the container driver's, which it reads (DRV-C9). The build's input is
+	// resolved apart (inputFor.resolve).
 	if d := os.Getenv("WARDEN_DRIVER"); d != "" {
 		cfg.Runtime.Driver, cfg.Runtime.DriverSource = d, sourceEnv
 	}
@@ -532,147 +538,6 @@ func checkBuildLink(s string) (buildlink.Link, error) {
 	return link, nil
 }
 
-// ResolvePath handles the single-argument path logic:
-//   - If path is a file: use it as Dockerfile, parent dir as context
-//   - If path is a directory: use it as context, discover Dockerfile inside
-//   - If path is empty: use CWD as context, discover Dockerfile
-func ResolvePath(path string) (dockerfile, contextDir string, err error) {
-	if path == "" {
-		path = "."
-	}
-
-	info, statErr := os.Stat(path)
-	if statErr != nil {
-		return "", "", driver.Fixable("", "cannot access %q: %v", path, statErr)
-	}
-
-	if !info.IsDir() {
-		// Path is a file — treat as Dockerfile, parent is context
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return "", "", err
-		}
-		return abs, filepath.Dir(abs), nil
-	}
-
-	// Path is a directory — discover Dockerfile inside it
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", "", err
-	}
-
-	df, err := discoverDockerfile(abs)
-	if err != nil {
-		return "", "", err
-	}
-	return df, abs, nil
-}
-
-func discoverDockerfile(dir string) (string, error) {
-	for _, name := range []string{"Dockerfile", "Containerfile"} {
-		candidate := filepath.Join(dir, name)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate, nil
-		}
-	}
-	return "", driver.Fixable("pass the Dockerfile's path, or the directory that holds it",
-		"no Dockerfile or Containerfile found in %s", dir)
-}
-
-// resolveBuildInput resolves the build context and (optional) Dockerfile for
-// any driver. A driver with no vm: guest always builds a Dockerfile. VM drivers
-// build whichever the context provides, with the precedence the drivers apply
-// (driver.StageBuildScript): --script, then a Dockerfile (Linux guests), then
-// build.sh / build.ps1 in the context. A path may name the context directory
-// or a file in it (a Dockerfile, or a build script).
-func resolveBuildInput(
-	path string, isVM bool, guestOS, script string,
-) (dockerfile, contextDir, buildScript string, err error) {
-	if !isVM {
-		dockerfile, contextDir, err = ResolvePath(path)
-		return dockerfile, contextDir, "", err
-	}
-	return resolveVMBuildInput(path, guestOS, script)
-}
-
-// resolveVMBuildInput resolves the context dir and either a Dockerfile or a
-// build script for a VM driver, applying driver.StageBuildScript's precedence:
-// --script, then a Dockerfile (Linux guests), then build.sh / build.ps1.
-func resolveVMBuildInput(
-	path, guestOS, script string,
-) (dockerfile, contextDir, buildScript string, err error) {
-	if path == "" {
-		path = "."
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", "", "", err
-	}
-	info, err := os.Stat(abs)
-	if err != nil {
-		return "", "", "", driver.Fixable("", "cannot access %q: %v", path, err)
-	}
-	contextDir = abs
-	if !info.IsDir() {
-		contextDir = filepath.Dir(abs)
-		if isScriptName(abs) && script == "" {
-			script = abs
-		}
-	}
-
-	windows := guestOS == "windows"
-	if !windows {
-		dockerfile = vmDockerfile(abs, contextDir, info.IsDir())
-	}
-	if script != "" || dockerfile != "" {
-		return dockerfile, contextDir, script, nil
-	}
-	if err := requireBuildFile(contextDir, windows); err != nil {
-		return "", "", "", err
-	}
-	return "", contextDir, "", nil
-}
-
-// vmDockerfile returns the Dockerfile to build for a Linux VM guest: the path
-// itself when it names one, else one discovered in the context dir, or "" when
-// there is none.
-func vmDockerfile(abs, contextDir string, isDir bool) string {
-	if !isDir && !isScriptName(abs) {
-		return abs
-	}
-	if df, err := discoverDockerfile(contextDir); err == nil {
-		return df
-	}
-	return ""
-}
-
-// requireBuildFile confirms the context holds the build file a VM guest needs
-// when neither a --script nor a Dockerfile was resolved.
-func requireBuildFile(contextDir string, windows bool) error {
-	want := "build.sh"
-	if windows {
-		want = "build.ps1"
-	}
-	if _, err := os.Stat(filepath.Join(contextDir, want)); err != nil {
-		hint := " or a Dockerfile"
-		if windows {
-			hint = ""
-		}
-		return driver.Fixable("",
-			"nothing to build in %s: pass --script, or add %s%s",
-			contextDir, want, hint)
-	}
-	return nil
-}
-
-func isScriptName(p string) bool {
-	switch strings.ToLower(filepath.Ext(p)) {
-	case ".sh", ".ps1":
-		return true
-	}
-	return false
-}
-
 func validateCapture(c string) error {
 	switch c {
 	case "", "none", "headers", "bodies", "all":
@@ -697,8 +562,6 @@ func validateFlagsForDriver(isVM bool) error {
 		set  bool
 		name string
 	}{
-		{flagScript != "", "--script"},
-		{flagImage != "", "--image"},
 		{flagCPUs != 0, "--cpus"},
 		{flagMemoryMB != 0, "--memory"},
 		{flagKeepVMs, "--keep-vms"},

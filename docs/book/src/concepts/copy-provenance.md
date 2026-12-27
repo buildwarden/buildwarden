@@ -1,6 +1,6 @@
 # COPY Provenance
 
-Docker `COPY` directives introduce build inputs that traditionally bypass network auditing — files go directly from the host into the image layer. BuildWarden rewrites these directives so that every source file flows through the relay and gets recorded in the ledger.
+Docker `COPY` directives introduce build inputs that traditionally bypass network auditing — files go directly from the host into the image layer. BuildWarden rewrites these directives so that every source file flows through the relay and gets recorded in the ledger. A Dockerfile builds in a container guest; a script, in either kind of guest, fetches the files it needs with `warden-io fetch`, and they are recorded the same way.
 
 ## How It Works
 

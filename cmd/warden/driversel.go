@@ -26,7 +26,9 @@ type selectedDriver struct {
 	linked *linkedDriver
 	bin    *execDriver
 	// guest is the guest a build of it runs, set once it is known to fit.
-	guest guestSpec
+	// guestSource says who asked for it.
+	guest       guestSpec
+	guestSource string
 }
 
 func (s *selectedDriver) name() string { return s.found.Name }
@@ -211,7 +213,7 @@ func chooseDriver(cfg *Config) (*driverChoice, error) {
 	if c.sd == nil {
 		return c, errNoneFits
 	}
-	c.sd.guest = guest
+	c.sd.guest, c.sd.guestSource = guest, src
 	if c.sd.bin != nil {
 		c.sd.bin.teardown = cfg.Build.teardown()
 	}
@@ -302,7 +304,7 @@ func (c *driverChoice) requireFit(cfg *Config, host hostFacts) error {
 	if err := c.fitNamed(cfg, host, sd.statement()); err != nil {
 		return err
 	}
-	sd.guest = c.guest
+	sd.guest, sd.guestSource = c.guest, c.guestSource
 	return nil
 }
 

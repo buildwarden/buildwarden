@@ -95,8 +95,22 @@ jobs:
           project=$(mktemp -d)
           printf 'FROM alpine:latest\nRUN echo built > /built\n' > "$project/Dockerfile"
           env -u WARDEN_DRIVER dist/warden build --guest container:linux \
-            -o /tmp/warden-integ-guest "$project"
+            --dockerfile "$project/Dockerfile" -o /tmp/warden-integ-guest "$project"
           jq -e '.name == "container"' /tmp/warden-integ-guest/driver.json
+      # A build needs no Containerfile: a script runs in the image named with it.
+      - name: a script in an image
+        run: |
+          project=$(mktemp -d)
+          echo payload > "$project/input.txt"
+          printf '#!/bin/sh\nset -e\ngrep -q ^3.20 /etc/alpine-release\nwget -qO- http://cwd/input.txt | grep -qx payload\n' \
+            > "$project/build.sh"
+          env -u WARDEN_DRIVER dist/warden build --guest container:linux \
+            --script "$project/build.sh" --image alpine:3.20 \
+            -o /tmp/warden-integ-script "$project" 2>&1 | tee /tmp/warden-script.log
+          grep -F "input: script $project/build.sh in alpine:3.20 (--script, --image)" \
+            /tmp/warden-script.log
+          dist/warden inspect /tmp/warden-integ-script
+          test ! -e /tmp/warden-integ-script/inputs
       # The driver suite against the container driver binary make build
       # left in dist: first its smoke tier, then both tiers in full, which
       # is the container driver's qualification. attach needs a terminal,

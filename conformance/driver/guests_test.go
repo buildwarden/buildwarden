@@ -129,8 +129,8 @@ func TestPlan(t *testing.T) {
 			err: "--exit-script is one guest's; with more than one guest, run once " +
 				"for each with --guest"},
 		{name: "image with one guest", listed: both, tier: TierAll,
-			o: LifecycleOptions{Image: "an-image", BaseImage: "alpine",
-				ExitScript: "exit", Guests: []string{"windows"}},
+			o: LifecycleOptions{Image: "an-image", ExitScript: "exit",
+				Guests: []string{"windows"}},
 			label: "full; guests windows", guests: []string{"windows"}},
 		{name: "a guest with no script, by default", listed: []string{"linux", "freebsd"},
 			tier: TierAll,
@@ -167,6 +167,41 @@ func TestPlan(t *testing.T) {
 					tc.label, tc.guests)
 			}
 		})
+	}
+}
+
+// Each kind of guest takes its own image, as an orchestrator sends it; the other
+// one, or both, is refused before anything runs.
+func TestPlanImages(t *testing.T) {
+	const both = "--image is a VM guest's and --base-image a container guest's; " +
+		"give the one of the guest that runs"
+	for _, tc := range []struct {
+		name, listed string
+		o            LifecycleOptions
+		err          string
+	}{
+		{"a VM's image", "vm:linux/arm64", LifecycleOptions{Image: "a.qcow2"}, ""},
+		{"a container's image", "container:linux/arm64",
+			LifecycleOptions{BaseImage: "alpine"}, ""},
+		{"a VM's image for a container", "container:linux/arm64",
+			LifecycleOptions{Image: "a.qcow2"}, "--image: the driver lists no vm:linux " +
+				"guest; a container guest's image is --base-image"},
+		{"a container's image for a VM", "vm:linux/arm64",
+			LifecycleOptions{BaseImage: "alpine"}, "--base-image: the driver lists no " +
+				"container:linux guest; a VM guest's image is --image"},
+		{"both for a VM", "vm:linux/arm64",
+			LifecycleOptions{Image: "a.qcow2", BaseImage: "alpine"}, both},
+		{"both for a container", "container:linux/arm64",
+			LifecycleOptions{Image: "a.qcow2", BaseImage: "alpine"}, both},
+	} {
+		s := &Suite{desc: &description{Guests: []string{tc.listed}}}
+		got := ""
+		if _, err := s.Plan(TierAll, tc.o); err != nil {
+			got = err.Error()
+		}
+		if got != tc.err {
+			t.Errorf("%s: Plan = %q, want %q", tc.name, got, tc.err)
+		}
 	}
 }
 

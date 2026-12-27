@@ -75,8 +75,8 @@ rt_warden() {
         shift
     done
     RT_RC=0
-    RT_OUT=$(cd "$RT_PROJECT" && env -u WARDEN_CTR_CLI WARDEN_DRIVER=container \
-        HOME="$RT_HOME" USERPROFILE="$RT_HOME" ${env[@]+"${env[@]}"} \
+    RT_OUT=$(cd "$RT_PROJECT" && env -u WARDEN_CTR_CLI -u WARDEN_SCRIPT -u WARDEN_IMAGE WARDEN_DRIVER=container \
+        HOME="$RT_HOME" USERPROFILE="$RT_HOME" WARDEN_DOCKERFILE=Dockerfile ${env[@]+"${env[@]}"} \
         "$WARDEN" "$@" 2>&1) || RT_RC=$?
 }
 
@@ -201,8 +201,8 @@ printf 'FROM alpine\n' > "$CFG_PROJECT/Dockerfile"
 printf '[build]\noutput_dir = "from-repo"\n' > "$CFG_PROJECT/warden.toml"
 
 # cfg_warden [VAR=value ...] <warden arguments>: its output is in CFG_OUT and
-# its exit code in CFG_RC. The container driver is named: the project is a
-# Dockerfile's, and without a name warden takes the first that fits this host.
+# its exit code in CFG_RC. The variables name the project's Dockerfile as what to
+# build, and the container driver: without a name warden takes the first that fits this host.
 cfg_warden() {
     local env=()
     while [ $# -gt 0 ] && [[ "$1" == *=* ]]; do
@@ -211,7 +211,8 @@ cfg_warden() {
     done
     CFG_RC=0
     CFG_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_UPSTREAM_CA_CERTS \
-        -u WARDEN_IMAGE WARDEN_DRIVER=container HOME="$CFG_HOME" USERPROFILE="$CFG_HOME" \
+        -u WARDEN_RELAY_IMAGE -u WARDEN_SCRIPT -u WARDEN_IMAGE \
+        WARDEN_DOCKERFILE=Dockerfile WARDEN_DRIVER=container HOME="$CFG_HOME" USERPROFILE="$CFG_HOME" \
         ${env[@]+"${env[@]}"} "$WARDEN" "$@" 2>&1) || CFG_RC=$?
 }
 
@@ -317,8 +318,8 @@ printf 'module github.com/buildwarden/buildwarden\n\ngo 1.26\n' > "$CFG_PROJECT/
 printf '#!/bin/sh\necho ran >> "%s/go-ran"\nexit 1\n' "$F9_BIN" > "$F9_BIN/go"
 chmod +x "$F9_BIN/go"
 F9_RC=0
-F9_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_IMAGE WARDEN_DRIVER=container \
-    HOME="$CFG_HOME" PATH="$F9_BIN:$PATH" "$F9_DIR/warden" build \
+F9_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_RELAY_IMAGE WARDEN_DRIVER=container \
+    HOME="$CFG_HOME" PATH="$F9_BIN:$PATH" "$F9_DIR/warden" build --dockerfile Dockerfile \
     --config "$CFG_ELSEWHERE/named.toml" . 2>&1) || F9_RC=$?
 if [ "$F9_RC" -eq 1 ] && grep -q 'To fix:' <<<"$F9_OUT" &&
     grep -q 'is not inside a buildwarden source tree' <<<"$F9_OUT" &&
@@ -346,7 +347,7 @@ bold "━━━ Test 1: Self-build (COPY provenance + Go modules + artifact) ━
 # virtual machine wherever one fits.
 printf '[build]\noutput_dir = "/tmp/warden-integ-self"\n' > "$CFG_ELSEWHERE/self.toml"
 BUILD_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_UPSTREAM_CA_CERTS \
-    WARDEN_CONFIG="$CFG_ELSEWHERE/self.toml" "$WARDEN" build --driver container "$REPO" 2>&1) || true  # a failed build is reported below
+    WARDEN_CONFIG="$CFG_ELSEWHERE/self.toml" "$WARDEN" build --driver container --dockerfile "$REPO/Dockerfile" "$REPO" 2>&1) || true  # a failed build is reported below
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
     red "FATAL: self-build failed"
@@ -403,7 +404,7 @@ bold "━━━ Test 2: Simple demo (pip build + deterministic wheel artifact) �
 printf '[build]\noutput_dir = "/tmp/warden-integ-simple"\n[relay]\nupstream_ca_certs = ["%s"]\n' \
     "$CA_DIR" > "$CFG_ELSEWHERE/simple.toml"
 BUILD_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_UPSTREAM_CA_CERTS \
-    "$WARDEN" build --driver container --config "$CFG_ELSEWHERE/simple.toml" "$REPO/examples/Dockerfile.simple" 2>&1) || true  # a failed build is reported below
+    "$WARDEN" build --driver container --config "$CFG_ELSEWHERE/simple.toml" --dockerfile "$REPO/examples/Dockerfile.simple" "$REPO/examples" 2>&1) || true  # a failed build is reported below
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
     red "FATAL: simple build failed"
@@ -499,7 +500,7 @@ NAMED_RUNTIME=$(env -u WARDEN_CTR_CLI "$WARDEN" doctor --driver container 2>/dev
     sed -n 's/^container runtime: //p') || true
 NAMED_PROJECT=$(mktemp -d)
 printf '[runtime]\ncli = "%s"\n' "$NAMED_RUNTIME" > "$NAMED_PROJECT/warden.toml"
-BUILD_OUT=$(cd "$NAMED_PROJECT" && env -u WARDEN_CTR_CLI "$WARDEN" build --driver container -o /tmp/warden-integ-npm "$REPO/examples/Dockerfile.npm" 2>&1) || true  # a failed build is reported below
+BUILD_OUT=$(cd "$NAMED_PROJECT" && env -u WARDEN_CTR_CLI "$WARDEN" build --driver container -o /tmp/warden-integ-npm --dockerfile "$REPO/examples/Dockerfile.npm" "$REPO/examples" 2>&1) || true  # a failed build is reported below
 rm -rf "$NAMED_PROJECT"
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then

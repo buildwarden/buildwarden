@@ -84,12 +84,19 @@ func caLines(dir string, verbose bool) []string {
 			"from 2 files; 1 file skipped; 1 other entry not read")
 }
 
-// buildProject is a build context with a Dockerfile.
-func buildProject(t *testing.T) string {
+// buildProject is the input of a build in a context of its own.
+func buildProject(t *testing.T) *buildInput {
+	t.Helper()
+	return scriptIn(t.TempDir())
+}
+
+// buildLine is the arguments of a build or shell of the container driver in a
+// context of its own, whose input is named in the environment.
+func buildLine(t *testing.T) []string {
 	t.Helper()
 	dir := t.TempDir()
-	write(t, dir, "Dockerfile", "FROM alpine\n")
-	return dir
+	nameInput(t, dir, "container")
+	return []string{dir}
 }
 
 func caKeyFile(paths ...string) string {
@@ -161,8 +168,8 @@ func TestUpstreamCAsBothSet(t *testing.T) {
 		t.Setenv(sourceEnv, "container")
 	}
 	for name, run := range map[string]func() error{
-		"build": func() error { return runBuild(buildCmd, []string{buildProject(t)}) },
-		"shell": func() error { return runShell(shellCmd, []string{buildProject(t)}) },
+		"build": func() error { return runBuild(buildCmd, buildLine(t)) },
+		"shell": func() error { return runShell(shellCmd, buildLine(t)) },
 		"doctor": func() error {
 			doctorCmd.SetOut(&bytes.Buffer{})
 			defer doctorCmd.SetOut(nil)
@@ -225,8 +232,7 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				req, err = newRequest(cfg, linkedSel(cfg),
-					[]string{buildProject(t)})
+				req, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -377,7 +383,7 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 			flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
 			t.Cleanup(func() { flagOutput = "" })
 			captureLog(t)
-			err := runBuild(buildCmd, []string{buildProject(t)})
+			err := runBuild(buildCmd, buildLine(t))
 			var fe *driver.FixableError
 			if !errors.As(err, &fe) || fe.Msg != tc.msg {
 				t.Fatalf("got %v, want %q", err, tc.msg)
@@ -402,7 +408,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+	req, err := newRequest(cfg, linkedSel(cfg), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +424,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr.Reset()
-	req, err = newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+	req, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +447,7 @@ func TestHostRootsProblems(t *testing.T) {
 	captureLog(t)
 	tmp := t.TempDir()
 	flagTempDir = tmp
-	err := runBuild(buildCmd, []string{buildProject(t)})
+	err := runBuild(buildCmd, buildLine(t))
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) || fe.Msg != "the host's CA certificates: no bundle" ||
 		!strings.Contains(fe.Fix, "system_ca_bundle = false") {
@@ -467,7 +473,7 @@ func TestHostRootsProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)}); err != nil {
+	if _, err := newRequest(cfg, linkedSel(cfg), buildProject(t)); err != nil {
 		t.Fatal(err)
 	}
 	if stderr.String() != "[warden] warning: only the installed ones\n" {
@@ -497,7 +503,7 @@ func TestSystemCAUnchecked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+		req, err := newRequest(cfg, linkedSel(cfg), buildProject(t))
 		if err != nil || req.HostRoots == nil || stderr.String() != "[warden] "+warning+"\n" {
 			t.Errorf("%q: %v, printed %q", conf, err, stderr)
 		}
@@ -531,7 +537,7 @@ func TestSystemCAUncheckedRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)}); err != nil {
+		if _, err := newRequest(cfg, linkedSel(cfg), buildProject(t)); err != nil {
 			t.Errorf("%q with system_ca_bundle = false: %v", value, err)
 		}
 	}
@@ -543,16 +549,16 @@ func TestSystemCAUncheckedRefused(t *testing.T) {
 func refusedCASetting(t *testing.T, conf string, msg func(file string) string,
 	fixes ...string) {
 	t.Helper()
-	for name, run := range map[string]func(string) error{
-		"build": func(dir string) error { return runBuild(buildCmd, []string{dir}) },
-		"shell": func(dir string) error { return runShell(shellCmd, []string{dir}) },
+	for name, run := range map[string]func([]string) error{
+		"build": func(line []string) error { return runBuild(buildCmd, line) },
+		"shell": func(line []string) error { return runShell(shellCmd, line) },
 	} {
 		wd := inConfigFiles(t, conf)
 		t.Setenv(sourceEnv, "container")
 		captureLog(t)
 		tmp := t.TempDir()
 		flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
-		err := run(buildProject(t))
+		err := run(buildLine(t))
 		flagOutput = ""
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || fe.Msg != msg(configPath(t)) {
@@ -631,8 +637,8 @@ func TestMalformedCACerts(t *testing.T) {
 		tmp := t.TempDir()
 		flagTempDir = tmp
 		for name, err := range map[string]error{
-			"build": runBuild(buildCmd, []string{buildProject(t)}),
-			"shell": runShell(shellCmd, []string{buildProject(t)}),
+			"build": runBuild(buildCmd, buildLine(t)),
+			"shell": runShell(shellCmd, buildLine(t)),
 		} {
 			var fe *driver.FixableError
 			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "CN=mine (SHA-256 ") ||
@@ -667,7 +673,7 @@ func TestMalformedCACerts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+		req, err := newRequest(cfg, linkedSel(cfg), buildProject(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -708,7 +714,7 @@ func TestMalformedCACertsRefused(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+			_, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
 			return err
 		}
 		const none = "system_ca_bundle = false\n"

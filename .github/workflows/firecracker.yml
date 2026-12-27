@@ -113,19 +113,30 @@ jobs:
         run: |
           mkdir -p /tmp/fc-direct
           printf '#!/bin/sh\necho hello from firecracker\n' > /tmp/fc-direct/build.sh
-          dist/warden build --driver firecracker -o /tmp/fc-out-direct /tmp/fc-direct
+          dist/warden build --driver firecracker --script /tmp/fc-direct/build.sh \
+            -o /tmp/fc-out-direct /tmp/fc-direct
           dist/warden inspect /tmp/fc-out-direct
 
-      - name: Ubuntu 24.04 build with a COPY and an HTTPS fetch
+      # The image is prepared first and named by the file that prints, the form
+      # that replaced a Containerfile's FROM in a VM. The script fetches a file of
+      # the build context, as a COPY's does, and an HTTPS page.
+      - name: Ubuntu 24.04 build with a context file and an HTTPS fetch
         run: |
           mkdir -p /tmp/fc-ubuntu
           echo payload > /tmp/fc-ubuntu/input.txt
-          cat > /tmp/fc-ubuntu/Dockerfile <<'EOF'
-          FROM ubuntu:24.04
-          COPY input.txt /tmp/input.txt
-          RUN cat /tmp/input.txt && curl -fsS https://example.com/ -o /dev/null
+          cat > /tmp/fc-ubuntu/build.sh <<'EOF'
+          #!/bin/sh
+          set -e
+          curl -fsS http://cwd/input.txt -o /tmp/input.txt
+          grep -qx payload /tmp/input.txt
+          curl -fsS https://example.com/ -o /dev/null
           EOF
-          dist/warden build --driver firecracker -o /tmp/fc-out-ubuntu /tmp/fc-ubuntu
+          dist/warden image prepare --driver firecracker ubuntu:24.04 2>&1 |
+            tee /tmp/fc-prepare.log
+          image=$(sed -n 's/^Base image ready: //p' /tmp/fc-prepare.log)
+          [ -f "$image" ]
+          dist/warden build --driver firecracker --script /tmp/fc-ubuntu/build.sh \
+            --image "$image" -o /tmp/fc-out-ubuntu /tmp/fc-ubuntu
           dist/warden inspect --verify-disks /tmp/fc-out-ubuntu
 
       # A build ended mid-way: by Ctrl-C (exit 130), by SIGTERM (exit 1), and
@@ -143,7 +154,8 @@ jobs:
             return 1
           }
           for end in INT TERM kill; do
-            dist/warden build --driver firecracker -o "/tmp/fc-out-$end" /tmp/fc-sleep &
+            dist/warden build --driver firecracker --script /tmp/fc-sleep/build.sh \
+              -o "/tmp/fc-out-$end" /tmp/fc-sleep &
             pid=$!
             running
             if [ "$end" = kill ]; then sudo pkill -9 -x firecracker; else kill -s "$end" "$pid"; fi
