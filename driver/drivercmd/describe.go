@@ -89,7 +89,8 @@ func (d *Driver) Description() (*Description, error) {
 	if err := relaysource.CheckCompatible(ds.Capabilities.RelayShapes); err != nil {
 		return nil, fmt.Errorf("driver %q: capabilities.relay_shapes: %w", ds.Name, err)
 	}
-	if err := checkStatement(ds); err != nil {
+	stated, err := ds.Statement(runtime.GOOS + "/" + runtime.GOARCH)
+	if err != nil {
 		return nil, fmt.Errorf("driver %q: %w", ds.Name, err)
 	}
 	lists := func(common string) bool {
@@ -101,10 +102,10 @@ func (d *Driver) Description() (*Description, error) {
 		return nil, fmt.Errorf("driver %q lists one of the common keys relay_memory_mb "+
 			"and relay_cpus without the other", ds.Name)
 	}
-	out := &Description{SpecVersion: ContractVersions, Name: ds.Name,
-		Version: ds.Version, Vendor: ds.Vendor, BugURL: ds.BugURL,
-		Host:   runtime.GOOS + "/" + runtime.GOARCH,
-		Guests: ds.Guests, External: ds.External, Commands: listed,
+	out := &Description{SpecVersion: stated.SpecVersion, Name: stated.Name,
+		Version: stated.Version, Vendor: ds.Vendor, BugURL: ds.BugURL,
+		Host: stated.Host, Guests: stated.Guests, External: stated.External,
+		Commands:     listed,
 		Capabilities: ds.Capabilities, Flags: []DescribeFlag{}, Keys: []DescribeKey{},
 		Ext: ds.Ext, Help: ds.Help}
 	if out.Ext == nil {

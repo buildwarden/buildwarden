@@ -240,8 +240,12 @@ reads two kinds of file under it:
 
 - **An entry is the driver's statement plus `location`.** A driver's release
   workflow makes it by running `describe` on the built binary and adding the
-  location, so the two cannot disagree. After an install `warden` runs
-  `describe` and refuses a driver whose statement is not its entry's.
+  location, so the two cannot disagree. A file that cannot run on the machine
+  that builds it has its entry made from the statement the same source gives
+  for the file's platform (the kit's `Describe.Statement`, which `describe`
+  itself is filled from). The kit's `driver-release` makes both. After an
+  install `warden` runs `describe` and refuses a driver whose statement is
+  not its entry's.
 - **`location`** is a URL, an absolute path, or a path relative to the file
   that holds the entry. A mirror with relative locations is a directory that
   can be copied whole. What it names is the driver's executable itself, not

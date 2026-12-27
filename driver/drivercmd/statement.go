@@ -9,6 +9,32 @@ import (
 	"strings"
 )
 
+// Statement is what a driver says of itself in its describe and in an entry of
+// a driver registry, member for member (docs/design/driver-registry.md, "What a
+// driver states"). Its members are in a registry entry's order.
+type Statement struct {
+	Name        string    `json:"name"`
+	Version     string    `json:"version"`
+	SpecVersion []int     `json:"spec_version"`
+	Host        string    `json:"host"`
+	Guests      []string  `json:"guests"`
+	External    *External `json:"external,omitempty"`
+}
+
+// Statement is the statement of the driver ds describes, built for the host
+// platform host, <os>/<arch>. ds.Guests and ds.External are taken as host's:
+// a driver whose guests or programs follow its platform gives those of host.
+// describe takes its members from here, so a release that asks for the
+// statement of a file it cannot run gets what that file's describe prints.
+func (ds *Describe) Statement(host string) (*Statement, error) {
+	s := &Statement{Name: ds.Name, Version: ds.Version, SpecVersion: ContractVersions,
+		Host: host, Guests: ds.Guests, External: ds.External}
+	if err := s.Check(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
 // External is what must be on the host that nothing installs for the driver
 // (v1.md, describe). Every name of both lists is needed: a driver that can
 // use any one of several programs is several drivers.
@@ -30,6 +56,7 @@ const (
 
 // The forms of the statement's values, as v1.schema.json has them.
 var (
+	hostForm     = regexp.MustCompile(`^[a-z0-9]+/[a-z0-9]+$`)
 	guestForm    = regexp.MustCompile(`^(vm|container):[a-z0-9]+/[a-z0-9]+$`)
 	externalName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
 )
@@ -56,30 +83,33 @@ func RunsVM(guests []string) bool {
 	})
 }
 
-// checkStatement refuses a statement that is not of the form a registry
-// entry needs, since an entry is made from describe unchanged.
-func checkStatement(ds *Describe) error {
-	if len(ds.Guests) == 0 {
+// Check refuses a statement whose host, guests or external is not of the form
+// a registry entry needs, since an entry is made from describe unchanged.
+func (s *Statement) Check() error {
+	if !hostForm.MatchString(s.Host) {
+		return fmt.Errorf("host: %q is not a platform, <os>/<arch>", s.Host)
+	}
+	if len(s.Guests) == 0 {
 		return errors.New("guests is empty: name each guest the driver runs, " +
 			"as vm:linux/arm64")
 	}
-	if err := checkStated("guests", ds.Guests, guestForm,
+	if err := checkStated("guests", s.Guests, guestForm,
 		"a guest written in full, <vm|container>:<os>/<arch>"); err != nil {
 		return err
 	}
-	if ds.External == nil {
+	if s.External == nil {
 		return nil
 	}
 	const nameForm = "a name of at most 64 letters, digits and . _ + -, and never a path"
-	if err := checkStated("external.executables", ds.External.Executables, externalName,
+	if err := checkStated("external.executables", s.External.Executables, externalName,
 		nameForm); err != nil {
 		return err
 	}
-	if err := checkStated("external.services", ds.External.Services, externalName,
+	if err := checkStated("external.services", s.External.Services, externalName,
 		nameForm); err != nil {
 		return err
 	}
-	return checkInstructions(ds.External.Instructions)
+	return checkInstructions(s.External.Instructions)
 }
 
 // checkStated refuses a list of the statement that is too long, or holds a
