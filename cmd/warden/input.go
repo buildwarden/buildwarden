@@ -267,10 +267,15 @@ func (b *inputFor) resolveAt(l *inputLevel) (*buildInput, error) {
 	if !b.container() {
 		return in, nil
 	}
-	if in.image == "" {
+	switch in.image {
+	case "":
 		return nil, driver.Fixable("name one with it, as "+exampleImage(l),
 			"%s (%s) needs an image to run in %s", driver.EscapeOutside(l.Script),
 			l.source(l.names.script), b.guest)
+	case emptyImage:
+		return nil, driver.Fixable("name one that can run it, as "+exampleImage(l),
+			"%s (%s) is no image to run %s in", in.image, l.source(l.names.image),
+			driver.EscapeOutside(l.Script))
 	}
 	return in, checkImageReference(in.image, l.source(l.names.image))
 }
@@ -293,7 +298,7 @@ func (b *inputFor) containerfileAt(l *inputLevel) (*buildInput, error) {
 	}
 	res, err := script.Translate(path, b.contextDir)
 	switch {
-	case errors.Is(err, script.ErrNoFrom) || err == nil && res.Image == "scratch":
+	case errors.Is(err, script.ErrNoFrom) || err == nil && res.Image == emptyImage:
 		return nil, driver.Fixable("give it a FROM image",
 			"%s (%s) names no image to run its steps in", shown, source)
 	case err != nil:
@@ -304,6 +309,10 @@ func (b *inputFor) containerfileAt(l *inputLevel) (*buildInput, error) {
 	return &buildInput{containerfile: path, image: res.Image, contextDir: b.contextDir},
 		checkImageReference(res.Image, shown+"'s FROM")
 }
+
+// emptyImage is the one name that is no image: a container runtime has nothing
+// to pull for it, and so nothing that would run a step or a script.
+const emptyImage = "scratch"
 
 // exampleImage is how to name an image beside the script l sets.
 func exampleImage(l *inputLevel) string {

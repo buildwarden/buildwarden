@@ -78,7 +78,7 @@ warden build [directory]:
         refuse a dockerfile with a script or an image, an image alone, a
             dockerfile in a vm: guest, a file that is missing
         image := the input's, or its Containerfile's FROM; a container:
-            guest needs one, shaped like an image reference
+            guest needs one, not scratch, shaped like an image reference
         print the input, where it was set, and the lower levels not used
     req := resolve warden's flags and config (output dir, capture, ...)
     req.UpstreamCACerts := the valid PEM certificates under each

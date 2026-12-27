@@ -2,12 +2,13 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
@@ -264,6 +265,19 @@ func TestInputRefusals(t *testing.T) {
 			msg:  "build.sh ([build]) needs an image to run in container:linux/amd64",
 			fix:  "name one with it, as image = \"alpine:3.21\" in [build]"},
 
+		// scratch is refused as a Containerfile's FROM is, naming what set it.
+		inContainer("a script in scratch, flag", InputCfg{Script: "build.sh", Image: "scratch"},
+			"scratch (--image) is no image to run build.sh in",
+			"name one that can run it, as --image alpine:3.21"),
+		{name: "a script in scratch, variable", driver: "container", guest: ctrGuest,
+			env: InputCfg{Script: "build.sh", Image: "scratch"},
+			msg: "scratch (WARDEN_IMAGE) is no image to run build.sh in",
+			fix: "name one that can run it, as WARDEN_IMAGE=alpine:3.21"},
+		{name: "a script in scratch, table", driver: "container", guest: ctrGuest,
+			conf: "[build]\nscript = \"build.sh\"\nimage = \"scratch\"\n",
+			msg:  "scratch ([build]) is no image to run build.sh in",
+			fix:  "name one that can run it, as image = \"alpine:3.21\" in [build]"},
+
 		inContainer("FROM scratch", InputCfg{Dockerfile: "scratch.df"},
 			"scratch.df (--dockerfile) names no image to run its steps in",
 			"give it a FROM image"),
@@ -417,28 +431,62 @@ func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
 }
 
 // A driver reads the relay image under either name and never the build's image:
-// the user's WARDEN_IMAGE does not reach it.
+// the user's WARDEN_IMAGE does not reach it. The test driver reports what it was
+// given, for each way warden starts one: describe, a command with its request on
+// standard input and one with it in a file, the probe of run, and run. A start
+// that passes warden's own environment on fails here.
 func TestDriverEnvironment(t *testing.T) {
-	for _, tc := range []struct{ image, relay, want string }{
-		{"", "", ""}, {"alpine:3.21", "", ""}, {"", "r:1", "r:1"}, {"alpine:3.21", "r:1", "r:1"},
+	for _, tc := range []struct{ name, image, relay, want string }{
+		{"neither", "", "", ""}, {"the build's image", "alpine:3.21", "", ""},
+		{"the relay's image", "", "r:1", "r:1"}, {"both", "alpine:3.21", "r:1", "r:1"},
 	} {
-		t.Setenv(inputVars.image, tc.image)
-		t.Setenv(envRelayImage, tc.relay)
-		// As the process is given it: of one name, the last value is.
-		env := driverEnviron()
-		slices.Reverse(env)
-		get := func(name string) string {
-			i := slices.IndexFunc(env, func(kv string) bool {
-				return strings.HasPrefix(kv, name+"=")
+		t.Run(tc.name, func(t *testing.T) {
+			seen := filepath.Join(t.TempDir(), "environment")
+			t.Setenv("WARDEN_TEST_ENVIRONMENT", seen)
+			for name, value := range map[string]string{inputVars.image: tc.image,
+				envRelayImage: tc.relay} {
+				t.Setenv(name, value) // which also restores it
+				if value == "" {
+					_ = os.Unsetenv(name)
+				}
+			}
+			given := func(command string, start func()) {
+				t.Helper()
+				_ = os.Remove(seen)
+				start()
+				got, _ := os.ReadFile(seen)
+				want := fmt.Sprintf("%s WARDEN_IMAGE=%q WARDEN_RELAY_IMAGE=%q\n",
+					command, tc.want, tc.relay)
+				if string(got) != want {
+					t.Errorf("the driver was given\n%swant\n%s", got, want)
+				}
+			}
+			useTestDriver(t)
+			var d *execDriver
+			given("describe", func() { d = describedTest(t, time.After) })
+			for _, command := range []string{"doctor", "attach"} {
+				given(command, func() {
+					if _, err := d.call(command, map[string]any{"contract": 1},
+						callOpts{}); err != nil {
+						t.Errorf("%s: %v", command, err)
+					}
+				})
+			}
+			given("run", func() {
+				if err := d.probeRun(&driver.Start{Contract: 1, Probe: true}); err != nil {
+					t.Errorf("the probe of run: %v", err)
+				}
 			})
-			return strings.TrimPrefix(env[i], name+"=")
-		}
-		if got := get("WARDEN_IMAGE"); got != tc.want {
-			t.Errorf("%+v: WARDEN_IMAGE=%q", tc, got)
-		}
-		if got := get("WARDEN_RELAY_IMAGE"); got != tc.relay {
-			t.Errorf("%+v: WARDEN_RELAY_IMAGE=%q", tc, got)
-		}
+			e := newExecTest(t)
+			given("run", func() {
+				e.begin()
+				e.claimStarted(t)
+				e.sess.done <- nil
+				if out := e.end(t); out.err != nil {
+					t.Errorf("run: %v", out.err)
+				}
+			})
+		})
 	}
 }
 

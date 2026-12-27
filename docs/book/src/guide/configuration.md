@@ -312,8 +312,8 @@ the variable or the table that is wrong:
 - one level sets both `dockerfile` and `script`, or both `dockerfile` and
   `image` (a Containerfile's image is its `FROM`), or `image` alone;
 - a Containerfile, and the guest is a VM;
-- in a container, a script with no image, a Containerfile that names none or
-  `FROM scratch`, or an image that is not shaped like a reference (it starts with
+- in a container, a script with no image or with `scratch`, a Containerfile that
+  names none or `FROM scratch`, or an image that is not shaped like a reference (it starts with
   `-`, or holds a space or a character that does not print);
 - a file that does not exist or is a directory.
 
