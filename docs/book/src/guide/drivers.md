@@ -102,9 +102,24 @@ release installed a build with nothing configured stops with the error above.
 
 ### Where a driver comes from
 
-A driver is a program named `warden-driver-<name>` (`warden-driver-<name>.exe`
-on Windows) that warden runs through the driver contract
-(`specs/driver-contract/v1.md`), or a driver linked into warden itself. In
+Two kinds of driver go by the same names today:
+
+- **A driver** is a program, `warden-driver-<name>`, that is developed, tested and
+  released in the driver's own repository. Driver registries list these, and
+  `warden driver install <name>` installs them
+  ([CLI](cli.md#warden-driver-install)).
+- **An old copy** is what warden still ships from before the drivers had
+  repositories of their own. `qemu`, `hyperv` and `firecracker` are compiled into
+  `warden`; `container` and `vz` are files beside it. They are frozen and get no
+  fixes. No registry lists them, and no `warden driver` command installs, upgrades
+  or removes one.
+
+An installed driver runs in place of the old copy of its name. `warden driver list`
+says which of the two each name runs.
+
+A driver's file is named `warden-driver-<name>` (`warden-driver-<name>.exe`
+on Windows), and warden runs it through the driver contract
+(`specs/driver-contract/v1.md`). In
 this release `container` and `vz` are binaries, `warden-driver-container` and
 `warden-driver-vz`, found beside warden, and `qemu`, `hyperv` and
 `firecracker` are linked. A release installs `warden-driver-container`;
@@ -128,12 +143,14 @@ whose `warden-driver-hyperv.exe` runs in place of the linked one the same way
 name is looked up once per command, and the first match wins:
 
 1. `PATH`, in order;
-2. the directory warden itself is installed in (symbolic links resolved),
-   when `PATH` gave nothing;
-3. a driver linked into warden.
+2. the folder `warden driver install` puts drivers in
+   ([which one](configuration.md#driver-registries));
+3. the directory warden itself is installed in (symbolic links resolved),
+   where the old copies of `container` and `vz` are;
+4. an old copy compiled into warden.
 
-So a `warden-driver-<name>` in a `PATH` directory that comes before warden's
-own runs in place of the one warden ships, for every command. A file of that
+So a file you put on `PATH` by hand runs in place of an installed driver, and
+either runs in place of an old copy, for every command. A file of that
 name that is a directory or cannot be executed is passed over; one reached
 through a relative `PATH` entry (or an empty one, the current directory) is an
 error that names the entry, and is not run. A batch file (`.bat`, `.cmd`) is
@@ -186,6 +203,23 @@ for. `DRIVER_CONFORMANCE_FLAGS=--smoke` runs the smoke tier instead, five
 cases for the first listed guest, and `--guest <os>` names the guests to
 run. Put the program on `PATH` and `--driver <name>` runs it;
 `[driver.<name>]` in `warden.toml` holds its settings.
+
+---
+
+## Offering builds as a service
+
+warden's configuration is written by whoever provides the machines builds run on.
+If that is you, for an organization or as a service, then write the `warden.toml`
+yourself and name it with `--config` or `WARDEN_CONFIG`, so that the one in a
+repository is not read ([Configuration](configuration.md#building-a-repository-you-do-not-control)).
+Choosing the drivers, installing them ahead of time from a registry of yours,
+preparing images and setting limits are yours too. You can write a driver for your
+own machines and keep it in a registry of your own; no part of warden has to know
+it.
+
+warden is not meant as one interface that passes a build through to different
+CI/CD services. A project says what to build; where and how it is isolated is the
+provider's to decide.
 
 ---
 

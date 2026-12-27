@@ -1,0 +1,18 @@
+Read again, from the registries of WARDEN_REGISTRIES, what they say of each
+installed driver and of each driver warden has a copy of. warden driver outdated
+and warden driver upgrade work from those copies. It installs nothing.
+
+A driver whose registry fails is named and the others are read; the exit code is
+then 1, and warden keeps the copy it had.
+
+Usage:
+  warden driver refresh [flags]
+
+Flags:
+  -h, --help   help for refresh
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: container, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+  -v, --verbose         verbose output

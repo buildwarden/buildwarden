@@ -126,14 +126,14 @@ tidy:
 pin-specs:
 	SPECS='$(SPECS)' REF='$(REF)' sh tools/conformance/pin-specs.sh
 
-# The seam specifications' suites against the relay and the disk collector
-# built from this checkout. Each suite's command is built from the release its
+# The seam specifications' suites against the relay, the disk collector and
+# warden built from this checkout. Each suite's command is built from the release its
 # own module tools/conformance/<directory>/ pins, with that release's harness,
 # and runs against each target in tools/conformance/targets/; one table is
 # printed per target. With TARGETS unset it runs every target whose file
 # declares this host's OS and prints each one it leaves out; a named target
 # that cannot run here is an error. SUITES names the specifications whose
-# suites run (all six by default), SPECS_DIR=<checkout> builds the suites from
+# suites run (all seven by default), SPECS_DIR=<checkout> builds the suites from
 # a checkout of the specs repository instead of the pins, and OCI_RUNTIME runs
 # relay-oci with that runtime. The relay targets need Linux and root or user
 # namespaces, and relay-oci root and its runtime.

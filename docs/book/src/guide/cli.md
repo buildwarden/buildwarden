@@ -603,7 +603,129 @@ Run it as a Hyper-V Administrator.
 
 | Flag | Description |
 |------|-------------|
-| `--cache` | Also remove warden's whole cache directory. The next VM build downloads and prepares its images again. |
+| `--cache` | Also remove warden's whole cache directory, the copies of what driver registries said included. The next VM build downloads and prepares its images again. Installed drivers stay. |
+
+## warden driver install
+
+```
+warden driver install <name>[@<version>]...
+```
+
+Installs each named driver, in turn, from the driver registries that
+`WARDEN_REGISTRIES` names ([Configuration](configuration.md#driver-registries)).
+There is no default registry: with none configured it is an error. The first
+registry that has the name is the one the driver comes from. Without a version it
+installs the newest one there is for this machine; with one, exactly that one.
+
+```
+$ warden driver install qemu
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] registry: https://registry.example.com/drivers
+[warden] downloading qemu 1.0.0 for linux/amd64 from https://example.com/qemu/1.0.0/warden-driver-qemu-linux-amd64
+[warden] installed qemu 1.0.0: /home/ana/.local/share/warden/drivers/warden-driver-qemu
+[warden] builds now use it in place of the old copy of qemu compiled into warden
+[warden] qemu-system-x86_64 is not on PATH, and qemu needs it: see https://example.com/qemu/installation
+```
+
+- A driver that is installed already is left as it is, whatever the registry
+  has. A version given by number replaces it, and so does `warden driver
+  upgrade`. One version of a driver is installed at a time.
+- The file is compared with the SHA-256 digest its registry lists. A file that
+  differs is deleted and is not run. **A registry may list a driver without a
+  digest; it is then installed unchecked, and warden does not say so.** Nothing
+  is signed.
+- warden then runs the file's `describe` once and compares what the driver says of
+  itself with what the registry says. When a check fails, nothing is installed
+  and the driver you had stays. Installing a driver is trusting its registry: a
+  driver runs on this machine with your rights.
+- A released warden counts only released drivers as the newest; a pre-release is
+  installed by its number. A pre-release of warden, or one built from source,
+  counts pre-releases too.
+- A withdrawn version is installed only by its number, and the reason is shown.
+- What the driver needs and this machine lacks, such as QEMU, is named in the last
+  line and stops nothing. Installing it is yours.
+- When a `warden-driver-<name>` on `PATH` comes first, the install says that
+  builds still use that file.
+
+A driver is installed for one user, in
+[a folder of theirs](configuration.md#driver-registries). `sudo warden driver
+install` is refused; `sudo warden setup` and every other `sudo warden` find the
+drivers of the user who ran `sudo`. To keep one folder for a whole machine, set
+`WARDEN_DRIVER_DIR` for `sudo` and for every user; what is then not checked is
+said next.
+
+`install`, `upgrade` and `uninstall` do not replace or remove a driver that a
+build of yours is using, or that `warden clean` still needs to clean up after one:
+the error names the build. **The builds of other users are not checked**, and
+warden does not say so when it runs. In a folder that several users share, `sudo
+warden driver upgrade` can replace a driver that your build is using, and your
+`uninstall` can remove one that root's build, or another user's, is using. The
+same holds in your own folder for a build you ran with `sudo`, where that gives it
+root's home, as on Linux.
+Such a build may fail, or have no driver, or another version, to clean up with.
+See first that nobody's build needs the driver. (On Windows a driver that is
+running is never replaced or removed, whoever runs it.)
+
+The three exit 1 when anything stopped them, and 130 when you interrupt them.
+`--driver` is refused with this command and the four below: the driver's name is
+an argument.
+
+## warden driver uninstall
+
+```
+warden driver uninstall <name>[@<version>]
+```
+
+Removes an installed driver; with a version, only if that is the one installed.
+It then says what builds use for the name: the old copy that warden ships, a file
+on `PATH`, or none. It removes neither of the first two. It does not check whether
+another user's build needs the driver ([above](#warden-driver-install)).
+
+## warden driver refresh
+
+```
+warden driver refresh
+```
+
+Reads again what the registries say of each installed driver and of each driver
+warden has a copy of. warden keeps a copy of each file it reads from a registry,
+in its cache; `outdated` and `upgrade` work from it. A driver whose registry
+fails is named, the others are read, and the command exits 1. It installs
+nothing.
+
+## warden driver outdated
+
+```
+warden driver outdated [--json]
+```
+
+Lists the installed drivers that `warden driver upgrade` would replace, and when
+warden last read the registry:
+
+```
+NAME  INSTALLED    NEWEST  REGISTRY
+qemu  1.0.0-dev.1  1.0.0   https://registry.example.com/drivers
+as read on 2026-12-27 09:14: warden driver refresh reads the registries again
+```
+
+It covers the drivers in the install folder alone. One whose version is not a
+semantic version, such as `dev`, and one that no registry has cannot be compared
+and are named on standard error. With `--json` it prints one object:
+`{"drivers":[{"name","installed","newest","registry","read_at"}]}`. A registry whose
+address has an `@` in it is named by its place in `WARDEN_REGISTRIES`, as `registry 2`
+([Configuration](configuration.md#driver-registries)).
+
+## warden driver upgrade
+
+```
+warden driver upgrade [<name>...]
+```
+
+Installs the newest version of each named driver, or of every installed one that
+has a newer one, as `outdated` lists them. The first that fails stops it, and
+those before it stay upgraded. Run `warden driver refresh` first for what the
+registries have now. It does not check whether another user's build needs a driver
+it replaces ([above](#warden-driver-install)).
 
 ## warden driver list
 
@@ -611,29 +733,36 @@ Run it as a Hyper-V Administrator.
 warden driver list [--json]
 ```
 
-Lists one entry per driver name warden can find: the five bundled drivers and
-every `warden-driver-<name>` on `PATH` or beside warden. Each entry gives the
-file that would run and where it was found (`PATH`, `beside warden`,
-`linked`, or `path (--driver)` / `path (WARDEN_DRIVER)` when the selection
-names a file), and beneath it every other copy in lookup order: the ones it
-`shadows` and the ones it `skips` because they cannot be run, with the reason.
-`*` marks the driver that `--driver`, `WARDEN_DRIVER` or the config file
-names; one that cannot be used is said in a line under the table. The command
-reads directories only and runs no driver, so with none named it marks none,
-and a line under the table points to `warden driver which`.
+Lists one entry per driver name warden can find: the five it ships an old copy of,
+and every `warden-driver-<name>` on `PATH`, installed or beside warden. Each entry
+gives the driver's version, the file that would run and where it was found (`PATH`,
+`installed`, `beside warden`, `linked`, or `path (--driver)` / `path
+(WARDEN_DRIVER)` when the selection names a file), and beneath it every other copy
+in lookup order: the ones it `shadows` and the ones it `skips` because they cannot
+be run, with the reason. `*` marks the driver that `--driver`, `WARDEN_DRIVER` or
+the config file names; one that cannot be used is said in a line under the table.
+With none named it marks none, and a line under the table points to `warden driver
+which`. Another line names the folder drivers are installed in.
+
+It runs the `describe` of each file it shows, for the version. A driver that does
+not answer has `-` as its version and the reason beneath it.
 
 ```
-NAME          RUNS                                        FOUND
-container  *  /home/ana/bin/warden-driver-container       PATH
-                shadows /home/ana/.local/bin/warden-driver-container (beside warden)
-qemu          (linked into warden)                        linked
-vz            -                                           not found
+NAME          VERSION  RUNS                                                      FOUND
+container  *  0.9.0    /home/ana/bin/warden-driver-container                     PATH
+                         shadows /home/ana/.local/bin/warden-driver-container (beside warden)
+qemu          1.0.0    /home/ana/.local/share/warden/drivers/warden-driver-qemu  installed
+                         shadows the old copy compiled into warden
+vz            -        -                                                         not found
+hyperv        0.9.0    (the old copy compiled into warden)                       linked
+warden driver install puts drivers in /home/ana/.local/share/warden/drivers
 ```
 
 With `--json` it prints one object:
-`{"drivers":[{"name","path","found","source","selected","shadowed":[{"path","found"}],"skipped":[{"path","reason"}]}]}`,
-where `found` is `path`, `PATH`, `beside-warden` or `linked`, and `source`
-names the flag or variable behind a `path`.
+`{"drivers":[{"name","version","error","path","found","source","selected","shadowed":[{"path","found"}],"skipped":[{"path","reason"}]}]}`,
+where `found` is `path`, `PATH`, `installed`, `beside-warden` or `linked`,
+`source` names the flag or variable behind a `path`, and `version` is empty when
+the driver did not say one, with the reason in `error`.
 
 ## warden driver which
 

@@ -1,0 +1,24 @@
+# warden as a client of driver registries, as make conformance builds it into
+# dist/conformance/warden-client (.exe on Windows): stamped version 1.0.0, so
+# that it is held to a released client's rule for pre-releases. A program path
+# is relative to this file's directory.
+#
+# The folder it installs into is a directory of the harness's for each step, and
+# its home and its cache are inside that, so that it neither reads nor writes
+# this machine's own. XDG_CACHE_HOME is the cache on Linux, LOCALAPPDATA on
+# Windows, and macOS puts it under HOME.
+role = "client"
+os = ["linux", "darwin", "windows"]
+
+[client]
+fetch = ["../../../dist/conformance/warden-client", "driver", "install", "{name}"]
+fetch_version = ["../../../dist/conformance/warden-client", "driver", "install", "{name}@{version}"]
+env = { WARDEN_REGISTRIES = "{registries}", WARDEN_DRIVER_DIR = "{dir}", SSL_CERT_FILE = "{ca}", HOME = "{dir}/home", XDG_CACHE_HOME = "{dir}/cache", LOCALAPPDATA = "{dir}/cache" }
+# Nothing of the harness's environment reaches it but these: the search path,
+# Windows' system root, and where each system keeps temporary files.
+pass_env = ["PATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP"]
+separator = ","
+spec_version = [1]
+prerelease = false
+# The bound on a registry's file (REG-44).
+timeout = "30s"

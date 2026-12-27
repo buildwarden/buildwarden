@@ -1,13 +1,15 @@
-List one entry per driver name warden can find: the five bundled
-drivers, and every warden-driver-<name> on PATH or beside warden. Each entry
-gives the file that would run and where it was found (PATH, beside-warden,
-linked, or path when --driver or WARDEN_DRIVER names the file), and beneath it
-every other copy in lookup order: the ones an earlier copy shadows, and the
-ones that cannot be run (skipped). * marks the driver that --driver,
-WARDEN_DRIVER or the config file names.
+List one entry per driver name warden can find: the five it ships an old
+copy of, and every warden-driver-<name> on PATH, installed with warden driver
+install or beside warden. Each entry gives the driver's version, the file that
+would run and where it was found (PATH, installed, beside-warden, linked, or
+path when --driver or WARDEN_DRIVER names the file), and beneath it every other
+copy in lookup order: the ones an earlier copy shadows, and the ones that cannot
+be run (skipped). * marks the driver that --driver, WARDEN_DRIVER or the config
+file names. A line under the table is the folder drivers are installed in.
 
-It reads directories only and runs no driver, so with none named it cannot tell
-which one a build would use: warden driver which does.
+It asks each driver shown for its version. One that does not answer has "-" and
+the reason beneath it. With none named, warden driver which shows the driver a
+build would use.
 
 Usage:
   warden driver list [flags]

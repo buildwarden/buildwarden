@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -35,7 +38,8 @@ each build that is no longer running (including VMs kept with --keep-vms).
 Nothing that a later build would reuse is removed: prepared and downloaded
 VM images, the relay boot disk and the support images stay. --cache also
 removes warden's whole cache directory, so the next VM build downloads and
-prepares its images again.`,
+prepares its images again. The copies of what driver registries said go with it;
+the drivers that warden driver install installed stay.`,
 	RunE: runClean,
 }
 
@@ -107,7 +111,7 @@ func finishClean(removed int) {
 		if cleanCache() {
 			removed++
 		}
-	} else if size := dirSize(driver.CacheDir()); size > 0 {
+	} else if size := dirSize(driver.CacheDir(), installedFolders()); size > 0 {
 		fmt.Fprintf(os.Stderr, "Kept the cache (%d MB, %s); --cache removes it\n",
 			size/(1024*1024), driver.CacheDir())
 	}
@@ -119,14 +123,65 @@ func finishClean(removed int) {
 	}
 }
 
-// cleanCache removes warden's cache directory (clean --cache).
+// installedFolders are the folders of installed drivers, which are not cache:
+// the one in use, and the default one, which on Windows lies in the cache's
+// directory whether or not WARDEN_DRIVER_DIR names another.
+func installedFolders() []string {
+	var keep []string
+	h := thisFolderHost()
+	if f, err := h.folder(); err == nil && f.dir != "" {
+		keep = append(keep, f.dir)
+	}
+	if f := h.defaultFolder(); f.dir != "" {
+		keep = append(keep, f.dir)
+	}
+	return keep
+}
+
+// removeAllBut is os.RemoveAll of dir, but for the directories keep and what
+// they are in.
+func removeAllBut(dir string, keep []string) error {
+	holds := func(k string) bool {
+		rel, err := filepath.Rel(dir, k)
+		return err == nil && filepath.IsLocal(rel)
+	}
+	if !slices.ContainsFunc(keep, holds) {
+		return os.RemoveAll(dir)
+	}
+	if isOneOf(dir, keep) {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	errs := []error{err}
+	for _, e := range entries {
+		errs = append(errs, removeAllBut(filepath.Join(dir, e.Name()), keep))
+	}
+	return errors.Join(errs...)
+}
+
+// isOneOf reports whether dir is one of dirs. It compares by filepath.Rel, as
+// removeAllBut finds a kept folder: Rel cleans both paths and on Windows
+// ignores letter case, as the file system does, where comparing the strings
+// would walk into a kept folder and then not know it.
+func isOneOf(dir string, dirs []string) bool {
+	return slices.ContainsFunc(dirs, func(d string) bool {
+		rel, err := filepath.Rel(dir, d)
+		return err == nil && rel == "."
+	})
+}
+
+// cleanCache removes warden's cache directory (clean --cache), but for a folder
+// of installed drivers in it.
 func cleanCache() bool {
-	dir := driver.CacheDir()
-	size := dirSize(dir)
+	dir, keep := driver.CacheDir(), installedFolders()
+	size := dirSize(dir, keep)
 	if size == 0 {
 		return false
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	if err := removeAllBut(dir, keep); err != nil {
 		fmt.Fprintf(os.Stderr, "Removing the cache %s: %v\n", dir, err)
 		return false
 	}
@@ -134,10 +189,14 @@ func cleanCache() bool {
 	return true
 }
 
-// dirSize is the total size of the files under dir (0 if it does not exist).
-func dirSize(dir string) int64 {
+// dirSize is the total size of the files under dir (0 if it does not exist),
+// without those of the directories skip.
+func dirSize(dir string, skip []string) int64 {
 	var size int64
-	_ = filepath.Walk(dir, func(_ string, fi os.FileInfo, _ error) error {
+	_ = filepath.Walk(dir, func(path string, fi os.FileInfo, _ error) error {
+		if isOneOf(path, skip) {
+			return filepath.SkipDir
+		}
 		if fi != nil && !fi.IsDir() {
 			size += fi.Size()
 		}

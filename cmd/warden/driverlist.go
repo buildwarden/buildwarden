@@ -19,23 +19,25 @@ var flagDriverListJSON bool
 
 var driverCmd = &cobra.Command{
 	Use:   "driver",
-	Short: "Show the drivers warden can find",
+	Short: "Install drivers, and show the ones warden can find",
 }
 
 var driverListCmd = &cobra.Command{
 	Use:   "list",
 	Args:  cobra.NoArgs,
 	Short: "List the drivers warden can find, and which file runs for each",
-	Long: `List one entry per driver name warden can find: the five bundled
-drivers, and every warden-driver-<name> on PATH or beside warden. Each entry
-gives the file that would run and where it was found (PATH, beside-warden,
-linked, or path when --driver or WARDEN_DRIVER names the file), and beneath it
-every other copy in lookup order: the ones an earlier copy shadows, and the
-ones that cannot be run (skipped). * marks the driver that --driver,
-WARDEN_DRIVER or the config file names.
+	Long: `List one entry per driver name warden can find: the five it ships an old
+copy of, and every warden-driver-<name> on PATH, installed with warden driver
+install or beside warden. Each entry gives the driver's version, the file that
+would run and where it was found (PATH, installed, beside-warden, linked, or
+path when --driver or WARDEN_DRIVER names the file), and beneath it every other
+copy in lookup order: the ones an earlier copy shadows, and the ones that cannot
+be run (skipped). * marks the driver that --driver, WARDEN_DRIVER or the config
+file names. A line under the table is the folder drivers are installed in.
 
-It reads directories only and runs no driver, so with none named it cannot tell
-which one a build would use: warden driver which does.`,
+It asks each driver shown for its version. One that does not answer has "-" and
+the reason beneath it. With none named, warden driver which shows the driver a
+build would use.`,
 	RunE: runDriverList,
 }
 
@@ -61,7 +63,15 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 	} else if s, ok := namedDriver(cfg); ok {
 		sel = &s
 	}
-	env := hostLookupEnv()
+	if cfg != nil {
+		if err := checkDriverKeys(cfg); err != nil {
+			notes = append(notes, err.Error())
+		}
+	}
+	env, err := hostLookupEnv()
+	if err != nil {
+		return err
+	}
 	list, selErr := listDrivers(env, sel)
 	if selErr != nil {
 		notes = append(notes, "the selected driver cannot be used: "+selErr.Error())
@@ -73,14 +83,44 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 			notes = append(notes, "the selected driver cannot be used: "+err.Error())
 		}
 	}
+	askVersions(list)
 	if flagDriverListJSON {
 		return printDriverListJSON(cmd.OutOrStdout(), list)
 	}
 	printDriverList(cmd.OutOrStdout(), list)
-	for _, n := range notes {
+	for _, n := range append([]string{folderNote(env.installDir)}, notes...) {
 		fmt.Fprintln(cmd.OutOrStdout(), driver.EscapeOutside(n))
 	}
 	return nil
+}
+
+// askVersions gives each driver of list the version its file says, or why it
+// does not say one. A linked driver has warden's.
+func askVersions(list []listedDriver) {
+	for i := range list {
+		d := &list[i]
+		switch d.Found {
+		case "":
+		case foundLinked:
+			d.Version = version
+		default:
+			at := &foundDriver{Name: d.Name, Path: d.Path}
+			bin, err := describeDriver(at, time.After)
+			if err != nil {
+				d.Error = firstLine(err)
+				continue
+			}
+			d.Version = bin.desc.Version
+		}
+	}
+}
+
+// folderNote is the line that names the folder dir.
+func folderNote(dir string) string {
+	if dir == "" {
+		return "there is no folder to install drivers in: set " + envDriverDir
+	}
+	return "warden driver install puts drivers in " + dir
 }
 
 func printDriverListJSON(w io.Writer, list []listedDriver) error {
@@ -110,7 +150,7 @@ func foundLabel(d listedDriver) string {
 
 func printDriverList(w io.Writer, list []listedDriver) {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\t\tRUNS\tFOUND")
+	fmt.Fprintln(tw, "NAME\t\tVERSION\tRUNS\tFOUND")
 	for _, d := range list {
 		mark := ""
 		if d.Selected {
@@ -119,25 +159,37 @@ func printDriverList(w io.Writer, list []listedDriver) {
 		runs := driver.EscapeOutside(d.Path)
 		switch d.Found {
 		case foundLinked:
-			runs = "(linked into warden)"
+			runs = "(the old copy compiled into warden)"
 		case "":
 			runs = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Name, mark, runs, foundLabel(d))
+		version := driver.EscapeOutside(d.Version)
+		if version == "" {
+			version = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", d.Name, mark, version, runs, foundLabel(d))
+		if d.Error != "" {
+			fmt.Fprintf(tw, "\t\t\t  gives no version: %s\t\n",
+				driver.EscapeOutside(d.Error))
+		}
 		for _, s := range d.Shadowed {
 			if s.Found == foundLinked {
-				fmt.Fprintln(tw, "\t\t  shadows the driver linked into warden\t")
+				fmt.Fprintln(tw,
+					"\t\t\t  shadows the old copy compiled into warden\t")
 				continue
 			}
 			where := ""
-			if s.Found == foundBeside {
+			switch s.Found {
+			case foundBeside:
 				where = " (beside warden)"
+			case foundInstalled:
+				where = " (installed)"
 			}
-			fmt.Fprintf(tw, "\t\t  shadows %s%s\t\n", driver.EscapeOutside(s.Path),
+			fmt.Fprintf(tw, "\t\t\t  shadows %s%s\t\n", driver.EscapeOutside(s.Path),
 				where)
 		}
 		for _, s := range d.Skipped {
-			fmt.Fprintf(tw, "\t\t  skips %s (%s)\t\n", driver.EscapeOutside(s.Path),
+			fmt.Fprintf(tw, "\t\t\t  skips %s (%s)\t\n", driver.EscapeOutside(s.Path),
 				s.Reason)
 		}
 	}
@@ -163,7 +215,11 @@ func extCommand(args []string) (name string, rest []string, ok bool) {
 		checkDriverName(name) != nil {
 		return "", nil, false
 	}
-	fd, err := findByName(name, hostLookupEnv())
+	env, err := hostLookupEnv()
+	if err != nil {
+		return name, args[1:], true // runExt reports it
+	}
+	fd, err := findByName(name, env)
 	if err != nil && fd != nil {
 		return "", nil, false
 	}
@@ -175,7 +231,10 @@ func extCommand(args []string) (name string, rest []string, ok bool) {
 // the one WARDEN_CONFIG names, else ./warden.toml, named without being
 // parsed: no flag of warden's stands before <name>.
 func runExt(name string, rest []string) error {
-	env := hostLookupEnv()
+	env, err := hostLookupEnv()
+	if err != nil {
+		return err
+	}
 	fd, err := findByName(name, env)
 	if err != nil {
 		return err

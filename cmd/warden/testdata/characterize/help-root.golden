@@ -8,7 +8,7 @@ Available Commands:
   clean       Remove orphaned warden containers, networks, and images
   completion  Generate the autocompletion script for the specified shell
   doctor      Preflight the host for the selected driver
-  driver      Show the drivers warden can find
+  driver      Install drivers, and show the ones warden can find
   help        Help about any command
   hyperv      Hyper-V privileged helper service (Windows host)
   image       Prepare and list build-guest base images (VM drivers)

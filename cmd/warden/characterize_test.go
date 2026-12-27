@@ -49,13 +49,16 @@ var goldenDir = func() string {
 // the file under -update. The default build link is shown as $DEFAULT_LINK:
 // it is written once, in driver/buildlink (TestNoStrayLinkLiterals). The test
 // binary's directory, where a driver beside warden is looked for, is shown as
-// $WARDEN_DIR.
+// $WARDEN_DIR, and the folder drivers are installed in as $DRIVER_DIR.
 func golden(t *testing.T, name, got string) {
 	t.Helper()
 	got = strings.ReplaceAll(got, buildlink.DefaultCIDR, "$DEFAULT_LINK")
-	if env := hostLookupEnv(); env.selfDir != "" {
-		got = strings.ReplaceAll(got, env.selfDir, "$WARDEN_DIR")
+	env, err := hostLookupEnv()
+	if err != nil {
+		t.Fatal(err)
 	}
+	got = strings.ReplaceAll(got, env.selfDir, "$WARDEN_DIR")
+	got = strings.ReplaceAll(got, env.installDir, "$DRIVER_DIR")
 	got = hostNeutral(got)
 	path := filepath.Join(goldenDir, name+".golden")
 	if *update {
@@ -134,6 +137,11 @@ var helpLines = [][]string{
 	{"driver", "--help"},
 	{"driver", "list", "--help"},
 	{"driver", "which", "--help"},
+	{"driver", "install", "--help"},
+	{"driver", "uninstall", "--help"},
+	{"driver", "refresh", "--help"},
+	{"driver", "outdated", "--help"},
+	{"driver", "upgrade", "--help"},
 	{"hyperv", "--help"},
 	{"hyperv", "service", "--help"},
 	{"hyperv", "service", "install", "--help"},
@@ -291,7 +299,7 @@ func describeErr(err error, dir string) string {
 
 // placeholderPath matches a path under a placeholder directory, up to the
 // first space, quote or end of line.
-var placeholderPath = regexp.MustCompile(`\$(CTX|WARDEN_DIR)\\[^\s"'` + "`" + `]*`)
+var placeholderPath = regexp.MustCompile(`\$(CTX|WARDEN_DIR|DRIVER_DIR)\\[^\s"'` + "`" + `]*`)
 
 // driverExe matches a driver binary's Windows file name.
 var driverExe = regexp.MustCompile(`(warden-driver-[a-z0-9-]+)\.exe\b`)

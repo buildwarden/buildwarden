@@ -17,7 +17,8 @@ each build that is no longer running (including VMs kept with --keep-vms).
 Nothing that a later build would reuse is removed: prepared and downloaded
 VM images, the relay boot disk and the support images stay. --cache also
 removes warden's whole cache directory, so the next VM build downloads and
-prepares its images again.
+prepares its images again. The copies of what driver registries said go with it;
+the drivers that warden driver install installed stay.
 
 Usage:
   warden clean [flags]

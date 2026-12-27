@@ -111,7 +111,11 @@ func verifyBinaries() (map[string]*execDriver, error) {
 	if flagDriver == "" {
 		return bundledBinaries()
 	}
-	fd, err := findDriver(selection{value: flagDriver, source: sourceFlag}, hostLookupEnv())
+	env, err := hostLookupEnv()
+	if err != nil {
+		return nil, err
+	}
+	fd, err := findDriver(selection{value: flagDriver, source: sourceFlag}, env)
 	if err != nil {
 		return nil, err
 	}
