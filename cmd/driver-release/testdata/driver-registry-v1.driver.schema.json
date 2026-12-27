@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/buildwarden/buildwarden-specs/driver-registry/v1.driver.schema.json",
+  "title": "A driver registry's driver file, version 1",
+  "description": "The file drivers/<name>.json under a registry's base: every entry of one driver. driver-registry/v1.md is normative; this schema is the file's form, less what it cannot express: that name is the file's own name and every entry's, that no two entries share a version and a host, and the forms of a location that is not a URL. A member this schema does not name is allowed, and a client ignores it (REG-39).",
+  "type": "object",
+  "required": ["registry_version", "name", "entries"],
+  "properties": {
+    "registry_version": {
+      "description": "The version of the registry's file format. Always 1 in this version of the document.",
+      "type": "integer",
+      "const": 1
+    },
+    "name": {"$ref": "#/$defs/name"},
+    "entries": {
+      "description": "The driver's entries, in no order that carries meaning.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/entry"}
+    }
+  },
+  "$defs": {
+    "name": {
+      "description": "A driver's name.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{0,31}$"
+    },
+    "platform": {
+      "description": "An operating system and an architecture, <os>/<arch>.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+/[a-z0-9]+$"
+    },
+    "versions": {
+      "description": "Versions of a specification, each a positive integer.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "integer", "minimum": 1}
+    },
+    "entry": {
+      "description": "One released build of the driver for one host platform: the driver's statement and where its file is.",
+      "type": "object",
+      "required": ["name", "version", "spec_version", "host", "guests", "location"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "version": {
+          "description": "The driver's version: a semantic version with no build metadata.",
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+        },
+        "spec_version": {
+          "description": "The versions of the driver contract the driver speaks.",
+          "$ref": "#/$defs/versions"
+        },
+        "host": {
+          "description": "The host platform the file is built for.",
+          "$ref": "#/$defs/platform"
+        },
+        "guests": {
+          "description": "The guests the driver runs on that host, each a kind and a platform.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^(vm|container):[a-z0-9]+/[a-z0-9]+$"}
+        },
+        "relay": {
+          "description": "What the driver can launch of the relay's release forms.",
+          "type": "object",
+          "required": ["forms", "spec_version"],
+          "properties": {
+            "forms": {
+              "description": "The names of the release forms.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"type": "string", "minLength": 1, "maxLength": 64}
+            },
+            "spec_version": {
+              "description": "The versions of the relay release-forms specification the driver reads.",
+              "$ref": "#/$defs/versions"
+            }
+          }
+        },
+        "external": {
+          "description": "What must be on the host that a client does not install.",
+          "type": "object",
+          "properties": {
+            "executables": {
+              "description": "Program names, each of which must be found on PATH.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"}
+            },
+            "services": {
+              "description": "Windows service names, each of which must be registered.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"}
+            },
+            "instructions": {
+              "description": "An https URL that says how to get them.",
+              "type": "string",
+              "pattern": "^https://",
+              "maxLength": 2048
+            }
+          }
+        },
+        "location": {
+          "description": "Where the driver's executable is: an https URL, an absolute path, or a reference relative to the driver file, with an optional fragment sha256:<64 hex digits> that is the file's digest.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "yanked": {
+          "description": "Present when the entry is withdrawn: the reason.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    }
+  }
+}
