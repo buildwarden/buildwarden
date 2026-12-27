@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -456,10 +457,8 @@ func TestDriverCommandsHidePasswords(t *testing.T) {
 		"https:/ana:hidden@reg.invalid/x",
 		"https://ana:hidden,x@reg.invalid/x",
 		"https://ana:hidden?x@reg.invalid/x",
-		"https://ana:12/hidden@reg.invalid/x",
-		"https://hidden/x@reg.invalid/x",
 		"https://ana:hidden%40reg.invalid/x",
-		b.reg + ",https://hidden/x@reg.invalid/x",
+		b.reg + ",https://ana:hidden?x@reg.invalid/x",
 	} {
 		t.Setenv(envRegistries, list)
 		for _, c := range [][]string{{"install", "fake"}, {"refresh"}, {"outdated"},
@@ -471,6 +470,139 @@ func TestDriverCommandsHidePasswords(t *testing.T) {
 			if shown := fmt.Sprint(out, lines, err); strings.Contains(shown, "hidden") {
 				t.Errorf("%s: %v shows it: %s", list, c, shown)
 			}
+		}
+	}
+}
+
+// connecting makes every https connection of the test with dial, whatever host it
+// is to.
+func connecting(t *testing.T, dial func(host string) (net.Conn, error)) {
+	t.Helper()
+	d, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		t.Fatal("no transport")
+	}
+	was, proxy := d.DialContext, d.Proxy
+	t.Cleanup(func() { d.DialContext, d.Proxy = was, proxy })
+	d.Proxy = nil
+	d.DialContext = func(_ context.Context, _, address string) (net.Conn, error) {
+		return dial(address)
+	}
+}
+
+// A mistyped password can leave an address all the same, with an @ after its
+// host or in it. Each command then says that registry 1 cannot be read, and why,
+// and shows no part of it on stdout or stderr.
+func TestDriverCommandsHideMistypedAddresses(t *testing.T) {
+	b := newInstallBox(t)
+	b.put(b.installedFile("fake"), fakeDriver(t, "1.0.0"))
+	connecting(t, func(host string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: host,
+			Server: host, Err: "no such host", IsNotFound: true}}
+	})
+	for _, list := range []string{
+		"https://ana:12/hidden@reg.invalid/x",
+		"https://hidden/x@reg.invalid/x",
+		"https://hidden/x%40reg.invalid/x",
+		"https://ana:12/hidden%252540reg.invalid",
+		"https://hidden%2540reg.invalid/x",
+		"https://hidden%252540reg.invalid/x",
+	} {
+		t.Setenv(envRegistries, list)
+		for _, c := range [][]string{{"install", "fake@1.1.0"}, {"refresh"}, {"outdated"},
+			{"outdated", "--json"}, {"upgrade"}} {
+			out, lines, err := b.run(c...)
+			shown := fmt.Sprint(out, lines, err)
+			if err == nil || !strings.Contains(shown,
+				"drivers/fake.json of registry 1: no such host") {
+				t.Errorf("%s: %v: %s", list, c, shown)
+			}
+			for _, part := range []string{"hidden", "ana", "reg.invalid"} {
+				if strings.Contains(shown, part) {
+					t.Errorf("%s: %v shows %q: %s", list, c, part, shown)
+				}
+			}
+		}
+	}
+}
+
+// A registry on a host that serves name@version: every command works with it,
+// and each names it by its place in the list.
+func TestDriverRegistryWithAnAt(t *testing.T) {
+	const version = "/gh/acme/registry@1.2.0"
+	b := newInstallBox(t)
+	root := b.reg
+	b.reg = filepath.Join(root, filepath.FromSlash(version))
+	var asked []string
+	files := http.FileServer(http.Dir(root))
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		files.ServeHTTP(w, r)
+	}))
+	defer s.Close()
+	t.Setenv("SSL_CERT_FILE", write(t, t.TempDir(), "ca.pem", string(pem.EncodeToMemory(
+		&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}))))
+	t.Setenv("SSL_CERT_DIR", "")
+	connecting(t, func(string) (net.Conn, error) {
+		return net.Dial("tcp", s.Listener.Addr().String())
+	})
+	empty := t.TempDir()
+	file := b.installedFile("fake")
+	for _, base := range []string{ // the server's certificate is for example.com
+		"https://example.com/gh/acme/registry@1.2.0",
+		"https://example.com/gh/acme/registry%401.2.0/",
+		"https://ana:secret@example.com/gh/acme/registry@1.2.0",
+	} {
+		t.Setenv(envRegistries, empty+","+base)
+		b.fakesListed("1.0.0")
+		asked = nil
+		from := func(v string) string {
+			return "downloading fake " + v + " for " + thisPlatform + " from files/fake-" + v +
+				" of registry 2"
+		}
+		b.says([]string{"install", "fake"}, "registry: registry 2", from("1.0.0"),
+			"installed fake 1.0.0: "+file)
+		if fmt.Sprint(asked) != "["+version+"/drivers/fake.json "+version+"/files/fake-1.0.0]" {
+			t.Errorf("%s: asked for %v", base, asked)
+		}
+		b.fakesListed("1.0.0", "1.1.0")
+		b.says([]string{"refresh"}, "read fake: registry 2")
+		if out := sinceRead(b.says([]string{"outdated"})); out != "NAME  INSTALLED  NEWEST  "+
+			"REGISTRY\nfake  1.0.0      1.1.0   registry 2\n"+readLine+"\n" {
+			t.Errorf("%s: outdated:\n%s", base, out)
+		}
+		if out := b.says([]string{"outdated", "--json"}); !strings.Contains(out,
+			`"registry":"registry 2"`) {
+			t.Errorf("%s: outdated --json: %s", base, out)
+		}
+		_, lines, err := b.run("upgrade")
+		if err != nil || len(lines) != 4 || lines[0] != "registry: registry 2" ||
+			lines[1] != from("1.1.0") {
+			t.Errorf("%s: upgrade: %v\n%v", base, err, lines)
+		}
+		_, lines, err = b.run("upgrade")
+		if err != nil || lines[0] != "fake 1.1.0 is the newest that registry 2 has for this "+
+			"warden" {
+			t.Errorf("%s: upgrade again: %v\n%v", base, err, lines)
+		}
+		_, _, err = b.run("install", "nomad")
+		wantFixable(t, err, `no registry has a driver "nomad" (read: `+empty+", registry 2)",
+			"check the name, and WARDEN_REGISTRIES")
+		_, _, err = b.run("install", "fake@3.0.0")
+		wantFixable(t, err, "registry 2 has no fake 3.0.0 for "+thisPlatform+
+			"; it has 1.1.0, 1.0.0", "name one of them")
+		b.list(b.reg, "fake", b.entry(b.reg, fakeDriver(t, "1.0.0"),
+			map[string]any{"location": "../files/fake-1.0.0#sha256:" + strings.Repeat("0", 64)}))
+		_, _, err = b.run("install", "fake@1.0.0")
+		if err == nil || !strings.Contains(err.Error(), "fake 1.0.0 for "+thisPlatform+
+			": files/fake-1.0.0 of registry 2: its SHA-256 is ") {
+			t.Errorf("%s: another digest: %v", base, err)
+		}
+		if _, _, err := b.run("uninstall", "fake"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(driver.CacheDir()); err != nil { // two are one registry
+			t.Fatal(err)
 		}
 	}
 }

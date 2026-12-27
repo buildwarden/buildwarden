@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -171,6 +173,116 @@ func TestRedirects(t *testing.T) {
 			strings.Contains(err.Error(), "hidden") {
 			t.Errorf("%+v: %v", tc, err)
 		}
+	}
+}
+
+// dialing makes every connection of the test with dial.
+func dialing(t *testing.T, dial func(address string) (net.Conn, error)) {
+	t.Helper()
+	d, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		t.Fatal("no transport")
+	}
+	was, proxy := d.DialContext, d.Proxy
+	t.Cleanup(func() { d.DialContext, d.Proxy = was, proxy })
+	d.Proxy = nil
+	d.DialContext = func(_ context.Context, _, address string) (net.Conn, error) {
+		return dial(address)
+	}
+}
+
+// Go's and the system's errors of a request name the host, which can be a part
+// of a password, and repeat what the server sent. An error says what kind of
+// failure it was, and has none of that: in each, "hidden" is what may not show.
+func TestFailuresHoldNoAddress(t *testing.T) {
+	const base = "https://hidden/x@a.example"
+	_, s := serve(t, func(http.ResponseWriter, *http.Request) {})
+	fails := func(what, want string, dial func(address string) (net.Conn, error)) {
+		t.Helper()
+		dialing(t, dial)
+		reg := parseOne(t, base)
+		_, err := reg.Read(t.Context(), "qemu")
+		if err == nil || err.Error() != "drivers/qemu.json of registry 1: "+want {
+			t.Errorf("%s: %v, want %s", what, err, want)
+		}
+		err = reg.Fetch(t.Context(), Entry{Name: "qemu", Location: "../q"},
+			filepath.Join(t.TempDir(), "q"))
+		if err == nil || err.Error() != "q of registry 1: "+want {
+			t.Errorf("%s, of a driver: %v, want %s", what, err, want)
+		}
+	}
+	// failing is a connection that is not made, as net reports it.
+	failing := func(op string, err error) func(string) (net.Conn, error) {
+		return func(address string) (net.Conn, error) {
+			return nil, &net.OpError{Op: op, Net: "tcp hidden " + address, Err: err}
+		}
+	}
+	fails("no address", "no such host",
+		failing("dial", &net.DNSError{Name: "hidden", Err: "no such host", IsNotFound: true}))
+	fails("no DNS", "the lookup of its host failed",
+		failing("dial", &net.DNSError{Name: "hidden", Err: "hidden", IsTimeout: true}))
+	fails("refused", syscall.ECONNREFUSED.Error(),
+		failing("dial", os.NewSyscallError("connect", syscall.ECONNREFUSED)))
+	fails("the proxy", "cannot reach the proxy HTTPS_PROXY names: no such host",
+		failing("proxyconnect", &net.DNSError{Name: "hidden", IsNotFound: true}))
+	fails("slow", "the connection timed out", failing("dial", os.ErrDeadlineExceeded))
+	fails("an error of no kind", "the connection failed, or its answer is not valid",
+		failing("dial", errors.New("hidden")))
+	// The server's certificate is for example.com.
+	fails("another host's certificate", "the certificate is for another host",
+		func(string) (net.Conn, error) { return net.Dial("tcp", s.Listener.Addr().String()) })
+}
+
+// What a server or a proxy sends that is no answer is not repeated either.
+func TestBadAnswersAreNotRepeated(t *testing.T) {
+	var raw string
+	reg, _ := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		c, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = io.WriteString(c, raw)
+		_ = c.Close()
+	})
+	for _, tc := range []struct{ answer, want string }{
+		{"HTTP/1.1 302 Found\r\nLocation: https://a.example/\x01?sig=hidden\r\n\r\n",
+			"its answer is not valid"},
+		{"HTTP/1.1 hidden\r\n\r\n", "its answer is not valid"},
+		{"HTTP/1.1 500 hidden\r\n\r\n", "the server answered 500 Internal Server Error"},
+		{"", "ended before the whole answer"},
+		{"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{", "ended before the whole answer"},
+		{"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nhidden\r\n",
+			"its answer is not valid"},
+	} {
+		raw = tc.answer
+		_, err := reg.Read(t.Context(), "qemu")
+		if err == nil || !strings.Contains(err.Error(), tc.want) ||
+			strings.Contains(err.Error(), "hidden") {
+			t.Errorf("%q: %v, want %s", tc.answer, err, tc.want)
+		}
+	}
+}
+
+// A proxy that does not connect is named as one, by its status.
+func TestProxyAnswers(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, _, _ := http.NewResponseController(w).Hijack()
+		_, _ = io.WriteString(c, "HTTP/1.1 407 hidden\r\n\r\n")
+		_ = c.Close()
+	}))
+	defer proxy.Close()
+	d, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		t.Fatal("no transport")
+	}
+	was := d.Proxy
+	t.Cleanup(func() { d.Proxy = was })
+	d.Proxy = func(*http.Request) (*url.URL, error) { return url.Parse(proxy.URL) }
+	_, err := parseOne(t, "https://hidden/x@a.example").Read(t.Context(), "qemu")
+	if err == nil || err.Error() != "drivers/qemu.json of registry 1: the proxy HTTPS_PROXY "+
+		"names answered 407 Proxy Authentication Required" {
+		t.Errorf("%v", err)
 	}
 }
 

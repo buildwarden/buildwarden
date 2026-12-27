@@ -25,18 +25,22 @@ import (
 type Registry struct {
 	url *url.URL // nil for a directory
 	dir string
+	// hidden is what messages call a registry whose address they must not
+	// show, "registry 2" for the second of the list, and else empty.
+	hidden string
 }
 
 // ParseList reads the registries list names, in its order, separated by
 // commas. Each is an https address or an absolute directory: a relative one
 // would be another directory in each one warden is started from.
 //
-// No message shows a password, by one rule: an @ is accepted only where it
-// cannot end a mistyped password, which is after the user of an address and in
-// the path of a directory that is there. So an accepted registry can be shown,
-// without its user. A refused one is shown only when the whole list has no @,
-// and is else named by its place: a comma in a password splits it, and the
-// part before the comma has no @.
+// No message shows a password. An @ in an address that is not the one after its
+// user is right in a path (https://cdn.example/registry@1.2.0), and is also
+// where a password ends that was mistyped (a / in it ends the host). The two
+// cannot be told apart, so such an address is accepted and never shown: String
+// says how a registry is shown, and source.shown how a file of one is. What is
+// refused is shown only when the whole list has no @, and is else named by its
+// place: a comma in a password splits it, and the part before the comma has no @.
 func ParseList(list string) ([]Registry, error) {
 	var out []Registry
 	seen := map[string]bool{}
@@ -55,19 +59,38 @@ func ParseList(list string) ([]Registry, error) {
 			}
 			return nil, fmt.Errorf("%q %w", driver.EscapeOutside(part), err)
 		}
-		if seen[r.String()] {
+		if r.url != nil && hasAt(r.base()) {
+			r.hidden = fmt.Sprintf("registry %d", i+1)
+		}
+		if seen[r.base()] {
+			if r.hidden != "" {
+				return nil, fmt.Errorf("%s is given twice", r)
+			}
 			return nil, fmt.Errorf("%q is given twice", r.String())
 		}
-		seen[r.String()] = true
+		seen[r.base()] = true
 		out = append(out, r)
 	}
 	return out, nil
 }
 
-// at is an @, or one escaped as an address can write it, any number of times.
-var at = regexp.MustCompile(`@|%(25)*40`)
+var escaped = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
 
-func hasAt(s string) bool { return at.MatchString(s) }
+// hasAt reports whether s has an @, or one escaped as an address can write it,
+// however often.
+func hasAt(s string) bool {
+	for !strings.Contains(s, "@") {
+		next := escaped.ReplaceAllStringFunc(s, func(e string) string {
+			c, _ := url.PathUnescape(e) // e has the form of an escape
+			return c
+		})
+		if next == s {
+			return false
+		}
+		s = next
+	}
+	return true
+}
 
 // parse reads one registry's base. Its error says what is wrong and never
 // repeats the base or a part of it.
@@ -88,11 +111,6 @@ func parse(base string) (Registry, error) {
 		return Registry{}, errors.New("has a query or a fragment, which a registry's " +
 			"address cannot have")
 	}
-	// A "/" in a password ends the host there, and the rest is taken as a path.
-	if hasAt(u.Path) {
-		return Registry{}, errors.New("has an @ after its host, which a registry's " +
-			"address cannot have")
-	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawPath = strings.TrimRight(u.RawPath, "/")
 	return Registry{url: u}, nil
@@ -111,16 +129,26 @@ func isDirectory(path string) bool {
 		}) == nil
 }
 
-// String is the registry's base as it may be shown: without a user or a
-// password, and without a slash at its end.
+// String is the registry as every message names it: its base without a user or a
+// password, and without a slash at its end, or "registry 2" when that has an @
+// (ParseList).
 func (r Registry) String() string {
-	if r.url != nil {
-		return shown(r.url)
+	if r.hidden != "" {
+		return r.hidden
 	}
-	return driver.EscapeOutside(r.dir)
+	return driver.EscapeOutside(r.base())
 }
 
-func shown(u *url.URL) string {
+// base is the registry's base without its user, which tells it from another. It
+// is not for a message: that is String.
+func (r Registry) base() string {
+	if r.url != nil {
+		return withoutUser(r.url)
+	}
+	return r.dir
+}
+
+func withoutUser(u *url.URL) string {
 	c := *u
 	c.User = nil
 	return c.String()
@@ -129,22 +157,51 @@ func shown(u *url.URL) string {
 // place is where the file of the driver called name is (REG-2).
 func (r Registry) place(name string) source {
 	if r.url != nil {
-		return source{url: r.url.JoinPath("drivers", name+".json")}
+		u := r.url.JoinPath("drivers", name+".json")
+		return source{url: u, shown: r.shown(u, "drivers/"+name+".json")}
 	}
-	return source{path: filepath.Join(r.dir, "drivers", name+".json")}
+	return onDisk(filepath.Join(r.dir, "drivers", name+".json"))
 }
 
 // source is a file to read: an https URL, or a file of this machine.
 type source struct {
 	url  *url.URL
 	path string
+	// shown is what messages call the file.
+	shown string
 }
 
-func (s source) String() string {
-	if s.url != nil {
-		return driver.EscapeOutside(shown(s.url))
+func (s source) String() string { return s.shown }
+
+func onDisk(path string) source {
+	return source{path: path, shown: driver.EscapeOutside(path)}
+}
+
+// shown is the address u of a file that r serves or lists as messages show it,
+// without a user. Of a registry whose address is not shown it repeats no part of
+// that address: a file under the base is "files/qemu of registry 2". relative is
+// the location as the registry gives it when it is a relative one, which u was
+// made from with parts of the base, and else empty.
+func (r Registry) shown(u *url.URL, relative string) string {
+	name := withoutUser(u)
+	if r.hidden != "" && strings.EqualFold(u.Hostname(), r.url.Hostname()) {
+		// Both without . and .. in them, which one alone may have.
+		base := strings.TrimRight(r.url.JoinPath().Path, "/") + "/"
+		path := u.JoinPath().Path
+		rest, under := strings.CutPrefix(path, base)
+		switch {
+		case path+"/" == base, under && rest == "":
+			name = r.hidden
+		case under:
+			file := url.URL{Path: rest, RawQuery: u.RawQuery}
+			name = file.String() + " of " + r.hidden
+		case relative != "":
+			name = relative + " of " + r.hidden
+		default:
+			name = u.RequestURI() + " on the host of " + r.hidden
+		}
 	}
-	return driver.EscapeOutside(s.path)
+	return driver.EscapeOutside(name)
 }
 
 // Address is where the driver of e is, as r lists it: what a user is shown
@@ -184,19 +241,23 @@ func (r Registry) locate(e Entry) (source, error) {
 	place := r.place(e.Name)
 	switch {
 	case place.url != nil:
+		relative := ref
+		if u.IsAbs() {
+			relative = ""
+		}
 		u = place.url.ResolveReference(u)
 		if u.Scheme != "https" {
 			return source{}, errors.New("its location is not at an https address")
 		}
-		return source{url: u}, nil
+		return source{url: u, shown: r.shown(u, relative)}, nil
 	case u.Scheme == "https":
-		return source{url: u}, nil
+		return source{url: u, shown: r.shown(u, "")}, nil
 	}
 	rel, err := unescape(ref)
 	if err != nil {
 		return source{}, err
 	}
-	return source{path: filepath.Join(filepath.Dir(place.path), filepath.FromSlash(rel))}, nil
+	return onDisk(filepath.Join(filepath.Dir(place.path), filepath.FromSlash(rel))), nil
 }
 
 // absolutePath reports whether the reference ref is an absolute path: from
@@ -219,7 +280,7 @@ func localFile(ref string) (source, error) {
 	if onDrive(ref) && !filepath.IsAbs(path) {
 		return source{}, errors.New("its location is not an absolute path of this machine")
 	}
-	return source{path: path}, nil
+	return onDisk(path), nil
 }
 
 // unescape is the path the reference ref writes: a reference is a URI's, so a

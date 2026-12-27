@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,8 +53,30 @@ func TestCopies(t *testing.T) {
 		t.Errorf("the copy after a failed read is %+v", got)
 	}
 
+	// Nothing in the cache has the registry's address, which can hold a
+	// mistyped password, and a registry's copies are its own whatever its
+	// place in the list is.
+	at := parseOne(t, "https://hidden/x@a.example")
+	if err := c.keep(Reading{Registry: at, At: time.Now()}, "qemu", nil); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := os.ReadFile(filepath.Join(c.of(at), "qemu.json")); err != nil ||
+		strings.Contains(c.of(at)+string(text), "hidden") {
+		t.Errorf("the copy %s: %s, %v", c.of(at), text, err)
+	}
+	moved, err := ParseList("https://hidden/y@a.example,https://hidden/x@a.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Kept(moved[0], "qemu"); ok {
+		t.Error("another registry at the same place has its copy")
+	}
+	if _, ok := c.Kept(moved[1], "qemu"); !ok {
+		t.Error("the registry at another place has lost its copy")
+	}
+
 	// A copy that cannot be read is none.
-	write(t, filepath.Join(c.of(reg), "qemu.json"), `{"registry":"`)
+	write(t, filepath.Join(c.of(reg), "qemu.json"), `{"read_at":"`)
 	if _, ok := c.Kept(reg, "qemu"); ok {
 		t.Error("a broken copy was read")
 	}

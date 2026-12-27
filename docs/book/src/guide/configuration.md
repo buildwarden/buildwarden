@@ -996,9 +996,14 @@ export WARDEN_REGISTRIES=/srv/warden-registry,https://registry.example.com/drive
   ([Corporate networks](corporate-networks.md#driver-registries)).
 - A user and a password in an address, as in `https://ana:password@registry.example.com`,
   are used and never shown. Write `/ ? # @ ,` and `%` in them as `%2F %3F %23 %40 %2C`
-  and `%25`. An `@` anywhere else is refused, unless it is in the path of a directory
-  that is there. When the variable has an `@` in it, an error names a registry it
-  refuses by its place in the list and does not show it.
+  and `%25`.
+- An address with an `@` elsewhere, as in `https://cdn.example.com/registry@1.2.0`,
+  is used, and is never shown, since what comes before that `@` can be a password with
+  a `/` in it. Every line, error and `--json` output names such a registry by its place
+  in the list instead, as `registry 2`, and a file of it as
+  `drivers/qemu.json of registry 2`. A directory with an `@` in its path has to be
+  there. When the variable has an `@` in it, an error names a registry it refuses by
+  its place too.
 - A registry's file has 30 seconds to arrive and is at most 4 MiB. A driver's file
   may pause for a minute and take an hour. Nothing is retried.
 

@@ -28,16 +28,18 @@ type Reading struct {
 
 // copied is the form of a copy.
 type copied struct {
-	Registry string          `json:"registry"`
-	ReadAt   time.Time       `json:"read_at"`
-	Absent   bool            `json:"absent,omitempty"`
-	File     json.RawMessage `json:"file,omitempty"`
+	ReadAt time.Time       `json:"read_at"`
+	Absent bool            `json:"absent,omitempty"`
+	File   json.RawMessage `json:"file,omitempty"`
 }
 
-// of is the directory of the copies of r's files.
+// of is the directory of the copies of r's files. It is known by the digest of
+// r's base, and by its base nowhere in it: that can hold a mistyped password
+// (ParseList). String is no name for it, as "registry 2" is another registry
+// when the list changes.
 func (c Copies) of(r Registry) string {
-	sum := sha256.Sum256([]byte(r.String()))
-	return filepath.Join(c.Dir, hex.EncodeToString(sum[:16]))
+	sum := sha256.Sum256([]byte(r.base()))
+	return filepath.Join(c.Dir, hex.EncodeToString(sum[:]))
 }
 
 // Read reads what r says of the driver called name, from r itself, and keeps a
@@ -54,8 +56,8 @@ func (c Copies) Read(ctx context.Context, r Registry, name string) (got Reading,
 }
 
 func (c Copies) keep(got Reading, name string, data []byte) error {
-	text, err := json.Marshal(copied{Registry: got.Registry.String(), ReadAt: got.At,
-		Absent: got.File == nil, File: data})
+	text, err := json.Marshal(copied{ReadAt: got.At, Absent: got.File == nil,
+		File: data})
 	if err != nil {
 		return err
 	}
@@ -77,7 +79,7 @@ func (c Copies) Kept(r Registry, name string) (got Reading, ok bool) {
 		return Reading{}, false
 	}
 	var k copied
-	if json.Unmarshal(data, &k) != nil || k.Registry != r.String() || k.ReadAt.IsZero() {
+	if json.Unmarshal(data, &k) != nil || k.ReadAt.IsZero() {
 		return Reading{}, false
 	}
 	got = Reading{Registry: r, At: k.ReadAt}

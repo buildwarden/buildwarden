@@ -670,7 +670,9 @@ as read on 2026-12-27 09:14: warden driver refresh reads the registries again
 It covers the drivers in the install folder alone. One whose version is not a
 semantic version, such as `dev`, and one that no registry has cannot be compared
 and are named on standard error. With `--json` it prints one object:
-`{"drivers":[{"name","installed","newest","registry","read_at"}]}`.
+`{"drivers":[{"name","installed","newest","registry","read_at"}]}`. A registry whose
+address has an `@` in it is named by its place in `WARDEN_REGISTRIES`, as `registry 2`
+([Configuration](configuration.md#driver-registries)).
 
 ## warden driver upgrade
 
