@@ -61,8 +61,9 @@ its registry has a newer one than is installed. It works from warden's copy of
 what the registry said, as warden driver outdated does: run warden driver refresh
 first for what the registry has now.
 
-A driver that a build is using, or that warden clean still needs, is not
-replaced.`,
+A driver that a build of yours uses, or that warden clean still needs, is not
+replaced. The builds of other users, root's included, are not checked: in a
+folder that several users share, see first that nobody's build needs the driver.`,
 	RunE: runDriverUpgrade,
 }
 

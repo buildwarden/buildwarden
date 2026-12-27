@@ -1,6 +1,10 @@
 Remove a driver that warden driver install installed. With a version it is
 removed only if that version is the one installed.
 
+It is not removed while a build of yours uses it, or while warden clean still
+needs it. The builds of other users, root's included, are not checked: in a
+folder that several users share, see first that nobody's build needs the driver.
+
 It says what builds use for the name from then on, which can be the old copy
 warden ships. It does not remove that copy, nor a driver on PATH.
 

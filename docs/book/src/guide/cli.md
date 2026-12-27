@@ -610,13 +610,24 @@ A driver is installed for one user, in
 [a folder of theirs](configuration.md#driver-registries). `sudo warden driver
 install` is refused; `sudo warden setup` and every other `sudo warden` find the
 drivers of the user who ran `sudo`. To keep one folder for a whole machine, set
-`WARDEN_DRIVER_DIR` for `sudo` and for every user.
+`WARDEN_DRIVER_DIR` for `sudo` and for every user; what is then not checked is
+said next.
 
 `install`, `upgrade` and `uninstall` do not replace or remove a driver that a
-build is using, or that `warden clean` still needs to clean up after one: the
-error names the build. They exit 1 when anything stopped them, and 130 when you
-interrupt them. `--driver` is refused with this command and the four below:
-the driver's name is an argument.
+build of yours is using, or that `warden clean` still needs to clean up after one:
+the error names the build. **The builds of other users are not checked**, and
+warden does not say so when it runs. In a folder that several users share, `sudo
+warden driver upgrade` can replace a driver that your build is using, and your
+`uninstall` can remove one that root's build, or another user's, is using. The
+same holds in your own folder for a build you ran with `sudo`, where that gives it
+root's home, as on Linux.
+Such a build may fail, or have no driver, or another version, to clean up with.
+See first that nobody's build needs the driver. (On Windows a driver that is
+running is never replaced or removed, whoever runs it.)
+
+The three exit 1 when anything stopped them, and 130 when you interrupt them.
+`--driver` is refused with this command and the four below: the driver's name is
+an argument.
 
 ## warden driver uninstall
 
@@ -626,7 +637,8 @@ warden driver uninstall <name>[@<version>]
 
 Removes an installed driver; with a version, only if that is the one installed.
 It then says what builds use for the name: the old copy that warden ships, a file
-on `PATH`, or none. It removes neither of the first two.
+on `PATH`, or none. It removes neither of the first two. It does not check whether
+another user's build needs the driver ([above](#warden-driver-install)).
 
 ## warden driver refresh
 
@@ -669,7 +681,8 @@ warden driver upgrade [<name>...]
 Installs the newest version of each named driver, or of every installed one that
 has a newer one, as `outdated` lists them. The first that fails stops it, and
 those before it stay upgraded. Run `warden driver refresh` first for what the
-registries have now.
+registries have now. It does not check whether another user's build needs a driver
+it replaces ([above](#warden-driver-install)).
 
 ## warden driver list
 

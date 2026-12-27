@@ -33,7 +33,10 @@ that has it: the newest version for this machine, or the one given. From then on
 builds use it in place of the old copy warden ships, if there is one.
 
 A driver that is installed already is left as it is. A version given by number
-replaces it, and so does warden driver upgrade.
+replaces it, and so does warden driver upgrade; neither does while a build of
+yours uses the driver, or while warden clean still needs it. The builds of other
+users, root's included, are not checked: in a folder that several users share,
+see first that nobody's build needs the driver.
 
 The driver's file is compared with the digest its registry lists, when it lists
 one, and is then run once, to compare what it says of itself with what the
@@ -52,6 +55,10 @@ var driverUninstallCmd = &cobra.Command{
 	Short: "Remove an installed driver",
 	Long: `Remove a driver that warden driver install installed. With a version it is
 removed only if that version is the one installed.
+
+It is not removed while a build of yours uses it, or while warden clean still
+needs it. The builds of other users, root's included, are not checked: in a
+folder that several users share, see first that nobody's build needs the driver.
 
 It says what builds use for the name from then on, which can be the old copy
 warden ships. It does not remove that copy, nor a driver on PATH.`,

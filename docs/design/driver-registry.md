@@ -314,7 +314,9 @@ replaces it whole for builds whose guest is that OS; the two are not merged.
 - **Install writes one file** and does nothing else: it does not elevate,
   register a service, or fetch a driver's externals. One version of a driver is
   installed at a time, and a driver's file is not replaced or removed while a
-  build uses it or `warden clean` still needs it.
+  build of the same user uses it or `warden clean` still needs it. The builds of
+  other users are not checked: the guide and the commands' help say so for a
+  directory that several users share.
 
 **Where drivers come from and where they are kept is set by the environment
 only**: `WARDEN_REGISTRIES`, the registries in order, and `WARDEN_DRIVER_DIR`, the
@@ -337,7 +339,7 @@ Commands:
 
 | Command | Does |
 |---|---|
-| `warden driver list` | Installed drivers, where each was found, what shadows what with their versions |
+| `warden driver list` | Installed drivers, where each was found, what shadows what, and their versions |
 | `warden driver which [--guest <spec>]` | The selection a build would make, and why |
 | `warden driver install <name>[@<version>]...` | Fetch into the managed directory |
 | `warden driver uninstall <name>[@<version>]` | Remove from it, and say what the name then runs |

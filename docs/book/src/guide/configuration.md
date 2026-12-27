@@ -1014,6 +1014,11 @@ user's builds run. That means root then runs a program that user can replace. If
 that is not acceptable on a machine, install no driver there: put its file, owned
 by root, beside a `warden` owned by root.
 
+`WARDEN_DRIVER_DIR` can name one folder for several users. warden does not
+replace or remove a driver that your own build needs, but it does not check the
+builds of other users, in either direction
+([`warden driver install`](cli.md#warden-driver-install)).
+
 No config file can say where drivers come from or where they are kept. A
 `[drivers] registries` or `dir` key stops every command that picks a driver by the
 file, with an error that names the variable to use, because a repository's

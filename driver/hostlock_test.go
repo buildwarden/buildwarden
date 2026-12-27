@@ -67,8 +67,6 @@ func TestTryHostLock(t *testing.T) {
 	u()
 }
 
-// TestLockDir checks that locks live in LockDir, where drivers keep state
-// tied to a lock (the Firecracker slots' pid files).
 // LockFile and TryLockFile are the same lock on a file by its path, which stays.
 func TestLockFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".lock")
@@ -93,6 +91,8 @@ func TestLockFile(t *testing.T) {
 	}
 }
 
+// TestLockDir checks that locks live in LockDir, where drivers keep state
+// tied to a lock (the Firecracker slots' pid files).
 func TestLockDir(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())

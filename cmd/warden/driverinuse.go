@@ -15,6 +15,11 @@ import (
 // kept and that warden clean cleans up after with this file. On Windows it
 // refuses for any program that runs the file. what is the driver as a message
 // names it, with its version when that is known.
+//
+// It sees the builds of the user who runs warden alone: the records are in each
+// user's own cache, and another's cannot be read reliably. The guide and the
+// commands' help say so for a folder that several users share, and no command
+// prints it.
 func checkUnused(name, path, what string) error {
 	locks, err := buildLocks(name)
 	if err != nil {
