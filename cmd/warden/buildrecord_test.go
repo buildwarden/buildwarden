@@ -117,8 +117,8 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 	useHostFor(t, "qemu") // the lock is what is tested, with or without qemu here
 	args := parseBuildLine(t, "build", "--driver", "qemu", "--tmpdir", tmp,
-		"--output", out, dir)
-	if _, err := prepare(args, driver.ModeBuild); err == nil {
+		"--output", out, "--script", "build.sh", dir)
+	if _, err := prepare(buildCmd, args, driver.ModeBuild); err == nil {
 		t.Fatal("prepare went on without the build's lock")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
@@ -132,8 +132,8 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	// directory the script was staged in, until the build ends.
 	inLocks(t)
 	args = parseBuildLine(t, "build", "--driver", "qemu", "--tmpdir", tmp,
-		"--output", out, dir)
-	p, err := prepare(args, driver.ModeBuild)
+		"--output", out, "--script", "build.sh", dir)
+	p, err := prepare(buildCmd, args, driver.ModeBuild)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ func TestRelayImageNotCheckedUnderAVMDriver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+	_, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
 	if err != nil && strings.Contains(err.Error(), "relay_image") {
 		t.Errorf("a VM driver's build checked the relay image: %v", err)
 	}

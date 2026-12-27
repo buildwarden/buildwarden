@@ -15,22 +15,21 @@ type BuildRequest struct {
 	Script string
 	// ContextDir is the absolute path to the build context on the host.
 	ContextDir string
-	// Image identifies the base environment (OCI ref, IPSW URL, disk path).
+	// Image is the image a VM guest boots, as the user named it (a disk path,
+	// or for vz a URL); empty is the driver's own.
 	Image string
 	// GuestOS selects the guest operating system family for VM drivers
 	// ("linux" (default) or "windows"). Ignored by the container driver.
 	GuestOS string
-	// Containerfile is the path to the original Dockerfile/Containerfile.
-	// warden empties it for a driver whose guest cannot run one (vz).
+	// Containerfile is the path of the Containerfile a container guest's build
+	// was given, empty for a build given a script.
 	Containerfile string
 	// BuildScript is the absolute path of the build script warden staged
 	// (driver.StageBuildScript), which the collector serves. A driver reads
 	// it to describe the environment and never stages one of its own.
 	BuildScript string
-	// BaseImage is the FROM image of Containerfile, as written there, also
-	// when the build script is the user's (--script); empty when there is no
-	// Containerfile, it cannot be parsed, or its FROM is scratch. The driver
-	// resolves it to what it boots or runs.
+	// BaseImage is the image a container guest's build runs in: the one named
+	// with the script, or the Containerfile's FROM. Empty for a VM guest.
 	BaseImage string
 	// OutputDir is the final output directory for the build.
 	OutputDir string

@@ -122,7 +122,8 @@ func newE2E(t *testing.T) *e2e {
 		"HOME="+filepath.Join(root, "home"),
 		"USERPROFILE="+filepath.Join(root, "home"),
 		"XDG_CACHE_HOME="+filepath.Join(root, "cache"),
-		"LOCALAPPDATA="+filepath.Join(root, "cache"))
+		"LOCALAPPDATA="+filepath.Join(root, "cache"),
+		"WARDEN_DOCKERFILE="+filepath.Join(e.ctx, "Dockerfile"))
 	e.script("output started")
 	return e
 }
@@ -132,7 +133,7 @@ func newE2E(t *testing.T) *e2e {
 func (e *e2e) script(directives ...string) {
 	e.t.Helper()
 	var b strings.Builder
-	b.WriteString("FROM scratch\n")
+	b.WriteString("FROM alpine:3.21\n")
 	for _, d := range directives {
 		b.WriteString("RUN # stub: " + d + "\n")
 	}

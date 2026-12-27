@@ -28,6 +28,8 @@ import (
 //	WARDEN_TEST_RUN       ok, failed, noise, early, no-stop, probe-hang
 //	WARDEN_TEST_REAP      ok, fail, hang
 //	WARDEN_TEST_LOG       a file each request is appended to, as one line
+//	WARDEN_TEST_ENVIRONMENT  a file each command appends the image variables
+//	                      it was given to, as one line
 //
 // Copied under another name (putTestDriver), it describes itself by that
 // name, and three more apply:
@@ -168,8 +170,7 @@ func testDescription(variant string) map[string]any {
 	case "contract-9":
 		versions = []int{9}
 	}
-	caps := map[string]any{"shell": true, "keep": "none", "exited": true,
-		"containerfile": "translate"}
+	caps := map[string]any{"shell": true, "keep": "none", "exited": true}
 	d := map[string]any{"spec_version": versions, "name": name, "version": "0.1.0",
 		"vendor": "test", "bug_url": "https://example.com/tst/bugs",
 		"host":     runtime.GOOS + "/" + runtime.GOARCH,
@@ -196,11 +197,7 @@ func describeAs(d map[string]any, name string) {
 		d["guests"] = strings.Split(g, ",")
 	}
 	if path := os.Getenv("WARDEN_TEST_DESCRIBED"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err == nil {
-			_, _ = fmt.Fprintln(f, name)
-			_ = f.Close()
-		}
+		appendLine(path, name)
 	}
 }
 
@@ -220,6 +217,10 @@ func putTestDriver(t *testing.T, dir, name, guests string) string {
 func testDriver(args []string) int {
 	if len(args) == 0 {
 		return 2
+	}
+	if path := os.Getenv("WARDEN_TEST_ENVIRONMENT"); path != "" {
+		appendLine(path, fmt.Sprintf("%s WARDEN_IMAGE=%q WARDEN_RELAY_IMAGE=%q", args[0],
+			os.Getenv("WARDEN_IMAGE"), os.Getenv("WARDEN_RELAY_IMAGE")))
 	}
 	switch args[0] {
 	case "describe":
@@ -254,11 +255,16 @@ func testDriver(args []string) int {
 
 func logRequest(command string, data []byte) {
 	if path := os.Getenv("WARDEN_TEST_LOG"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err == nil {
-			_, _ = fmt.Fprintf(f, "%s %s\n", command, strings.TrimSpace(string(data)))
-			_ = f.Close()
-		}
+		appendLine(path, command+" "+strings.TrimSpace(string(data)))
+	}
+}
+
+// appendLine adds line to the file at path, which a test reads.
+func appendLine(path, line string) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, _ = fmt.Fprintln(f, line)
+		_ = f.Close()
 	}
 }
 

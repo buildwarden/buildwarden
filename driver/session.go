@@ -966,42 +966,34 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-// StageBuildScript resolves the script a VM guest runs and writes it to
-// workDir, returning its path (served by the collector at /build-script).
-// Precedence, the same for every VM driver: --script; then, for Linux guests,
-// the Containerfile translated to a script; then build.sh / build.ps1 in the
-// context; then a no-op so the pipeline still runs end to end.
+// StageBuildScript writes the script the build's guest runs to workDir and
+// returns its path (served by the collector at /build-script): the request's
+// Script as given, or its Containerfile translated. A request with neither is
+// an error: a build runs what its user named, so nothing is looked for in the
+// context and no empty script stands in.
 func StageBuildScript(req *BuildRequest, workDir string) (string, error) {
-	windows := strings.EqualFold(req.GuestOS, "windows")
-	name, noop := "build.sh", "#!/bin/sh\ntrue\n"
-	if windows {
-		name, noop = "build.ps1", "exit 0\r\n"
+	name := "build.sh"
+	if strings.EqualFold(req.GuestOS, "windows") {
+		name = "build.ps1"
 	}
 	dst := filepath.Join(workDir, name)
-
-	if req.Script != "" {
+	switch {
+	case req.Script != "":
 		return dst, CopyFile(req.Script, dst)
+	case !translates(req):
+		return "", errors.New("the build has neither a script nor a Containerfile")
 	}
-	if translates(req) {
-		res, err := script.Translate(req.Containerfile, req.ContextDir)
-		if err != nil {
-			return "", fmt.Errorf("translating %s: %w", req.Containerfile, err)
-		}
-		return dst, os.WriteFile(dst, []byte(res.Script), 0o755)
+	res, err := script.Translate(req.Containerfile, req.ContextDir)
+	if err != nil {
+		return "", fmt.Errorf("translating %s: %w", req.Containerfile, err)
 	}
-	if req.ContextDir != "" {
-		if cand := filepath.Join(req.ContextDir, name); fileExists(cand) {
-			return dst, CopyFile(cand, dst)
-		}
-	}
-	return dst, os.WriteFile(dst, []byte(noop), 0o755)
+	return dst, os.WriteFile(dst, []byte(res.Script), 0o755)
 }
 
 // translates reports whether StageBuildScript builds the script by
 // translating the request's Containerfile, the one way it alters an input.
 func translates(req *BuildRequest) bool {
-	return req.Script == "" && !strings.EqualFold(req.GuestOS, "windows") &&
-		req.Containerfile != ""
+	return req.Script == "" && req.Containerfile != ""
 }
 
 // RecordInputs keeps an altered input next to what it became (ORCH-02): when
@@ -1024,9 +1016,4 @@ func RecordInputs(outputDir string, req *BuildRequest, script string) error {
 		return err
 	}
 	return CopyFile(script, filepath.Join(dir, "build.sh"))
-}
-
-func fileExists(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && !info.IsDir()
 }

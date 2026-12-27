@@ -56,7 +56,7 @@ func describe() map[string]any {
 		"external": external(),
 		"commands": commands,
 		"capabilities": map[string]any{"shell": true, "keep": "stopped",
-			"exited": true, "containerfile": "translate",
+			"exited":   true,
 			"image_os": []string{"linux"}, "default_image_os": "linux",
 			"relay_shapes": relayShapes()},
 		"flags": []map[string]any{

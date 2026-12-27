@@ -13,7 +13,7 @@ const (
 	formerMsg = " is no longer read: warden reads one config file, " +
 		"./warden.toml or the one --config or WARDEN_CONFIG names"
 	formerFix = "move its settings into the warden.toml you build with, or " +
-		"into the environment (WARDEN_DRIVER, WARDEN_CTR_CLI, WARDEN_IMAGE, " +
+		"into the environment (WARDEN_DRIVER, WARDEN_CTR_CLI, WARDEN_RELAY_IMAGE, " +
 		"WARDEN_UPSTREAM_CA_CERTS), and delete it; or name it as the config " +
 		"file with --config or WARDEN_CONFIG (it is then the only one read: " +
 		"./warden.toml is not)"

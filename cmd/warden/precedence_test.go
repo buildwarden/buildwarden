@@ -30,7 +30,7 @@ type precedenceLevel struct {
 // that inConfigFiles does not reset, and the variables it reads.
 func resetPrecedenceFlags(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"WARDEN_IMAGE", "WARDEN_CTR_CLI", "WARDEN_VERBOSE",
+	for _, name := range []string{envRelayImage, "WARDEN_CTR_CLI", "WARDEN_VERBOSE",
 		"NO_COLOR"} {
 		t.Setenv(name, "")
 	}
@@ -65,7 +65,8 @@ func setArg(v string) func(*testing.T) {
 }
 
 // driverSetting is a driver's setting as the kit resolves it for command
-// from the config file warden read, precedenceArgs and the environment.
+// from the config file warden read, precedenceArgs and the environment warden
+// gives a driver.
 func driverSetting(drv, command, name string) func(*testing.T, *Config) string {
 	return func(t *testing.T, c *Config) string {
 		settings := container.Settings
@@ -73,7 +74,7 @@ func driverSetting(drv, command, name string) func(*testing.T, *Config) string {
 			settings = l.Settings
 		}
 		set, err := drivercmd.Resolve(drv, settings, command,
-			precedenceArgs, absConfigFile(c), os.Environ())
+			precedenceArgs, absConfigFile(c), driverEnviron())
 		if err != nil {
 			t.Fatalf("resolving: %v", err)
 		}
@@ -170,7 +171,7 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 			[]precedenceLevel{
 				{name: "file", file: "[runtime]\nrelay_image = \"file/relay:1\"\n",
 					want: "file/relay:1"},
-				{name: "WARDEN_IMAGE", set: setEnv("WARDEN_IMAGE", "env/relay:2"),
+				{name: envRelayImage, set: setEnv(envRelayImage, "env/relay:2"),
 					want: "env/relay:2"},
 			}},
 		{"[relay] system_ca_bundle", "true",

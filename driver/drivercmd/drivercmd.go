@@ -133,10 +133,12 @@ type Describe struct {
 
 // Capabilities are describe's capabilities (v1.md, describe).
 type Capabilities struct {
-	Shell          bool     `json:"shell"`
-	Keep           string   `json:"keep"`
-	Exited         bool     `json:"exited"`
-	Containerfile  string   `json:"containerfile"`
+	Shell  bool   `json:"shell"`
+	Keep   string `json:"keep"`
+	Exited bool   `json:"exited"`
+	// Containerfile is no longer in the contract and is read by no
+	// orchestrator (DRV-20). It is printed for a driver that still sets it.
+	Containerfile  string   `json:"containerfile,omitempty"`
 	ImageOS        []string `json:"image_os,omitempty"`
 	DefaultImageOS string   `json:"default_image_os,omitempty"`
 	ReservedRanges []string `json:"reserved_ranges,omitempty"`

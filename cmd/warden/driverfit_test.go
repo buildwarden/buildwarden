@@ -543,7 +543,7 @@ func TestSelectionOverInstalledDrivers(t *testing.T) {
 	// A build describes them once each as well: its scan's selection is used.
 	stderr := captureLog(t)
 	_, err = runWarden(t, "build", "--guest", "linux", "--verbose", t.TempDir())
-	if err == nil || !strings.HasPrefix(err.Error(), "nothing to build in ") {
+	if err == nil || !strings.HasPrefix(err.Error(), "nothing names what to build in ") {
 		t.Fatalf("a build: %v, want it past the selection", err)
 	}
 	if got := described(); !slices.Equal(got, []string{"one", "two"}) {

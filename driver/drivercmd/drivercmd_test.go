@@ -302,7 +302,7 @@ func TestDescribeMatchesSchema(t *testing.T) {
 	sch := contractSchema(t, "describe")
 	minimal := &Driver{Describe: Describe{Name: "min", Version: "0",
 		Guests:       []string{"vm:linux/arm64"},
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore"}},
+		Capabilities: Capabilities{Keep: "none"}},
 		Run: func(context.Context, *driver.Start, driver.Host) ([]string,
 			error) {
 			return nil, nil
@@ -322,6 +322,11 @@ func TestDescribeMatchesSchema(t *testing.T) {
 			}
 			if strings.Count(out1.String(), "\n") != 1 {
 				t.Errorf("describe prints %q, want one line", out1.String())
+			}
+			// Only a driver that still sets the capability prints it.
+			if got := strings.Contains(out1.String(), `"containerfile"`); got !=
+				(d.Describe.Capabilities.Containerfile != "") {
+				t.Errorf("describe prints containerfile: %v: %s", got, out1.String())
 			}
 			v, err := jsonschema.UnmarshalJSON(&out1)
 			if err != nil {

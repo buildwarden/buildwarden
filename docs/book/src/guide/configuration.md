@@ -18,7 +18,7 @@ No other file is read and nothing is merged. A source that a higher one
 replaces is not looked at: with `--config` given, neither the variable's file
 nor `./warden.toml` is opened.
 
-- The default is the working directory's `warden.toml`, whatever `[path]` is:
+- The default is the working directory's `warden.toml`, whatever `[directory]` is:
   `warden build /src/repo`, run from elsewhere, does not read
   `/src/repo/warden.toml`.
 - A file named with `--config` or `WARDEN_CONFIG` that does not exist, is a
@@ -36,8 +36,8 @@ nor `./warden.toml` is opened.
 - A relative `--config` or `WARDEN_CONFIG` is relative to the working
   directory, like any path argument, so a relative `WARDEN_CONFIG` names a
   different file in each directory. A `WARDEN_CONFIG` set once for a machine
-  should be absolute. A relative path inside the file (a CA path, `tmpdir`,
-  `output_dir`) is relative to the working directory too.
+  should be absolute. A relative path inside the file (`script`, `dockerfile`,
+  a CA path, `tmpdir`, `output_dir`) is relative to the working directory too.
 - A file that is not valid TOML is an error for every command that reads it.
 
 Every command that reads configuration says which file it read, without
@@ -64,7 +64,8 @@ whatever its name; the `config:` line gives its path.
 ### Building a repository you do not control
 
 With no file named, `cd repo && warden build` reads the repository's
-`warden.toml`, and that file decides how the repository is measured: the
+`warden.toml`, and that file decides what is built and how it is measured: the
+script or the Containerfile and the image, the
 driver, the guest and the list warden picks a driver from, the container
 runtime among finch, podman and docker, the relay image, the relay's extra
 trust roots, the private addresses the build may reach through a relay VM, how
@@ -77,8 +78,14 @@ control:
 
 - name the file: `--config /etc/warden/ci.toml`, or an absolute
   `WARDEN_CONFIG` in the machine's environment. An empty file gives the
-  defaults. `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_CTR_CLI`, `WARDEN_IMAGE` and
-  `WARDEN_UPSTREAM_CA_CERTS` pin those settings whatever file is read;
+  defaults. `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_CTR_CLI`,
+  `WARDEN_RELAY_IMAGE` and `WARDEN_UPSTREAM_CA_CERTS` pin those settings
+  whatever file is read;
+- name what to build as well: in the file you name, or with `--dockerfile`, or
+  `--script` and `--image`, either of which replaces the repository's
+  `[build]` input whole. A repository's file can name any script or
+  Containerfile that you can read, inside the repository or not, and the build
+  receives it;
 - under `sudo`, pass `--config`: `sudo` resets the environment by default, so
   a `WARDEN_CONFIG` you set is dropped and the repository's `./warden.toml`
   is read. `sudo --preserve-env=WARDEN_CONFIG`, or a sudoers `env_keep`,
@@ -112,7 +119,7 @@ settings without a word:
 
 ```
 [warden] ERROR: /home/you/.config/warden/config.toml is no longer read: warden reads one config file, ./warden.toml or the one --config or WARDEN_CONFIG names
-  To fix: move its settings into the warden.toml you build with, or into the environment (WARDEN_DRIVER, WARDEN_CTR_CLI, WARDEN_IMAGE, WARDEN_UPSTREAM_CA_CERTS), and delete it; or name it as the config file with --config or WARDEN_CONFIG (it is then the only one read: ./warden.toml is not)
+  To fix: move its settings into the warden.toml you build with, or into the environment (WARDEN_DRIVER, WARDEN_CTR_CLI, WARDEN_RELAY_IMAGE, WARDEN_UPSTREAM_CA_CERTS), and delete it; or name it as the config file with --config or WARDEN_CONFIG (it is then the only one read: ./warden.toml is not)
 ```
 
 The file is not opened. Naming it with `--config` or `WARDEN_CONFIG` keeps
@@ -143,7 +150,13 @@ prefer = ["vz", "hyperv", "firecracker", "qemu", "container"]  # the default
 prefer = ["hyperv", "qemu"]  # replaces the list above for them (default: unset)
 
 [build]
-dockerfile = ""            # Override Dockerfile discovery
+# What to build (see The build input): dockerfile, or script and image. Each is
+# unset here; the values are examples. No build has an input by default.
+# script = "build.sh"      # The script a build runs
+# image = "alpine:3.21"    # What the script runs in: an image reference for a
+                           #   container, which needs one; a disk image file for a VM
+                           #   (unset: the driver's own)
+# dockerfile = "Dockerfile" # Or a Containerfile, for container guests only
 context = ""               # Override context directory
 output_dir = "warden-output"  # Where build results are written
 compress = true            # Compress ledger and payloads with zstd
@@ -159,6 +172,13 @@ teardown_timeout = "60s"   # How long a driver binary is given to tear a build
                            #   a Go duration from "1s" to "1h". A value that
                            #   does not parse or is out of range is refused as
                            #   the file loads. No flag, no variable
+
+# The input of builds in guests of one system, or with one driver: the same three
+# keys, used in place of [build]'s and never mixed with them.
+# [build.guest.windows]
+# script = "build.ps1"
+# [build.driver.container]
+# dockerfile = "Dockerfile"
 
 [relay]
 upstream_ca_certs = []     # Files or directories of PEM certificates the relay
@@ -239,6 +259,87 @@ windows_image_update = "auto" # "auto" picks up new media at refresh; "reuse" ke
 image_refresh_after = "7d" # overrides [driver] image_refresh_after for hyperv only
 ```
 
+## The build input
+
+What a build builds is named, never found. It is a Containerfile
+(`dockerfile`), or a script (`script`) with the image it runs in (`image`). A
+Containerfile builds in a container guest only. A script runs in either kind of
+guest: a container needs an image with it, an image reference such as
+`alpine:3.21`; a VM driver boots its own when there is none, or the disk image
+file you name (vz: or a URL).
+
+The three can be set at five levels, from the highest:
+
+| Level | Where |
+|---|---|
+| command line | `--dockerfile`, `--script`, `--image` |
+| environment | `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE` |
+| driver | `[build.driver.<name>]`, for the driver that runs the build |
+| guest system | `[build.guest.<os>]`: `linux`, `windows`, `darwin`, ... |
+| every build | `[build]` |
+
+The highest level that sets any of the three is the input, used exclusively.
+Nothing of a lower level is added to it, and a lower level is not checked: with
+`--script` given, an `image` in the file is not used. An empty variable or key is
+not set; an empty flag is an error.
+
+```toml
+[build]
+script = "build.sh"            # Linux and macOS guests
+
+[build.guest.windows]
+script = "build.ps1"
+
+[build.driver.container]       # warden build --guest container:linux
+dockerfile = "Dockerfile"
+```
+
+A relative path is taken from the directory `warden` runs in, wherever it is
+set, and not from `warden build`'s `[directory]`. `[build.driver.<name>]` takes
+the driver's name also when `--driver` gives its path.
+
+Each build says which input it uses, where it was set, and which lower levels
+are set and not used:
+
+```
+[warden] input: script build.ps1 ([build.guest.windows]; not used: [build])
+```
+
+These stop a build before its output directory is made, each naming the flag,
+the variable or the table that is wrong:
+
+- no level sets anything;
+- one level sets both `dockerfile` and `script`, or both `dockerfile` and
+  `image` (a Containerfile's image is its `FROM`), or `image` alone;
+- a Containerfile, and the guest is a VM;
+- in a container, a script with no image or with `scratch`, a Containerfile that
+  names none or `FROM scratch`, or an image that is not shaped like a reference (it starts with
+  `-`, or holds a space or a character that does not print);
+- a file that does not exist or is a directory.
+
+### Moving to a named input
+
+Earlier releases looked for the input. What changed:
+
+| Before | Now |
+|---|---|
+| A `Dockerfile`, `Containerfile`, `build.sh` or `build.ps1` found in the directory | An error, `nothing names what to build`: name it with a flag, a variable or `[build]` |
+| `warden build <file>` | An error: give the directory, and name the file with `--dockerfile` or `--script` |
+| A Containerfile in a VM guest, its `FROM` a name such as `ubuntu:24.04` or a path of the host | An error: build it with `--guest container:linux`, or prepare the image with `warden image prepare` and name the file it prints with `--image`, beside a `--script` |
+| `WARDEN_IMAGE` as the container driver's relay image | `WARDEN_RELAY_IMAGE`; `WARDEN_IMAGE` is now the build's image |
+
+If `WARDEN_IMAGE` is still set to a relay image somewhere, a build shows it:
+
+- with the input in `warden.toml`, the build stops: `WARDEN_IMAGE names an
+  image, and WARDEN_SCRIPT names no script to run in it`, and the fix names
+  `WARDEN_RELAY_IMAGE`;
+- with the input on the command line, the build runs, the `input:` line says
+  `not used: WARDEN_IMAGE`, and the driver's own line shows the relay it runs;
+- with `WARDEN_SCRIPT` set as well, the script runs in that image, and the
+  `input:` line names it.
+
+`warden doctor` reads no build input and does not notice it.
+
 ## Driver settings
 
 warden reads its own keys: `[runtime] driver` and `guest`, `[drivers]`, `[build]`, `[relay]`, `[vm]
@@ -263,7 +364,7 @@ can hold the settings of several drivers.
   "30d"`, hyperv uses 30 days and qemu 3.
 
 For one setting the order is: the driver's flag, then its environment
-variable (`WARDEN_CTR_CLI`, `WARDEN_IMAGE`), then `[driver.<name>]`, then
+variable (`WARDEN_CTR_CLI`, `WARDEN_RELAY_IMAGE`), then `[driver.<name>]`, then
 `[driver]` for a common key, then the driver's default. A value found at
 one place that the driver cannot use is an error naming that place; the
 next place is not tried.
@@ -682,7 +783,8 @@ flag, variable, file, default.
 | `WARDEN_DRIVER` | `runtime.driver` | The driver to run, by name or path (see [Driver Selection](#driver-selection)) |
 | `WARDEN_GUEST` | `runtime.guest` | The guest to build in, as `--guest` takes it |
 | `WARDEN_DRIVER_PREFER` | `drivers.prefer` and `drivers.guest.<os>.prefer` | The preference list for every guest: names separated by commas |
-| `WARDEN_IMAGE` | `driver.container.relay_image` | Relay image override (container driver) |
+| `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE` | the whole input of `[build]`, `[build.guest.<os>]` and `[build.driver.<name>]` | What to build: a Containerfile, or a script and its image (see [The build input](#the-build-input)) |
+| `WARDEN_RELAY_IMAGE` | `driver.container.relay_image` | Relay image override (container driver) |
 | `WARDEN_CTR_CLI` | `driver.container.cli` | Container runtime: finch, podman or docker (see [The container runtime](#the-container-runtime)) |
 | `WARDEN_CONFIG` | the config file | The config file to read when `--config` is not given (see [The config file](#the-config-file)); set it absolute |
 | `WARDEN_UPSTREAM_CA_CERTS` | `relay.upstream_ca_certs` | Replaces `relay.upstream_ca_certs`; paths separated by `:` (`;` on Windows) |
@@ -707,8 +809,9 @@ takes is refused as an unknown flag for that driver.
 | `--capture` | build/shell | Payload capture mode |
 | `--no-compress` | build/shell | Disable compression |
 | `--timeout` | build/shell | Maximum build duration (all drivers) |
-| `--image` | build/shell | Base disk image for the build VM (VM drivers) |
-| `--script` | build/shell | Build script (VM drivers) |
+| `--dockerfile` | build/shell | Containerfile to build, in a container guest (see [The build input](#the-build-input)) |
+| `--script` | build/shell | Build script |
+| `--image` | build/shell | What the script runs in: an image reference for a container, a disk image for a VM |
 | `--guest` | build/shell/driver which | Guest to build in: `[vm:\|container:]<os>[/<arch>]` (default: this machine's own system as a VM, or a named driver's first guest) |
 | `--cpus` | build/shell | Build VM vCPUs (VM drivers) |
 | `--memory` | build/shell | Build VM memory in MiB (VM drivers) |
@@ -976,7 +1079,8 @@ guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/doc
 For release builds (`warden --version` shows a version tag), the relay is pulled as a pre-built container image. For development builds (`version = "dev"`), it's compiled from source.
 
 Override with `[driver.container] relay_image` (or its old name `[runtime]
-relay_image`), or `WARDEN_IMAGE`, which replaces it:
+relay_image`), or `WARDEN_RELAY_IMAGE`, which replaces it (the bundled driver's
+own errors still call the variable `WARDEN_IMAGE`, its earlier name):
 - `"dev"` — force build from source (requires Go toolchain, and a `warden`
   run from its source tree: `dist/warden` after `make build`)
 - `"ghcr.io/buildwarden/relay:v0.1.0"` — pin a specific version

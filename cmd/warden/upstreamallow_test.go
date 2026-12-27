@@ -85,8 +85,6 @@ func wantUpstreamAllowError(t *testing.T, err error, file, entry, reason string)
 // container driver ignores it, as it does the rest of [vm].
 func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 	proj := inConfigFiles(t, upstreamAllowFile(`"10.20.0.80", "192.168.7.0/24"`))
-	write(t, proj, "Dockerfile", "FROM alpine")
-	write(t, proj, "build.ps1", "exit 0") // hyperv's guest is Windows
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +95,7 @@ func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 		"firecracker": true, "container": false, "": false} {
 		cfg.Runtime.Driver = d
 		stderr := captureLog(t)
-		req, err := newRequest(cfg, linkedSel(cfg), []string{proj})
+		req, err := newRequest(cfg, linkedSel(cfg), scriptIn(proj))
 		if err != nil {
 			t.Fatalf("%q: %v", d, err)
 		}
@@ -117,7 +115,6 @@ func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 func TestUpstreamAllowInsideTheLink(t *testing.T) {
 	defer func() { flagBuildLink = "" }()
 	proj := inConfigFiles(t, upstreamAllowFile(`"10.9.0.1"`))
-	write(t, proj, "Dockerfile", "FROM alpine")
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +122,7 @@ func TestUpstreamAllowInsideTheLink(t *testing.T) {
 	cfg.Runtime.Driver = "qemu"
 	flagBuildLink = "10.9.0.0/30"
 	stderr := captureLog(t)
-	_, err = newRequest(cfg, linkedSel(cfg), []string{proj})
+	_, err = newRequest(cfg, linkedSel(cfg), scriptIn(proj))
 	const reason = "is inside the build link 10.9.0.0/30"
 	wantUpstreamAllowError(t, err, "warden.toml", "10.9.0.1", reason)
 	if stderr.Len() != 0 {

@@ -54,7 +54,7 @@ body:
       description: Minimal steps to trigger the issue.
       placeholder: |
         1. Created a Dockerfile with `FROM python:3.12-slim` and `RUN pip install requests`
-        2. Ran `warden build`
+        2. Ran `warden build --guest container:linux --dockerfile Dockerfile`
         3. Got error: ...
     validations:
       required: true

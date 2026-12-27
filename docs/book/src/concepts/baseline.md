@@ -69,7 +69,8 @@ same CA always produces the same file.
 
 Support for a tool is added to the baseline in `warden-io`
 (`cmd/warden-io/baseline.go`), so it ships with the executor and reaches every
-driver. Anything specific to one build belongs in that build's Containerfile.
+driver. Anything specific to one build belongs in that build's Containerfile or
+script.
 There is no plugin mechanism for setup scripts: the build environment runs no
 setup code that `warden-io` did not ship with (BOOT-05 in
 `docs/development/bootstrap.md`).

@@ -1,45 +1,21 @@
-== Dockerfile
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-  staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-== Containerfile
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-  staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-== build.sh
-  staged/build.sh:
-    echo sh
-== Dockerfile and build.sh
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-  staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-== --script and Dockerfile
+== a Containerfile
+  error: Dockerfile (--dockerfile) is a Containerfile, which builds only in a container, and this build runs in vm:linux/$ARCH (the driver's first)
+  fix:   use --guest container:linux and drop --driver, or name a script with --script or in [build.driver.firecracker] of warden.toml
+== a Containerfile by another name
+  error: prod.df (--dockerfile) is a Containerfile, which builds only in a container, and this build runs in vm:linux/$ARCH (the driver's first)
+  fix:   use --guest container:linux and drop --driver, or name a script with --script or in [build.driver.firecracker] of warden.toml
+== a script
   staged/build.sh:
     echo own
-== windows build.ps1
+== a script and an image, beside a Dockerfile
+  staged/build.sh:
+    echo own
+== a script for Windows
+  error: driver "firecracker": runs vm:linux/$ARCH, not vm:windows/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+== nothing named, the four names there
+  error: nothing names what to build in vm:linux/$ARCH
+  fix:   name a script with --script, WARDEN_SCRIPT, or script in [build], [build.guest.linux] or [build.driver.firecracker] of warden.toml; to build a Dockerfile, use --guest container:linux --dockerfile Dockerfile and drop --driver
+== nothing named for Windows, the four names there
   error: driver "firecracker": runs vm:linux/$ARCH, not vm:windows/$ARCH
   fix:   ask for a guest it runs with --guest, or name another driver with --driver

@@ -31,10 +31,10 @@ warden-output/
     └── build.sh            # The translated build script: what ran
 ```
 
-The container driver always builds from a Dockerfile, so its output always has
-`inputs/`; the qemu, hyperv and firecracker drivers write it for a Linux guest
-built from a Dockerfile. A `--script` or a `build.sh` / `build.ps1` from the context runs as
-given, so it is not copied. The container driver also writes `console.log`.
+Only a container guest builds from a Dockerfile. A script, in either kind of
+guest, runs as given, so it is not copied and there is no `inputs/`. The
+`input:` line that every build prints says which one it used
+([the build input](configuration.md#the-build-input)). The container driver also writes `console.log`.
 Every driver also writes `relay.log`, except the copies of the qemu, hyperv and
 firecracker drivers linked into warden.
 

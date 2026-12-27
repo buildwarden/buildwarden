@@ -4,25 +4,28 @@ Useful for debugging builds or exploring what network requests a build makes.
 All traffic is recorded to the ledger just as in a normal build. Drivers that
 cannot attach an interactive session say so.
 
+The environment is a build's, so what to build is named as for warden build.
+
 Usage:
-  warden shell [path] [flags]
+  warden shell [directory] [flags]
 
 Examples:
-  warden shell
-  warden shell ./my-project
+  warden shell --guest container:linux --dockerfile Dockerfile
+  warden shell --guest container:linux --script build.sh --image alpine:3.21
 
 Flags:
       --build-link string   advanced: the VM drivers' relay-to-build link, a /30 (default: [vm] build_link, then $DEFAULT_LINK)
       --capture string      capture payloads (none, headers, bodies, all)
       --cpus int            build VM vCPUs (VM drivers; default per driver)
+      --dockerfile string   Containerfile to build, in a container only (default: WARDEN_DOCKERFILE, then dockerfile in warden.toml)
       --guest string        what the build runs in, [vm:|container:]<os>[/<arch>], such as windows or container:linux (default: WARDEN_GUEST, then [runtime] guest, then a VM of this machine's own system, or the named driver's first guest)
   -h, --help                help for shell
-      --image string        base disk image for the build VM (VM drivers)
+      --image string        what the script runs in: an image reference for a container, a disk image for a VM (default: WARDEN_IMAGE, then image in warden.toml)
       --keep-vms            leave VMs, disks and the work dir in place for inspection (VM drivers)
       --memory int          build VM memory in MiB (VM drivers; default per driver)
       --no-compress         disable zstd compression of the ledger and CA certificate
   -o, --output string       output directory for build results (default: warden-output)
-      --script string       build script to run (VM drivers)
+      --script string       script to run as the build (default: WARDEN_SCRIPT, then script in warden.toml)
       --timeout string      maximum build duration (e.g., 10m, 1h)
       --tmpdir string       directory to create each build's private work dir in (default: the OS temp dir)
 
