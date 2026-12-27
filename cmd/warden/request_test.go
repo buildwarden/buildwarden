@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -115,9 +116,10 @@ func TestFirecrackerIsAVMDriver(t *testing.T) {
 		t.Fatalf("the VM-driver hint does not name firecracker: %v", err)
 	}
 	flagCPUs, flagKeepVMs, flagImage = 0, false, ""
-	fc := linkedDrivers["firecracker"].Capabilities
-	if err := validateGuestOS("windows", "firecracker", fc); err == nil {
-		t.Fatal("--guest-os windows accepted by firecracker")
+	c := namedChoice("firecracker")
+	if err := c.requireFit(&Config{Runtime: RuntimeConfig{Guest: "windows"}},
+		hostFor(t, "firecracker")); err == nil {
+		t.Fatal("--guest windows accepted by firecracker")
 	}
 	caches, err := layerCaches("firecracker")
 	if err != nil || caches["firecracker"] == nil {
@@ -125,24 +127,68 @@ func TestFirecrackerIsAVMDriver(t *testing.T) {
 	}
 }
 
-// linkedSel is the selection of the driver cfg names, as prepare finds it
-// when no driver binary of that name is on PATH or beside warden: a linked
-// driver, or the container driver's binary, which the tests build beside the
-// test binary (TestMain).
+// linkedSel is the selection of the driver cfg names, the container driver
+// when it names none, as prepare finds it when no driver binary of that name
+// is on PATH or beside warden: a linked driver, or the container driver's
+// binary, which the tests build beside the test binary (TestMain). Its guest
+// is its first, as a build with none asked for has.
 func linkedSel(cfg *Config) *selectedDriver {
-	n := driverName(cfg)
+	named := *cfg
+	if named.Runtime.Driver == "" {
+		named.Runtime.Driver = "container"
+	}
+	n := named.Runtime.Driver
+	var sd *selectedDriver
 	if l := linkedDrivers[n]; l != nil {
-		return &selectedDriver{found: &foundDriver{Name: n, Found: foundLinked,
+		sd = &selectedDriver{found: &foundDriver{Name: n, Found: foundLinked,
 			Linked: true}, linked: l}
+	} else {
+		var err error
+		if sd, err = findNamed(&named); err != nil {
+			panic(fmt.Sprintf("the driver %s: %v", n, err))
+		}
 	}
-	sd, err := findSelected(cfg)
-	if err != nil {
-		panic(fmt.Sprintf("the driver %s: %v", n, err))
-	}
+	sd.guest = statedGuest(sd.statement().guests[0])
 	return sd
+}
+
+// namedChoice is the choice of the driver d, named.
+func namedChoice(d string) *driverChoice {
+	return &driverChoice{named: true, driverSource: sourceFlag,
+		candidates: []driverCandidate{{Name: d, State: candidateSelected}},
+		sd:         linkedSel(&Config{Runtime: RuntimeConfig{Driver: d}})}
 }
 
 // testCaps is the capabilities of the driver named d, as linkedSel finds it.
 func testCaps(d string) capabilities {
 	return linkedSel(&Config{Runtime: RuntimeConfig{Driver: d}}).caps()
+}
+
+// hostFor is a host on which the driver named d has all it needs: its own
+// platform, every program and every service. A test of what follows the
+// selection uses it, so that its result is the same on every host. The linked
+// qemu copy is stated for arm64 hosts alone, and its guests are of the
+// architecture the test was built for, so until the test ends it is stated for
+// the platform the test runs on as well.
+func hostFor(t *testing.T, d string) hostFacts {
+	t.Helper()
+	if d == "qemu" {
+		was := linkedNeeds[d]
+		here := was
+		here.hosts = []string{runtime.GOOS + "/" + runtime.GOARCH}
+		linkedNeeds[d] = here
+		t.Cleanup(func() { linkedNeeds[d] = was })
+	}
+	st := linkedSel(&Config{Runtime: RuntimeConfig{Driver: d}}).statement()
+	return hostFacts{platform: st.host, onPath: func(string) bool { return true },
+		registered: func(string) (bool, error) { return true, nil }}
+}
+
+// useHostFor makes warden run on hostFor(d) until the test ends.
+func useHostFor(t *testing.T, d string) {
+	t.Helper()
+	was := thisHost
+	h := hostFor(t, d)
+	thisHost = func() hostFacts { return h }
+	t.Cleanup(func() { thisHost = was })
 }

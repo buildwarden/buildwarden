@@ -1,16 +1,16 @@
-warden build --cpus 2
+warden build --driver container --cpus 2
   error: --cpus requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --memory 512
+warden build --driver container --memory 512
   error: --memory requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --script x.sh
+warden build --driver container --script x.sh
   error: --script requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --image x.qcow2
+warden build --driver container --image x.qcow2
   error: --image requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --keep-vms
+warden build --driver container --keep-vms
   error: --keep-vms requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --build-link 10.9.0.0/30
+warden build --driver container --build-link 10.9.0.0/30
   error: --build-link requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-warden build --network x
+warden build --driver container --network x
   error: unknown flag --network for driver "container"
   fix:   see 'warden build --driver container --help' for the flags this driver takes
 warden build --driver qemu --network x
@@ -19,42 +19,58 @@ warden build --driver qemu --network x
 warden build --driver firecracker --network x
   error: unknown flag --network for driver "firecracker"
   fix:   see 'warden build --driver firecracker --help' for the flags this driver takes
-warden build --driver vz --guest-os windows
-  error: invalid --guest-os "windows" (driver "vz" takes darwin)
-warden build --driver vz --guest-os linux
-  error: invalid --guest-os "linux" (driver "vz" takes darwin)
-warden build --driver firecracker --guest-os windows
-  error: invalid --guest-os "windows" (driver "firecracker" takes linux)
-warden build --guest-os plan9
-  error: invalid --guest-os "plan9" (driver "container" takes linux)
+warden build --driver vz --guest windows
+  error: driver "vz": runs vm:darwin/arm64, not vm:windows/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+warden build --driver vz --guest linux
+  error: driver "vz": runs vm:darwin/arm64, not vm:linux/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+warden build --driver firecracker --guest windows
+  error: driver "firecracker": runs vm:linux/$ARCH, not vm:windows/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+warden build --driver container --guest plan9
+  error: driver "container": runs container:linux/$ARCH, not vm:plan9/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+warden build --driver container --guest a guest
+  error: --guest: "a guest" is not a guest
+  fix:   write it as [vm:|container:]<os>[/<arch>], such as linux, vm:windows or container:linux
+warden build --driver container --guest=
+  error: --guest: "" is not a guest
+  fix:   write it as [vm:|container:]<os>[/<arch>], such as linux, vm:windows or container:linux
+warden build --guest-os windows
+  error: --guest-os is now --guest
+  fix:   write --guest windows
+warden build --guest-os=
+  error: --guest-os is now --guest
+  fix:   write --guest <os>
 warden build --driver nomad
   error: driver "nomad" not found (searched PATH, then $WARDEN_DIR, where warden is installed)
   fix:   put warden-driver-nomad on PATH or beside warden, or name its file: --driver /path/to/warden-driver-nomad. `warden driver list` shows the drivers warden can find
-warden build --timeout soon
+warden build --driver container --timeout soon
   error: invalid --timeout: time: invalid duration "soon"
   fix:   give a Go duration such as 30s, 10m or 1h
-warden build --capture everything
+warden build --driver container --capture everything
   error: invalid capture mode "everything" (valid: none, headers, bodies, all)
 warden build --driver qemu --build-link 10.9.0.0/24
   error: --build-link: 10.9.0.0/24 is a /24; the build link must be a /30
   fix:   pass --build-link a valid /30, e.g. --build-link 100.126.255.252/30
-warden build --regoin eu
+warden build --driver container --regoin eu
   error: unknown flag --regoin for driver "container"
   fix:   see 'warden build --driver container --help' for the flags this driver takes
-warden build a b
+warden build --driver container a b
   error: accepts at most 1 arg(s), received 2
   fix:   see 'warden build --help'
-warden build
+warden build --driver container
   error: no Dockerfile or Containerfile found in $CTX
   fix:   pass the Dockerfile's path, or the directory that holds it
 warden build --driver qemu
   error: nothing to build in $CTX: pass --script, or add build.sh or a Dockerfile
-warden build --driver hyperv --guest-os windows
+warden build --driver hyperv --guest windows
   error: nothing to build in $CTX: pass --script, or add build.ps1
 warden build  (warden.toml: "[runtime]\ndriver = \"nomad\"\n")
   error: driver "nomad" not found (searched PATH, then $WARDEN_DIR, where warden is installed)
   fix:   put warden-driver-nomad on PATH or beside warden, or name its file: --driver /path/to/warden-driver-nomad. `warden driver list` shows the drivers warden can find
-warden build  (warden.toml: "[runtime]\nrelay_image = \"-x\"\n")
+warden build --driver container  (warden.toml: "[runtime]\nrelay_image = \"-x\"\n")
   error: [runtime] relay_image in $CTX/warden.toml is "-x": not an image reference
   fix:   set it to an image reference such as ghcr.io/buildwarden/relay:v0.2.0 or to "dev", or remove it
 warden build --driver qemu  (warden.toml: "[vm]\nimage_refresh_after = \"soon\"\n")
@@ -66,7 +82,7 @@ warden build --driver qemu  (warden.toml: "[vm]\nimage_min_grace = \"soon\"\n")
 warden build --driver qemu  (warden.toml: "[vm]\nbuild_link = \"10.9.0.0/24\"\n")
   error: [vm] build_link in $CTX/warden.toml: 10.9.0.0/24 is a /24; the build link must be a /30
   fix:   set [vm] build_link in $CTX/warden.toml to a valid /30, e.g. build_link = "100.126.255.252/30", or remove it to use the default
-warden build  (warden.toml: "[Runtime]\nCLI = \"podman\"\n")
+warden build --driver container  (warden.toml: "[Runtime]\nCLI = \"podman\"\n")
   error: $CTX/warden.toml: [Runtime] CLI: keys are case-sensitive, and the container driver reads [driver.container] cli (old name [runtime] cli)
   fix:   write it as [driver.container] cli
 warden build --driver qemu  (warden.toml: "[driver.Qemu]\nimage_refresh_after = \"3d\"\n")
@@ -75,12 +91,12 @@ warden build --driver qemu  (warden.toml: "[driver.Qemu]\nimage_refresh_after = 
 warden build --driver hyperv  (warden.toml: "[vm]\nnetwork = \"a\"\nNetwork = \"b\"\n")
   error: $CTX/warden.toml: [vm] holds network and Network: keys are case-sensitive, and the hyperv driver reads [driver.hyperv] network (old name [vm] network)
   fix:   keep one, written as [driver.hyperv] network
-warden build  (warden.toml: "[build]\ncapture = \"everything\"\n")
+warden build --driver container  (warden.toml: "[build]\ncapture = \"everything\"\n")
   error: invalid capture mode "everything" (valid: none, headers, bodies, all)
-warden build  (warden.toml: "not toml [")
+warden build --driver container  (warden.toml: "not toml [")
   error: parsing $CTX/warden.toml: toml: line 1: expected '.' or '=', but got 't' instead
   fix:   fix the TOML syntax in $CTX/warden.toml
-warden shell --cpus 2
+warden shell --driver container --cpus 2
   error: --cpus requires a VM driver (--driver qemu, vz, hyperv or firecracker)
 warden image prepare --driver container
   error: no linux image for --driver "container" (vz: macos; qemu: linux, windows; hyperv: windows; firecracker: linux)

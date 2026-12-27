@@ -133,6 +133,9 @@ var helpLines = [][]string{
 	{"image", "list", "--help"},
 	{"image", "verify", "--help"},
 	{"inspect", "--help"},
+	{"driver", "--help"},
+	{"driver", "list", "--help"},
+	{"driver", "which", "--help"},
 	{"hyperv", "--help"},
 	{"hyperv", "service", "--help"},
 	{"hyperv", "service", "install", "--help"},
@@ -148,6 +151,9 @@ func TestCharacterizeHelp(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			inConfigFiles(t, "")
+			// Named, so that the driver's own flags in the help are the same
+			// on every host.
+			t.Setenv(sourceEnv, "container")
 			out, err := runWarden(t, line...)
 			if err != nil {
 				t.Fatalf("%v: %v", line, err)
@@ -166,43 +172,48 @@ var refusals = []struct {
 	files map[string]string
 	conf  string
 }{
-	{args: []string{"build", "--cpus", "2"}},
-	{args: []string{"build", "--memory", "512"}},
-	{args: []string{"build", "--script", "x.sh"}},
-	{args: []string{"build", "--image", "x.qcow2"}},
-	{args: []string{"build", "--keep-vms"}},
-	{args: []string{"build", "--build-link", "10.9.0.0/30"}},
-	{args: []string{"build", "--network", "x"}},
+	{args: []string{"build", "--driver", "container", "--cpus", "2"}},
+	{args: []string{"build", "--driver", "container", "--memory", "512"}},
+	{args: []string{"build", "--driver", "container", "--script", "x.sh"}},
+	{args: []string{"build", "--driver", "container", "--image", "x.qcow2"}},
+	{args: []string{"build", "--driver", "container", "--keep-vms"}},
+	{args: []string{"build", "--driver", "container", "--build-link", "10.9.0.0/30"}},
+	{args: []string{"build", "--driver", "container", "--network", "x"}},
 	{args: []string{"build", "--driver", "qemu", "--network", "x"}},
 	{args: []string{"build", "--driver", "firecracker", "--network", "x"}},
-	{args: []string{"build", "--driver", "vz", "--guest-os", "windows"}},
-	{args: []string{"build", "--driver", "vz", "--guest-os", "linux"}},
-	{args: []string{"build", "--driver", "firecracker", "--guest-os", "windows"}},
-	{args: []string{"build", "--guest-os", "plan9"}},
+	{args: []string{"build", "--driver", "vz", "--guest", "windows"}},
+	{args: []string{"build", "--driver", "vz", "--guest", "linux"}},
+	{args: []string{"build", "--driver", "firecracker", "--guest", "windows"}},
+	{args: []string{"build", "--driver", "container", "--guest", "plan9"}},
+	{args: []string{"build", "--driver", "container", "--guest", "a guest"}},
+	{args: []string{"build", "--driver", "container", "--guest="}},
+	{args: []string{"build", "--guest-os", "windows"}},
+	{args: []string{"build", "--guest-os="}},
 	{args: []string{"build", "--driver", "nomad"}},
-	{args: []string{"build", "--timeout", "soon"}},
-	{args: []string{"build", "--capture", "everything"}},
+	{args: []string{"build", "--driver", "container", "--timeout", "soon"}},
+	{args: []string{"build", "--driver", "container", "--capture", "everything"}},
 	{args: []string{"build", "--driver", "qemu", "--build-link", "10.9.0.0/24"}},
-	{args: []string{"build", "--regoin", "eu"}},
-	{args: []string{"build", "a", "b"}},
-	{args: []string{"build"}, files: map[string]string{}},
+	{args: []string{"build", "--driver", "container", "--regoin", "eu"}},
+	{args: []string{"build", "--driver", "container", "a", "b"}},
+	{args: []string{"build", "--driver", "container"}, files: map[string]string{}},
 	{args: []string{"build", "--driver", "qemu"}, files: map[string]string{}},
-	{args: []string{"build", "--driver", "hyperv", "--guest-os", "windows"},
+	{args: []string{"build", "--driver", "hyperv", "--guest", "windows"},
 		files: map[string]string{"Dockerfile": "FROM alpine\n"}},
 	{args: []string{"build"}, conf: "[runtime]\ndriver = \"nomad\"\n"},
-	{args: []string{"build"}, conf: "[runtime]\nrelay_image = \"-x\"\n"},
+	{args: []string{"build", "--driver", "container"}, conf: "[runtime]\nrelay_image = \"-x\"\n"},
 	{args: qemuBuild, conf: "[vm]\nimage_refresh_after = \"soon\"\n"},
 	{args: qemuBuild, conf: "[vm]\nimage_min_grace = \"soon\"\n"},
 	{args: qemuBuild, conf: "[vm]\nbuild_link = \"10.9.0.0/24\"\n"},
 	// Behaviour 19: a driver's key in another letter case, one for each
 	// driver that owns one of the seven keys.
-	{args: []string{"build"}, conf: "[Runtime]\nCLI = \"podman\"\n"},
+	{args: []string{"build", "--driver", "container"}, conf: "[Runtime]\nCLI = \"podman\"\n"},
 	{args: qemuBuild, conf: "[driver.Qemu]\nimage_refresh_after = \"3d\"\n"},
 	{args: []string{"build", "--driver", "hyperv"},
-		conf: "[vm]\nnetwork = \"a\"\nNetwork = \"b\"\n"},
-	{args: []string{"build"}, conf: "[build]\ncapture = \"everything\"\n"},
-	{args: []string{"build"}, conf: "not toml ["},
-	{args: []string{"shell", "--cpus", "2"}},
+		files: map[string]string{"build.ps1": "exit 0\r\n"},
+		conf:  "[vm]\nnetwork = \"a\"\nNetwork = \"b\"\n"},
+	{args: []string{"build", "--driver", "container"}, conf: "[build]\ncapture = \"everything\"\n"},
+	{args: []string{"build", "--driver", "container"}, conf: "not toml ["},
+	{args: []string{"shell", "--driver", "container", "--cpus", "2"}},
 	{args: []string{"image", "prepare", "--driver", "container"}},
 	{args: []string{"image", "prepare", "--driver", "qemu", "--os", "macos"}},
 	{args: []string{"image", "prepare", "--driver", "qemu", "--update"}},
@@ -215,6 +226,13 @@ func TestCharacterizeRefusals(t *testing.T) {
 	var b strings.Builder
 	for _, r := range refusals {
 		dir := inConfigFiles(t, r.conf)
+		// The driver has what it needs, so that what is refused is the line on
+		// every host.
+		d, _ := scanValue(r.args, "driver")
+		if !contains(bundledDrivers, d) {
+			d = "container"
+		}
+		useHostFor(t, d)
 		files := r.files
 		if files == nil {
 			files = map[string]string{"Dockerfile": "FROM alpine\n",
@@ -229,9 +247,22 @@ func TestCharacterizeRefusals(t *testing.T) {
 			fmt.Fprintf(&b, "  (warden.toml: %q)", r.conf)
 		}
 		b.WriteString("\n")
-		b.WriteString(describeErr(err, dir))
+		b.WriteString(hostArch(d, describeErr(err, dir)))
 	}
 	golden(t, "refusals", b.String())
+}
+
+// hostGuest matches a guest whose architecture is the host's in the errors of
+// the cases here: they ask for darwin guests, which are vz's, in full.
+var hostGuest = regexp.MustCompile(`:(linux|windows|plan9)/(amd64|arm64)`)
+
+// hostArch shows the host's architecture in s, an error of the driver d, as
+// $ARCH. hyperv's one guest and its host are the same everywhere.
+func hostArch(d, s string) string {
+	if d == "hyperv" {
+		return s
+	}
+	return hostGuest.ReplaceAllString(s, ":$1/$$ARCH")
 }
 
 // describeErr writes an error as its message and its fix, with the build
@@ -312,9 +343,9 @@ var requestCases = []struct {
 	{name: "[Vm] windows_image", conf: "[Vm]\nwindows_image = \"w.vhdx\"\n"},
 	{name: "[vm] WINDOWS_IMAGE_UPDATE",
 		conf: "[vm]\nWINDOWS_IMAGE_UPDATE = \"reuse\"\n"},
-	{name: "windows guest", args: []string{"--guest-os", "windows"},
+	{name: "windows guest", args: []string{"--guest", "windows"},
 		files: map[string]string{"build.ps1": "exit 0\r\n"}},
-	{name: "darwin guest", args: []string{"--guest-os", "darwin"}},
+	{name: "darwin guest", args: []string{"--guest", "darwin/arm64"}},
 }
 
 // requestDrivers are the drivers whose requests are characterized.
@@ -330,6 +361,10 @@ func TestCharacterizeRequests(t *testing.T) {
 				if files == nil {
 					files = map[string]string{"Dockerfile": "FROM alpine\n",
 						"build.sh": "true\n"}
+					if d == "hyperv" {
+						// Its default guest is Windows, whose build is build.ps1.
+						files["build.ps1"] = "exit 0\r\n"
+					}
 				}
 				for name, body := range files {
 					write(t, dir, name, body)
@@ -343,7 +378,7 @@ func TestCharacterizeRequests(t *testing.T) {
 				}
 				req, err := parsedRequest(t, args...)
 				if err != nil {
-					b.WriteString(describeErr(err, dir))
+					b.WriteString(hostArch(d, describeErr(err, dir)))
 					continue
 				}
 				b.WriteString(requestTable(req, dir))
@@ -373,6 +408,11 @@ func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 		return nil, err
 	}
 	sd := linkedSel(cfg)
+	named := &driverChoice{named: true, sd: sd,
+		candidates: []driverCandidate{{Name: sd.name(), State: candidateSelected}}}
+	if err := named.requireFit(cfg, hostFor(t, sd.name())); err != nil {
+		return nil, err
+	}
 	req, err := newRequest(cfg, sd, c.Flags().Args())
 	if err != nil {
 		return nil, err
@@ -451,7 +491,7 @@ var stageCases = []struct {
 	{name: "--script and Dockerfile", args: []string{"--script", "own.sh"},
 		files: map[string]string{"Dockerfile": "FROM alpine\nRUN echo hi\n",
 			"own.sh": "echo own\n"}},
-	{name: "windows build.ps1", args: []string{"--guest-os", "windows"},
+	{name: "windows build.ps1", args: []string{"--guest", "windows"},
 		files: map[string]string{"build.ps1": "Write-Output ps\r\n",
 			"Dockerfile": "FROM alpine\nRUN echo hi\n"}},
 }
@@ -475,7 +515,7 @@ func TestCharacterizeStagedInputs(t *testing.T) {
 					err = stageForCharacterization(t, d, req)
 				}
 				if err != nil {
-					b.WriteString(describeErr(err, dir))
+					b.WriteString(hostArch(d, describeErr(err, dir)))
 					continue
 				}
 				b.WriteString(listTree(t, out))

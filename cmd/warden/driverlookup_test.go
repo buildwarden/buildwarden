@@ -251,7 +251,7 @@ func newDriverListFixture(t *testing.T) driverListFixture {
 // selected one marked, and shadowed and skipped copies beneath.
 func TestDriverList(t *testing.T) {
 	f := newDriverListFixture(t)
-	list, err := listDrivers(f.env, &selection{value: "container", source: sourceDflt})
+	list, err := listDrivers(f.env, &selection{value: "container", source: sourceFlag})
 	if err != nil {
 		t.Fatal(err)
 	}

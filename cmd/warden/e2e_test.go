@@ -330,7 +330,7 @@ func TestE2EDriverList(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"container": "* " + filepath.Join(e.bin, driverFileName("container", isWindows)) +
+		"container": filepath.Join(e.bin, driverFileName("container", isWindows)) +
 			" beside warden",
 		"qemu": "(linked into warden) linked",
 		"vz":   filepath.Join(e.bin, driverFileName("vz", isWindows)) + " beside warden",
@@ -341,6 +341,16 @@ func TestE2EDriverList(t *testing.T) {
 			t.Errorf("driver list's %s row is %q, want %q:\n%s", name, rows[name],
 				want, stdout)
 		}
+	}
+
+	// None is marked when none is named, and a line says what answers instead.
+	if !strings.Contains(stdout, "`warden driver which` shows the one a build would use") {
+		t.Errorf("driver list with no driver named:\n%s", stdout)
+	}
+	stdout, stderr, code = e.run("", []string{"WARDEN_DRIVER=container"}, "driver", "list")
+	wantExit(t, code, 0, stderr)
+	if n := strings.Count(stdout, "*"); n != 1 || strings.Contains(stdout, "driver which") {
+		t.Errorf("driver list with container named marks %d:\n%s", n, stdout)
 	}
 
 	path := filepath.Join(e.bin, driverFileName("fake", isWindows))

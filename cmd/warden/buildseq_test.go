@@ -594,7 +594,7 @@ func TestBuildSequenceExitOrdering(t *testing.T) {
 func TestNewStart(t *testing.T) {
 	cfg := &Config{}
 	req := &driver.BuildRequest{ContextDir: "/c", OutputDir: "out", CPUs: 8,
-		BuildScript: "/t/warden-stage-k3v9x2ab/build.sh", KeepVMs: true}
+		GuestOS: "linux", BuildScript: "/t/warden-stage-k3v9x2ab/build.sh", KeepVMs: true}
 	vm := newStart(cfg, req, linkedDrivers["qemu"].Capabilities, "k3v9x2ab", "tok", "/s")
 	if vm.VM == nil || vm.VM.CPUs != 8 || vm.GuestOS != "linux" || !vm.Keep ||
 		vm.DiagnosticsDir == "" || vm.ClaimToken != "tok" || vm.StateFile != "/s" {

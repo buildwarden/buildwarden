@@ -28,6 +28,13 @@ import (
 //	WARDEN_TEST_RUN       ok, failed, noise, early, no-stop, probe-hang
 //	WARDEN_TEST_REAP      ok, fail, hang
 //	WARDEN_TEST_LOG       a file each request is appended to, as one line
+//
+// Copied under another name (putTestDriver), it describes itself by that
+// name, and three more apply:
+//
+//	WARDEN_TEST_DESCRIBE_<name>  its variant, in place of WARDEN_TEST_DESCRIBE
+//	WARDEN_TEST_GUESTS_<name>    its guests, separated by commas
+//	WARDEN_TEST_DESCRIBED        a file its name is appended to by describe
 
 func TestMain(m *testing.M) {
 	// Before anything else, so that a test's child process that runs as
@@ -179,6 +186,36 @@ func testDescription(variant string) map[string]any {
 	return d
 }
 
+// describeAs makes d the describe of the test binary's copy called name.
+func describeAs(d map[string]any, name string) {
+	if d["name"] == "tst" { // and not the name of the variant wrong-name
+		d["name"] = name
+	}
+	d["flags"], d["keys"] = []any{}, []any{}
+	if g := os.Getenv("WARDEN_TEST_GUESTS_" + name); g != "" {
+		d["guests"] = strings.Split(g, ",")
+	}
+	if path := os.Getenv("WARDEN_TEST_DESCRIBED"); path != "" {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			_, _ = fmt.Fprintln(f, name)
+			_ = f.Close()
+		}
+	}
+}
+
+// putTestDriver puts a copy of the test binary in dir as the driver name,
+// which runs guests, and returns its path.
+func putTestDriver(t *testing.T, dir, name, guests string) string {
+	t.Helper()
+	p := filepath.Join(dir, driverFileName(name, isWindows))
+	if err := copyFile(testDriverPath, p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WARDEN_TEST_GUESTS_"+name, guests)
+	return p
+}
+
 // testDriver is the test binary acting as a driver.
 func testDriver(args []string) int {
 	if len(args) == 0 {
@@ -187,10 +224,19 @@ func testDriver(args []string) int {
 	switch args[0] {
 	case "describe":
 		v := os.Getenv("WARDEN_TEST_DESCRIBE")
+		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(os.Args[0]),
+			driverPrefix), ".exe")
+		if named := os.Getenv("WARDEN_TEST_DESCRIBE_" + name); named != "" {
+			v = named
+		}
 		if v == "hang" {
 			time.Sleep(time.Hour)
 		}
-		data, _ := json.Marshal(testDescription(v))
+		d := testDescription(v)
+		if name != "tst" {
+			describeAs(d, name)
+		}
+		data, _ := json.Marshal(d)
 		fmt.Println(string(data))
 		return 0
 	case "run":

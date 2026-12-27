@@ -29,7 +29,7 @@ func inConfigFiles(t *testing.T, body string) string {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	for _, name := range []string{configFromEnv, "WARDEN_CTR_CLI", "WARDEN_IMAGE",
-		"WARDEN_DRIVER", "WARDEN_UPSTREAM_CA_CERTS"} {
+		"WARDEN_DRIVER", sourceGuestEnv, envDriverPrefer, "WARDEN_UPSTREAM_CA_CERTS"} {
 		t.Setenv(name, "")
 	}
 	// No command line has been scanned: the driver's flags are none.
@@ -150,6 +150,7 @@ func TestBuildRequestDNSForVMDriversOnly(t *testing.T) {
 	defer func() { flagDriver = "" }()
 	proj := inConfigFiles(t, vmDNSFile(`"10.20.0.53", "10.20.0.54"`))
 	write(t, proj, "Dockerfile", "FROM alpine")
+	write(t, proj, "build.ps1", "exit 0") // hyperv's guest is Windows
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)

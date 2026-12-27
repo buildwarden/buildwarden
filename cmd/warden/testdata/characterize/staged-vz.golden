@@ -16,4 +16,5 @@
   staged/build.sh:
     echo own
 == windows build.ps1
-  error: invalid --guest-os "windows" (driver "vz" takes darwin)
+  error: driver "vz": runs vm:darwin/arm64, not vm:windows/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver

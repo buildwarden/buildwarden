@@ -17,7 +17,7 @@ Windows build-input model is **bring your own script**:
 Run it:
 
 ```sh
-warden build --driver qemu --guest-os windows examples/conda-forge-win
+warden build --driver qemu --guest windows examples/conda-forge-win
 ```
 
 ## What `build.ps1` does (Phase 1 validation)

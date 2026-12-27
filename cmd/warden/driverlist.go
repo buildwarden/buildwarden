@@ -31,10 +31,11 @@ drivers, and every warden-driver-<name> on PATH or beside warden. Each entry
 gives the file that would run and where it was found (PATH, beside-warden,
 linked, or path when --driver or WARDEN_DRIVER names the file), and beneath it
 every other copy in lookup order: the ones an earlier copy shadows, and the
-ones that cannot be run (skipped). * marks the driver this invocation's
---driver, WARDEN_DRIVER and config file select.
+ones that cannot be run (skipped). * marks the driver that --driver,
+WARDEN_DRIVER or the config file names.
 
-It reads directories only and runs no driver.`,
+It reads directories only and runs no driver, so with none named it cannot tell
+which one a build would use: warden driver which does.`,
 	RunE: runDriverList,
 }
 
@@ -47,7 +48,7 @@ func init() {
 
 func runDriverList(cmd *cobra.Command, _ []string) error {
 	var notes []string
-	sel := &selection{value: "container", source: sourceDflt}
+	var sel *selection
 	cfg, err := resolveConfig()
 	if err != nil {
 		notes = append(notes, "the config file was not read: "+err.Error())
@@ -57,14 +58,16 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 		case os.Getenv(sourceEnv) != "":
 			sel = &selection{value: os.Getenv(sourceEnv), source: sourceEnv}
 		}
-	} else {
-		s := driverSelection(cfg)
+	} else if s, ok := namedDriver(cfg); ok {
 		sel = &s
 	}
 	env := hostLookupEnv()
 	list, selErr := listDrivers(env, sel)
 	if selErr != nil {
 		notes = append(notes, "the selected driver cannot be used: "+selErr.Error())
+	} else if sel == nil {
+		notes = append(notes, "no driver is named: `warden driver which` shows the one a "+
+			"build would use")
 	} else if !isPathSelection(sel.value, env.windows) {
 		if _, err := findDriver(*sel, env); err != nil {
 			notes = append(notes, "the selected driver cannot be used: "+err.Error())

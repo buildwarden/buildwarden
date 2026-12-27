@@ -29,10 +29,11 @@ import (
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
 	Short: "Preflight the host for the selected driver",
-	Long: `Read-only preflight for the selected driver (--driver, WARDEN_DRIVER or
-the config file). The report's first line says which config file was read
-and how it was chosen (--config, WARDEN_CONFIG, or ./warden.toml found in
-the working directory).
+	Long: `Read-only preflight for the selected driver: the one named (--driver,
+WARDEN_DRIVER or the config file), else the one a build would use. The
+report's first line says which config file was read and how it was chosen
+(--config, WARDEN_CONFIG, or ./warden.toml found in the working directory).
+With no driver named, the next line says which driver was selected.
 
   container  a container runtime (finch, podman, docker) is available
   qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
@@ -83,10 +84,12 @@ or agent gate.`,
 		if err != nil {
 			return err
 		}
-		sd, err := selectDriver(cfg)
+		c, err := selectDriver(cfg)
 		if err != nil {
 			return err
 		}
+		c.reportUnnamed(cfg.Output.Verbose, func(l string) { fmt.Fprintln(out, l) })
+		sd := c.sd
 		drv := sd.name()
 		if flagBuildLink != "" && !sd.caps().vm() {
 			return driver.Fixable("", "--build-link requires a VM driver "+
@@ -157,7 +160,9 @@ or agent gate.`,
 var setupCmd = &cobra.Command{
 	Use:   "setup",
 	Short: "Prepare the host for the selected driver (one time, idempotent)",
-	Long: `One-time, idempotent host preparation for the selected driver.
+	Long: `One-time, idempotent host preparation for the selected driver: the one
+named (--driver, WARDEN_DRIVER or the config file), else the one a build would
+use.
 
   hyperv   create the durable network builds reuse: --slots Private build
            switches (default 4, at most 64) named <network>-0 to
@@ -185,10 +190,12 @@ Other drivers need no host setup; their base images are prepared with
 		if err != nil {
 			return err
 		}
-		sd, err := selectDriver(cfg)
+		c, err := selectDriver(cfg)
 		if err != nil {
 			return err
 		}
+		c.reportUnnamed(cfg.Output.Verbose, log.Info)
+		sd := c.sd
 		if sd.bin != nil {
 			return setupBinary(cfg, sd)
 		}
@@ -199,15 +206,15 @@ Other drivers need no host setup; their base images are prepared with
 			}
 		}
 		slots, _ := settingInt(set, "slots")
-		if cfg.Runtime.Driver == "firecracker" {
+		if sd.name() == "firecracker" {
 			return firecracker.RunSetup(cmd.OutOrStdout(),
 				firecracker.SetupOptions{Slots: slots})
 		}
-		if cfg.Runtime.Driver != "hyperv" {
+		if sd.name() != "hyperv" {
 			fmt.Fprintf(cmd.OutOrStdout(),
 				"--driver %s needs no host setup; "+
 					"prepare a base image with 'warden image prepare'\n",
-				driverName(cfg))
+				sd.name())
 			return nil
 		}
 		link, _, err := resolveBuildLink(cfg)
@@ -317,13 +324,6 @@ func settingInt(set driver.Settings, name string) (int, bool) {
 		return 0, false
 	}
 	return set.Int(name)
-}
-
-func driverName(cfg *Config) string {
-	if cfg.Runtime.Driver == "" {
-		return "container"
-	}
-	return cfg.Runtime.Driver
 }
 
 // runServiceOp runs a privileged-helper lifecycle operation and reports it. The

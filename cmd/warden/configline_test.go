@@ -189,6 +189,7 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			inConfigFiles(t, "[output]\nverbose = false\n")
 			t.Setenv("PATH", t.TempDir())
+			t.Setenv(sourceEnv, "container")
 			want := "[warden] config: " + configPath(t) +
 				" (found in the working directory)\n"
 			stderr := captureLog(t)
@@ -204,6 +205,7 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 	t.Run("doctor", func(t *testing.T) {
 		inConfigFiles(t, "[output]\nverbose = false\n")
 		t.Setenv("PATH", t.TempDir())
+		t.Setenv(sourceEnv, "container")
 		want := "config: " + configPath(t) + " (found in the working directory)\n"
 		stderr := captureLog(t)
 		var report bytes.Buffer

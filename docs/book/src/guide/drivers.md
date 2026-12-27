@@ -6,10 +6,18 @@ runs your build code and how network isolation is enforced.
 
 ## Driver Selection
 
-By default, BuildWarden uses the container driver. Override with the
-`--driver` flag, `WARDEN_DRIVER`, or a config file entry. There is no
-auto-detection: a driver that is not found is an error that says where warden
-looked.
+With no driver named, warden picks one: the first of its preference list that
+can run the guest you ask for on this machine
+([below](#how-warden-picks-a-driver)). Name one with the `--driver` flag,
+`WARDEN_DRIVER`, or a config file entry, and it is the only one considered: a
+named driver that is not found is an error that says where warden looked.
+
+**Guest:**
+```sh
+warden build .                          # a VM of this machine's own system
+warden build --guest windows .          # a Windows VM
+warden build --guest container:linux .  # a Linux container
+```
 
 **Flag:**
 ```sh
@@ -23,6 +31,71 @@ warden build --driver container .
 [runtime]
 driver = "qemu"
 ```
+
+### How warden picks a driver
+
+The guest comes first: `--guest`, else `WARDEN_GUEST`, else `[runtime] guest`,
+else a virtual machine of this machine's own system. It is written
+`[vm:|container:]<os>[/<arch>]`; with no kind it is a `vm`, and with no
+architecture it is this machine's.
+
+warden then goes through its preference list in order and uses the first
+driver that fits. The built-in list is the same on every host: `vz`, `hyperv`,
+`firecracker`, `qemu`, `container`. A driver fits when, checked in this order:
+
+1. it is installed, and its file is built for this platform;
+2. it runs the guest;
+3. it speaks a version of the driver contract that warden speaks;
+4. every program it needs is on `PATH` and every Windows service it needs is
+   registered. warden looks a service up and never starts it.
+
+What a driver needs is what its `describe` states. The copies linked into
+warden state none, so warden holds it for them:
+
+| Linked copy | Hosts | Must be there |
+|---|---|---|
+| `hyperv` | `windows/amd64` | the service `vmms`, which Hyper-V itself registers |
+| `firecracker` | `linux/amd64` | `firecracker` |
+| `qemu` | `darwin/arm64`, `linux/arm64`, `windows/arm64` | `qemu-img` and `qemu-system-aarch64` |
+
+The linked `qemu` copy boots only QEMU's Arm machine, so on an x86-64 host it is
+passed over. On x86-64 Linux, install the
+[QEMU driver](#qemu-driver)'s own `warden-driver-qemu`, which takes the copy's
+place in the list. That file refuses a Windows host and does not support Intel
+Macs, so it is no help there: use `--guest container:linux` for Linux builds.
+On arm64 Windows warden still picks the linked copy, but no qemu driver is
+supported on a Windows host.
+
+The choice is made once, before anything is created. A failure after it, such
+as a missing KVM, stops the build: warden never moves on to another driver. A
+driver on the list that is there but broken (its `describe` fails, or it is
+reached through a relative `PATH` entry) also stops the command rather than be
+passed over. When none fits, the error gives each one's reason and says what to
+install.
+
+`warden driver which` shows the choice and the reasons without building
+([warden driver which](cli.md#warden-driver-which)). Your own list replaces the
+built-in one ([Configuration](configuration.md#driver-selection)).
+
+`doctor`, `setup`, `image prepare` and `clean` use the driver a build would.
+Named, they take a driver that does not fit too: `warden doctor --driver qemu`
+is what says what qemu lacks.
+
+A container is less isolated than a virtual machine, so warden uses the
+container driver only when you ask for a container guest or name the driver.
+
+**Coming from a release where the container driver was the default:** a build
+with nothing configured now runs in a VM of the machine's own system. The old
+behaviour is `--guest container:linux`, or in `warden.toml`:
+
+```toml
+[runtime]
+guest = "container:linux"
+```
+
+A release has no vz driver ([VZ Driver](#vz-driver)), so on a Mac with only a
+release installed a build with nothing configured stops with the error above.
+`warden clean --driver container` removes what container builds left.
 
 ### Where a driver comes from
 
@@ -87,8 +160,8 @@ lists its options). The program's `describe` states what the driver is for:
 |---|---|
 | `spec_version` | The versions of the driver contract it speaks, `[1]` today |
 | `host` | The platform its file is built for, as `linux/amd64`; a driver for several is built once for each |
-| `guests` | The guests it runs there, each in full, as `vm:linux/amd64` or `container:linux/arm64`; the first is the default. Their systems are the values `--guest-os` takes, and a `vm:` guest makes it a VM driver, which takes warden's VM flags |
-| `external` | Optional: the programs (`executables`) and Windows services (`services`) it needs on the host, all of them, and an `https` page (`instructions`) that says how to get them. warden checks its form and does not act on it yet |
+| `guests` | The guests it runs there, each in full, as `vm:linux/amd64` or `container:linux/arm64`; warden picks the driver only for one of them, and the first is what a build of the driver, named, runs when you ask for none. A `vm:` guest makes it a VM driver, which takes warden's VM flags |
+| `external` | Optional: the programs (`executables`) and Windows services (`services`) it needs on the host, all of them, and an `https` page (`instructions`) that says how to get them. warden picks the driver only where all of them are there, and shows the page when a driver you named lacks one |
 
 A driver written in Go on the kit (`driver/drivercmd`) gives `Guests` and,
 when it needs any, `External`; the kit fills in the other two. A driver whose
@@ -115,7 +188,8 @@ run. Put the program on `PATH` and `--driver <name>` runs it;
 
 ## Container Driver
 
-`--driver container` (default). The container driver,
+`--driver container`, or a container guest: `--guest container:linux`. The
+container driver,
 `warden-driver-container`, runs builds in an unprivileged OCI container on an
 isolated network of a container runtime (finch, podman or docker), with the
 relay as a sidecar container. It is developed in its own repository,
@@ -137,7 +211,7 @@ relay VM (the Linux VM of a [relay release](https://github.com/buildwarden/build
 it. It is developed in
 [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) as the binary
 `warden-driver-qemu`, which warden runs in place of the copy linked into it;
-that copy is frozen. The driver's [guide](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md)
+that copy is frozen, and runs on arm64 hosts only. The driver's [guide](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md)
 and its [installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md) cover it.
 
 ### Requirements
@@ -197,7 +271,7 @@ repository runs the relay as a host process and reads none of the keys.
 The Hyper-V driver runs builds inside a Hyper-V virtual machine. Like QEMU it
 uses a two-VM topology: an Alpine relay VM provides the network bridge, and a
 Windows build VM connects only through it (Linux build guests are not yet
-supported on Hyper-V; use the QEMU driver). The relay VM reaches
+supported on Hyper-V; use a container guest). The relay VM reaches
 upstream through an Internal NAT switch; the build VM sits on a Private build
 switch with no other path.
 
@@ -314,7 +388,7 @@ WardenHyperV` (elevated) to check it.
 ### Examples
 
 ```sh
-warden build --driver hyperv --guest-os windows ./win-project
+warden build --driver hyperv --guest windows ./win-project
 ```
 
 `--image <disk>` overrides the prepared base with a disk that already carries
@@ -455,7 +529,7 @@ build ran in a container, a QEMU or Firecracker VM, or a macOS VZ VM.
 
 | | Container | QEMU | VZ | Hyper-V | Firecracker |
 |---|---|---|---|---|---|
-| **Platforms** | macOS, Linux, Windows | macOS, Linux, Windows | macOS (Apple Silicon) | Windows | Linux x86_64 with KVM |
+| **Platforms** | macOS, Linux, Windows | macOS (Apple Silicon), Linux (x86-64 with the driver's own binary) | macOS (Apple Silicon) | Windows | Linux x86_64 with KVM |
 | **Isolation** | Network namespace + iptables | Topological (separate VM) | Topological (separate VM) | Topological (separate VM) | Topological (microVM, per-slot bridge) |
 | **Performance** | Native speed | Near-native (HVF/KVM) | Near-native (Hypervisor.framework) | Near-native (Hyper-V) | Near-native (KVM), fast boot |
 | **Build OS** | Linux (container image) | Linux or Windows | macOS | Windows or Linux | Linux |

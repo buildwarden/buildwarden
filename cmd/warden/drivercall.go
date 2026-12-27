@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/drivercmd"
 )
 
 // The exec transport (specs/driver-contract/v1.md, Commands): warden runs a
@@ -80,12 +82,14 @@ type describedExt struct {
 
 // description is a driver's describe, as warden reads it.
 type description struct {
-	SpecVersion  []int    `json:"spec_version"`
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	Vendor       string   `json:"vendor"`
-	BugURL       string   `json:"bug_url"`
-	Guests       []string `json:"guests"`
+	SpecVersion  []int              `json:"spec_version"`
+	Name         string             `json:"name"`
+	Version      string             `json:"version"`
+	Vendor       string             `json:"vendor"`
+	BugURL       string             `json:"bug_url"`
+	Host         string             `json:"host"`
+	Guests       []string           `json:"guests"`
+	External     drivercmd.External `json:"external"`
 	Commands     []string
 	Capabilities struct {
 		Shell          bool     `json:"shell"`
@@ -109,6 +113,12 @@ func (d *description) caps() capabilities {
 	c := d.Capabilities
 	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited,
 		Containerfile: c.Containerfile}
+}
+
+// statement is what selection reads of the description.
+func (d *description) statement() driverStatement {
+	return driverStatement{host: d.Host, guests: d.Guests, versions: d.SpecVersion,
+		external: d.External}
 }
 
 // lists reports whether the driver implements command.
@@ -170,25 +180,56 @@ func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
 		return nil, defectOf(who, nil, fmt.Sprintf("exited %d from describe", code),
 			tail.String())
 	}
+	// The versions first: a describe of another version is not held to this
+	// one's schema.
+	if other := otherContract(stdout.Bytes(), who); other != nil {
+		return nil, other
+	}
 	desc, err := parseDescription(stdout.Bytes(), fd.Name)
 	if err != nil {
 		return nil, defectOf(who, nil, "describe: "+err.Error(), tail.String())
 	}
-	v := 0
-	for _, c := range desc.SpecVersion {
-		if c == contractVersion {
-			v = c
-		}
-	}
-	if v == 0 {
-		return nil, driver.Fixable("update the driver, or warden, so they share a "+
-			"contract version",
-			"driver %s speaks contract versions %v, and warden speaks %d", who,
-			desc.SpecVersion, contractVersion)
-	}
-	return &execDriver{found: fd, desc: desc, contract: v, after: after,
+	return &execDriver{found: fd, desc: desc, contract: contractVersion, after: after,
 		teardown: defaultTeardown}, nil
 }
+
+// otherContractError is a driver that speaks other contract versions than
+// warden's only, with as much of its statement as could be read.
+type otherContractError struct {
+	err    error
+	stated driverStatement
+}
+
+func (e *otherContractError) Error() string { return e.err.Error() }
+func (e *otherContractError) Unwrap() error { return e.err }
+
+// otherContract is the error of a describe that lists contract versions and
+// not warden's, or nil. The driver's host and guests are read when they have
+// this version's form, and left out otherwise.
+func otherContract(out []byte, who string) *otherContractError {
+	var raw map[string]json.RawMessage
+	var st driverStatement
+	if json.Unmarshal(out, &raw) != nil ||
+		json.Unmarshal(raw["spec_version"], &st.versions) != nil ||
+		len(st.versions) == 0 || slices.Contains(st.versions, contractVersion) {
+		return nil
+	}
+	if json.Unmarshal(raw["host"], &st.host) != nil || !platformForm.MatchString(st.host) {
+		st.host = ""
+	}
+	if json.Unmarshal(raw["guests"], &st.guests) != nil ||
+		slices.ContainsFunc(st.guests, func(g string) bool {
+			return !statedGuestForm.MatchString(g)
+		}) {
+		st.guests = nil
+	}
+	return &otherContractError{stated: st, err: driver.Fixable("update the driver, or "+
+		"warden, so they share a contract version",
+		"driver %s %s", who, st.otherVersions())}
+}
+
+// platformForm is the form of a platform a driver states, <os>/<arch>.
+var platformForm = regexp.MustCompile(`^[a-z0-9]+/[a-z0-9]+$`)
 
 // describedName is how a message names the driver fd.
 func describedName(fd *foundDriver) string {
@@ -276,7 +317,7 @@ func validateSchema(def string, data []byte) error {
 // are warden's on every command (v1.md, Reserved flag names).
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
-	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest-os",
+	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
 		"script", "image", "cpus", "memory", "keep-vms", "build-link"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},

@@ -1,44 +1,13 @@
 == Dockerfile
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-  staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
+  error: nothing to build in $CTX: pass --script, or add build.ps1
 == Containerfile
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-  staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
+  error: nothing to build in $CTX: pass --script, or add build.ps1
 == build.sh
-  staged/build.sh:
-    echo sh
+  error: nothing to build in $CTX: pass --script, or add build.ps1
 == Dockerfile and build.sh
-  inputs/Containerfile:
-    FROM alpine
-    RUN echo hi
-  inputs/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
-  staged/build.sh:
-    #!/bin/sh
-    set -e
-    echo hi
+  error: nothing to build in $CTX: pass --script, or add build.ps1
 == --script and Dockerfile
-  staged/build.sh:
+  staged/build.ps1:
     echo own
 == windows build.ps1
   staged/build.ps1:

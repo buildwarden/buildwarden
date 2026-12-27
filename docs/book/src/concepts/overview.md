@@ -35,17 +35,40 @@ warden build <context>:
         be read is an error, and so is a ./warden.toml that is not a
         regular file or that gives more than 1 MiB)
                                             # the driver may be named in it
-    driver := the driver named by --driver (found by the same scan),
-              WARDEN_DRIVER or [runtime] driver (in the config file a
-              name, never a path), else container: a path as
-              given, else warden-driver-<name> on PATH in PATH's order,
-              else beside warden, else a linked driver; not found is an
-              error
-    d := driver.describe                    # what it is; the flags it takes
+    find(name) := a path as given, else warden-driver-<name> on PATH in
+              PATH's order, else beside warden, else a linked driver
+    guest := --guest (found by the same scan), WARDEN_GUEST or [runtime]
+              guest, as [vm:|container:]<os>[/<arch>], else none
+    named := --driver (found by the same scan), WARDEN_DRIVER or
+              [runtime] driver (in the config file a name, never a path),
+              else none
+    if named:
+        driver := find(named); not found is an error
+        d := driver.describe                # what it is; the flags it takes
+        guest := guest, else the first of d.guests
+        refuse unless d fits guest          # a build and a shell only
+    else:
+        guest := guest, else vm:<this host's platform>
+        for each name of the preference list, in order:
+                                            # WARDEN_DRIVER_PREFER, else
+                                            # [drivers.guest.<os>] prefer,
+                                            # else [drivers] prefer, else vz,
+                                            # hyperv, firecracker, qemu,
+                                            # container
+            driver := find(name); d := driver.describe
+            stop with an error if describe fails
+            take the first that fits guest; none after it is looked up
+        none fits: an error with every candidate's reason, and what to
+            install here where that is known
+    fits := installed and built for this platform, the guest is one of
+            d.guests, a contract version in common, and all of d.external
+            there (programs on PATH, Windows services registered)
+    print the driver, the guest and where each came from
+                                            # no later failure changes them
     parse the command line: warden's flags, and the driver's declared
         flags, whose values are passed on unread; a flag neither declares
-        is refused, and so is a line whose parsed --driver or --config
-        is not the scanned one
+        is refused, and so is a line whose parsed --driver, --config or
+        --guest is not the scanned one
     req := resolve warden's flags and config (output dir, capture, ...)
     req.UpstreamCACerts := the valid PEM certificates under each
            upstream CA path (WARDEN_UPSTREAM_CA_CERTS, else [relay]
@@ -83,7 +106,7 @@ warden build <context>:
     start `driver run`; send start{id, claim token, script, base image,
         state file, the config file's path, the driver's flags, ...}
     <- relay-started{claim address, environment, build link, resolvers}
-    session := StartSession(output dir, context, script, guest OS)
+    session := StartSession(output dir, context, script, the guest's OS)
     session.ClaimRelay(claim address, claim token, the driver's values)
     -> claimed
     <- environment-started
@@ -132,8 +155,11 @@ binaries; a linked driver's code stays in warden until it is a binary),
 dead build from its record and the driver's `clean` with the live builds'
 IDs as `keep_ids`, `shell`, which runs a build in mode shell and then the
 driver's `attach`, and `warden <name> ...`, a driver's own commands. Each
-finds the driver by the same lookup: a path as given, else `PATH`, else
-beside warden, else a linked driver (`warden driver list` shows it).
+takes the driver a build would, except that a named driver need not fit a
+guest there, and finds it by the same lookup: a path as given, else `PATH`,
+else beside warden, else a linked driver (`warden driver list` shows it, and
+`warden driver which` the choice). `warden <name>` names its driver itself,
+and `image list` and `image verify` ask every one.
 
 ## Session and collector (`driver/session.go`, `collector/`)
 

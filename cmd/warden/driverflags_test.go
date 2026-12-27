@@ -78,6 +78,9 @@ func TestDriverArgs(t *testing.T) {
 			"--force=false", "--help"}, "image-prepare", []string{}},
 	} {
 		inConfigFiles(t, "")
+		// The lines with --runtime name no driver, since the scan has to find
+		// it elsewhere than in them; the flag is the container driver's.
+		t.Setenv(sourceEnv, "container")
 		if _, err := runWarden(t, tc.line...); err != nil {
 			t.Fatalf("%q: %v", tc.line, err)
 		}
