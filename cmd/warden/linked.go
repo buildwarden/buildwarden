@@ -206,7 +206,7 @@ func linkedStatement(name, platform string) driverStatement {
 	need := linkedNeeds[name]
 	st := driverStatement{host: strings.Join(need.hosts, ", "),
 		guests: linkedDrivers[name].Capabilities.Guests, versions: []int{contractVersion},
-		external: need.external, install: need.install[platform]}
+		external: need.external, linked: true, install: need.install[platform]}
 	if slices.Contains(need.hosts, platform) {
 		st.host = platform
 	}

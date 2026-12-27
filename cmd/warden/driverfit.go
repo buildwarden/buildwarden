@@ -31,8 +31,11 @@ type driverStatement struct {
 	guests   []string
 	versions []int
 	external drivercmd.External
-	// install is what to install on this host when the driver does not fit it,
-	// for a linked driver whose external does not say.
+	// linked: it is the copy linked into warden, not the driver's own file. The
+	// two may run on different hosts, so its reason says which one it is.
+	linked bool
+	// install is what to install on this host when a linked driver does not fit
+	// it, where its external does not say; empty when nothing is known to help.
 	install string
 }
 
@@ -61,8 +64,12 @@ var thisHost = func() hostFacts {
 // when that is not known.
 type misfit struct{ reason, fix, install string }
 
-// orName ends the fix of a named driver that another driver could stand in for.
-const orName = ", or name another driver with --driver"
+// nameAnother is the fix of a named driver that nothing makes fit here, and
+// orName ends the fix of one that another driver could stand in for.
+const (
+	nameAnother = "name another driver with --driver"
+	orName      = ", or " + nameAnother
+)
 
 // fit checks a driver's statement against the guest asked for and the host.
 // It returns nil when the driver fits, else the first thing that does not
@@ -116,16 +123,17 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 
 // otherHost is the misfit of a driver for another host than h.
 func (s driverStatement) otherHost(guest guestSpec, h hostFacts) *misfit {
-	m := &misfit{reason: fmt.Sprintf("runs on %s, not %s", s.host, h.platform),
-		fix: "install the driver's file for " + h.platform + orName}
-	if s.install != "" {
-		m.fix = "install " + s.install + orName
-		// Another file of the driver is no help for a guest it does not run.
-		if slices.Contains(s.guests, guest.String()) {
-			m.install = s.install
-		}
+	reason := fmt.Sprintf("runs on %s, not %s", s.host, h.platform)
+	if !s.linked {
+		return &misfit{reason, "install the driver's file for " + h.platform + orName, ""}
 	}
-	return m
+	reason = "the copy linked into warden " + reason
+	// Only a file known to run here is one to install, and it is no help for a
+	// guest the driver does not run.
+	if s.install == "" || !slices.Contains(s.guests, guest.String()) {
+		return &misfit{reason, nameAnother, ""}
+	}
+	return &misfit{reason, "install " + s.install + orName, s.install}
 }
 
 // otherVersions is the reason of a driver that speaks none of warden's contract

@@ -146,7 +146,8 @@ finds on `PATH` or beside itself, the way git finds its subcommands;
 `--driver` also takes a driver's path. The container driver is one,
 `warden-driver-container`, installed beside `warden`, and the vz driver
 another, `warden-driver-vz`, built from source on an Apple Silicon Mac; the
-other VM drivers are linked into `warden`. See
+other VM drivers have a copy linked into `warden`, which the driver's own binary
+replaces. See
 [Drivers](docs/book/src/guide/drivers.md#where-a-driver-comes-from).
 
 ## Configuration

@@ -23,9 +23,9 @@ takes one of the three names, not a path.
 
 Requires `qemu-system-{arch}` and `qemu-img`; the driver's
 [installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#qemu-driver) says how to install them.
-On an x86-64 host it also requires the driver's own binary, `warden-driver-qemu`
+On x86-64 Linux it also requires the driver's own binary, `warden-driver-qemu`
 ([first-time QEMU setup](#first-time-qemu-setup)): the copy linked into warden
-runs on arm64 hosts only.
+runs on arm64 hosts only. No qemu driver runs on x86-64 Windows or an Intel Mac.
 
 ### Firecracker driver
 

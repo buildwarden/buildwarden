@@ -61,8 +61,10 @@ warden state none, so warden holds it for them:
 The linked `qemu` copy boots only QEMU's Arm machine, so on an x86-64 host it is
 passed over. On x86-64 Linux, install the
 [QEMU driver](#qemu-driver)'s own `warden-driver-qemu`, which takes the copy's
-place in the list. No driver runs a Linux VM on x86-64 Windows: use
-`--guest container:linux` there.
+place in the list. That file refuses a Windows host and does not support Intel
+Macs, so it is no help there: use `--guest container:linux` for Linux builds.
+On arm64 Windows warden still picks the linked copy, but no qemu driver is
+supported on a Windows host.
 
 The choice is made once, before anything is created. A failure after it, such
 as a missing KVM, stops the build: warden never moves on to another driver. A

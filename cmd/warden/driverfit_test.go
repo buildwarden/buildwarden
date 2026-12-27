@@ -303,12 +303,13 @@ func TestInstalledQemuOnX86(t *testing.T) {
 
 // When nothing fits, the fix says what to install on this machine for the guest
 // asked for: the qemu driver's own file where the linked copy cannot boot, and
-// nothing that would not run there. qemu's reason on x86-64 is the ordinary
-// one of a driver for another host, in the error and where it is named.
+// nothing that would not run there. qemu's reason on x86-64 is that of a driver
+// for another host, and says that it is the linked copy's: the qemu driver's own
+// file runs on x86-64 Linux.
 func TestNothingFitsSaysWhatToInstall(t *testing.T) {
 	const qemuFile = "warden-driver-qemu (https://github.com/buildwarden/buildwarden-driver-qemu)"
 	const container = "; a container build is --guest container:linux"
-	const elsewhere = "runs on darwin/arm64, linux/arm64, windows/arm64, not "
+	const elsewhere = "the copy linked into warden runs on darwin/arm64, linux/arm64, windows/arm64, not "
 	for _, tc := range []struct {
 		platform, guest string // guest "" is the default one
 		missing         []string
@@ -364,12 +365,36 @@ func TestNothingFitsSaysWhatToInstall(t *testing.T) {
 			if !strings.Contains(fe.Msg, "\n  qemu: "+tc.qemu+"\n") {
 				t.Errorf("want qemu passed over since it %s:\n%s", tc.qemu, fe.Msg)
 			}
-			if tc.platform == "linux/amd64" && tc.guest == "windows" {
-				why, err := stated["qemu"].fit(c.guest, h)
-				named := "install " + qemuFile + ", or name another driver with --driver"
-				if err != nil || why == nil || why.fix != named {
-					t.Errorf("named: %v, %v; want the fix %s", why, err, named)
-				}
+		})
+	}
+}
+
+// A linked copy named on a host it does not run on: the fix names the driver's
+// own file only where that file runs and takes the guest, and never sends a
+// user after one that does not exist or refuses the host.
+func TestNamedLinkedCopyOnAnotherHost(t *testing.T) {
+	const qemuFile = "install warden-driver-qemu " +
+		"(https://github.com/buildwarden/buildwarden-driver-qemu), or "
+	const qemuHosts = "darwin/arm64, linux/arm64, windows/arm64"
+	for _, tc := range []struct{ name, platform, guest, hosts, install string }{
+		{"qemu", "linux/amd64", "vm:linux/amd64", qemuHosts, qemuFile},
+		{"qemu", "linux/amd64", "vm:windows/amd64", qemuHosts, qemuFile},
+		{"qemu", "linux/amd64", "vm:darwin/amd64", qemuHosts, ""},
+		{"qemu", "windows/amd64", "vm:linux/amd64", qemuHosts, ""},
+		{"qemu", "darwin/amd64", "vm:linux/amd64", qemuHosts, ""},
+		{"firecracker", "darwin/arm64", "vm:linux/arm64", "linux/amd64", ""},
+		{"hyperv", "linux/amd64", "vm:windows/amd64", "windows/amd64", ""},
+	} {
+		t.Run(tc.name+" "+tc.platform+" "+tc.guest, func(t *testing.T) {
+			why, err := shipped(tc.platform)[tc.name].fit(statedGuest(tc.guest),
+				facts(tc.platform))
+			if err != nil || why == nil {
+				t.Fatalf("got %v, %v; want a misfit", why, err)
+			}
+			reason := "the copy linked into warden runs on " + tc.hosts + ", not " + tc.platform
+			fix := tc.install + "name another driver with --driver"
+			if why.reason != reason || why.fix != fix {
+				t.Errorf("got  %q\nwant %q, %q", *why, reason, fix)
 			}
 		})
 	}
