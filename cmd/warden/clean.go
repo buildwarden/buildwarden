@@ -148,7 +148,7 @@ func removeAllBut(dir string, keep []string) error {
 	if !slices.ContainsFunc(keep, holds) {
 		return os.RemoveAll(dir)
 	}
-	if slices.Contains(keep, dir) {
+	if isOneOf(dir, keep) {
 		return nil
 	}
 	entries, err := os.ReadDir(dir)
@@ -160,6 +160,17 @@ func removeAllBut(dir string, keep []string) error {
 		errs = append(errs, removeAllBut(filepath.Join(dir, e.Name()), keep))
 	}
 	return errors.Join(errs...)
+}
+
+// isOneOf reports whether dir is one of dirs. It compares by filepath.Rel, as
+// removeAllBut finds a kept folder: Rel cleans both paths and on Windows
+// ignores letter case, as the file system does, where comparing the strings
+// would walk into a kept folder and then not know it.
+func isOneOf(dir string, dirs []string) bool {
+	return slices.ContainsFunc(dirs, func(d string) bool {
+		rel, err := filepath.Rel(dir, d)
+		return err == nil && rel == "."
+	})
 }
 
 // cleanCache removes warden's cache directory (clean --cache), but for a folder
@@ -183,7 +194,7 @@ func cleanCache() bool {
 func dirSize(dir string, skip []string) int64 {
 	var size int64
 	_ = filepath.Walk(dir, func(path string, fi os.FileInfo, _ error) error {
-		if slices.Contains(skip, path) {
+		if isOneOf(path, skip) {
 			return filepath.SkipDir
 		}
 		if fi != nil && !fi.IsDir() {

@@ -743,3 +743,35 @@ func TestCleanCacheKeepsDrivers(t *testing.T) {
 		t.Errorf("%d bytes of cache are left", n)
 	}
 }
+
+// A kept folder is spared, and not counted, when it is named otherwise than
+// the walk finds it: with a separator at its end, and on Windows in other
+// letter case (f3), where such a folder of installed drivers was deleted.
+func TestRemoveAllButKeepsAFolderNamedOtherwise(t *testing.T) {
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "Local", "warden", "tools")
+	if err := os.MkdirAll(kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{kept + string(filepath.Separator)}
+	if runtime.GOOS == "windows" {
+		names = append(names, strings.ToLower(kept), strings.ToUpper(kept))
+	}
+	for _, name := range names {
+		for _, f := range []string{filepath.Join(kept, "warden-driver-fake"),
+			filepath.Join(dir, "Local", "warden", "copy")} {
+			if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := dirSize(dir, []string{name}); n != 1 {
+			t.Errorf("%s: %d bytes counted, want the 1 of the copy", name, n)
+		}
+		if err := removeAllBut(dir, []string{name}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(kept, "warden-driver-fake")); err != nil {
+			t.Fatalf("%s: the installed driver is gone: %v", name, err)
+		}
+	}
+}
