@@ -334,7 +334,7 @@ copy stops
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
 also prints how long the relay waits, when a build completes, for downloads
 still running. It does not check that the driver's relay takes the setting:
-only the VM drivers from their own repositories run one that does by default,
+only the drivers from their own repositories run one that does by default,
 and with a relay that does not, a build that sets it stops
 ([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
 

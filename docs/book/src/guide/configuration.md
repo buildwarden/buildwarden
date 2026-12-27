@@ -876,14 +876,15 @@ waits. `-1` waits until every one has ended, however long that takes.
 **The relay that takes this key** is the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
 from the release that has this setting, `v1.0.0-dev.1`, and not the relay
-warden's bundled drivers run. The VM drivers from their own repositories
-([qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
+warden's bundled drivers run. The drivers from their own repositories
+([container](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay),
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
 [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
 [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
 [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay))
-run that release by default; the container driver's default is an older one,
-which does not take the key. With a relay that does not, a build that sets the
-key stops before its build environment starts:
+run that release by default. With a relay that does not take the key, such as
+an older release in `relay_source`, a build that sets it stops before its build
+environment starts:
 
 ```
 [warden] ERROR: this driver's relay does not take [relay] trailing_download_timeout_seconds (<the relay's reply>)
