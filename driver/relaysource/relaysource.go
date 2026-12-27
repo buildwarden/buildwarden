@@ -212,6 +212,10 @@ type File struct {
 // source tree, all from one place, and builds or finds a Build file as
 // driver.GuestBinary does. Relay returns an error wrapping ErrNotFound when
 // neither place has every file.
+//
+// It serves the frozen copies of the drivers in this repository and goes with
+// them. It is not for a driver in its own repository, which embeds its guest
+// files and takes its relay with Get.
 func Bundled(shape Shape, files ...File) RelaySource {
 	return bundled{shape: shape, files: files}
 }

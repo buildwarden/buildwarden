@@ -24,8 +24,9 @@ func PreparedBy() string { return "warden " + WardenVersion }
 const SeedBuildScript = "build-script"
 
 // DiskChain assembles a vm-disk-chain/v1 environment descriptor for a VM
-// driver: the files the build VM boots from (hashes via a LayerCache) and the
-// per-build seed files handed to the guest (hashed every build).
+// driver: the files the build VM boots from (hashes via a LayerCache, but for
+// AddBootFile's) and the per-build seed files handed to the guest (hashed
+// every build).
 type DiskChain struct {
 	cache       *LayerCache
 	desc        ledger.VMDiskChain
@@ -63,19 +64,46 @@ func (b *DiskChain) AddLayer(role, path, format string) error {
 	return nil
 }
 
-// AddSeedFile hashes one per-build guest file under the given name.
-func (b *DiskChain) AddSeedFile(name, path string) error {
-	sum, err := HashFileSHA256(path)
-	if err != nil {
-		return fmt.Errorf("hashing seed %s: %w", name, err)
-	}
-	fi, err := os.Stat(path)
+// AddBootFile appends a kernel or an initrd that this build wrote itself, such
+// as one the driver embeds, in the build's work directory. It is hashed on
+// every build and never enters the layer cache, which is keyed by path: each
+// build would leave an entry for a file that is gone, and image verify would
+// report it missing.
+func (b *DiskChain) AddBootFile(role, path string) error {
+	path, err := layerKey(path)
 	if err != nil {
 		return err
 	}
-	b.desc.Seed = append(b.desc.Seed, ledger.SeedFile{
-		Name: name, SHA256: sum, Size: fi.Size(),
+	sum, size, err := hashBuildFile(path)
+	if err != nil {
+		return fmt.Errorf("hashing %s: %w", role, err)
+	}
+	b.desc.Layers = append(b.desc.Layers, ledger.DiskLayer{
+		Role: role, Name: filepath.Base(path), Path: path, SHA256: sum, Size: size,
+		Source: ledger.LayerSource{Kind: ledger.SourceLocal},
 	})
+	return nil
+}
+
+// hashBuildFile is the hash and size of a file made for this build.
+func hashBuildFile(path string) (sha256Hex string, size int64, err error) {
+	if sha256Hex, err = HashFileSHA256(path); err != nil {
+		return "", 0, err
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return "", 0, err
+	}
+	return sha256Hex, fi.Size(), nil
+}
+
+// AddSeedFile hashes one per-build guest file under the given name.
+func (b *DiskChain) AddSeedFile(name, path string) error {
+	sum, size, err := hashBuildFile(path)
+	if err != nil {
+		return fmt.Errorf("hashing seed %s: %w", name, err)
+	}
+	b.desc.Seed = append(b.desc.Seed, ledger.SeedFile{Name: name, SHA256: sum, Size: size})
 	return nil
 }
 

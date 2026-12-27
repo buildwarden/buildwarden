@@ -113,8 +113,8 @@ whose `make build` builds `warden` beside the driver.
 
 The QEMU driver is built, with a `warden` beside it, in
 [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu): its
-[installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#first-time-qemu-setup) builds the driver and its boot
-assets (`make build`, `make assets`) and runs doctor. The copy linked into
+[installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#first-time-qemu-setup) builds the driver, one file
+with its guest files inside (`make build`), and runs doctor. The copy linked into
 warden is frozen.
 
 ## First-time Firecracker Setup

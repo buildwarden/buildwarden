@@ -8,8 +8,9 @@
 //
 // What can still be stale is a launcher built before the link moved to a
 // per-build channel, which bakes the old address. Each launcher-carrying
-// asset has a stamp beside it, written by the tool that builds it, holding
-// WARDEN_LINK_CHANNEL=<Channel>; CheckStamp compares it.
+// asset has a stamp, written by the tool that builds it, holding
+// WARDEN_LINK_CHANNEL=<Channel>: a file beside it, which CheckStamp compares,
+// or, for an asset a driver embeds, embedded with it (CheckEmbeddedStamp).
 //
 // buildlink imports only relaycfg and the standard library, so the relay and
 // the driver packages can both use it without a cycle; its errors are plain
@@ -17,7 +18,6 @@
 package buildlink
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -185,51 +185,69 @@ func (l Link) Mask() string {
 // ReadStamp reads a launcher stamp file's channel. A missing file is
 // ErrNoStamp.
 func ReadStamp(path string) (int, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, fmt.Errorf("%w at %s", ErrNoStamp, path)
 	}
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), "=")
+	return parseStamp(path, data)
+}
+
+// parseStamp is the channel of the stamp whose content is data; name is what
+// a message calls it.
+func parseStamp(name string, data []byte) (int, error) {
+	for line := range strings.Lines(string(data)) {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok || k != StampKey {
 			continue
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil {
-			return 0, fmt.Errorf("%s: malformed %s %q", path, StampKey, v)
+			return 0, fmt.Errorf("%s: malformed %s %q", name, StampKey, v)
 		}
 		return n, nil
 	}
-	if err := sc.Err(); err != nil {
-		return 0, err
-	}
-	return 0, fmt.Errorf("%s: no %s line", path, StampKey)
+	return 0, fmt.Errorf("%s: no %s line", name, StampKey)
 }
 
-// CheckStamp returns nil when the stamp at path holds Channel, and otherwise
-// an error saying why the asset beside it is stale (ErrNoStamp when there is
-// no stamp at all).
-func CheckStamp(path string) error {
+// CheckStamp returns nil when the stamp at path holds the channel want, and
+// otherwise an error saying why the asset beside it is stale (ErrNoStamp when
+// there is no stamp at all).
+func CheckStamp(path string, want int) error {
 	n, err := ReadStamp(path)
 	if err != nil {
 		return err
 	}
-	if n != Channel {
+	return checkChannel(path, n, want)
+}
+
+// embeddedStamp is what a message calls a stamp that has no path.
+const embeddedStamp = "the embedded stamp"
+
+// CheckEmbeddedStamp is CheckStamp for a stamp whose content is data, embedded
+// in the driver with its asset. A stamp with no content is one with no
+// channel, not a missing one: nothing else is looked for.
+func CheckEmbeddedStamp(data []byte, want int) error {
+	n, err := parseStamp(embeddedStamp, data)
+	if err != nil {
+		return err
+	}
+	return checkChannel(embeddedStamp, n, want)
+}
+
+func checkChannel(name string, n, want int) error {
+	if n != want {
 		return fmt.Errorf("%s holds link channel %d; this warden needs %d",
-			path, n, Channel)
+			name, n, want)
 	}
 	return nil
 }
 
-// StampState is CheckStamp's result as one doctor word: "current",
+// StampState is a stamp check's result as one doctor word: "current",
 // "missing" or "stale".
-func StampState(path string) string {
-	err := CheckStamp(path)
+func StampState(err error) string {
 	switch {
 	case err == nil:
 		return "current"
