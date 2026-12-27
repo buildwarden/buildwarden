@@ -56,7 +56,13 @@ func (e *e2e) installFake(env []string, folder, what string) {
 func TestE2EInstalledDriver(t *testing.T) {
 	e, env, folder := installSandbox(t)
 	file := filepath.Join(folder, driverFileName("fake", isWindows))
-	beside := filepath.Join(e.bin, driverFileName("fake", isWindows))
+	// warden resolves its own directory, and the temporary one is behind a link
+	// on macOS and under a short name on some Windows machines.
+	bin, err := filepath.EvalSymlinks(e.bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beside := filepath.Join(bin, driverFileName("fake", isWindows))
 	built := func() (path, found, version, sum string) {
 		t.Helper()
 		_, stderr, code := e.run("", env, e.buildArgs()...)
