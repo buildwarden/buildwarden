@@ -120,6 +120,23 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 		get    func(*testing.T, *Config) string
 		levels []precedenceLevel
 	}{
+		{"[runtime] guest", "",
+			resolved(func(c *Config) (string, error) {
+				g, _, err := askedGuest(c, "amd64")
+				if g == (guestSpec{}) {
+					return "", err
+				}
+				return g.String(), err
+			}),
+			[]precedenceLevel{
+				{name: "file", file: "[runtime]\nguest = \"linux\"\n",
+					want: "vm:linux/amd64"},
+				{name: "WARDEN_GUEST", set: setEnv(sourceGuestEnv, "windows/arm64"),
+					want: "vm:windows/arm64"},
+				{name: "--guest", set: func(*testing.T) {
+					driverFlags.guestValue, driverFlags.guestGiven = "container:linux", true
+				}, want: "container:linux/amd64"},
+			}},
 		{"[runtime] driver", "",
 			func(_ *testing.T, c *Config) string { return c.Runtime.Driver },
 			[]precedenceLevel{

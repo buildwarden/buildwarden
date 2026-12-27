@@ -65,7 +65,7 @@ jobs:
       - name: build the relay image's base
         run: |
           make build
-          detected=$(env -u WARDEN_CTR_CLI -u WARDEN_DRIVER dist/warden doctor 2>/dev/null |
+          detected=$(env -u WARDEN_CTR_CLI dist/warden doctor --driver container 2>/dev/null |
             sed -n 's/^container runtime: //p') || true
           if [ -z "$detected" ]; then
             echo "::error::warden doctor detected no container runtime: make integration-test would have none"
@@ -88,6 +88,15 @@ jobs:
             exit 1
           done
       - run: make integration-test
+      # The builds above name the container driver. This one names none and asks
+      # for a container guest, which only that driver runs.
+      - name: a container guest selects the container driver
+        run: |
+          project=$(mktemp -d)
+          printf 'FROM alpine:latest\nRUN echo built > /built\n' > "$project/Dockerfile"
+          env -u WARDEN_DRIVER dist/warden build --guest container:linux \
+            -o /tmp/warden-integ-guest "$project"
+          jq -e '.name == "container"' /tmp/warden-integ-guest/driver.json
       # The driver suite against the container driver binary make build
       # left in dist: first its smoke tier, then both tiers in full, which
       # is the container driver's qualification. attach needs a terminal,

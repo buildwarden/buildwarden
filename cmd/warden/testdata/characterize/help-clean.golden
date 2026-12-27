@@ -2,6 +2,11 @@ Remove containers, networks, and per-build images left behind by
 interrupted or crashed warden builds. Only removes resources that are not
 associated with a currently running warden process.
 
+What is removed is the selected driver's: the one named (--driver,
+WARDEN_DRIVER or the config file), else the one a build would use. Name the
+driver to clean up after its builds: --driver container removes what container
+builds left.
+
 With --driver firecracker it needs no container runtime: it kills VMMs left
 on a network slot by a warden that did not exit cleanly (or by --keep-vms)
 and removes the work dirs and per-build rootfs copies of builds that are no
@@ -24,7 +29,7 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: container (default), qemu, vz, hyperv or firecracker, or the name or path of another driver binary
+      --driver string   driver to run: container, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
   -v, --verbose         verbose output
 
 Flags of driver "container":

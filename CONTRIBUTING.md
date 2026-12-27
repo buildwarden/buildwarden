@@ -153,6 +153,7 @@ Local builds report `version = "dev"`, which builds the relay from source. After
 changing the relay or orchestrator, a quick end-to-end check is:
 
 ```sh
+export WARDEN_DRIVER=container            # both are Dockerfiles for the container driver
 ./warden build .                          # self-build: COPY provenance, Go modules, artifacts
 ./warden build examples/Dockerfile.simple # pip and Debian packages
 ./warden inspect warden-output            # check the ledger

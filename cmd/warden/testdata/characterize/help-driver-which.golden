@@ -1,0 +1,25 @@
+Show the driver a build here would use for the guest asked for, and why
+each driver before it in the preference list was passed over.
+
+It runs the drivers' describe, up to the one selected, and nothing else. It
+exits 0 when a build would have a driver; otherwise it prints what it found,
+then the build's error, and exits 1.
+
+Usage:
+  warden driver which [flags]
+
+Examples:
+  warden driver which
+  warden driver which --guest windows
+  warden driver which --guest container:linux --json
+
+Flags:
+      --guest string   what the build runs in, [vm:|container:]<os>[/<arch>], such as windows or container:linux (default: WARDEN_GUEST, then [runtime] guest, then a VM of this machine's own system, or the named driver's first guest)
+  -h, --help           help for which
+      --json           print one JSON object
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: container, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+  -v, --verbose         verbose output

@@ -64,7 +64,10 @@ printf '#!/bin/sh\necho ran >> "%s"\n' "$RT_MARKER" > "$RT_PROJECT/rt"
 chmod +x "$RT_PROJECT/rt"
 
 # rt_warden [VAR=value ...] <warden arguments>: runs warden in the project;
-# its output is in RT_OUT and its exit code in RT_RC.
+# its output is in RT_OUT and its exit code in RT_RC. The runtime is the
+# container driver's setting, so that driver is named: with none named, warden
+# takes the first that fits this host. A case may name another with --driver,
+# or none with WARDEN_DRIVER= (empty counts as unset).
 rt_warden() {
     local env=()
     while [ $# -gt 0 ] && [[ "$1" == *=* ]]; do
@@ -72,7 +75,7 @@ rt_warden() {
         shift
     done
     RT_RC=0
-    RT_OUT=$(cd "$RT_PROJECT" && env -u WARDEN_CTR_CLI -u WARDEN_DRIVER \
+    RT_OUT=$(cd "$RT_PROJECT" && env -u WARDEN_CTR_CLI WARDEN_DRIVER=container \
         HOME="$RT_HOME" USERPROFILE="$RT_HOME" ${env[@]+"${env[@]}"} \
         "$WARDEN" "$@" 2>&1) || RT_RC=$?
 }
@@ -140,7 +143,8 @@ rt_warden clean
 assert_runtime_refused "warden clean refuses [Runtime] CLI = \"./rt\" and does not run it"
 
 printf '[runtime]\ncli = "./rt"\ndriver = "qemu"\n' > "$RT_PROJECT/warden.toml"
-rt_warden clean
+# Without the variable, which outranks the file's driver.
+rt_warden WARDEN_DRIVER= clean
 assert_runtime_ignored "warden clean beside driver = \"qemu\" does not read it and does not run it"
 
 bold "  A program named by the flag or the variable:"
@@ -197,7 +201,8 @@ printf 'FROM alpine\n' > "$CFG_PROJECT/Dockerfile"
 printf '[build]\noutput_dir = "from-repo"\n' > "$CFG_PROJECT/warden.toml"
 
 # cfg_warden [VAR=value ...] <warden arguments>: its output is in CFG_OUT and
-# its exit code in CFG_RC.
+# its exit code in CFG_RC. The container driver is named: the project is a
+# Dockerfile's, and without a name warden takes the first that fits this host.
 cfg_warden() {
     local env=()
     while [ $# -gt 0 ] && [[ "$1" == *=* ]]; do
@@ -206,7 +211,7 @@ cfg_warden() {
     done
     CFG_RC=0
     CFG_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_UPSTREAM_CA_CERTS \
-        -u WARDEN_IMAGE -u WARDEN_DRIVER HOME="$CFG_HOME" USERPROFILE="$CFG_HOME" \
+        -u WARDEN_IMAGE WARDEN_DRIVER=container HOME="$CFG_HOME" USERPROFILE="$CFG_HOME" \
         ${env[@]+"${env[@]}"} "$WARDEN" "$@" 2>&1) || CFG_RC=$?
 }
 
@@ -312,7 +317,7 @@ printf 'module github.com/buildwarden/buildwarden\n\ngo 1.26\n' > "$CFG_PROJECT/
 printf '#!/bin/sh\necho ran >> "%s/go-ran"\nexit 1\n' "$F9_BIN" > "$F9_BIN/go"
 chmod +x "$F9_BIN/go"
 F9_RC=0
-F9_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_DRIVER -u WARDEN_IMAGE \
+F9_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_IMAGE WARDEN_DRIVER=container \
     HOME="$CFG_HOME" PATH="$F9_BIN:$PATH" "$F9_DIR/warden" build \
     --config "$CFG_ELSEWHERE/named.toml" . 2>&1) || F9_RC=$?
 if [ "$F9_RC" -eq 1 ] && grep -q 'To fix:' <<<"$F9_OUT" &&
@@ -336,10 +341,12 @@ bold ""
 bold "━━━ Test 1: Self-build (COPY provenance + Go modules + artifact) ━━━"
 
 # Built with the file WARDEN_CONFIG names, from the project of test 0b whose
-# own warden.toml asks for output_dir = "from-repo".
+# own warden.toml asks for output_dir = "from-repo". This build and the ones
+# below are container builds, so they name the driver: warden's own choice is a
+# virtual machine wherever one fits.
 printf '[build]\noutput_dir = "/tmp/warden-integ-self"\n' > "$CFG_ELSEWHERE/self.toml"
 BUILD_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_UPSTREAM_CA_CERTS \
-    WARDEN_CONFIG="$CFG_ELSEWHERE/self.toml" "$WARDEN" build "$REPO" 2>&1) || true  # a failed build is reported below
+    WARDEN_CONFIG="$CFG_ELSEWHERE/self.toml" "$WARDEN" build --driver container "$REPO" 2>&1) || true  # a failed build is reported below
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
     red "FATAL: self-build failed"
@@ -396,7 +403,7 @@ bold "━━━ Test 2: Simple demo (pip build + deterministic wheel artifact) �
 printf '[build]\noutput_dir = "/tmp/warden-integ-simple"\n[relay]\nupstream_ca_certs = ["%s"]\n' \
     "$CA_DIR" > "$CFG_ELSEWHERE/simple.toml"
 BUILD_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_UPSTREAM_CA_CERTS \
-    "$WARDEN" build --config "$CFG_ELSEWHERE/simple.toml" "$REPO/examples/Dockerfile.simple" 2>&1) || true  # a failed build is reported below
+    "$WARDEN" build --driver container --config "$CFG_ELSEWHERE/simple.toml" "$REPO/examples/Dockerfile.simple" 2>&1) || true  # a failed build is reported below
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
     red "FATAL: simple build failed"
@@ -484,14 +491,15 @@ bold "━━━ Test 3: npm install (Node ecosystem), the runtime named by a pro
 
 # A supported runtime named by a project's file is still built with: this
 # build runs from a directory whose warden.toml names the runtime that
-# detection finds on this host. The caller's WARDEN_CTR_CLI and WARDEN_DRIVER
-# outrank the file, so both commands run without them: with either set, the
-# build would pass without reading the file's value.
-NAMED_RUNTIME=$(env -u WARDEN_CTR_CLI -u WARDEN_DRIVER "$WARDEN" doctor 2>/dev/null |
+# detection finds on this host. The caller's WARDEN_CTR_CLI outranks the file,
+# and another driver would not read it, so both commands run without that
+# variable and name the container driver: otherwise the build could pass
+# without reading the file's value.
+NAMED_RUNTIME=$(env -u WARDEN_CTR_CLI "$WARDEN" doctor --driver container 2>/dev/null |
     sed -n 's/^container runtime: //p') || true
 NAMED_PROJECT=$(mktemp -d)
 printf '[runtime]\ncli = "%s"\n' "$NAMED_RUNTIME" > "$NAMED_PROJECT/warden.toml"
-BUILD_OUT=$(cd "$NAMED_PROJECT" && env -u WARDEN_CTR_CLI -u WARDEN_DRIVER "$WARDEN" build -o /tmp/warden-integ-npm "$REPO/examples/Dockerfile.npm" 2>&1) || true  # a failed build is reported below
+BUILD_OUT=$(cd "$NAMED_PROJECT" && env -u WARDEN_CTR_CLI "$WARDEN" build --driver container -o /tmp/warden-integ-npm "$REPO/examples/Dockerfile.npm" 2>&1) || true  # a failed build is reported below
 rm -rf "$NAMED_PROJECT"
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then

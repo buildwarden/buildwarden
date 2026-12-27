@@ -3,7 +3,7 @@
 Each Dockerfile demonstrates BuildWarden with a progressively more complex build. Run any of them with:
 
 ```sh
-warden build examples/Dockerfile.simple
+warden build --guest container:linux examples/Dockerfile.simple
 ```
 
 ## Dockerfiles

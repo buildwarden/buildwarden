@@ -161,7 +161,7 @@ func TestHostRequestCarriesVMDNS(t *testing.T) {
 	inConfigFiles(t, "")
 	cfg := &Config{Runtime: RuntimeConfig{Driver: "vz"}}
 	cfg.VM.DNSAddrs = []netip.Addr{netip.MustParseAddr("10.20.0.53")}
-	sd, err := findSelected(cfg)
+	sd, err := findNamed(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

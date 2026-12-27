@@ -2,8 +2,8 @@
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         warden-output
   CaptureMode       
   Compress          true
@@ -26,8 +26,8 @@
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         out
   CaptureMode       headers
   Compress          false
@@ -50,8 +50,8 @@
   Script            build.sh
   ContextDir        $CTX
   Image             base.qcow2
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         warden-output
   CaptureMode       
   Compress          true
@@ -92,8 +92,8 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         o
   CaptureMode       bodies
   Compress          false
@@ -116,8 +116,8 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         warden-output
   CaptureMode       
   Compress          true
@@ -143,8 +143,8 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         warden-output
   CaptureMode       
   Compress          true
@@ -170,8 +170,8 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
-  Containerfile     $CTX/Dockerfile
+  GuestOS           windows
+  Containerfile     
   OutputDir         warden-output
   CaptureMode       
   Compress          true
@@ -220,7 +220,7 @@ warden.toml:
     WINDOWS_IMAGE_UPDATE = "reuse"
   error: $CTX/warden.toml: [vm] WINDOWS_IMAGE_UPDATE: keys are case-sensitive, and the hyperv driver reads [driver.hyperv] windows_image_update (old name [vm] windows_image_update)
   fix:   write it as [driver.hyperv] windows_image_update
-== windows guest: warden build --driver hyperv --guest-os windows $CTX
+== windows guest: warden build --driver hyperv --guest windows $CTX
   Script            
   ContextDir        $CTX
   Image             
@@ -244,5 +244,6 @@ warden.toml:
   BuildLink         $DEFAULT_LINK
   DNS               []
   Env               map[]
-== darwin guest: warden build --driver hyperv --guest-os darwin $CTX
-  error: invalid --guest-os "darwin" (driver "hyperv" takes linux, windows)
+== darwin guest: warden build --driver hyperv --guest darwin/arm64 $CTX
+  error: driver "hyperv": runs vm:windows/amd64, not vm:darwin/arm64
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver

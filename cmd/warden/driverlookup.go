@@ -34,7 +34,6 @@ const (
 	sourceFlag   = "--driver"
 	sourceEnv    = "WARDEN_DRIVER"
 	sourceConfig = "config"
-	sourceDflt   = "default"
 )
 
 // bundledDrivers are the drivers BuildWarden ships, in the order driver list
@@ -50,7 +49,7 @@ var wardenCommands = []string{"build", "shell", "doctor", "setup", "image", "cle
 var driverNameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
 
 // selection is the driver a command line selects, and where it came from:
-// sourceFlag, sourceEnv, sourceConfig or sourceDflt.
+// sourceFlag, sourceEnv or sourceConfig.
 type selection struct {
 	value  string
 	source string

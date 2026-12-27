@@ -6,8 +6,8 @@ same lifecycle on different platforms:
 
 | Driver | Flag | Platform | Isolation mechanism |
 |--------|------|----------|---------------------|
-| Container | `--driver container` (default) | Any Docker/Podman host | iptables sidecar |
-| QEMU | `--driver qemu` | macOS, Linux, Windows | Topological (separate VM) |
+| Container | `--driver container`, or `--guest container:linux` | Any Docker/Podman host | iptables sidecar |
+| QEMU | `--driver qemu` | macOS/arm64, Linux | Topological (separate VM) |
 | VZ | `--driver vz` | macOS/arm64 only | Topological (socketpair, no vmnet) |
 | Hyper-V | `--driver hyperv` | Windows | Topological (separate VM, host-only NAT) |
 | Firecracker | `--driver firecracker` | x86_64 Linux with KVM | Topological (microVM on a per-slot host bridge) |
@@ -233,7 +233,7 @@ Each driver implements a common interface covering:
 ### Container driver
 
 ```
-warden build .
+warden build --driver container .
   |-- Translate the Dockerfile to build.sh (COPY expanded against the context)
   |-- Start a collector serving the build script, bootstrap config + context
   |-- Create isolated Docker network (100.64.x.0/29); check it against the runtime's
@@ -257,12 +257,13 @@ container exists. The build container has no `CAP_NET_ADMIN`.
 
 ### QEMU driver
 
-This is the copy of the driver linked into warden, which is frozen. The driver
+This is the copy of the driver linked into warden, which is frozen and runs on
+arm64 hosts only. The driver
 from its own repository boots a relay release's image, with nothing appended,
 in place of the relay VM built here ([How it works](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#how-it-works)).
 
 ```
-warden build .
+warden build --driver qemu .
   |-- Cross-compile relay + warden-io for linux
   |-- Start a collector serving the build script + context
   |-- Prepare relay VM (Alpine direct-boot; the current relay binary is appended to the prebuilt initramfs as a second cpio at /sbin/relay)
@@ -290,7 +291,7 @@ own repository boots a relay VM on the socketpair's other end in place of the
 host process ([How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md)).
 
 ```
-warden build .
+warden build --driver vz .
   |-- Prepare macOS disk image (warden image prepare: personalize, inject warden-io)
   |-- Start a collector serving the build script + context
   |-- Start relay as host process on 127.0.0.1:<free port>, unconfigured
@@ -380,6 +381,7 @@ firecracker` makes the slots once per boot, so builds run unprivileged.
 
 ```
 warden build .
+  |-- Pick the driver: the one named, else the first that fits the guest and the host
   |-- Resolve the build script (translate Dockerfile, or stage build.sh / build.ps1)
   |-- Start a collector serving the build script + context
   |-- Start relay (unconfigured)

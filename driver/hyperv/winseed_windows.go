@@ -20,7 +20,7 @@ func buildSeed(
 	if !isWindows {
 		return "", "", fmt.Errorf(
 			"Hyper-V Linux build-guest seed not implemented; this milestone targets " +
-				"Windows guests (use --guest-os windows)")
+				"Windows guests (use --guest windows)")
 	}
 	seedDir, err := stageSeedDir(workDir, runtime.GOARCH, req)
 	if err != nil {

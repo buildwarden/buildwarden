@@ -158,6 +158,7 @@ func TestUpstreamCAsBothSet(t *testing.T) {
 		inConfigFiles(t, caKeyFile("/etc/warden/corp.pem"))
 		t.Setenv(driver.CAFromEnv, "/etc/warden/other.pem")
 		t.Setenv("PATH", t.TempDir())
+		t.Setenv(sourceEnv, "container")
 	}
 	for name, run := range map[string]func() error{
 		"build": func() error { return runBuild(buildCmd, []string{buildProject(t)}) },
@@ -370,6 +371,7 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wd := inConfigFiles(t, "")
+			t.Setenv(sourceEnv, "container")
 			t.Setenv(driver.CAFromEnv, tc.variable)
 			tmp := t.TempDir()
 			flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
@@ -431,6 +433,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 // warning is printed on each build.
 func TestHostRootsProblems(t *testing.T) {
 	inConfigFiles(t, "")
+	t.Setenv(sourceEnv, "container")
 	t.Cleanup(func() { readHostRoots = testHostRoots })
 	readHostRoots = func(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
 		return nil, errors.New("no bundle")
@@ -545,6 +548,7 @@ func refusedCASetting(t *testing.T, conf string, msg func(file string) string,
 		"shell": func(dir string) error { return runShell(shellCmd, []string{dir}) },
 	} {
 		wd := inConfigFiles(t, conf)
+		t.Setenv(sourceEnv, "container")
 		captureLog(t)
 		tmp := t.TempDir()
 		flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
@@ -622,6 +626,7 @@ func TestMalformedCACerts(t *testing.T) {
 
 	for _, key := range []string{"", "malformed_ca_certs = \"refuse\"\n"} {
 		inConfigFiles(t, caKeyFile(file)+key)
+		t.Setenv(sourceEnv, "container")
 		captureLog(t)
 		tmp := t.TempDir()
 		flagTempDir = tmp

@@ -31,7 +31,7 @@ var (
 	flagNoCompress bool
 	flagScript     string
 	flagImage      string
-	flagGuestOS    string
+	flagGuest      string
 	flagTimeout    string
 	flagQuiet      bool
 	flagCPUs       int
@@ -65,7 +65,7 @@ signed ledger. The output directory is printed on completion.`,
 	Example: `  warden build
   warden build ./my-project
   warden build ./my-project/Dockerfile.prod
-  warden build --driver qemu --guest-os windows --cpus 8 --memory 16384 ./win-project`,
+  warden build --driver qemu --guest windows --cpus 8 --memory 16384 ./win-project`,
 	RunE: runBuild,
 }
 
@@ -86,14 +86,17 @@ cannot attach an interactive session say so.`,
 func init() {
 	driver.WardenVersion = version
 	// The parse must agree with the scan that selected the driver.
-	rootCmd.PersistentPreRunE = func(*cobra.Command, []string) error { return checkScan() }
+	rootCmd.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
+		return checkScan(c)
+	}
 	rootCmd.SetUsageTemplate(usageTemplate)
 	rootCmd.PersistentFlags().StringVar(&flagConfig, "config", "",
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: container (default), qemu, vz, hyperv or firecracker, "+
-			"or the name or path of another driver binary")
+		"driver to run: container, qemu, vz, hyperv or firecracker, or the name or "+
+			"path of another driver binary (default: the first that fits the guest "+
+			"and this machine; see 'warden driver which')")
 	rootCmd.PersistentFlags().BoolVarP(&flagVerbose, "verbose", "v", false,
 		"verbose output")
 	rootCmd.PersistentFlags().StringVar(&flagColor, "color", "",
@@ -113,9 +116,7 @@ func init() {
 			"build script to run (VM drivers)")
 		f.StringVar(&flagImage, "image", "",
 			"base disk image for the build VM (VM drivers)")
-		f.StringVar(&flagGuestOS, "guest-os", "",
-			"guest OS for VM drivers: linux, windows (qemu, hyperv) or darwin (vz); "+
-				"default per driver")
+		addGuestFlag(c)
 		f.IntVar(&flagCPUs, "cpus", 0,
 			"build VM vCPUs (VM drivers; default per driver)")
 		f.IntVar(&flagMemoryMB, "memory", 0,
@@ -192,6 +193,12 @@ func resolveConfig() (*Config, error) {
 	if flagDriver != "" {
 		cfg.Runtime.Driver, cfg.Runtime.DriverSource = flagDriver, sourceFlag
 	}
+	// The scan's value, which checkScan holds the parsed one to: the flag is
+	// not every command's.
+	if driverFlags.guestGiven {
+		cfg.Runtime.Guest, cfg.Runtime.GuestSource = driverFlags.guestValue,
+			sourceGuestFlag
+	}
 	if flagVerbose {
 		cfg.Output.Verbose = true
 	}
@@ -216,23 +223,14 @@ func announcedConfig() (*Config, error) {
 	return cfg, nil
 }
 
-// validateGuestOS refuses a --guest-os the driver does not list: one rule
-// for every driver, by its describe's list or its linked row's.
-func validateGuestOS(guestOS, driverName string, caps capabilities) error {
-	if guestOS == "" || contains(caps.guestOS(), guestOS) {
-		return nil
-	}
-	return driver.Fixable("", "invalid --guest-os %q (driver %q takes %s)",
-		guestOS, driverName, strings.Join(caps.guestOS(), ", "))
-}
-
 // newRequest resolves config and flags into the BuildRequest every driver
 // takes. Precedence everywhere: flag, then the environment variable, then
 // the config file, then the driver's default.
 func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRequest,
 	error) {
 	isVM := sd.caps().vm()
-	if err := checkDriverFlags(sd); err != nil {
+	// The driver's own flags it checks itself, in its probe.
+	if err := validateFlagsForDriver(isVM); err != nil {
 		return nil, err
 	}
 
@@ -268,7 +266,7 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 	if len(args) > 0 {
 		path = args[0]
 	}
-	dockerfile, contextDir, script, err := resolveBuildInput(path, isVM, flagGuestOS,
+	dockerfile, contextDir, script, err := resolveBuildInput(path, isVM, sd.guest.os,
 		flagScript)
 	if err != nil {
 		return nil, err
@@ -285,7 +283,7 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 		Script:        script,
 		ContextDir:    contextDir,
 		Image:         flagImage,
-		GuestOS:       flagGuestOS,
+		GuestOS:       sd.guest.os,
 		Containerfile: dockerfile,
 		OutputDir:     resolveOutputDir(cfg),
 		CaptureMode:   capture,
@@ -311,16 +309,6 @@ func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRe
 		Stdout:            os.Stdout,
 		Stderr:            os.Stderr,
 	}, nil
-}
-
-// checkDriverFlags refuses warden's flags of a build that the driver cannot
-// use; the driver's own it checks itself, in its probe.
-func checkDriverFlags(sd *selectedDriver) error {
-	d, caps := sd.name(), sd.caps()
-	if err := validateFlagsForDriver(caps.vm()); err != nil {
-		return err
-	}
-	return validateGuestOS(flagGuestOS, d, caps)
 }
 
 // resolveCapture applies the flag, then warden.toml, then validates the mode.
@@ -394,6 +382,15 @@ func resolveTempDir(cfg *Config) (string, error) {
 	return abs, nil
 }
 
+// addGuestFlag registers --guest on a command that selects a driver as a
+// build does (build, shell, driver which).
+func addGuestFlag(c *cobra.Command) {
+	c.Flags().StringVar(&flagGuest, "guest", "",
+		"what the build runs in, [vm:|container:]<os>[/<arch>], such as windows or "+
+			"container:linux (default: WARDEN_GUEST, then [runtime] guest, then a VM "+
+			"of this machine's own system, or the named driver's first guest)")
+}
+
 // addBuildLinkFlag registers --build-link on a command (build, shell, doctor).
 func addBuildLinkFlag(c *cobra.Command) {
 	c.Flags().StringVar(&flagBuildLink, "build-link", "",
@@ -458,13 +455,18 @@ func prepare(args []string, mode string) (*prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	sd, err := selectDriver(cfg)
+	c, err := selectForBuild(cfg)
 	if err != nil {
 		return nil, err
 	}
+	c.report(cfg.Output.Verbose, log.Info)
+	sd := c.sd
+	// A shell stays in the environment a build would have: it does not move to
+	// a driver that has one.
 	if mode == driver.ModeShell && !sd.caps().Shell {
 		return nil, driver.Fixable(
-			"use warden build, or --driver container for an interactive shell",
+			"use warden build, or warden shell --driver container --guest "+
+				"container:linux",
 			"warden shell is not supported by --driver %s", sd.name())
 	}
 	req, err := newRequest(cfg, sd, args)

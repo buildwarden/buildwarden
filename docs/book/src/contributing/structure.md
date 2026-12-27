@@ -20,6 +20,10 @@ buildwarden/
 │   ├── warden/             # Host binary (CLI + driver dispatch)
 │   │   ├── main.go            # Cobra commands: build, shell
 │   │   ├── config.go          # Config loading (TOML), runtime detection, validation
+│   │   ├── guestspec.go       # Guest specs: [vm:|container:]<os>[/<arch>]
+│   │   ├── driverfit.go       # Which driver fits a guest on this host (the rule)
+│   │   ├── driversel.go       # Selects the driver of a command, named or picked
+│   │   ├── driverwhich.go     # warden driver which
 │   │   ├── host.go            # warden doctor, setup, hyperv service
 │   │   ├── image.go           # warden image prepare / list (all drivers)
 │   │   ├── inspect.go         # warden inspect (subcommand registration)
@@ -197,7 +201,7 @@ buildwarden/
 
 ## Package Boundaries
 
-- **`cmd/warden/`** — Host-side binary. CLI, driver dispatch, config, inspect, image management, doctor/setup. Finds the driver `--driver` names (a `warden-driver-<name>` binary, or a driver linked into it: qemu, hyperv, firecracker) and runs every build through one build sequence.
+- **`cmd/warden/`** — Host-side binary. CLI, driver dispatch, config, inspect, image management, doctor/setup. Finds the driver `--driver` names, or picks the first that fits the guest and the host (a `warden-driver-<name>` binary, or a driver linked into it: qemu, hyperv, firecracker) and runs every build through one build sequence.
 - **`cmd/warden-io/`** — Build-environment agent, and the only thing the host puts in the build environment. Bootstraps itself from the relay (CA and trust policy, the baseline, the build script), runs the build, fetches context files, posts artifacts. Cross-compiled for linux (containers, QEMU VMs), darwin (VZ macOS VMs), and windows (QEMU and Hyper-V VMs).
 - **`cmd/warden-pause/`** — The container driver's namespace holder: owns the build's network namespace while it is isolated, and does nothing else. Frozen: no change, fixes and security fixes included, until a later step removes it; the driver is developed in [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
 - **`cmd/driver-release/`** — What the release of every driver does the same way, for the release workflow in the driver's own repository, which runs it at its kit pin as `go tool driver-release`: refuse a tag that releases nothing (`check-tag`), write a file's registry entry and hold an entry to its file (`entry`, `check`), and collect licence texts (`licenses`). No part of `warden` or of a driver.

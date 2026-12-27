@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
+	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
@@ -39,10 +41,6 @@ type capabilities struct {
 // vm reports whether the driver boots a build machine, and so takes start.vm
 // and the VM flags: one of its guests is a vm:.
 func (c capabilities) vm() bool { return drivercmd.RunsVM(c.Guests) }
-
-// guestOS are the --guest-os values the driver accepts, its guests' systems;
-// the first is the default.
-func (c capabilities) guestOS() []string { return drivercmd.GuestSystems(c.Guests) }
 
 // The values of capabilities.containerfile and capabilities.keep.
 const (
@@ -136,7 +134,8 @@ var linkedDrivers = map[string]*linkedDriver{
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},
-	"hyperv": {Capabilities: capabilities{Guests: linkedGuests("linux", "windows"),
+	// hyperv boots no Linux build machine: it states Windows guests alone.
+	"hyperv": {Capabilities: capabilities{Guests: []string{"vm:windows/amd64"},
 		Keep: keepRunning, Exited: true, Containerfile: containerfileTranslate},
 		Commands: vmCommands, ImageOS: []string{"windows"}, Settings: hyperv.Settings,
 		Preflight: func(_ context.Context, _ *Config, req *driver.BuildRequest,
@@ -167,6 +166,51 @@ var linkedDrivers = map[string]*linkedDriver{
 			d.Verbose = cfg.Output.Verbose
 			return d.Run(ctx, req, start, host)
 		}},
+}
+
+// linkedNeed is what a linked driver needs that its row does not say.
+type linkedNeed struct {
+	// hosts are the platforms it runs on.
+	hosts []string
+	// external is what must be there.
+	external drivercmd.External
+	// install is, by platform, what a user installs there when the linked
+	// driver does not fit, where the names in external do not say it.
+	install map[string]string
+}
+
+// linkedNeeds are the hosts and needs of the linked drivers, by name. They
+// stand beside the rows and not in them because the frozen rows do not
+// change. hyperv's service is Hyper-V's own: warden's helper service is one
+// it can build without. qemu's copy starts QEMU's virt machine, which only
+// qemu-system-aarch64 has, so it boots nothing on x86-64: there the driver
+// from its own repository is the one to install. That one refuses Windows and
+// does not support Intel Macs, so only Linux points to it.
+var linkedNeeds = map[string]linkedNeed{
+	"hyperv": {hosts: []string{"windows/amd64"},
+		external: drivercmd.External{Services: []string{"vmms"}},
+		install: map[string]string{
+			"windows/amd64": "Hyper-V, a Windows feature, with its management tools"}},
+	"firecracker": {hosts: []string{"linux/amd64"},
+		external: drivercmd.External{Executables: []string{"firecracker"}}},
+	"qemu": {hosts: []string{"darwin/arm64", "linux/arm64", "windows/arm64"},
+		external: drivercmd.External{Executables: []string{"qemu-img",
+			"qemu-system-aarch64"}},
+		install: map[string]string{"linux/amd64": "warden-driver-qemu " +
+			"(https://github.com/buildwarden/buildwarden-driver-qemu)"}},
+}
+
+// linkedStatement is what the driver linked as name states on a host of
+// platform.
+func linkedStatement(name, platform string) driverStatement {
+	need := linkedNeeds[name]
+	st := driverStatement{host: strings.Join(need.hosts, ", "),
+		guests: linkedDrivers[name].Capabilities.Guests, versions: []int{contractVersion},
+		external: need.external, linked: true, install: need.install[platform]}
+	if slices.Contains(need.hosts, platform) {
+		st.host = platform
+	}
+	return st
 }
 
 // linkedSettings resolves the selected linked driver's settings for command

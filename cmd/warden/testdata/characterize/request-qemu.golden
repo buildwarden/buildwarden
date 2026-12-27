@@ -2,7 +2,7 @@
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -26,7 +26,7 @@
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         out
   CaptureMode       headers
@@ -50,7 +50,7 @@
   Script            build.sh
   ContextDir        $CTX
   Image             base.qcow2
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -92,7 +92,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         o
   CaptureMode       bodies
@@ -122,7 +122,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -149,7 +149,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -188,7 +188,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -215,7 +215,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -242,7 +242,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -262,7 +262,7 @@ warden.toml:
   BuildLink         $DEFAULT_LINK
   DNS               []
   Env               map[]
-== windows guest: warden build --driver qemu --guest-os windows $CTX
+== windows guest: warden build --driver qemu --guest windows $CTX
   Script            
   ContextDir        $CTX
   Image             
@@ -286,5 +286,6 @@ warden.toml:
   BuildLink         $DEFAULT_LINK
   DNS               []
   Env               map[]
-== darwin guest: warden build --driver qemu --guest-os darwin $CTX
-  error: invalid --guest-os "darwin" (driver "qemu" takes linux, windows)
+== darwin guest: warden build --driver qemu --guest darwin/arm64 $CTX
+  error: driver "qemu": runs vm:linux/$ARCH, vm:windows/$ARCH, not vm:darwin/arm64
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver

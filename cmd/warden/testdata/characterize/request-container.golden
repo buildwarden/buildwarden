@@ -2,7 +2,7 @@
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -26,7 +26,7 @@
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         out
   CaptureMode       headers
@@ -70,7 +70,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         o
   CaptureMode       bodies
@@ -112,7 +112,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -139,7 +139,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -166,7 +166,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -193,7 +193,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -220,7 +220,7 @@ warden.toml:
   Script            
   ContextDir        $CTX
   Image             
-  GuestOS           
+  GuestOS           linux
   Containerfile     $CTX/Dockerfile
   OutputDir         warden-output
   CaptureMode       
@@ -240,7 +240,9 @@ warden.toml:
   BuildLink         invalid Prefix
   DNS               []
   Env               map[]
-== windows guest: warden build --driver container --guest-os windows $CTX
-  error: invalid --guest-os "windows" (driver "container" takes linux)
-== darwin guest: warden build --driver container --guest-os darwin $CTX
-  error: invalid --guest-os "darwin" (driver "container" takes linux)
+== windows guest: warden build --driver container --guest windows $CTX
+  error: driver "container": runs container:linux/$ARCH, not vm:windows/$ARCH
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver
+== darwin guest: warden build --driver container --guest darwin/arm64 $CTX
+  error: driver "container": runs container:linux/$ARCH, not vm:darwin/arm64
+  fix:   ask for a guest it runs with --guest, or name another driver with --driver

@@ -86,6 +86,7 @@ func wantUpstreamAllowError(t *testing.T, err error, file, entry, reason string)
 func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 	proj := inConfigFiles(t, upstreamAllowFile(`"10.20.0.80", "192.168.7.0/24"`))
 	write(t, proj, "Dockerfile", "FROM alpine")
+	write(t, proj, "build.ps1", "exit 0") // hyperv's guest is Windows
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)

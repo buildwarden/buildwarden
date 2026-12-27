@@ -68,7 +68,7 @@ var oldNames = map[string]map[string]string{
 // reserved on every command.
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
-	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest-os",
+	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
 		"script", "image", "cpus", "memory", "keep-vms", "build-link"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},
