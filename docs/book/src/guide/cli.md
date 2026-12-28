@@ -560,9 +560,11 @@ build whose lock nobody holds clean removes its stage directory
 build's temporary directory) and then its lock and record, printing
 `Cleaning up after build <id> (<driver>)`. A running build's are left alone.
 
-Under `finch`, `podman` or `docker` it then removes the containers, networks and
-images of that runtime that builds left, whichever container driver made them,
-the old copy included. A setting of the old container driver fails the command
+Under `finch`, `podman` or `docker` it then removes the containers and networks
+that builds left in that runtime, and their work directories, whichever container
+driver made them, the old copy included. It removes no image: a development build
+of the old copy makes a relay image of its own, `warden-relay:<id>`, which only
+`warden clean --driver container` removes. A setting of the old container driver fails the command
 before anything is listed or removed
 ([Configuration](configuration.md#settings-of-the-old-container-driver)).
 
