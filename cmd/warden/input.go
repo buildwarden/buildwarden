@@ -42,7 +42,7 @@ var (
 	inputKeys  = inputNames{"dockerfile", "script", "image"}
 )
 
-// envRelayImage names the container driver's relay image. It was WARDEN_IMAGE,
+// envRelayImage names a container driver's relay image. It was WARDEN_IMAGE,
 // which is now the build's image.
 const envRelayImage = "WARDEN_RELAY_IMAGE"
 
@@ -239,6 +239,9 @@ func (b *inputFor) resolve(flags, env InputCfg) (*buildInput, error) {
 			return nil, err
 		}
 	}
+	if err := b.checkOldTable(levels, used); err != nil {
+		return nil, err
+	}
 	if used < 0 {
 		return nil, b.nothingNamed()
 	}
@@ -252,6 +255,24 @@ func (b *inputFor) resolve(flags, env InputCfg) (*buildInput, error) {
 	}
 	in.line = inputLine(l, in, levels[used+1:])
 	return in, nil
+}
+
+// checkOldTable refuses a [build.driver.container] where a build of one of the
+// drivers that took its place would read its own table: with nothing set there
+// or above it, the old table would be passed over in silence for a lower level.
+// used is the index in levels of the one the input comes from, or -1.
+func (b *inputFor) checkOldTable(levels []*inputLevel, used int) error {
+	own := slices.IndexFunc(levels, func(l *inputLevel) bool {
+		return l.table == b.driverTable()
+	})
+	if !slices.Contains(runtimeDrivers, b.driver) || used >= 0 && used <= own ||
+		b.cfg.Build.Driver[oldContainer] == (InputCfg{}) {
+		return nil
+	}
+	return driver.Fixable("write it as "+b.driverTable()+", or as [build] for every driver",
+		"[build.driver.%s] in %s is the input of the old container driver, and "+
+			"this build uses %s", oldContainer, driver.EscapeOutside(b.cfg.File),
+		b.driver)
 }
 
 // resolveAt is the input l sets, whose parts go together, checked for the guest.
@@ -437,7 +458,7 @@ func checkInputTables(cfg *Config) error {
 	for _, name := range slices.Sorted(maps.Keys(cfg.Build.Driver)) {
 		if checkDriverName(name) != nil {
 			return driver.Fixable("name the table by a driver's name, as "+
-				"[build.driver.container]",
+				"[build.driver.podman]",
 				"[build.driver] in %s: %q is not a driver's name", file, name)
 		}
 	}

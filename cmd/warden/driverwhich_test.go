@@ -248,7 +248,7 @@ func TestShellDoesNotMoveToAnotherDriver(t *testing.T) {
 	stderr := captureLog(t)
 	_, err := runWarden(t, "shell", "--guest", "linux")
 	wantFixable(t, err, "warden shell is not supported by --driver qemu", "use warden build, "+
-		"or warden shell --driver container --guest container:linux")
+		"or warden shell --guest container:linux")
 	if !strings.Contains(stderr.String(), "driver: qemu for vm:linux/") {
 		t.Errorf("no selection line:\n%s", stderr)
 	}

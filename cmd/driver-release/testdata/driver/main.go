@@ -4,10 +4,7 @@ package main
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"runtime"
-	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
@@ -16,9 +13,11 @@ import (
 var version = "dev"
 
 func main() {
-	program := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
-	name := strings.TrimPrefix(program, "warden-driver-")
-	drivercmd.Main(&drivercmd.Driver{
+	drivercmd.MainOf([]string{"finch", "podman", "docker"}, driverOf)
+}
+
+func driverOf(name string) *drivercmd.Driver {
+	return &drivercmd.Driver{
 		Describe: drivercmd.Describe{Name: name, Version: version,
 			Guests:       []string{"container:linux/" + runtime.GOARCH},
 			External:     &drivercmd.External{Executables: []string{name}},
@@ -26,5 +25,5 @@ func main() {
 		Run: func(context.Context, *driver.Start, driver.Host) ([]string, error) {
 			return nil, nil
 		},
-		Reap: func(context.Context, *drivercmd.ReapRequest) (int, error) { return 0, nil }})
+		Reap: func(context.Context, *drivercmd.ReapRequest) (int, error) { return 0, nil }}
 }

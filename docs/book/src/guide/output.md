@@ -34,7 +34,7 @@ warden-output/
 Only a container guest builds from a Dockerfile. A script, in either kind of
 guest, runs as given, so it is not copied and there is no `inputs/`. The
 `input:` line that every build prints says which one it used
-([the build input](configuration.md#the-build-input)). The container driver also writes `console.log`.
+([the build input](configuration.md#the-build-input)). The container drivers also write `console.log`.
 Every driver also writes `relay.log`, except the copies of the qemu, hyperv and
 firecracker drivers linked into warden.
 
@@ -49,11 +49,11 @@ in the folder of `warden driver install`, `beside-warden`, or `linked`, for an o
 copy compiled into warden, whose path and digest are warden's own), and the copies the lookup passed over:
 
 ```json
-{"name": "container", "version": "0.9.0", "contract": 1,
- "path": "/home/ana/bin/warden-driver-container", "sha256": "9f2c...",
+{"name": "podman", "version": "0.2.0", "contract": 1,
+ "path": "/home/ana/bin/warden-driver-podman", "sha256": "9f2c...",
  "found": "PATH",
- "shadowed": [{"path": "/home/ana/.local/bin/warden-driver-container",
-               "found": "beside-warden"}]}
+ "shadowed": [{"path": "/home/ana/.local/share/warden/drivers/warden-driver-podman",
+               "found": "installed"}]}
 ```
 
 An old copy that warden ships was replaced exactly when `found` is `PATH`,
@@ -112,7 +112,7 @@ bytes in the ledger when the guest fetched them.
 
 The build container's own console: `warden-io`'s setup steps followed by the
 build's output as the container printed it. It is the place to look when a
-build fails before the relay is reachable. Written by the container driver only.
+build fails before the relay is reachable. Written by the container drivers only.
 
 ### environment.json
 

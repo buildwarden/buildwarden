@@ -141,6 +141,37 @@ func TestResolvePrecedenceContainer(t *testing.T) {
 	}
 }
 
+// Each variable is refused in a declaration of a driver the contract does not
+// give it to, and for another key (DRV-C9): WARDEN_CTR_CLI is the old
+// container driver's alone, and WARDEN_RELAY_IMAGE is relay_image of the three
+// that replace it too, each under its own table.
+func TestVariablesByDriver(t *testing.T) {
+	for _, tc := range []struct {
+		env, key string
+		drivers  []string
+	}{
+		{"WARDEN_CTR_CLI", "cli", []string{"container"}},
+		{"WARDEN_RELAY_IMAGE", "relay_image",
+			[]string{"finch", "podman", "docker", "container"}},
+	} {
+		for _, name := range []string{"finch", "podman", "docker", "container", "qemu"} {
+			declare := func(key string) error {
+				_, err := Resolve(name, []Setting{{Name: "it", Type: String,
+					Key: "driver." + name + "." + key, Env: tc.env,
+					Commands: []string{CmdRun}, Usage: "a setting"}}, CmdRun, nil,
+					"", []string{tc.env + "=x"})
+				return err
+			}
+			if err := declare(tc.key); (err == nil) != slices.Contains(tc.drivers, name) {
+				t.Errorf("%s for %s of %s: %v", tc.env, tc.key, name, err)
+			}
+			if err := declare("other"); err == nil {
+				t.Errorf("%s was taken for driver.%s.other", tc.env, name)
+			}
+		}
+	}
+}
+
 // The relay image's variable is WARDEN_RELAY_IMAGE: a driver that declares it
 // does not read WARDEN_IMAGE, which names the build's image.
 func TestRelayImageVariable(t *testing.T) {

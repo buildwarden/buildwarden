@@ -4,8 +4,9 @@ associated with a currently running warden process.
 
 What is removed is the selected driver's: the one named (--driver,
 WARDEN_DRIVER or the config file), else the one a build would use. Name the
-driver to clean up after its builds: --driver container removes what container
-builds left.
+driver to clean up after its builds: --driver podman removes what container
+builds left in Podman. A build of yours that is still running is kept, whatever
+its driver.
 
 With --driver firecracker it needs no container runtime: it kills VMMs left
 on a network slot by a warden that did not exit cleanly (or by --keep-vms)
@@ -30,7 +31,7 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: container, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
   -v, --verbose         verbose output
 
 Flags of driver "container":

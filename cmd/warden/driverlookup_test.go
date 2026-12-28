@@ -247,8 +247,9 @@ func newDriverListFixture(t *testing.T) driverListFixture {
 	return f
 }
 
-// driver list: the bundled names and every warden-driver-* found, the
-// selected one marked, and shadowed and skipped copies beneath.
+// driver list: BuildWarden's own names and every other warden-driver-* found,
+// the old container driver last, the selected one marked, and shadowed and
+// skipped copies beneath.
 func TestDriverList(t *testing.T) {
 	f := newDriverListFixture(t)
 	list, err := listDrivers(f.env, &selection{value: "container", source: sourceFlag})
@@ -261,7 +262,7 @@ func TestDriverList(t *testing.T) {
 		byName[l.Name] = l
 		names = append(names, l.Name)
 	}
-	if strings.Join(names, " ") != "container qemu vz hyperv firecracker nomad" {
+	if strings.Join(names, " ") != "finch podman docker qemu vz hyperv firecracker nomad container" {
 		t.Errorf("names %v", names)
 	}
 	c := byName["container"]
@@ -291,7 +292,8 @@ func TestDriverListPathSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := list[0]
+		at := len(list) - 1 // the old copy is the last
+		c := list[at]
 		if !c.Selected || c.Path != f.inSelf || c.Found != foundPath || c.Source != src ||
 			len(c.Shadowed) == 0 || c.Shadowed[0].Path != f.inA {
 			t.Errorf("a path from %s: %+v", src, c)
@@ -308,7 +310,7 @@ func TestDriverListPathSelection(t *testing.T) {
 		}
 		for _, k := range []string{"name", "path", "found", "source", "selected",
 			"shadowed", "skipped", "version", "error"} {
-			if _, ok := got.Drivers[0][k]; !ok {
+			if _, ok := got.Drivers[at][k]; !ok {
 				t.Errorf("driver list --json has no %s: %s", k, buf.String())
 			}
 		}

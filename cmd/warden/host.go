@@ -35,7 +35,8 @@ report's first line says which config file was read and how it was chosen
 (--config, WARDEN_CONFIG, or ./warden.toml found in the working directory).
 With no driver named, the next line says which driver was selected.
 
-  container  a container runtime (finch, podman, docker) is available
+  finch, podman, docker
+             the container runtime of that name is installed and running
   qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
   vz         Apple Silicon macOS; warden-driver-vz built with cgo and signed
              with the virtualization entitlement
@@ -69,8 +70,9 @@ fails doctor. It also reads the host's own CA certificates, which each build
 sends to its relay, and prints how many are sent, from where, and how many
 were left out; a host that has none to read, or one that is malformed, fails
 doctor.
-With the container driver, a relay image that is not shaped
-like an image reference fails doctor with the error a build would get.
+With finch, podman or docker, a relay image that is not shaped
+like an image reference fails doctor with the error a build would get, and so
+does a setting of the old container driver.
 
 Exits non-zero when a required capability is unmet, so it is usable as a CI
 or agent gate.`,
@@ -91,6 +93,9 @@ or agent gate.`,
 		c.reportUnnamed(cfg.Output.Verbose, func(l string) { fmt.Fprintln(out, l) })
 		sd := c.sd
 		drv := sd.name()
+		if err := checkOldSettings(cfg, drv); err != nil {
+			return err
+		}
 		if flagBuildLink != "" && !sd.caps().vm() {
 			return driver.Fixable("", "--build-link requires a VM driver "+
 				"(--driver qemu, vz, hyperv or firecracker)")

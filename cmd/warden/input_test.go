@@ -313,7 +313,7 @@ func TestInputRefusals(t *testing.T) {
 		{name: "a table no driver has", conf: "[build.driver.clean]\nscript = \"build.sh\"\n" +
 			"[build]\nscript = \"build.sh\"\n",
 			msg: "[build.driver] in " + file + `: "clean" is not a driver's name`,
-			fix: "name the table by a driver's name, as [build.driver.container]"},
+			fix: "name the table by a driver's name, as [build.driver.podman]"},
 	} {
 		t.Run(tc.name, tc.run)
 	}

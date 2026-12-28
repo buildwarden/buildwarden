@@ -19,9 +19,10 @@ import (
 
 // builtinPrefer is the preference list when none is configured. It is one
 // list for every host: what a driver states does the work a list per host
-// would. container stands for finch, podman and docker until the container
-// driver is split into them.
-var builtinPrefer = []string{"vz", "hyperv", "firecracker", "qemu", "container"}
+// would. The old copy, container, is not in it: it runs only when it is named,
+// by a list someone wrote or as the driver.
+var builtinPrefer = append([]string{"vz", "hyperv", "firecracker", "qemu"},
+	runtimeDrivers...)
 
 // driverStatement is what a driver states of itself that selection reads.
 type driverStatement struct {

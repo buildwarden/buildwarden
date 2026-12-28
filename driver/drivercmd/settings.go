@@ -89,8 +89,9 @@ type Setting struct {
 	// Aliases are the key's deprecated old names, each one the contract
 	// lists for this driver: "runtime.cli".
 	Aliases []string
-	// Env is WARDEN_CTR_CLI or WARDEN_RELAY_IMAGE, the container driver's two
-	// variables, and "" for every other setting (DRV-C9, UX-07).
+	// Env is WARDEN_RELAY_IMAGE, for relay_image of finch, podman, docker and
+	// container, or container's WARDEN_CTR_CLI, and "" for every other setting
+	// (DRV-C9, UX-07).
 	Env string
 	// Commands are the commands that take it; EveryCommand is every command
 	// the driver lists.
@@ -201,14 +202,18 @@ var oldNames = map[string]map[string]string{
 	},
 }
 
-// envKeys are the two environment variables of version 1 and the key each
-// sets (v1.md, Old names; DRV-C9). WARDEN_IMAGE is WARDEN_RELAY_IMAGE's old
-// name, which the frozen copy of the container driver declares and warden
-// sets for it; no other driver declares it.
-var envKeys = map[string]string{
-	"WARDEN_CTR_CLI":     "driver.container.cli",
-	"WARDEN_RELAY_IMAGE": "driver.container.relay_image",
-	"WARDEN_IMAGE":       "driver.container.relay_image",
+// envKeys are the two environment variables of version 1, each with the key of
+// a driver's own table it sets and the drivers it sets it for (v1.md, Old
+// names; DRV-C9). WARDEN_IMAGE is WARDEN_RELAY_IMAGE's old name, which the
+// frozen copy of the container driver declares and warden sets for it; no other
+// driver declares it.
+var envKeys = map[string]struct {
+	key     string
+	drivers []string
+}{
+	"WARDEN_CTR_CLI":     {"cli", []string{"container"}},
+	"WARDEN_RELAY_IMAGE": {"relay_image", []string{"finch", "podman", "docker", "container"}},
+	"WARDEN_IMAGE":       {"relay_image", []string{"container"}},
 }
 
 var (
@@ -271,8 +276,11 @@ func checkSetting(name string, s *Setting) error {
 				a, s.key(), name)
 		}
 	}
-	if s.Env != "" && (envKeys[s.Env] == "" || envKeys[s.Env] != s.Key) {
-		return fmt.Errorf("variable %s is not the contract's for %s", s.Env, s.Key)
+	if s.Env != "" {
+		env := envKeys[s.Env]
+		if !slices.Contains(env.drivers, name) || s.Key != "driver."+name+"."+env.key {
+			return fmt.Errorf("variable %s is not the contract's for %s", s.Env, s.Key)
+		}
 	}
 	return nil
 }
