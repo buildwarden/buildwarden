@@ -390,16 +390,16 @@ func TestRedirectsStayOnHTTPS(t *testing.T) {
 func TestDownloadNotWritten(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		stop func(partial string) error
+		stop func(t *testing.T, partial string) error // t is the subtest's, which it may skip
 		says string
 	}{
-		{"a full disk", func(partial string) error {
+		{"a full disk", func(t *testing.T, partial string) error {
 			if _, err := os.Stat("/dev/full"); err != nil {
 				t.Skip("this system has no /dev/full")
 			}
 			return os.Symlink("/dev/full", partial)
 		}, "no space left on device"},
-		{"a file that cannot be made", func(partial string) error {
+		{"a file that cannot be made", func(_ *testing.T, partial string) error {
 			return os.Mkdir(partial, 0o755)
 		}, ""},
 	} {
@@ -408,7 +408,7 @@ func TestDownloadNotWritten(t *testing.T) {
 			// Longer than a pipe holds, so that curl fails too.
 			m.set(strings.Repeat("media", 1<<18), time.Time{})
 			path := cachedImagePath("alpine:3.21")
-			if err := c.stop(path + ".partial"); err != nil {
+			if err := c.stop(t, path+".partial"); err != nil {
 				t.Fatal(err)
 			}
 			_, err := PrepareNamed("alpine:3.21", false, io.Discard)
