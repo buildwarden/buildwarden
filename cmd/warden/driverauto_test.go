@@ -94,6 +94,7 @@ func (b *installBox) overHTTPS() (string, func() []string) {
 	}
 }
 
+// trustServer has warden reach s directly and trust its certificate.
 func trustServer(t *testing.T, s *httptest.Server) {
 	t.Helper()
 	t.Setenv("SSL_CERT_FILE", write(t, t.TempDir(), "ca.pem", string(pem.EncodeToMemory(

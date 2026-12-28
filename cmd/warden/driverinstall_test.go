@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -267,10 +266,7 @@ func TestDriverInstallOverHTTPS(t *testing.T) {
 		files.ServeHTTP(w, r)
 	}))
 	defer s.Close()
-	t.Setenv("SSL_CERT_FILE", write(t, t.TempDir(), "ca.pem", string(pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}))))
-	t.Setenv("SSL_CERT_DIR", "")
-	t.Setenv("NO_PROXY", "*")
+	trustServer(t, s)
 	t.Setenv(envRegistries, strings.Replace(s.URL, "https://", "https://ana:hidden@", 1)+"/")
 	b.says([]string{"install", "fake"}, "registry: "+s.URL, "downloading fake 1.0.0 for "+
 		thisPlatform+" from "+s.URL+"/files/fake-1.0.0",
@@ -539,9 +535,7 @@ func TestDriverRegistryWithAnAt(t *testing.T) {
 		files.ServeHTTP(w, r)
 	}))
 	defer s.Close()
-	t.Setenv("SSL_CERT_FILE", write(t, t.TempDir(), "ca.pem", string(pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}))))
-	t.Setenv("SSL_CERT_DIR", "")
+	trustServer(t, s)
 	connecting(t, func(string) (net.Conn, error) {
 		return net.Dial("tcp", s.Listener.Addr().String())
 	})
