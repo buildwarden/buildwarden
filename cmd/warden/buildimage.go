@@ -206,6 +206,32 @@ func (b *buildImage) refusal(list []describedImage) error {
 // repository's, and the command is copied into a shell.
 var shellWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
 
+// shellPath is the path of a file as an argument that a fix's command can show:
+// as it is, or quoted for the system's shells. It is "" for a path that no one
+// form gives to all of them: Windows' two shells quote differently, so there only
+// what both leave alone in double quotes is quoted, and a character that does not
+// print cannot be copied.
+func shellPath(path string, windows bool) string {
+	switch {
+	case driver.EscapeOutside(path) != path:
+		return ""
+	case windows && windowsPlainPath.MatchString(path),
+		!windows && plainPath.MatchString(path):
+		return path
+	case !windows:
+		return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	case windowsQuotedPath.MatchString(path):
+		return `"` + path + `"`
+	}
+	return ""
+}
+
+var (
+	plainPath         = regexp.MustCompile(`^[\pL\pN/._+:@-]+$`)
+	windowsPlainPath  = regexp.MustCompile(`^[\pL\pN\\/._:-]+$`)
+	windowsQuotedPath = regexp.MustCompile(`^[\pL\pN\\/._:+@~&(),;=' -]+$`)
+)
+
 // filesOnlyFix is what to do with a driver that takes files only.
 func (b *buildImage) filesOnlyFix() string {
 	switch {
@@ -215,7 +241,8 @@ func (b *buildImage) filesOnlyFix() string {
 		return "name a file, or leave the image out to use the one the driver has " +
 			"prepared"
 	}
-	return "run " + b.prepareCommand(b.value) + ", and name the file it prints"
+	return "run " + b.prepareCommand(b.value) + ", and name the file it prints; or " +
+		"correct the path"
 }
 
 // prepareCommand is the command that prepares source, or with none the driver's
@@ -227,7 +254,9 @@ func (b *buildImage) prepareCommand(source string) string {
 		usual = sd.bin.desc.Capabilities.DefaultImageOS
 	}
 	if sd.found.Found == foundPath {
-		named = driver.EscapeOutside(sd.found.Path)
+		if named = shellPath(sd.found.Path, isWindows); named == "" {
+			named = "<the driver's file>"
+		}
 	}
 	cmd := "warden image prepare --driver " + named
 	if b.guestImageOS() != usual {

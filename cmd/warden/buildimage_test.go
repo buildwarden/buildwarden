@@ -102,12 +102,12 @@ func TestFindBuildImage(t *testing.T) {
 			err: "the firecracker driver (/opt/warden-driver-firecracker) takes an image " +
 				"as a file only, and there is no file ubuntu:20.04 (--image)",
 			fix: "run warden image prepare --driver firecracker ubuntu:20.04, and name " +
-				"the file it prints"},
+				"the file it prints; or correct the path"},
 		{name: "one named by its path", sd: byPath, value: "ubuntu:20.04",
 			err: "the firecracker driver (/opt/warden-driver-firecracker) takes an image " +
 				"as a file only, and there is no file ubuntu:20.04 (--image)",
 			fix: "run warden image prepare --driver /opt/warden-driver-firecracker " +
-				"ubuntu:20.04, and name the file it prints"},
+				"ubuntu:20.04, and name the file it prints; or correct the path"},
 		{name: "a driver that prepares nothing", sd: noImages, value: "ubuntu:20.04",
 			err: "the small driver (/opt/warden-driver-small) takes an image as a file " +
 				"only, and there is no file ubuntu:20.04 (--image)",
@@ -123,7 +123,8 @@ func TestFindBuildImage(t *testing.T) {
 			fix: "install the separate qemu driver, which takes names, with `warden " +
 				"driver install qemu` or from " +
 				"https://github.com/buildwarden/buildwarden-driver-qemu; or run warden " +
-				"image prepare --driver qemu ubuntu:20.04, and name the file it prints"},
+				"image prepare --driver qemu ubuntu:20.04, and name the file it prints; " +
+				"or correct the path"},
 		{name: "qemu's old copy, a windows guest", sd: linked("qemu", "windows"),
 			value: "windows:11",
 			err: "the qemu driver compiled into warden, an old copy, takes an image as a " +
@@ -134,7 +135,7 @@ func TestFindBuildImage(t *testing.T) {
 			err: "the firecracker driver compiled into warden, an old copy, takes an image " +
 				"as a file only, and there is no file ubuntu:20.04 (--image)",
 			fix: "run warden image prepare --driver firecracker ubuntu:20.04, and name " +
-				"the file it prints"},
+				"the file it prints; or correct the path"},
 		{name: "hyperv's old copy", sd: linked("hyperv", "windows"), value: "server",
 			err: "the hyperv driver compiled into warden, an old copy, takes an image as " +
 				"a file only, and there is no file server (--image)",
@@ -162,6 +163,58 @@ func TestFindBuildImage(t *testing.T) {
 				t.Errorf("name = %q, want %q", b.name, tc.value)
 			}
 		})
+	}
+}
+
+// The command of a fix is copied into a shell, so the path of a driver given by
+// --driver or WARDEN_DRIVER is quoted there when a shell would not read it as one
+// word, or left for the user to fill in when no quoting is right for each shell.
+func TestPrepareCommandDriverPath(t *testing.T) {
+	for _, tc := range []struct {
+		path    string
+		windows bool
+		want    string
+	}{
+		{path: "/opt/drivers-1.0/warden-driver-qemu", want: "/opt/drivers-1.0/warden-driver-qemu"},
+		{path: "/home/ana/my drivers/warden-driver-qemu",
+			want: "'/home/ana/my drivers/warden-driver-qemu'"},
+		{path: "/tmp/$(reboot);x/warden-driver-qemu", want: "'/tmp/$(reboot);x/warden-driver-qemu'"},
+		{path: "/tmp/ana's/warden-driver-qemu", want: `'/tmp/ana'\''s/warden-driver-qemu'`},
+		{path: "/tmp/a\nb/warden-driver-qemu"},
+		{path: `C:\drivers\warden-driver-qemu.exe`, windows: true,
+			want: `C:\drivers\warden-driver-qemu.exe`},
+		{path: `C:\Program Files (x86)\warden-driver-qemu.exe`, windows: true,
+			want: `"C:\Program Files (x86)\warden-driver-qemu.exe"`},
+		{path: `C:\$(reboot)\warden-driver-qemu.exe`, windows: true},
+		{path: `C:\%TEMP%\warden-driver-qemu.exe`, windows: true},
+	} {
+		if got := shellPath(tc.path, tc.windows); got != tc.want {
+			t.Errorf("shellPath(%q, windows %v) = %q, want %q", tc.path, tc.windows, got, tc.want)
+		}
+	}
+	// Both commands name the driver so: that of a missing image, and that of a
+	// driver that takes files only.
+	quote := "'"
+	if isWindows {
+		quote = `"`
+	}
+	for path, named := range map[string]string{
+		"/my drivers/warden-driver-qemu": quote + "/my drivers/warden-driver-qemu" + quote,
+		"/a\nb/warden-driver-qemu":       "<the driver's file>",
+	} {
+		sd := listing("qemu", foundPath, "linux", []string{"linux"}, cloudImages...)
+		sd.found.Path = path
+		b := &buildImage{p: &prepared{sd: sd}, name: "alpine:3.21", source: "--image",
+			set: imageSettings{noPrepare: "--no-auto-prepare is set",
+				prepareFix: "drop --no-auto-prepare"}}
+		wantFixable(t, b.notPrepared(), "the image alpine:3.21 (--image) is not prepared on "+
+			"this machine, and --no-auto-prepare is set", "run warden image prepare --driver "+
+			named+" alpine:3.21, or drop --no-auto-prepare")
+		b.value = "alpine:3.21"
+		if got, want := b.filesOnlyFix(), "run warden image prepare --driver "+named+
+			" alpine:3.21, and name the file it prints; or correct the path"; got != want {
+			t.Errorf("fix = %q, want %q", got, want)
+		}
 	}
 }
 
