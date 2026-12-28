@@ -538,7 +538,7 @@ func usedCopy(name string, c driverCopy) string {
 	switch {
 	case c.Found == foundLinked:
 		return "the old copy of " + name + " compiled into warden"
-	case c.Found == foundBeside && contains(bundledDrivers, name):
+	case c.Found == foundBeside && hasOldCopy(name):
 		return "the old copy of " + name + " beside warden, " + path
 	case c.Found == foundBeside:
 		return path + ", which is beside warden"

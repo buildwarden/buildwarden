@@ -187,13 +187,45 @@ func TestKillHeldReaps(t *testing.T) {
 	if left := l.leftIn(b); left != "" {
 		t.Errorf("after killHeld, %s", left)
 	}
-	if ids := heldLocks(s.name); len(ids) != 0 {
+	if ids := heldLocks(); len(ids) != 0 {
 		t.Errorf("after killHeld, the suite still holds the locks of %v", ids)
 	}
 	if len(l.held) != 0 {
 		t.Errorf("after killHeld, the suite still holds %d builds", len(l.held))
 	}
 	b.end() // the hung case's own end, should it wake: a no-op now
+}
+
+// The suite's clean spares the user's live builds of every driver, not of the
+// one under test alone: two drivers can share one container runtime, and the
+// clean of one would remove the other's build. A build that ended is not kept
+// (DRV-58).
+func TestHeldIDsAreOfEveryDriver(t *testing.T) {
+	hermetic(t)
+	take := func(name, id string) *heldLock {
+		lock, err := takeLock(name, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(lock.release)
+		return lock
+	}
+	take("fake", "own00001")
+	take("podman", "other002")
+	// The lock file of a build whose orchestrator died is there, and not held.
+	dead := filepath.Join(lockDir(), "build-podman-dead0003.lock")
+	if err := os.WriteFile(dead, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	take("docker", "ended004").release()
+
+	l := &lifecycle{s: &Suite{name: "fake"},
+		held: map[string]*buildRun{"own00001": nil}}
+	ids := l.heldIDs()
+	slices.Sort(ids)
+	if want := []string{"other002", "own00001"}; !slices.Equal(ids, want) {
+		t.Errorf("heldIDs = %v, want the live builds of both drivers, %v", ids, want)
+	}
 }
 
 // stopStubRelays kills the stub relays, and the waiters, the fake's builds

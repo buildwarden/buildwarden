@@ -84,6 +84,9 @@ type driverChoice struct {
 	guestSource string
 	// candidates are the names considered and what became of each.
 	candidates []driverCandidate
+	// oldCopy: none was selected, and the old copy of the container driver is
+	// beside warden and was not a candidate.
+	oldCopy bool
 }
 
 // namedDriver is the driver cfg's sources name, by --driver, else
@@ -131,10 +134,10 @@ func preferenceList(cfg *Config, system string) ([]string, error) {
 		list, place = g.Prefer, "[drivers.guest."+system+"] prefer"
 	}
 	place += " in " + driver.EscapeOutside(cfg.File)
-	example := `prefer = ["qemu", "container"]`
+	example := `prefer = ["qemu", "podman"]`
 	if cfg.Drivers.EnvPrefer != "" {
 		list, place = strings.Split(cfg.Drivers.EnvPrefer, ","), envDriverPrefer
-		example = envDriverPrefer + "=qemu,container"
+		example = envDriverPrefer + "=qemu,podman"
 	}
 	if list == nil {
 		return builtinPrefer, nil
@@ -217,6 +220,9 @@ func chooseDriver(cfg *Config) (*driverChoice, error) {
 		return c, err
 	}
 	if c.sd == nil {
+		old, err := findByName(oldContainer, env)
+		c.oldCopy = err == nil && old.Found == foundBeside &&
+			!contains(names, oldContainer)
 		return c, errNoneFits
 	}
 	c.sd.guest, c.sd.guestSource = guest, src
@@ -386,7 +392,7 @@ func (c *driverChoice) explain(err error, guestBy string) error {
 		return err
 	}
 	msg := fmt.Sprintf("no driver fits %s (%s):", c.guest, c.guestSource)
-	var installs []string
+	installs := c.runtimeInstall()
 	for _, k := range c.candidates {
 		msg += "\n  " + k.Name + ": " + k.Reason
 		if k.install != "" {
@@ -405,7 +411,32 @@ func (c *driverChoice) explain(err error, guestBy string) error {
 	if (c.guestSource == guestMachinesOwn || linuxVM) && guestBy == sourceGuestFlag {
 		fix += "; a container build is --guest container:linux"
 	}
+	if c.linuxContainer() && c.oldCopy {
+		fix += "; --driver " + oldContainer + " runs the old copy that came with warden"
+	}
 	return driver.Fixable(fix, "%s", msg)
+}
+
+// linuxContainer says whether the guest is one the container drivers run.
+func (c *driverChoice) linuxContainer() bool {
+	return c.guest.kind == kindContainer && c.guest.os == "linux"
+}
+
+// runtimeInstall is what to install for a Linux container where a driver of the
+// three runtimes was tried and is not installed, or nil. The three are one file for
+// the runtime someone has, so they are named together, once.
+func (c *driverChoice) runtimeInstall() []string {
+	var files []string
+	for _, k := range c.candidates {
+		if c.linuxContainer() && k.Path == "" && contains(runtimeDrivers, k.Name) {
+			files = append(files, driverPrefix+k.Name)
+		}
+	}
+	if files == nil {
+		return nil
+	}
+	return []string{"the driver of the runtime you have: " + driver.OrList(files) + " (" +
+		runtimeDriversURL + ")"}
 }
 
 // line is the selection line: the driver, the guest, and where each came

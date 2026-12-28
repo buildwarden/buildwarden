@@ -9,7 +9,7 @@ Dockerfile with `--dockerfile`. The basic flow is the same regardless of driver:
 
 ```sh
 warden build --script build.sh                        # The first driver that fits this machine
-warden build --guest container:linux --dockerfile Dockerfile  # Container driver
+warden build --guest container:linux --dockerfile Dockerfile  # A container: Finch, Podman or Docker
 warden build --driver qemu --script build.sh          # QEMU driver
 warden build --driver vz --script build.sh            # VZ driver
 warden build --driver hyperv --guest windows --script build.ps1  # Hyper-V driver
@@ -25,7 +25,7 @@ script = "build.sh"            # Linux and macOS guests
 [build.guest.windows]
 script = "build.ps1"
 
-[build.driver.container]       # warden build --guest container:linux
+[build.driver.podman]          # warden build --guest container:linux, with Podman
 dockerfile = "Dockerfile"
 ```
 
@@ -55,46 +55,39 @@ warden build --guest container:linux --script build.sh --image alpine:3.21
 warden build --guest container:linux --dockerfile ./my-project/Dockerfile.prod ./my-project
 ```
 
-The container driver uses the first of `finch`, `podman` and `docker` that
-answers, so with both `docker` and `podman` running it uses `podman`. On
-macOS and Windows a finch whose VM is stopped is passed over for a runtime
-that is up, and used, its VM started, only when none is. To choose one,
-name it (`--runtime docker` for docker):
+Each container runtime has a driver of its own, `finch`, `podman` or `docker`,
+which a release does not have:
+[install the one for yours](./installation.md#container-drivers-any-platform). A
+container guest uses the first of the three whose driver and runtime are both
+installed, so with both `docker` and `podman` it uses `podman`, and says so. To
+choose one, name it:
 
 ```sh
-warden build --driver container --runtime podman --dockerfile Dockerfile
+warden build --driver docker --dockerfile Dockerfile
 ```
 
-Those three names are the only values the runtime takes, on the command
-line, in `WARDEN_CTR_CLI` and in a `warden.toml`. A build whose runtime
-setting holds anything else (a path, a wrapper script, another runtime)
-stops before it runs anything, and the error says where the value is set and
-what to change. When it is set in the `warden.toml` of a repository you
-cloned, `--runtime` with one of the three builds it without editing the
-file. A runtime you name must also be installed and running: one that is
-not on `PATH` stops the build before it makes an output directory, and one
-whose VM or daemon is stopped fails the build at its first call to the
-runtime, which leaves the output directory as any failed build does.
-`warden` does not pick another in its place. Start it, or name another;
-`warden doctor` checks that the runtime answers.
-[The container runtime](../guide/configuration.md#the-container-runtime)
-has the rules and the errors.
+warden looks at what is installed, not at what runs. A runtime whose VM or daemon
+is stopped fails the build at its first call to the runtime, which leaves the
+output directory as any failed build does, and `warden` does not pick another in
+its place. Start it, or name another; `warden doctor --driver podman` checks that
+Podman answers. A driver you name whose runtime is not on `PATH` stops the build
+before it makes an output directory.
 
 finch on macOS and Windows is the exception: a build starts its stopped VM
 itself, at that first call, and says so before finch's own output:
 
 ```
-[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.finch] start_vm is true (the default)
 INFO[0000] Starting existing Finch virtual machine...
 ```
 
 The VM stays running after the build. To have finch's VM started only by
-hand, set `start_finch_vm = false` under `[driver.container]`; a build then
+hand, set `start_vm = false` under `[driver.finch]`; a build then
 fails with the fix to run `finch vm start`. [finch's
 VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm) has the details.
 
 Built from its own directory, a repository's `warden.toml` is the config
-file, and it chooses more than the runtime: what is built, the driver, the guest, the relay
+file, and it chooses a good deal: what is built, the driver, the guest, the relay
 image and its trust roots. It must be a regular file of at most 1 MiB. To build a
 repository you do not control, name your own file with `--config` or
 `WARDEN_CONFIG`; [Building a repository you do not
@@ -143,7 +136,7 @@ warden-output/
 ├── inputs/                 # Only for a build from a Dockerfile (ORCH-02)
 │   ├── Containerfile       #   the Dockerfile you submitted, unchanged
 │   └── build.sh            #   the script it was translated to: what ran
-└── console.log             # Build container console (container driver only)
+└── console.log             # Build container console (container drivers only)
 ```
 
 ## Posting artifacts
@@ -254,7 +247,7 @@ that gets no lease waits for the relay, fails, and powers off; its
 `warden-run.log` and COM1 console record the address its NIC ended on and
 where it came from (`WellKnown, no DHCP lease from the relay`).
 
-## Interactive debugging (container driver)
+## Interactive debugging (container drivers)
 
 ```sh
 warden shell --guest container:linux --dockerfile Dockerfile
@@ -262,7 +255,7 @@ warden shell --guest container:linux --dockerfile Dockerfile
 ```
 
 `warden clean` leaves an open shell session alone, as it does a running
-build, while its `warden-driver-container` runs; see
+build; see
 [warden clean](../guide/cli.md#warden-clean).
 
 ## Custom output location

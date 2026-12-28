@@ -3,7 +3,7 @@ package driverconformance
 import (
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 )
 
 // The suite follows the build-lock convention (DRV-55 to DRV-58): it holds a
@@ -57,19 +57,19 @@ func (h *heldLock) release() {
 	h.f = nil
 }
 
-// heldLocks are the IDs of the driver name's builds whose locks are held.
-func heldLocks(name string) []string {
-	prefix := "build-" + name + "-"
+// lockName is the file name of a build's lock, of any driver (DRV-1), and the
+// build's ID in it (DRV-55).
+var lockName = regexp.MustCompile(`^build-[a-z][a-z0-9]{0,31}-([a-z0-9]{8})\.lock$`)
+
+// heldLocks are the IDs of the builds whose locks are held, whatever their
+// driver.
+func heldLocks() []string {
 	entries, _ := os.ReadDir(lockDir())
 	var ids []string
 	for _, e := range entries {
-		id, ok := strings.CutPrefix(e.Name(), prefix)
-		if !ok || !strings.HasSuffix(id, ".lock") {
-			continue
-		}
-		id = strings.TrimSuffix(id, ".lock")
-		if isHeld(filepath.Join(lockDir(), e.Name())) {
-			ids = append(ids, id)
+		m := lockName.FindStringSubmatch(e.Name())
+		if m != nil && isHeld(filepath.Join(lockDir(), e.Name())) {
+			ids = append(ids, m[1])
 		}
 	}
 	return ids

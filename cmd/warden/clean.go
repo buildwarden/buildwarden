@@ -25,8 +25,9 @@ associated with a currently running warden process.
 
 What is removed is the selected driver's: the one named (--driver,
 WARDEN_DRIVER or the config file), else the one a build would use. Name the
-driver to clean up after its builds: --driver container removes what container
-builds left.
+driver to clean up after its builds: --driver podman removes what container
+builds left in Podman. A build of yours that is still running is kept, whatever
+its driver.
 
 With --driver firecracker it needs no container runtime: it kills VMMs left
 on a network slot by a warden that did not exit cleanly (or by --keep-vms)
@@ -62,6 +63,9 @@ func runClean(cmd *cobra.Command, args []string) error {
 	}
 	c.reportUnnamed(cfg.Output.Verbose, log.Info)
 	sd := c.sd
+	if err := checkOldSettings(cfg, sd.name()); err != nil {
+		return err
+	}
 	if sd.bin != nil {
 		return cleanBinary(cfg, sd)
 	}
@@ -209,7 +213,7 @@ func dirSize(dir string, skip []string) int64 {
 // clean): it probes the driver's clean with this invocation's flags and
 // config file, so a value the driver refuses stops it before anything is
 // removed; then it reaps every dead build from its record; then it runs the
-// driver's clean with the held builds as keep_ids. A failed reap keeps that
+// driver's clean with every held build, of any driver, as keep_ids. A failed reap keeps that
 // build's files, and clean exits 1 at the end.
 func cleanBinary(cfg *Config, sd *selectedDriver) error {
 	bin := sd.bin
@@ -246,7 +250,7 @@ func cleanBinary(cfg *Config, sd *selectedDriver) error {
 	n, reapErr := cleanDeadBuilds(sd.name(), reap, os.Stderr)
 	removed += n
 	if bin.desc.lists("clean") {
-		keep, err := heldBuildIDs(sd.name())
+		keep, err := heldBuildIDs()
 		if err != nil {
 			return err
 		}

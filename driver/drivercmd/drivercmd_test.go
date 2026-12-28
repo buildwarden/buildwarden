@@ -42,6 +42,8 @@ func TestMain(m *testing.M) {
 		Main(teardownDriver())
 	case "collected":
 		os.Exit(writeAfterCollect())
+	case "several":
+		MainOf(severalNames, severalDriver)
 	}
 	os.Exit(99)
 }

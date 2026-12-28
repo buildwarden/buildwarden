@@ -111,9 +111,9 @@ func init() {
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: container, qemu, vz, hyperv or firecracker, or the name or "+
-			"path of another driver binary (default: the first that fits the guest "+
-			"and this machine; see 'warden driver which')")
+		"driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or "+
+			"the name or path of another driver binary (default: the first that "+
+			"fits the guest and this machine; see 'warden driver which')")
 	rootCmd.PersistentFlags().BoolVarP(&flagVerbose, "verbose", "v", false,
 		"verbose output")
 	rootCmd.PersistentFlags().StringVar(&flagColor, "color", "",
@@ -470,6 +470,17 @@ type prepared struct {
 	done func(keep bool)
 }
 
+// checkUse refuses a shell of a driver that has none, which stays in the
+// environment a build would have and does not move to a driver that has one, and
+// the old container driver's settings for a driver that took its place.
+func checkUse(cfg *Config, sd *selectedDriver, mode string) error {
+	if mode == driver.ModeShell && !sd.caps().Shell {
+		return driver.Fixable("use warden build, or warden shell --guest container:linux",
+			"warden shell is not supported by --driver %s", sd.name())
+	}
+	return checkOldSettings(cfg, sd.name())
+}
+
 // prepare resolves everything a build or shell needs, probes the driver's run
 // and has the build's image prepared, then makes the build ID, takes the
 // build's lock and writes its record, and creates the output directory with
@@ -486,13 +497,8 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 	}
 	choice.report(cfg.Output.Verbose, log.Info)
 	sd := choice.sd
-	// A shell stays in the environment a build would have: it does not move to
-	// a driver that has one.
-	if mode == driver.ModeShell && !sd.caps().Shell {
-		return nil, driver.Fixable(
-			"use warden build, or warden shell --driver container --guest "+
-				"container:linux",
-			"warden shell is not supported by --driver %s", sd.name())
+	if err := checkUse(cfg, sd, mode); err != nil {
+		return nil, err
 	}
 	in, err := resolveInput(cfg, sd, c, args)
 	if err != nil {

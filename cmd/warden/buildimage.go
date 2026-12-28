@@ -173,10 +173,10 @@ func (b *buildImage) refusal(list []describedImage) error {
 			}
 		}
 		if len(near) > 0 {
-			return driver.Fixable("name "+orList(near),
+			return driver.Fixable("name "+driver.OrList(near),
 				"the image %q (%s) is not specific enough", b.value, b.source)
 		}
-		return driver.Fixable("name "+orList(all)+", or correct the path",
+		return driver.Fixable("name "+driver.OrList(all)+", or correct the path",
 			"the image %q (%s) is not one the %s driver prepares, and there is no "+
 				"such file", b.value, b.source, name)
 	}
@@ -275,21 +275,12 @@ func driverCalled(sd *selectedDriver) (string, bool) {
 	switch {
 	case sd.linked != nil:
 		return "the " + sd.name() + " driver compiled into warden, an old copy,", true
-	case sd.found.Found == foundBeside && contains(bundledDrivers, sd.name()) &&
+	case sd.found.Found == foundBeside && hasOldCopy(sd.name()) &&
 		sd.bin.desc.BugURL == bugURL:
 		return "the " + sd.name() + " driver beside warden, an old copy,", true
 	}
 	return fmt.Sprintf("the %s driver (%s)", sd.name(),
 		driver.EscapeOutside(sd.found.Path)), false
-}
-
-// orList is names as a choice: a, b or c.
-func orList(names []string) string {
-	if len(names) == 1 {
-		return names[0]
-	}
-	last := len(names) - 1
-	return strings.Join(names[:last], ", ") + " or " + names[last]
 }
 
 // nothingToUpdate is the error of --auto-update for a build whose image is not

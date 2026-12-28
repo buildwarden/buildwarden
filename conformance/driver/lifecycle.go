@@ -1187,10 +1187,11 @@ func (l *lifecycle) caseTwoAtOnce() (string, string) {
 	return "", ""
 }
 
-// heldIDs are the IDs of the builds of the driver whose locks are held in
-// this user's lock directory, the suite's own among them (DRV-58).
+// heldIDs are the IDs of the builds whose locks are held in this user's lock
+// directory, the suite's own among them. A build of another driver counts too:
+// it can run on the runtime the driver under test cleans (DRV-58).
 func (l *lifecycle) heldIDs() []string {
-	ids := heldLocks(l.s.name)
+	ids := heldLocks()
 	l.mu.Lock()
 	for id := range l.held {
 		if !slices.Contains(ids, id) {

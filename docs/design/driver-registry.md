@@ -192,7 +192,9 @@ What this replaces:
   mechanism, and it is `warden`'s;
 - `--runtime`, `WARDEN_CTR_CLI` and `[driver.container] cli`;
 - the name `container`, which is retired with no alias: the three may differ
-  in subtle ways and are checked one by one (Breaks).
+  in subtle ways and are checked one by one (Breaks). Until the old copy of
+  the container driver is removed from this repository, the name still runs that
+  copy, with its own settings, when it is named or in a list someone wrote.
 
 The same rule says when another driver splits: when its prerequisites differ
 by variant, not otherwise.
@@ -499,8 +501,12 @@ container micro-drivers on each host it is released for.
 
 | Removed or renamed | The error names |
 |---|---|
-| `--driver container`, `[runtime] driver = "container"` | `finch`, `podman`, `docker`, or leaving the driver unset with `--guest container:linux` |
-| `--runtime`, `WARDEN_CTR_CLI`, `[driver.container] cli` | `--driver <runtime>` |
+| `--driver container`, `[runtime] driver = "container"` | Once the old copy is removed: `finch`, `podman`, `docker`, or leaving the driver unset with `--guest container:linux`. Until then both run it |
+| `--runtime`, `WARDEN_CTR_CLI`, `[driver.container] cli`, with `finch`, `podman` or `docker` | `--driver <runtime>` |
+| `[driver.container] relay_image` and the relay's keys, with one of the three | The key in `[driver.<name>]` |
+| `[driver.container] start_finch_vm`, with one of the three | `[driver.finch] start_vm` |
+| `[build.driver.container]`, with one of the three, where the input would come from it or a lower level | `[build.driver.<name>]`, or `[build]` |
+| A container build with only the old copy installed | What to install, and `--driver container` |
 | `--guest-os <os>` | `--guest <spec>` |
 | A Containerfile with a `vm:` guest | `--guest container:linux`, or a script and where to configure it |
 | A build whose input was discovered (`Dockerfile`, `Containerfile`, `build.sh` or `build.ps1` in the directory) | The levels at which an input is set |

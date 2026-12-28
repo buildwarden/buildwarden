@@ -88,15 +88,21 @@ jobs:
             exit 1
           done
       - run: make integration-test
-      # The builds above name the container driver. This one names none and asks
-      # for a container guest, which only that driver runs.
-      - name: a container guest selects the container driver
+      # The old copy of the container driver is all this job has. It builds a
+      # container guest when it is named, and is never picked by itself: that a
+      # container guest picks one of the three drivers that replace it is
+      # tested where they are built, in buildwarden-driver-container's CI.
+      - name: a container guest with the old copy named, and with it alone
         run: |
           project=$(mktemp -d)
           printf 'FROM alpine:latest\nRUN echo built > /built\n' > "$project/Dockerfile"
-          env -u WARDEN_DRIVER dist/warden build --guest container:linux \
+          env -u WARDEN_DRIVER dist/warden build --driver container --guest container:linux \
             --dockerfile "$project/Dockerfile" -o /tmp/warden-integ-guest "$project"
           jq -e '.name == "container"' /tmp/warden-integ-guest/driver.json
+          code=0
+          env -u WARDEN_DRIVER -u WARDEN_DRIVER_PREFER \
+            dist/warden driver which --guest container:linux || code=$?
+          test "$code" = 1
       # A build needs no Containerfile: a script runs in the image named with it.
       - name: a script in an image
         run: |
@@ -104,7 +110,7 @@ jobs:
           echo payload > "$project/input.txt"
           printf '#!/bin/sh\nset -e\ngrep -q ^3.20 /etc/alpine-release\nwget -qO- http://cwd/input.txt | grep -qx payload\n' \
             > "$project/build.sh"
-          env -u WARDEN_DRIVER dist/warden build --guest container:linux \
+          env -u WARDEN_DRIVER dist/warden build --driver container --guest container:linux \
             --script "$project/build.sh" --image alpine:3.20 \
             -o /tmp/warden-integ-script "$project" 2>&1 | tee /tmp/warden-script.log
           grep -F "input: script $project/build.sh in alpine:3.20 (--script, --image)" \

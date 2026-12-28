@@ -67,6 +67,9 @@ type driverFlagState struct {
 	// for --config, and for --guest on a command that takes it.
 	driverGiven, configGiven, guestGiven bool
 	driverValue, configValue, guestValue string
+	// runtimeValue is the value of --runtime, the old container driver's flag,
+	// for the error of a driver that has none.
+	runtimeValue string
 	// command is the contract command the line runs, or "".
 	command string
 	// choice is the selection the scan made, choiceErr why it gave no driver,
@@ -162,6 +165,7 @@ func prepareDriverFlags(args []string) {
 	st.driverValue, st.driverGiven = scanValue(args, "driver")
 	st.configValue, st.configGiven = scanValue(args, "config")
 	st.guestValue, st.guestGiven = scanValue(args, "guest")
+	st.runtimeValue, _ = scanValue(args, oldRuntimeFlag)
 	words, unknown := scanWords(args, wardenFlagArity)
 	if unknown != "" {
 		// A flag warden does not know before the command can only be the
@@ -460,6 +464,11 @@ func flagError(c *cobra.Command, err error) error {
 	help := fmt.Sprintf("see '%s --help'", c.CommandPath())
 	if name, ok := unknownFlagName(err); ok && driverFlags.sel != nil {
 		d := driverFlags.sel.name()
+		if name == oldRuntimeFlag && contains(runtimeDrivers, d) {
+			return driver.Fixable("name the runtime as the driver: --driver "+
+				runtimeNamed(driverFlags.runtimeValue),
+				"unknown flag --%s for driver %q", name, d)
+		}
 		return driver.Fixable(fmt.Sprintf("see '%s --driver %s --help' for the flags "+
 			"this driver takes", c.CommandPath(), d),
 			"unknown flag --%s for driver %q", name, d)

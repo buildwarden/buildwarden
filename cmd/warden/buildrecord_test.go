@@ -138,7 +138,7 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, done := p.req, p.done
-	ids, err := heldBuildIDs("qemu")
+	ids, err := heldBuildIDs()
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("held builds %v, %v; want the one being prepared", ids, err)
 	}
@@ -261,7 +261,7 @@ func TestCleanDeadBuildsLinked(t *testing.T) {
 	if names := lockDirFiles(t); !slices.Equal(names, want) {
 		t.Errorf("lock directory holds %v, want %v", names, want)
 	}
-	ids, err := heldBuildIDs("qemu")
+	ids, err := heldBuildIDs()
 	if err != nil || !slices.Equal(ids, []string{"dddddddd"}) {
 		t.Errorf("held builds %v, %v; want the live one", ids, err)
 	}

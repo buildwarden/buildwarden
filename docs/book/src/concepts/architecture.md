@@ -1,12 +1,12 @@
 # Architecture
 
 BuildWarden executes builds inside isolated environments while recording a
-tamper-evident ledger of all network activity. Five drivers implement the
+tamper-evident ledger of all network activity. The drivers implement the
 same lifecycle on different platforms:
 
 | Driver | Flag | Platform | Isolation mechanism |
 |--------|------|----------|---------------------|
-| Container | `--driver container`, or `--guest container:linux` | Any Docker/Podman host | iptables sidecar |
+| Finch, Podman, Docker | `--driver finch`, `podman` or `docker`, or `--guest container:linux` | Any host with that container runtime | iptables sidecar |
 | QEMU | `--driver qemu` | macOS/arm64, Linux | Topological (separate VM) |
 | VZ | `--driver vz` | macOS/arm64 only | Topological (socketpair, no vmnet) |
 | Hyper-V | `--driver hyperv` | Windows | Topological (separate VM, host-only NAT) |
@@ -233,7 +233,7 @@ Each driver implements a common interface covering:
 ### Container driver
 
 ```
-warden build --driver container --dockerfile Dockerfile
+warden build --guest container:linux --dockerfile Dockerfile
   |-- Translate the Dockerfile to build.sh (COPY expanded against the context)
   |-- Start a collector serving the build script, bootstrap config + context
   |-- Create isolated Docker network (100.64.x.0/29); check it against the runtime's

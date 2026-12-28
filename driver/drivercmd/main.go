@@ -9,9 +9,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/buildwarden/buildwarden/driver"
 )
 
 // The environment variables that name the request and result files
@@ -41,6 +45,44 @@ func Main(d *Driver) {
 		}
 	}
 	os.Exit(runMain(d, os.Args[1:], os.Environ(), os.Stdin, stdout, os.Stderr))
+}
+
+// MainOf is Main for one file that is several drivers: it runs the driver of
+// the one of names that the file is named for, which it gives to of. The name
+// is that of the path the file was started by, so a link is the driver it is
+// named for, whatever it leads to. Started by any other name it refuses every
+// command, describe included, since no driver is there to run it.
+func MainOf(names []string, of func(name string) *Driver) {
+	name, err := nameOfFile(os.Args[0], names, runtime.GOOS == "windows")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[warden] driver: %v\n  To fix: %s\n", err, err.Fix)
+		os.Exit(1)
+	}
+	Main(of(name))
+}
+
+// nameOfFile is the one of names that the driver file started as path is named
+// for (DRV-3).
+func nameOfFile(path string, names []string, windows bool) (string,
+	*driver.FixableError) {
+	const prefix = "warden-driver-"
+	file, exe := filepath.Base(path), ""
+	name := strings.TrimPrefix(file, prefix)
+	if windows {
+		exe = ".exe"
+		name = strings.TrimSuffix(name, exe)
+	}
+	if strings.HasPrefix(file, prefix) && slices.Contains(names, name) {
+		return name, nil
+	}
+	files := make([]string, len(names))
+	for i, n := range names {
+		files[i] = prefix + n + exe
+	}
+	return "", &driver.FixableError{
+		Msg: fmt.Sprintf("this file is the driver %s, by its name, and it is named %s",
+			driver.OrList(names), driver.EscapeOutside(file)),
+		Fix: "name it " + driver.OrList(files)}
 }
 
 // runMain is Main without the process: it runs the command args[0] of d with

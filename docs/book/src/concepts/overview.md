@@ -60,12 +60,15 @@ warden build [directory]:
             stop with an error if describe fails
             take the first that fits guest; none after it is looked up
         none fits: an error with every candidate's reason, and what to
-            install here where that is known
+            install here where that is known. The old copy of the
+            container driver is in no list but one the user wrote
     fits := installed and built for this platform, the guest is one of
             d.guests, a contract version in common, and all of d.external
             there (programs on PATH, Windows services registered)
     print the driver, the guest and where each came from
                                             # no later failure changes them
+    finch, podman or docker with a setting of the old container driver:
+        an error that names each and what to write for it
     parse the command line: warden's flags, and the driver's declared
         flags, whose values are passed on unread; a flag neither declares
         is refused, and so is a line whose parsed --driver, --config or
@@ -151,8 +154,8 @@ warden build [directory]:
 ```
 
 Each driver's `run` follows the same skeleton, in a process of its own for a
-driver binary (the container driver, `warden-driver-container`, and the vz
-driver, `warden-driver-vz`) and as a Go call for a driver linked into warden
+driver binary (the container drivers, `warden-driver-finch`, `-podman` and
+`-docker`, and the vz driver, `warden-driver-vz`) and as a Go call for a driver linked into warden
 (qemu, hyperv, firecracker). Only the marked steps differ per driver.
 
 ```
@@ -268,11 +271,12 @@ translate(containerfile, context):
 Each `warden-io fetch` in the script pulls one file through the relay, which
 records its bytes.
 
-## Container driver (`driver/container`, `cmd/warden-driver-container`)
+## Container drivers
 
-The container driver's flow, as pseudocode, is in its own repository:
+The flow of the container drivers, `finch`, `podman` and `docker`, as pseudocode, is in their own repository:
 [How it works](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/how-it-works.md), in buildwarden/buildwarden-driver-container, where the
-driver is developed. The copy in this repository is frozen.
+drivers are developed. The old copy in this repository (`driver/container`,
+`cmd/warden-driver-container`), one driver for the three runtimes, is frozen.
 
 ## VM drivers (`driver/qemu`, `driver/hyperv`, `driver/vz`, `driver/firecracker`)
 

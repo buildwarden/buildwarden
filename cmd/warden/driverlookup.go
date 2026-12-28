@@ -38,9 +38,18 @@ const (
 	sourceConfig   = "config"
 )
 
-// bundledDrivers are the drivers BuildWarden ships, in the order driver list
-// prints them.
-var bundledDrivers = []string{"container", "qemu", "vz", "hyperv", "firecracker"}
+// bundledDrivers are BuildWarden's own drivers, in the order driver list prints
+// them. The old copy of the container driver is the last, and driver list puts
+// every other driver it finds before it.
+var bundledDrivers = append(append([]string{}, runtimeDrivers...), "qemu", "vz", "hyperv",
+	"firecracker", oldContainer)
+
+// hasOldCopy reports whether warden is shipped with an old copy of the driver
+// name, linked into it or beside it: of every one of its own but the three that
+// took the container driver's place.
+func hasOldCopy(name string) bool {
+	return contains(bundledDrivers, name) && !contains(runtimeDrivers, name)
+}
 
 // wardenCommands are warden's commands, the names no driver may take (DRV-1).
 // hyperv is also a driver: it is linked, and `warden hyperv service` stays
@@ -393,13 +402,13 @@ type listedDriver struct {
 	err error
 }
 
-// listDrivers is driver list's entries: the bundled names, then every
-// warden-driver-* on PATH, installed or beside warden, by name. It reads directories
+// listDrivers is driver list's entries: the bundled names, every other
+// warden-driver-* on PATH, installed or beside warden, by name, and the old copy
+// of the container driver last. It reads directories
 // only and runs no driver. sel, when set, is the selected driver, marked; a
 // path selection is listed under its name with the file named. The error is
 // why the selection cannot be used.
 func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
-	names := append(append([]string{}, bundledDrivers...), foundNames(env)...)
 	var selFound *foundDriver
 	var selErr error
 	selName := ""
@@ -411,8 +420,7 @@ func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
 		selName = sel.value
 	}
 	var out []listedDriver
-	listed := map[string]bool{}
-	for _, n := range names {
+	for _, n := range listedNames(env, selFound) {
 		fd, err := selFound, error(nil)
 		if selFound == nil || n != selFound.Name {
 			fd, err = findByName(n, env)
@@ -421,13 +429,20 @@ func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
 		if err != nil && unlisted {
 			continue
 		}
-		listed[n] = true
 		out = append(out, newListed(n, fd, err, n == selName && selErr == nil))
 	}
-	if selFound != nil && !listed[selFound.Name] {
-		out = append(out, newListed(selFound.Name, selFound, nil, true))
-	}
 	return out, selErr
+}
+
+// listedNames are the names driver list shows, in order. byPath, when set, is the
+// driver a path selected, which may be in no directory that is searched.
+func listedNames(env lookupEnv, byPath *foundDriver) []string {
+	last := len(bundledDrivers) - 1
+	names := append(slices.Clone(bundledDrivers[:last]), foundNames(env)...)
+	if byPath != nil && !contains(names, byPath.Name) && byPath.Name != bundledDrivers[last] {
+		names = append(names, byPath.Name)
+	}
+	return append(names, bundledDrivers[last])
 }
 
 // newListed is the entry of name, which the lookup found as fd, or not, with

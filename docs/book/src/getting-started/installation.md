@@ -4,9 +4,10 @@
 
 Prerequisites vary by driver:
 
-### Container driver (any platform)
+### Container drivers (any platform)
 
-A container runtime is required. Any of the following will work:
+A container build needs a container runtime, and the driver of that name. Any of
+the following will work:
 
 - [Finch](https://github.com/runfinch/finch) (preferred on macOS; a build
   starts its VM when it is stopped, see
@@ -14,10 +15,24 @@ A container runtime is required. Any of the following will work:
 - [Podman](https://podman.io/)
 - [Docker](https://docs.docker.com/get-docker/)
 
-`warden` runs the runtime by its name (`finch`, `podman` or `docker`), which
+The drivers, `warden-driver-finch`, `warden-driver-podman` and
+`warden-driver-docker`, are one program under three names, developed in
+[buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
+and no BuildWarden release has them. Get the one for your runtime either way:
+
+- from a driver registry that has it, with `warden driver install podman`
+  ([Drivers from a registry](#drivers-from-a-registry));
+- from a clone of that repository: `make build` writes the three to its `dist/`.
+  Put the one you want on `PATH`, under its own name, which is how it knows its
+  runtime.
+
+The driver runs the runtime by its name (`finch`, `podman` or `docker`), which
 it looks up on `PATH`. If yours is installed outside `PATH`, as it often is
-for a CI job or a service, add its directory to `PATH`: the runtime setting
-takes one of the three names, not a path.
+for a CI job or a service, add its directory to `PATH`.
+
+A release still has the old copy of the container driver, from before it became
+three. It is used only when named, as `--driver container`, and chooses its runtime
+itself.
 
 ### QEMU driver
 
@@ -55,7 +70,7 @@ has the requirements, the Xcode Command Line Tools among them.
 curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
 ```
 
-This detects your OS and architecture, downloads the latest release, and installs `warden`, the container driver `warden-driver-container` and `warden-io` to `/usr/local/bin/`. The container driver is a program of its own, which warden finds beside itself; with it, the release is ready for container builds (`warden build --guest container:linux`) out of the box. It ships no vz driver: the vz driver is a program of its own, `warden-driver-vz`, and `--driver vz` is not found without it. For vz, build from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
+This detects your OS and architecture, downloads the latest release, and installs `warden`, the old copy of the container driver, `warden-driver-container`, and `warden-io` to `/usr/local/bin/`. Container builds (`warden build --guest container:linux`) also need the driver of your container runtime ([Container drivers](#container-drivers-any-platform)); until you have it, `--driver container` builds with the old copy. The release ships no vz driver: the vz driver is a program of its own, `warden-driver-vz`, and `--driver vz` is not found without it. For vz, build from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
 
 ## From Releases
 
@@ -99,7 +114,7 @@ The build produces the following binaries in `dist/`:
 | Binary | Description |
 |--------|-------------|
 | `dist/warden` | Host binary |
-| `dist/warden-driver-container` | The container driver, which warden runs from beside itself (`warden-driver-container.exe` on Windows) |
+| `dist/warden-driver-container` | The old copy of the container driver, which warden runs from beside itself when it is named (`warden-driver-container.exe` on Windows) |
 | `dist/warden-driver-vz` | The frozen copy of the vz driver, which warden runs from beside itself; built on an Apple Silicon Mac only, with cgo, and codesigned with the virtualization entitlement. The driver is developed in [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz), whose `warden-driver-vz`, beside `warden` or earlier on `PATH`, replaces it |
 | `dist/warden-relay-linux-arm64` | Relay binary for VM/container use |
 | `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
@@ -213,12 +228,16 @@ rebuild.
      the change that prepares 1.0. -->
 ## Upgrading: the Container Runtime Setting
 
+The setting is the old container driver's, `--driver container`. The drivers
+`finch`, `podman` and `docker` have none, and refuse it
+([Upgrading: the container drivers](#upgrading-the-container-drivers)).
+
 Earlier releases ran whatever program `--runtime`, `WARDEN_CTR_CLI` or
 `[runtime] cli` named. The setting now takes `finch`, `podman` or `docker`
 and nothing else, wherever it is set. If yours names one of the three or is
 unset, nothing changes. Any other value is refused by the first command that
-uses the container runtime (`build`, `shell` and `doctor` with the container
-driver; `clean` with the container driver, `qemu` or `vz`), before anything
+uses the container runtime (`build`, `shell`, `doctor` and `clean` with
+`--driver container`), before anything
 is run, and the error says where the value is set and what to change.
 
 Two kinds of value have a replacement:
@@ -231,12 +250,32 @@ Two kinds of value have a replacement:
   set those variables in the environment `warden` runs in.
 
 `nerdctl`, and a wrapper that added `sudo` or arguments, have none.
-[A path, or another runtime](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#a-path-or-another-runtime)
-lists every value that stopped working and the message each one gets.
+
+## Upgrading: the Container Drivers
+
+The container driver became three, `finch`, `podman` and `docker`, one for each
+runtime. A build that asks for `--guest container:linux` and names no driver uses
+the first of the three that is installed with its runtime, and stops, saying what
+to install, when none is: [get the one for your
+runtime](#container-drivers-any-platform). `--driver container` still runs the old
+copy, with its settings as they were, and `warden` no longer picks it by itself.
+
+With one of the three, the old copy's settings are refused, each with what to write
+in its place:
+
+| Old | With `finch`, `podman` or `docker` |
+|---|---|
+| `--runtime docker`, `WARDEN_CTR_CLI`, `[driver.container] cli`, `[runtime] cli` | `--driver docker` |
+| `[driver.container] relay_image`, `[runtime] relay_image` | `[driver.docker] relay_image` |
+| `[driver.container] start_finch_vm` | `[driver.finch] start_vm` |
+| `[driver.container] relay_source`, `relay_shapes`, `relay_verify` | the same key in `[driver.docker]` |
+| `[build.driver.container]` | `[build.driver.docker]`, or `[build]` |
+
+`WARDEN_RELAY_IMAGE` is read as before.
 
 ## Upgrading: Driver Binaries and Renamed Keys
 
-The container driver is now a binary of its own, `warden-driver-container`,
+The old container driver is a binary of its own, `warden-driver-container`,
 which warden runs from beside itself. The one-liner and the release archives
 install it; if you copy `warden` by hand, copy `warden-driver-container` into
 the same directory. The vz driver is one too, `warden-driver-vz`: `make build`
@@ -281,4 +320,4 @@ system. For Linux container builds add `--guest container:linux`, or put
 `guest = "container:linux"` under `[runtime]` in `warden.toml`
 ([how warden picks a driver](../guide/drivers.md#how-warden-picks-a-driver)).
 
-BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running; on macOS and Windows a finch whose VM is stopped is passed over for one that is up, and its VM is started only when none is, see [finch's VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm)). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).
+A container build uses the first of the drivers `finch`, `podman` and `docker` that is installed with its runtime, running or not. Name another with `--driver`.
