@@ -530,9 +530,11 @@ func (c *driverChoice) barredFix() string {
 	return "`warden driver install " + name + "`, which runs " + c.guest.String()
 }
 
-// linuxContainer says whether the guest is one the container drivers run.
-func (c *driverChoice) linuxContainer() bool {
-	return c.guest.kind == kindContainer && c.guest.os == "linux"
+// linuxContainer says whether the guest is one the container drivers run on h.
+// There is none of them for Windows on Arm.
+func (c *driverChoice) linuxContainer(h hostFacts) bool {
+	return c.guest.kind == kindContainer && c.guest.os == "linux" &&
+		h.platform != "windows/arm64"
 }
 
 // runtimeInstall is what to install for a Linux container where a driver of the
@@ -541,7 +543,7 @@ func (c *driverChoice) linuxContainer() bool {
 func (c *driverChoice) runtimeInstall() []string {
 	var files []string
 	for _, k := range c.candidates {
-		if c.linuxContainer() && k.Path == "" && k.install == "" &&
+		if c.linuxContainer(thisHost()) && k.Path == "" && k.install == "" &&
 			contains(runtimeDrivers, k.Name) {
 			files = append(files, driverPrefix+k.Name)
 		}

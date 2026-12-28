@@ -438,7 +438,7 @@ func (c *driverChoice) installHint(h hostFacts) string {
 		if k.Path != "" {
 			continue
 		}
-		if c.linuxContainer() && contains(runtimeDrivers, k.Name) {
+		if c.linuxContainer(h) && contains(runtimeDrivers, k.Name) {
 			first = cmp.Or(first, k.Name)
 			if h.onPath(k.Name) {
 				return k.Name

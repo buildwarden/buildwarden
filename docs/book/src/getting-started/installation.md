@@ -210,7 +210,7 @@ replacement.
 ## Upgrading: Renamed Keys
 
 A driver's settings moved into `[driver]` and `[driver.<name>]`. An existing
-`warden.toml` keeps working: the old names are read until BuildWarden 1.0,
+`warden.toml` keeps working: five old names are read until BuildWarden 1.0,
 and each one prints a warning naming its new key:
 
 ```
@@ -224,9 +224,10 @@ Rename them when you next edit the file. `[vm] image_min_grace = "48h"` becomes:
 image_min_grace = "48h"
 ```
 
-[Renamed keys](../guide/configuration.md#renamed-keys) lists all seven. A file
-that sets both names of one key is refused. A driver's keys are now
-case-sensitive: `[Runtime] CLI` is refused with the spelling to write, see
+[Renamed keys](../guide/configuration.md#renamed-keys) lists them, and
+the two of the old container driver that are refused. A file that sets both names
+of one key is refused. A driver's keys are now case-sensitive: `[Runtime] CLI` is
+refused with the spelling to write, see
 [Keys are case-sensitive](../guide/configuration.md#keys-are-case-sensitive).
 `[runtime] driver` is warden's own key and does not change.
 

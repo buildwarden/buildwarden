@@ -4,9 +4,7 @@ No prepared images. Run 'warden image prepare --driver <driver>'.
 Nothing to verify: no installed driver keeps base images.
 == prepared images: warden image list
 No prepared images. Run 'warden image prepare --driver <driver>'.
-== layers unchanged: warden image verify
+== recorded layers: warden image verify
 Nothing to verify: no installed driver keeps base images.
 == one driver: warden image verify --driver qemu
 error: driver "qemu" is not installed (searched PATH, then $DRIVER_DIR, where warden installs drivers, then $WARDEN_DIR, where warden is installed)
-== one layer changed, one missing: warden image verify
-Nothing to verify: no installed driver keeps base images.

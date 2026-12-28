@@ -628,6 +628,12 @@ func usedCopy(c driverCopy) string {
 	return path + ", which is on PATH"
 }
 
+// unusedCopy says of a file of the retired driver container that it does nothing:
+// uninstall takes that name, so that the file can be removed, and no build does.
+func unusedCopy(c driverCopy) string {
+	return "warden does not use " + usedCopy(c) + ", and it can be deleted"
+}
+
 // sayLacks names what the driver of e needs and this machine does not have. It
 // is no error: it can be installed after the driver.
 func (m *driverManager) sayLacks(e registry.Entry) {
@@ -850,6 +856,8 @@ func (m *driverManager) sayLeft(name string) {
 		log.Info("no driver " + name + " is left")
 	case err != nil:
 		log.Info("builds cannot use " + name + ": " + driver.EscapeOutside(firstLine(err)))
+	case name == oldContainer:
+		log.Info(unusedCopy(driverCopy{fd.Path, fd.Found}))
 	case fd.Found == foundPATH:
 		log.Info("builds still use " + usedCopy(driverCopy{fd.Path, fd.Found}))
 	default:
@@ -861,7 +869,12 @@ func (m *driverManager) sayLeft(name string) {
 // use for it, which these commands do not touch.
 func (m *driverManager) notInFolder(name, fix string) error {
 	msg := name + " is not installed in " + driver.EscapeOutside(m.env.installDir)
-	if fd, err := findByName(name, m.env); err == nil {
+	fd, err := findByName(name, m.env)
+	switch {
+	case err != nil: // none, or none that can be used
+	case name == oldContainer:
+		msg += "; " + unusedCopy(driverCopy{fd.Path, fd.Found})
+	default:
 		msg += "; builds use " + usedCopy(driverCopy{fd.Path, fd.Found}) +
 			", and `warden driver` does not manage that"
 	}

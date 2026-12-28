@@ -251,7 +251,15 @@ func TestWhichCommandsInstall(t *testing.T) {
 		{"build", "--help"}, {"shell", "-h"}, {"setup", "--help"},
 		{"image", "prepare", "--help"}, {"doctor", "--help"}, {"help", "build"},
 		{"clean", "--driver", "one"}, {"doctor", "--driver", "one"},
-		{"image", "verify", "--driver", "one"}, {"build", "--driver", "one", "--help"}} {
+		{"image", "verify", "--driver", "one"}, {"build", "--driver", "one", "--help"},
+		// Every spelling the parse takes for help or the version, on both sides of the
+		// command, also beside a flag that may be the driver's.
+		{"build", "-vh"}, {"build", "-qvh"}, {"build", "-hv"}, {"build", "--help=true"},
+		{"shell", "--help=1"}, {"setup", "-h=true"}, {"build", "--help=false", "-h"},
+		{"build", "--mistyped", "x", "-vh"}, {"image", "-vh", "prepare"},
+		{"--help", "build"}, {"-h", "build"}, {"-vh", "build"}, {"--help=true", "setup"},
+		{"--version", "build"}, {"--version=true", "setup"}, {"-v", "--version", "shell"},
+		{"build", "--version"}, {"build", "--version=true"}} {
 		asked()
 		_, _, _ = b.line(args...)
 		b.empty(strings.Join(args, " "))
@@ -262,6 +270,10 @@ func TestWhichCommandsInstall(t *testing.T) {
 	}
 	for _, args := range [][]string{{"build"}, {"shell"}, {"setup"}, {"image", "prepare"},
 		{"setup", "--driver", "one"}, {"image", "prepare", "--driver=one"},
+		// None of these asks for help or the version: one is off, one is another
+		// flag's value, and one an argument.
+		{"build", "--help=false"}, {"build", "-h", "--help=false"},
+		{"build", "--output", "--help"}, {"build", "-o", "-h"}, {"build", "--", "--help"},
 		{"build", "--mistyped"}, {"--verbose", "build", "--driver", "one@0.1.0"},
 		// The command stands behind a flag of its own, which the scan does not know:
 		// it installs once the line is parsed.
@@ -588,6 +600,7 @@ func TestInstallHint(t *testing.T) {
 		{"linux/amd64", "vm:windows/amd64", "qemu", nil},
 		{"linux/arm64", "container:linux/arm64", "podman", []string{"finch"}},
 		{"windows/arm64", "vm:windows/arm64", "", nil},
+		{"windows/arm64", "container:linux/arm64", "", nil},
 	} {
 		c := &driverChoice{guest: statedGuest(tc.guest)}
 		for _, n := range builtinPrefer {
@@ -776,9 +789,12 @@ func TestContainerIsRetired(t *testing.T) {
 	if err != nil || !strings.HasPrefix(out, "driver: container for ") {
 		t.Errorf("by path: %v\n%s", err, out)
 	}
-	if _, _, err := b.run("uninstall", "container"); err != nil {
-		t.Errorf("uninstall: %v", err)
-	}
+	// The one that is left is on PATH: warden says that no build uses it.
+	unused := "warden does not use " + path + ", which is on PATH, and it can be deleted"
+	b.says([]string{"uninstall", "container"},
+		"removed container: "+b.installedFile("container"), unused)
+	_, _, err = b.run("uninstall", "container")
+	wantFixable(t, err, "container is not installed in "+b.folder+"; "+unused, "")
 }
 
 // clean with no driver installed that fits, and none named, has none to call: it
@@ -967,6 +983,34 @@ func alone(t *testing.T) (e *e2e, env []string, folder string) {
 	}
 	e.bin = bin
 	return e, append(env, envDriverInstall+"="), folder
+}
+
+// Help and the version leave a fresh machine as it was. In a process of its own, as
+// cobra knows --help and --version before the command word only once it has run one:
+// TestWhichCommandsInstall, whose lines share a process, reads those lines otherwise.
+func TestE2EHelpDownloadsNothing(t *testing.T) {
+	e, env, folder := alone(t)
+	for _, c := range []struct {
+		line, says string
+		code       int
+	}{
+		{"build -vh", "warden build [directory]", 0},
+		{"build --help=true", "warden build [directory]", 0},
+		{"-vh build", "warden build [directory]", 0},
+		{"--help build", "warden [command]", 0},
+		{"--version build", "warden version ", 0},
+		{"--version=true setup", "unknown flag: --version", 1},
+		{"build --version", "unknown flag: --version", 1},
+	} {
+		stdout, stderr, code := e.run("", append(env, "WARDEN_DRIVER=fake"),
+			strings.Fields(c.line)...)
+		wantExit(t, code, c.code, stderr)
+		wantIn(t, c.line, stdout+stderr, c.says)
+		left, err := os.ReadDir(folder)
+		if err != nil || len(left) != 1 { // the relay that alone put there
+			t.Errorf("%q: the folder has %v, %v", c.line, left, err)
+		}
+	}
 }
 
 // A whole first build: driver.json says where the driver came from, on that build

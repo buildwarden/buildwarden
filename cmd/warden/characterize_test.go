@@ -671,12 +671,14 @@ func cacheFile(t *testing.T, root, rel, body string) string {
 	return p
 }
 
-// The output of image list and image verify over a cache with images and
-// layers of qemu and firecracker. The cache's place and the drivers listed
-// differ by platform; Linux's are characterized.
+// The output of image list and image verify with no driver installed, over an empty
+// cache and over one with images and layers of the old copies of qemu and firecracker,
+// which are not read. TestE2EImageVerifyInstalled has an installed driver's layers, and
+// the exit code when one changed or is missing. The cache's place differs by platform;
+// Linux's is characterized.
 func TestCharacterizeImageCommands(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("the cache's place and the drivers listed are Linux's")
+		t.Skip("the cache's place is Linux's")
 	}
 	var b strings.Builder
 	show := func(title string, args ...string) {
@@ -711,15 +713,8 @@ func TestCharacterizeImageCommands(t *testing.T) {
 	}
 	var listing strings.Builder
 	show("prepared images", "image", "list")
-	show("layers unchanged", "image", "verify")
+	show("recorded layers", "image", "verify")
 	show("one driver", "image", "verify", "--driver", "qemu")
-	if err := os.WriteFile(linux, []byte("changed"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(fc); err != nil {
-		t.Fatal(err)
-	}
-	show("one layer changed, one missing", "image", "verify")
 	listing.WriteString(strings.ReplaceAll(b.String(), root, "$CACHE"))
 	golden(t, "image-commands", listing.String())
 }

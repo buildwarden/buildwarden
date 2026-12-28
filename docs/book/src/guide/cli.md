@@ -175,7 +175,7 @@ no part of the file. Two builds at once that need the same driver make one downl
 
 Nothing is downloaded with `[drivers] install = "never"` or
 `WARDEN_DRIVER_INSTALL=never` ([Configuration](configuration.md#driver-registries)),
-for `--help`, or under `sudo`: `sudo warden` runs the driver that you installed, and
+for `--help` and `--version`, or under `sudo`: `sudo warden` runs the driver that you installed, and
 when there is none it stops and gives the command to run without `sudo`.
 
 `--driver`, `WARDEN_DRIVER` and `[runtime] driver` also take one version, in full,

@@ -116,7 +116,7 @@ func TestWardensOwnKeysInAnyCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Runtime.Driver != "docker" || cfg.Build.teardown() != 90*time.Second {
-		t.Errorf("driver %q, teardown %v; want container and 90s", cfg.Runtime.Driver,
+		t.Errorf("driver %q, teardown %v; want docker and 90s", cfg.Runtime.Driver,
 			cfg.Build.teardown())
 	}
 	_, err = drivercmd.Resolve("container", container.Settings, drivercmd.CmdRun, nil,
