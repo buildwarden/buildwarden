@@ -731,10 +731,12 @@ func TestContainerIsRetired(t *testing.T) {
 		inConfigFiles(t, "[drivers]\nprefer = [\"qemu\", \"container\"]\n")
 		_, _, err = b.line(args...)
 		wantFixable(t, err, "[drivers] prefer in "+configPath(t)+" names "+now, list)
-		t.Setenv(sourceGuestEnv, "linux")
-		inConfigFiles(t, "[drivers.guest.linux]\nprefer = [\"container\"]\n")
+		inConfigFiles(t, "[drivers.guest.plan9]\nprefer = [\"container\"]\n")
+		// After inConfigFiles, which clears it, and no host's own system, so that
+		// the table is read for the guest asked for wherever the test runs.
+		t.Setenv(sourceGuestEnv, "plan9")
 		_, _, err = b.line(args...)
-		wantFixable(t, err, "[drivers.guest.linux] prefer in "+configPath(t)+" names "+now, list)
+		wantFixable(t, err, "[drivers.guest.plan9] prefer in "+configPath(t)+" names "+now, list)
 		t.Setenv(sourceGuestEnv, "")
 		t.Setenv(envDriverPrefer, "container,docker")
 		_, _, err = b.line(args...)
