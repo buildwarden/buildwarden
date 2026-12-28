@@ -88,11 +88,8 @@ func run() int {
 		return failed(err)
 	}
 	// The guest is checked before anything of the host (DRV-84).
-	if err := checkGuest(&st); err != nil {
+	if err := checkStart(&st); err != nil {
 		return failed(err)
-	}
-	if st.ImagePending && (!st.Probe || st.Image != "" || fault == faultImagePending) {
-		return failed(invalid("image_pending is set in a build, or beside an image"))
 	}
 	relay, err := stubRelay()
 	if err != nil {
@@ -106,6 +103,18 @@ func run() int {
 		return 0
 	}
 	return build(&st, cfg, relay, in)
+}
+
+// checkStart checks what start asks for: its guest, and that an image to come
+// is a probe's and has no image beside it (DRV-91).
+func checkStart(st *start) error {
+	if err := checkGuest(st); err != nil {
+		return err
+	}
+	if st.ImagePending && (!st.Probe || st.Image != "" || fault == faultImagePending) {
+		return invalid("image_pending is set in a build, or beside an image")
+	}
+	return nil
 }
 
 // stubRelay is the stubrelay program beside the fake.

@@ -346,12 +346,7 @@ func Call(ctx context.Context, d *Driver, command string, req *Request,
 			fmt.Fprintln(req.stderr(), w)
 		}
 	}
-	if command == CmdImagePrepare {
-		if err := checkForBuild(d, req); err != nil {
-			return nil, err
-		}
-	}
-	if probe && command != CmdRun && !(command == CmdImagePrepare && req.ForBuild) {
+	if probe && !asksDriver(command, req) {
 		return &Result{}, nil
 	}
 	res, err := dispatch(ctx, d, command, req, set, host)
@@ -359,6 +354,12 @@ func Call(ctx context.Context, d *Driver, command string, req *Request,
 		err = set.Err()
 	}
 	return res, err
+}
+
+// asksDriver reports whether a probe of command with req has a function of the
+// driver's to answer it, beside the kit's checks of the settings.
+func asksDriver(command string, req *Request) bool {
+	return command == CmdRun || command == CmdImagePrepare && req.ForBuild
 }
 
 // settingsFor checks req for command of d, and resolves the driver's
@@ -379,6 +380,11 @@ func settingsFor(d *Driver, command string, req *Request) (bool, driver.Settings
 	}
 	if err := checkContract(req.Contract, command); err != nil {
 		return false, nil, err
+	}
+	if command == CmdImagePrepare {
+		if err := checkForBuild(d, req); err != nil {
+			return false, nil, err
+		}
 	}
 	environ := req.Environ
 	if environ == nil {
@@ -457,17 +463,26 @@ func checkGuest(d *Driver, guest string) error {
 		strings.Join(listed, ", "))
 }
 
+// checkStart checks start's guest, and that an image to come is a probe's and
+// has no image beside it (DRV-91).
+func checkStart(d *Driver, s *driver.Start) error {
+	if err := checkGuest(d, s.GuestOS); err != nil {
+		return err
+	}
+	if s.ImagePending && (!s.Probe || s.Image != "") {
+		return invalid("image_pending is set in a build, or beside an image")
+	}
+	return nil
+}
+
 func dispatch(ctx context.Context, d *Driver, command string, req *Request,
 	set driver.Settings, host driver.Host) (*Result, error) {
 	res := &Result{}
 	var err error
 	switch command {
 	case CmdRun:
-		if err := checkGuest(d, req.Start.GuestOS); err != nil {
+		if err := checkStart(d, req.Start); err != nil {
 			return nil, err
-		}
-		if s := req.Start; s.ImagePending && (!s.Probe || s.Image != "") {
-			return nil, invalid("image_pending is set in a build, or beside an image")
 		}
 		req.Start.Settings = set
 		if req.Start.Probe {

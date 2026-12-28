@@ -471,10 +471,10 @@ type prepared struct {
 }
 
 // prepare resolves everything a build or shell needs, probes the driver's run
-// and has the build's image prepared, then makes the build ID, takes the build's lock and writes its
-// record, and creates the output directory with driver.json and stages the
-// build script, in that order (DRV-33, DRV-45, DRV-56). A shell needs a
-// driver with capabilities.shell.
+// and has the build's image prepared, then makes the build ID, takes the
+// build's lock and writes its record, and creates the output directory with
+// driver.json and stages the build script, in that order (DRV-33, DRV-45,
+// DRV-56). A shell needs a driver with capabilities.shell.
 func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 	cfg, err := announcedConfig()
 	if err != nil {

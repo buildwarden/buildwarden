@@ -90,11 +90,8 @@ func (d *Driver) Description() (*Description, error) {
 			"image-prepare is listed: %v", ds.Name, ds.Capabilities.ImageOS,
 			has(CmdImagePrepare))
 	}
-	if err := checkImages(&ds.Capabilities, d.PrepareProbe != nil); err != nil {
-		return nil, fmt.Errorf("driver %q: capabilities.images: %w", ds.Name, err)
-	}
-	if err := relaysource.CheckCompatible(ds.Capabilities.RelayShapes); err != nil {
-		return nil, fmt.Errorf("driver %q: capabilities.relay_shapes: %w", ds.Name, err)
+	if err := d.checkLists(); err != nil {
+		return nil, fmt.Errorf("driver %q: capabilities.%w", ds.Name, err)
 	}
 	stated, err := ds.Statement(runtime.GOOS + "/" + runtime.GOARCH)
 	if err != nil {
@@ -136,6 +133,19 @@ func (d *Driver) Description() (*Description, error) {
 		}
 	}
 	return out, nil
+}
+
+// checkLists checks the lists of the driver's capabilities, its images and its
+// relay's compatible entries. Its error starts with the list's name.
+func (d *Driver) checkLists() error {
+	c := &d.Describe.Capabilities
+	if err := checkImages(c, d.PrepareProbe != nil); err != nil {
+		return fmt.Errorf("images: %w", err)
+	}
+	if err := relaysource.CheckCompatible(c.RelayShapes); err != nil {
+		return fmt.Errorf("relay_shapes: %w", err)
+	}
+	return nil
 }
 
 // imageName is the form of an image's name (v1.schema.json).

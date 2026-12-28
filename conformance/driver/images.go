@@ -106,15 +106,14 @@ func (s *Suite) checkImagePending() (string, string) {
 			continue
 		}
 		o := s.probe("run", map[string]any{"guest_os": g, "image_pending": true})
+		what := "a probe of run for guest " + g + " with image_pending"
 		switch {
 		case o.timedOut:
-			return "", fmt.Sprintf("a probe of run for guest %s with image_pending did "+
-				"not end within 30 s", g)
+			return "", what + " did not end within 30 s"
 		case o.code == 1 && o.errCode() == "fixable":
 		case o.code != 0 || o.result["type"] != "stopped":
-			return "", fmt.Sprintf("a probe of run for guest %s with image_pending: exit "+
-				"%d, answer %v; want 0 and stopped, or 1 and a fixable error", g, o.code,
-				o.result)
+			return "", fmt.Sprintf("%s: exit %d, answer %v; want 0 and stopped, or 1 "+
+				"and a fixable error", what, o.code, o.result)
 		}
 	}
 	return "", ""

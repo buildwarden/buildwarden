@@ -61,7 +61,12 @@ func PreparedImage(name string, log io.Writer) (string, error) {
 // replacing, whose digest and file are then for a moment not of one image: a
 // mismatch counts when it is still there on a second look.
 func intact(path string) bool {
-	return VerifyImageIntegrity(path) || VerifyImageIntegrity(path)
+	for range 2 {
+		if VerifyImageIntegrity(path) {
+			return true
+		}
+	}
+	return false
 }
 
 // PrepareNamed prepares the image name and returns its path. A copy that is
@@ -91,8 +96,8 @@ func PrepareNamed(name string, update bool, log io.Writer) (string, error) {
 	default:
 		newer, err := newerThan(url, have.ModTime())
 		if err != nil {
-			return "", driver.Fixable("drop --auto-update, or auto_update in [vm], to "+
-				"build in the copy already prepared",
+			return "", driver.Fixable("drop --auto-update, or auto_update in [vm], "+
+				"to build in the copy already prepared",
 				"could not look for a newer %s at %s: %v", name, url, err)
 		}
 		if !newer {
