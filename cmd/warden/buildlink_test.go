@@ -119,8 +119,8 @@ func TestBuildLinkFlagNeedsAVMDriver(t *testing.T) {
 			t.Errorf("build/shell with driver %q: err = %v", d, err)
 		}
 		// The empty name was the container driver, as the check above still has
-		// it. doctor is given the driver by name.
-		flagDriver = "container"
+		// it. doctor is given the driver's old copy.
+		flagDriver = oldCopyPath("container")
 		if err := doctorCmd.RunE(doctorCmd, nil); err == nil ||
 			!strings.Contains(err.Error(), "--build-link") {
 			t.Errorf("doctor with driver %q: err = %v", d, err)

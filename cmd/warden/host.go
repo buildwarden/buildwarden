@@ -23,8 +23,7 @@ import (
 //	warden doctor --driver <d>   read-only preflight; non-zero exit when blocked
 //	warden setup  --driver <d>   one-time, idempotent host preparation
 //
-// Driver-specific machinery with no analog elsewhere (the Hyper-V privileged
-// helper service) stays under `warden hyperv`.
+// The network service of the old Hyper-V driver stays under `warden hyperv`.
 
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
@@ -37,23 +36,20 @@ With no driver named, the next line says which driver was selected.
 
   finch, podman, docker
              the container runtime of that name is installed and running
-  qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
-  vz         Apple Silicon macOS; warden-driver-vz built with cgo and signed
-             with the virtualization entitlement
-  hyperv     hypervisor and management stack present; which privilege tier this
-             process holds and which operations run, delegate, or are blocked
+  qemu       qemu-system-* and qemu-img are on PATH
+  vz         Apple Silicon macOS; warden-driver-vz signed with the
+             virtualization entitlement
+  hyperv     hypervisor and management stack present; the driver's network
+             service
   firecracker  /dev/kvm, the firecracker binary and boot assets, network slots
              owned by this user and their sysctls, an off-host resolver,
              reflink on the cache, orphaned VMMs; run as root it also checks
              the bridge table, WARDEN-FC rules and FORWARD policy
 
 Every VM driver also reports its build link (the relay-to-build /30, from
---build-link, [vm] build_link or the default) and where it came from, whether
-a host interface overlaps it, and the state of each launcher asset's
-link-channel stamp (current, missing or stale, with the one-time rebuild).
-A missing or stale stamp fails doctor on the hyperv relay boot VHDX and the
-vz prepared image, which every build uses; on the qemu and firecracker
-direct-boot initramfs it is reported only. Each VM driver also prints the
+--build-link, [vm] build_link or the default) and where it came from, and
+whether a host interface overlaps it. vz also reports its prepared image's
+link-channel stamp; a missing or stale one fails doctor. Each VM driver prints the
 relay's upstream resolvers and their source ([vm] dns, or the host's), or
 the refusal a build would get, which fails doctor. With [vm] upstream_allow
 set, it prints the private addresses builds may reach through the relay.
@@ -86,9 +82,12 @@ or agent gate.`,
 		if err != nil {
 			return err
 		}
-		c, err := selectDriver(cfg)
+		c, err := selectDriver(cfg, reachRegistry)
 		if err != nil {
 			return err
+		}
+		if c.sd.offer != nil {
+			return c.notInstalledDoctor(cfg)
 		}
 		c.reportUnnamed(cfg.Output.Verbose, func(l string) { fmt.Fprintln(out, l) })
 		sd := c.sd
@@ -167,19 +166,11 @@ var setupCmd = &cobra.Command{
 	Short: "Prepare the host for the selected driver (one time, idempotent)",
 	Long: `One-time, idempotent host preparation for the selected driver: the one
 named (--driver, WARDEN_DRIVER or the config file), else the one a build would
-use.
+use. A driver that is not installed is downloaded first, as a build does.
 
-  hyperv   create the durable network builds reuse: --slots Private build
-           switches (default 4, at most 64) named <network>-0 to
-           <network>-<N-1> (--network, default warden-dev), one per
-           concurrent build, plus an Internal NAT switch, host IP and NAT
-           rule for relay egress, which every build uses. Slot switches
-           above N with nothing attached are removed; the single <network>
-           Private switch of earlier setups is retired when nothing is
-           attached to it. Either refuses, naming the VMs, when one is in
-           use. Run from an elevated terminal; afterwards builds run as a
-           Hyper-V Administrators member with no elevation. Existing
-           resources are verified, not recreated.
+  hyperv   make or adopt the durable network that --network names, from an
+           elevated terminal. A host that configures nothing needs none: each
+           build gets a network from the driver's service.
   firecracker  as root (sudo), create --slots network slots (default 16, at
            most 256) owned by the invoking user: a bridge and three TAPs
            each, their sysctls, the warden_fc bridge table and the WARDEN-FC
@@ -195,7 +186,7 @@ Other drivers need no host setup; their base images are prepared with
 		if err != nil {
 			return err
 		}
-		c, err := selectDriver(cfg)
+		c, err := selectDriver(cfg, reachInstall)
 		if err != nil {
 			return err
 		}
@@ -241,19 +232,17 @@ Other drivers need no host setup; their base images are prepared with
 
 var hypervCmd = &cobra.Command{
 	Use:   "hyperv",
-	Short: "Hyper-V privileged helper service (Windows host)",
+	Short: "The network service of the old Hyper-V driver (Windows host)",
 }
 
 var hypervServiceCmd = &cobra.Command{
 	Use:   "service",
-	Short: "Manage the privileged Hyper-V helper service (LocalSystem)",
-	Long: `The privileged helper is a LocalSystem Windows service that performs ONLY
-host network standup (New-VMSwitch / New-NetNat / New-NetIPAddress) on behalf of
-non-elevated builds, over a named pipe ACL'd to Administrators and Hyper-V
-Administrators. With it installed, 'warden build --driver hyperv' runs entirely
-without elevation and stands up a fresh isolated network per build (no shared
-durable switch). VM lifecycle always runs in-process; only network standup is
-delegated.`,
+	Short: "Manage the network service of the old Hyper-V driver (LocalSystem)",
+	Long: `WardenHyperV is the network service of the Hyper-V driver that warden once
+carried. No driver uses it now: 'uninstall', from an elevated shell, removes it.
+The Hyper-V driver that warden runs has a service of its own,
+BuildWardenHyperVService, which its own program installs:
+https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/service.md`,
 }
 
 func init() {

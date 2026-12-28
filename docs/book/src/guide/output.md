@@ -35,8 +35,7 @@ Only a container guest builds from a Dockerfile. A script, in either kind of
 guest, runs as given, so it is not copied and there is no `inputs/`. The
 `input:` line that every build prints says which one it used
 ([the build input](configuration.md#the-build-input)). The container drivers also write `console.log`.
-Every driver also writes `relay.log`, except the copies of the qemu, hyperv and
-firecracker drivers linked into warden.
+Every driver also writes `relay.log`.
 
 ## File Details
 
@@ -45,8 +44,7 @@ firecracker drivers linked into warden.
 Written before the driver starts. It names the driver, its version and
 contract version, the file that ran and its SHA-256 digest, where it was found
 (`path` when `--driver` or `WARDEN_DRIVER` named the file, `PATH`, `installed`
-in the folder of `warden driver install`, `beside-warden`, or `linked`, for an old
-copy compiled into warden, whose path and digest are warden's own), and the copies the lookup passed over:
+in the folder of `warden driver install`, or `beside-warden`), and the copies the lookup passed over:
 
 ```json
 {"name": "podman", "version": "0.2.0", "contract": 1,
@@ -56,9 +54,18 @@ copy compiled into warden, whose path and digest are warden's own), and the copi
                "found": "installed"}]}
 ```
 
-An old copy that warden ships was replaced exactly when `found` is `PATH`,
-`installed` or `path` and `shadowed` holds a `beside-warden` or `linked` entry. The file is not signed
-and is not part of the ledger.
+A build that downloaded its driver also has where it came from; the builds after it,
+which use the installed file, do not:
+
+```json
+{"installed_from": {
+   "registry": "https://buildwarden.github.io/buildwarden-registry",
+   "location": "https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.1/warden-driver-qemu-linux-amd64",
+   "digest": "sha256:695908cb..."}}
+```
+
+`digest` is the one the registry lists, empty when it lists none. The file is not
+signed and is not part of the ledger.
 
 ### upstream-roots.pem
 
@@ -82,8 +89,7 @@ After them, as comments alone, come the host's certificates that were not
 sent, each with the reason, and those of `upstream_ca_certs` that
 `malformed_ca_certs` left out or that `warden` cannot read.
 A build that sent none says so, and one that warned that some could not be read
-or checked repeats the warning at the top. The relay of the bundled drivers can
-trust CA certificates of its own image as well, which are not in the file. The
+or checked repeats the warning at the top. The
 file is not signed and is not part of the ledger.
 
 ### ledger.zst
@@ -141,28 +147,21 @@ build printed.
 
 ### relay.log
 
-The relay's log. Every driver writes it, except the copies of the qemu, hyperv
-and firecracker drivers linked into warden. On all but container it is echoed to
-the terminal only with `-v`.
-
-With a VM driver from its own repository it is the console of the relay's VM: the
+The relay's log. With a VM driver it is echoed to the terminal only with `-v`, and it
+is the console of the relay's VM: the
 lines of its boot, then the relay's own, with the build's claim token replaced by
 `<claim token>` (The relay:
 [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
 [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
 [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
 [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
-On vz it lacks the kernel's first lines on most boots. With the bundled vz copy
-it is the log of the relay's host process.
+On vz it lacks the kernel's first lines on most boots.
 
 The log contains:
 - What the relay was given at the claim, such as its DNS resolvers
 - Each connection it makes upstream, and why one failed or was refused
 - DNS resolvers that did not answer
 - The build's completion and its exit code
-
-The older relay of the bundled drivers logs only the connections that failed, not
-the build's completion, and also each artifact it stored.
 
 ### artifacts/
 

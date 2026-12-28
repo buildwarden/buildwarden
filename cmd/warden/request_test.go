@@ -47,14 +47,14 @@ func TestValidateFlagsForDriver(t *testing.T) {
 func TestNetworkIsHypervs(t *testing.T) {
 	for _, d := range []string{"qemu", "firecracker", "vz", "container"} {
 		inConfigFiles(t, "")
-		_, err := runWarden(t, "build", "--driver", d, "--network", "warden-dev")
+		_, err := runOldCopy(t, "build", "--driver", d, "--network", "warden-dev")
 		want := `unknown flag --network for driver "` + d + `"`
 		if err == nil || err.Error() != want {
 			t.Errorf("--network on %s: %v, want %q", d, err, want)
 		}
 	}
 	inConfigFiles(t, "")
-	if _, err := runWarden(t, "build", "--driver", "hyperv", "--network", "warden-ci",
+	if _, err := runOldCopy(t, "build", "--driver", "hyperv", "--network", "warden-ci",
 		"--help"); err != nil {
 		t.Fatal(err)
 	}
@@ -82,17 +82,15 @@ func TestFirecrackerIsAVMDriver(t *testing.T) {
 		hostFor(t, "firecracker")); err == nil {
 		t.Fatal("--guest windows accepted by firecracker")
 	}
-	caches, err := layerCaches("firecracker")
-	if err != nil || caches["firecracker"] == nil {
-		t.Fatalf("layerCaches(firecracker) = %v, %v", caches, err)
-	}
 }
 
-// linkedSel is the selection of the driver cfg names, the container driver
-// when it names none, as prepare finds it when no driver binary of that name
-// is on PATH or beside warden: a linked driver, or the container driver's
-// binary, which the tests build beside the test binary (TestMain). Its guest
-// is its first, as a build with none asked for has.
+// foundLinked is where the old copy of a driver linked into warden is found: by
+// the tests alone, as no lookup finds one.
+const foundLinked = "linked"
+
+// linkedSel is the old copy of the driver cfg names, the container driver when it
+// names none: one linked into warden, or the binary the tests build (TestMain).
+// Its guest is its first, as a build with none asked for has.
 func linkedSel(cfg *Config) *selectedDriver {
 	named := *cfg
 	if named.Runtime.Driver == "" {
@@ -101,11 +99,15 @@ func linkedSel(cfg *Config) *selectedDriver {
 	n := named.Runtime.Driver
 	var sd *selectedDriver
 	if l := linkedDrivers[n]; l != nil {
-		sd = &selectedDriver{found: &foundDriver{Name: n, Found: foundLinked,
-			Linked: true}, linked: l}
+		sd = &selectedDriver{found: &foundDriver{Name: n, Path: os.Args[0],
+			Found: foundLinked}, linked: l}
 	} else {
+		if n == "container" || n == "vz" {
+			named.Runtime.Driver, named.Runtime.DriverSource = oldCopyPath(n), sourceFlag
+		}
+		sel, _ := namedDriver(&named)
 		var err error
-		if sd, err = findNamed(&named); err != nil {
+		if sd, err = findNamed(&named, sel); err != nil {
 			panic(fmt.Sprintf("the driver %s: %v", n, err))
 		}
 	}

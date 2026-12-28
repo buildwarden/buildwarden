@@ -23,57 +23,8 @@ func inRuntimeDrivers(t *testing.T, conf string) string {
 	return dir
 }
 
-// The old copy of the container driver, here beside warden, runs when it is
-// named or in a list someone wrote, and never from the built-in list, whose
-// error names what to install and the old copy, once each.
-func TestOldCopyIsNeverPickedByItself(t *testing.T) {
-	arch := runtime.GOARCH
-	which := []string{"driver", "which", "--guest", "container:linux"}
-
-	dir := inDriverDir(t, "")
-	out, err := runWarden(t, which...)
-	if err == nil || !strings.HasPrefix(out, "driver: none for container:linux/"+arch) ||
-		strings.Contains(out, "\n  container ") {
-		t.Errorf("with the old copy alone: %v\n%s", err, out)
-	}
-	const three = "install the driver of the runtime you have: warden-driver-finch, " +
-		"warden-driver-podman or warden-driver-docker (" + runtimeDriversURL + ")"
-	const others = ", ask for another guest with --guest, or name a driver with --driver"
-	const old = "; --driver container runs the old copy that came with warden"
-	noFit := func(want string) {
-		t.Helper()
-		_, err := runWarden(t, "build", "--guest", "container:linux")
-		var msg string
-		if err != nil {
-			msg = err.Error()
-		}
-		wantFixable(t, err, msg, want)
-		if !strings.Contains(msg, "\n  finch: not installed\n") {
-			t.Errorf("the three are not listed: %s", msg)
-		}
-	}
-	noFit(three + others + old)
-
-	for _, args := range [][]string{{"--driver", "container"}, nil} {
-		if args == nil {
-			t.Setenv(envDriverPrefer, "vz,container")
-		}
-		out, err := runWarden(t, append(slices.Clone(which), args...)...)
-		if err != nil || !strings.HasPrefix(out, "driver: container for ") {
-			t.Errorf("named by %q or in a list: %v\n%s", args, err, out)
-		}
-	}
-
-	// In a list that was tried, it is a candidate as any other, with its reason
-	// and no line of its own.
-	putTestDriver(t, dir, "container", "vm:plan9/"+arch)
-	t.Setenv(envDriverPrefer, "finch,container")
-	noFit("install the driver of the runtime you have: warden-driver-finch (" +
-		runtimeDriversURL + ")" + others)
-}
-
-// Without the old copy the error does not name it, and a driver that is there
-// without its program is not among those to install: its program is.
+// A driver that is there without its program is not among those to install: its
+// program is.
 func TestNoContainerDriverFits(t *testing.T) {
 	c := &driverChoice{guest: statedGuest("container:linux/arm64"),
 		guestSource: sourceGuestFlag, candidates: []driverCandidate{
@@ -92,8 +43,8 @@ func TestNoContainerDriverFits(t *testing.T) {
 }
 
 // Each setting of the old copy is refused for each of the three, alone, with
-// what to write, and is not warden's to refuse for the old copy or for a driver
-// of another kind (UX-03).
+// what to write, and is not warden's to refuse for a driver of another kind
+// (UX-03).
 func TestOldSettings(t *testing.T) {
 	const byRuntime = "name the runtime as the driver, as --driver docker"
 	for _, tc := range []struct {
@@ -153,7 +104,7 @@ func TestOldSettings(t *testing.T) {
 				}
 				wantFixable(t, err, name+" does not read the settings of the old container "+
 					"driver:\n  "+place+": "+as(tc.fix),
-					"change each as its line says, or run the old copy with --driver container")
+					"change each as its line says")
 			})
 		}
 	}
@@ -161,8 +112,7 @@ func TestOldSettings(t *testing.T) {
 
 // Every old setting that is set is named in one error, by build, shell, doctor
 // and clean, before the driver is asked for more than its describe or anything
-// is made; also where the new key is set too. driver which and the commands of
-// the old copy go on.
+// is made; also where the new key is set too. driver which goes on.
 func TestOldSettingsStopEveryCommand(t *testing.T) {
 	inRuntimeDrivers(t, "[driver.container]\nrelay_image = \"r:1\"\n"+
 		"[driver.podman]\nrelay_image = \"r:2\"\n[build]\nimage = \"i:1\"\n")
@@ -175,7 +125,7 @@ func TestOldSettingsStopEveryCommand(t *testing.T) {
 			"  WARDEN_CTR_CLI: unset it, and name the runtime as the driver, as --driver docker\n"+
 			"  [driver.container] relay_image in "+configPath(t)+": write it as [driver.podman] "+
 			"relay_image",
-			"change each as its line says, or run the old copy with --driver container")
+			"change each as its line says")
 	}
 	if data, err := os.ReadFile(log); err == nil {
 		t.Errorf("the driver was asked:\n%s", data)
@@ -286,36 +236,5 @@ func TestCleanKeepsEveryDriversLiveBuilds(t *testing.T) {
 	slices.Sort(kept)
 	if !slices.Equal(kept, []string{"aaaaaaaa", "bbbbbbbb"}) {
 		t.Errorf("clean was sent keep_ids %v, want both live builds alone:\n%s", kept, data)
-	}
-}
-
-// The old copy's row says what it is, only where there is one, and without
-// widening the table for the rest.
-func TestDriverListOldCopy(t *testing.T) {
-	const line = "  the old container driver, used only when named: finch, podman and docker " +
-		"replace it"
-	d := newLookupDirs(t)
-	list := func() string {
-		t.Helper()
-		all, err := listDrivers(d.env(d.a), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var buf strings.Builder
-		printDriverList(&buf, all)
-		return buf.String()
-	}
-	if out := list(); strings.Contains(out, "the old container driver") {
-		t.Errorf("none is found:\n%s", out)
-	}
-	put(t, d.self, oldContainer, 0o755)
-	out := list()
-	if !strings.Contains(out, line+"\n") {
-		t.Errorf("no line %q:\n%s", line, out)
-	}
-	for _, row := range strings.Split(out, "\n") {
-		if strings.HasPrefix(row, "finch ") && len(row) > len(d.self)+80 {
-			t.Errorf("the table is as wide as the old copy's line:\n%s", out)
-		}
 	}
 }

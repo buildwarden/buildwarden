@@ -111,9 +111,11 @@ func init() {
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or "+
-			"the name or path of another driver binary (default: the first that "+
-			"fits the guest and this machine; see 'warden driver which')")
+		"driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, "+
+			"with @<version> for one version, or the name or path of another "+
+			"driver binary (default: the first installed one that fits the guest "+
+			"and this machine, else the first a build can download; see 'warden "+
+			"driver which')")
 	rootCmd.PersistentFlags().BoolVarP(&flagVerbose, "verbose", "v", false,
 		"verbose output")
 	rootCmd.PersistentFlags().StringVar(&flagColor, "color", "",
@@ -243,8 +245,9 @@ func resolveConfig() (*Config, error) {
 // report instead. A load that fails prints its error, which names the file.
 func announcedConfig() (*Config, error) {
 	cfg, err := resolveConfig()
-	if cfg != nil {
+	if cfg != nil && !driverFlags.announced { // the scan's download said it first
 		log.Info(configLine(cfg))
+		driverFlags.announced = true
 	}
 	if err != nil {
 		return nil, err
@@ -491,7 +494,7 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	choice, err := selectForBuild(cfg)
+	choice, err := selectForBuild(cfg, reachInstall)
 	if err != nil {
 		return nil, err
 	}

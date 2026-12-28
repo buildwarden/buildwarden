@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -81,6 +82,10 @@ type driverFlagState struct {
 	key       string
 	sel       *selectedDriver
 	err       error
+	// reach is how far the scan went for a driver that is not installed.
+	reach reach
+	// announced: the config line is said, since ready said it before a download.
+	announced bool
 	// flags are the selected driver's flags, as its describe declares them.
 	flags []describedFlag
 	// args are the driver's flags as typed, one --name=value per occurrence
@@ -170,7 +175,9 @@ func prepareDriverFlags(args []string) {
 	if unknown != "" {
 		// A flag warden does not know before the command can only be the
 		// driver's; its arity is known once the driver is.
-		if st.selectDriver() != nil {
+		// What the command is, and so whether it installs a driver, is not known
+		// either: an installed driver is all that is looked for.
+		if st.selectDriver(args, reachInstalled) != nil {
 			return
 		}
 		words, unknown = scanWords(args, func(name string) (bool, bool) {
@@ -198,15 +205,31 @@ func prepareDriverFlags(args []string) {
 	if st.command == "" {
 		return
 	}
-	if st.sel == nil && st.selectDriver() != nil {
+	if st.sel == nil && st.selectDriver(args, reachOf(args, st.command)) != nil {
 		return
 	}
 	st.register()
 }
 
-// selectDriver selects the driver the scanned line names, from the config
-// file the scan found, and reads its declared flags.
-func (st *driverFlagState) selectDriver() error {
+// reachOf is how far the line args, of a contract command, goes for a driver that
+// is not installed. Help never goes further than what is there.
+func reachOf(args []string, command string) reach {
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
+	}
+	switch {
+	case slices.Contains(args, "--help"), slices.Contains(args, "-h"), command == "clean":
+		return reachInstalled
+	case command == "doctor":
+		return reachRegistry
+	}
+	return reachInstall
+}
+
+// selectDriver selects the driver the scanned line args names, from the config
+// file the scan found, installs it where the command does that, and reads its
+// declared flags.
+func (st *driverFlagState) selectDriver(args []string, r reach) error {
 	path, source, err := configFileFrom(st.configGiven, st.configValue)
 	var cfg *Config
 	if err == nil {
@@ -222,9 +245,20 @@ func (st *driverFlagState) selectDriver() error {
 	if st.guestGiven {
 		cfg.Runtime.Guest, cfg.Runtime.GuestSource = st.guestValue, sourceGuestFlag
 	}
-	st.key = choiceKey(cfg)
-	if st.choice, st.choiceErr = chooseDriver(cfg); st.choiceErr != nil {
-		st.err = st.choice.explain(st.choiceErr, sourceGuestFlag)
+	st.key, st.reach = choiceKey(cfg), r
+	st.choice, st.choiceErr = chooseDriver(cfg, r)
+	if st.choiceErr == nil && r == reachInstall {
+		st.outputAsTyped(args, cfg)
+		st.choiceErr = st.choice.ready(cfg, st.command == "run")
+	} else if st.choiceErr == nil && st.choice.sd.offer != nil {
+		st.choiceErr = st.choice.notInstalledDoctor(cfg)
+	}
+	if st.choiceErr != nil {
+		guestBy := sourceGuestFlag
+		if st.command != "" && st.command != "run" {
+			guestBy = sourceGuestEnv
+		}
+		st.err = st.choice.explain(st.choiceErr, guestBy)
 		return st.err
 	}
 	if st.flags, err = st.choice.sd.declaredFlags(); err != nil {
@@ -233,6 +267,21 @@ func (st *driverFlagState) selectDriver() error {
 	}
 	st.sel = st.choice.sd
 	return nil
+}
+
+// outputAsTyped applies --verbose and --color to what is said before the line is
+// parsed.
+func (st *driverFlagState) outputAsTyped(args []string, cfg *Config) {
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
+	}
+	if slices.Contains(args, "--verbose") || slices.Contains(args, "-v") {
+		cfg.Output.Verbose = true
+	}
+	if color, given := scanValue(args, "color"); given {
+		cfg.Output.Color = color
+	}
+	setColorMode(cfg.Output.Color)
 }
 
 // declaredFlags are the flags the driver's describe declares.
@@ -495,6 +544,10 @@ func execute(args []string) error {
 		return err
 	}
 	prepareDriverFlags(args)
+	var stopped exitStatusError
+	if errors.As(driverFlags.err, &stopped) { // Ctrl-C, at a download
+		return stopped
+	}
 	rootCmd.SetArgs(args)
 	return rootCmd.Execute()
 }
@@ -571,6 +624,10 @@ func driverFlagsHelp(c *cobra.Command) string {
 	}
 	if driverFlags.err != nil && contractCommand(strings.Fields(
 		strings.TrimPrefix(c.CommandPath(), "warden "))) != "" {
+		var none *notInstalledError
+		if errors.As(driverFlags.err, &none) {
+			return "Flags of the driver: not shown: " + none.name + " is not installed"
+		}
 		// The first line: the error of a list that gave no driver has one for
 		// each candidate.
 		why, _, more := strings.Cut(driverFlags.err.Error(), "\n")

@@ -13,13 +13,15 @@ import (
 	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/registry"
 )
 
 // Finding a driver binary (specs/driver-contract/v1.md, Finding a driver;
 // the design's Discovery and trust). A selection is a name or a path. A path
 // is used as given. A name is looked up on PATH in order, then in the folder
-// warden installs drivers in, then in warden's own directory, then among the
-// old copies linked into warden; the first match wins. Nothing compares owners
+// warden installs drivers in, then in warden's own directory; the first match
+// wins. The old copies still compiled into warden are not looked up, so that
+// none runs in the place of a driver that is not installed. Nothing compares owners
 // or modes: what is on PATH is the user's to arrange. The one input that may
 // not be the user's, the config file, may name a driver but not a file.
 
@@ -32,24 +34,17 @@ const (
 	foundPATH      = "PATH"
 	foundInstalled = "installed"
 	foundBeside    = "beside-warden"
-	foundLinked    = "linked"
-	sourceFlag     = "--driver"
-	sourceEnv      = "WARDEN_DRIVER"
-	sourceConfig   = "config"
+	// foundRegistry is a driver that is only listed: a build would download it.
+	foundRegistry = "registry"
+	sourceFlag    = "--driver"
+	sourceEnv     = "WARDEN_DRIVER"
+	sourceConfig  = "config"
 )
 
 // bundledDrivers are BuildWarden's own drivers, in the order driver list prints
-// them. The old copy of the container driver is the last, and driver list puts
-// every other driver it finds before it.
+// them, before every other driver it finds.
 var bundledDrivers = append(append([]string{}, runtimeDrivers...), "qemu", "vz", "hyperv",
-	"firecracker", oldContainer)
-
-// hasOldCopy reports whether warden is shipped with an old copy of the driver
-// name, linked into it or beside it: of every one of its own but the three that
-// took the container driver's place.
-func hasOldCopy(name string) bool {
-	return contains(bundledDrivers, name) && !contains(runtimeDrivers, name)
-}
+	"firecracker")
 
 // wardenCommands are warden's commands, the names no driver may take (DRV-1).
 // hyperv is also a driver: it is linked, and `warden hyperv service` stays
@@ -66,20 +61,47 @@ type selection struct {
 	source string
 	// file is the config file that set it, for sourceConfig.
 	file string
+	// version is what followed the name's @, once split; empty for none.
+	version string
+}
+
+// split separates name@version, and refuses the retired name. A path is taken as
+// it is given.
+func (s selection) split() (selection, error) {
+	if isPathSelection(s.value, isWindows) {
+		return s, nil
+	}
+	name, version, given := strings.Cut(s.value, "@")
+	if name == oldContainer {
+		return s, retiredSelection(s)
+	}
+	if !given {
+		return s, nil
+	}
+	if err := checkDriverName(name); err != nil {
+		return s, err
+	}
+	if !registry.ValidVersion(version) {
+		return s, badVersion(name, version)
+	}
+	s.value, s.version = name, version
+	return s, nil
+}
+
+func badVersion(name, version string) error {
+	return driver.Fixable("give the version in full, as "+name+"@1.0.0",
+		"%q is not a version", version)
 }
 
 // lookupEnv is what a lookup reads from the process: PATH, the folder drivers
-// are installed in, warden's own directory, whether this is Windows, and which
-// names are linked.
+// are installed in, warden's own directory, and whether this is Windows.
 type lookupEnv struct {
 	path string
 	// installDir is an absolute path, or empty on a host where none can be
 	// formed.
 	installDir string
 	selfDir    string
-	self       string
 	windows    bool
-	linked     func(name string) bool
 }
 
 // hostLookupEnv is the lookup environment of this process. The error is a
@@ -94,8 +116,7 @@ func hostLookupEnv() (lookupEnv, error) {
 		self = r
 	}
 	return lookupEnv{path: os.Getenv("PATH"), installDir: folder.dir,
-		selfDir: filepath.Dir(self), self: self, windows: isWindows,
-		linked: func(n string) bool { return linkedDrivers[n] != nil }}, nil
+		selfDir: filepath.Dir(self), windows: isWindows}, nil
 }
 
 // driverCopy is a file of a driver's name the lookup met, and where.
@@ -111,14 +132,13 @@ type skippedCopy struct {
 	Reason string `json:"reason"`
 }
 
-// foundDriver is the outcome of a lookup: the file that runs for a name, or
-// the linked driver, and every other copy.
+// foundDriver is the outcome of a lookup: the file that runs for a name, and
+// every other copy.
 type foundDriver struct {
 	Name string
-	// Path is the driver's absolute path; for a linked driver, warden's own.
-	Path   string
-	Found  string
-	Linked bool
+	// Path is the driver's absolute path.
+	Path  string
+	Found string
 	// Source names the flag or variable behind a path.
 	Source   string
 	Shadowed []driverCopy
@@ -281,14 +301,10 @@ func findByName(name string, env lookupEnv) (*foundDriver, error) {
 		}
 		copies = append(copies, driverCopy{Path: p, Found: found})
 	}
-	if env.linked != nil && env.linked(name) {
-		copies = append(copies, driverCopy{Path: env.self, Found: foundLinked})
-	}
 	if len(copies) == 0 {
-		return fd, notFound(name, env, fd.Skipped)
+		return fd, notInstalledNow(name, env, fd.Skipped)
 	}
 	fd.Path, fd.Found = copies[0].Path, copies[0].Found
-	fd.Linked = fd.Found == foundLinked
 	fd.Shadowed = copies[1:]
 	return fd, nil
 }
@@ -362,9 +378,25 @@ func appendSkipped(s []skippedCopy, path, reason string) []skippedCopy {
 	return append(s, skippedCopy{Path: abs, Reason: reason})
 }
 
-// notFound is the error for a name that is not found: it says where warden
-// looked, and names each file it passed over (DRV-5, DRV-8).
-func notFound(name string, env lookupEnv, skipped []skippedCopy) error {
+// notInstalledError is a name the lookup did not find. A command that installs
+// drivers goes on from it; for every other it is the end.
+type notInstalledError struct {
+	name string
+	// searched is where the lookup looked, with each file it passed over
+	// (DRV-5, DRV-8), as an error ends with it.
+	searched string
+	// barred is why no registry was asked, as the error goes on with it, and fix
+	// what to do about it.
+	barred, fix string
+}
+
+func (e *notInstalledError) Error() string {
+	return fmt.Sprintf("driver %q is not installed%s%s", e.name, e.barred, e.searched)
+}
+
+func (e *notInstalledError) Unwrap() error { return driver.Fixable(e.fix, "%s", e.Error()) }
+
+func notInstalledNow(name string, env lookupEnv, skipped []skippedCopy) error {
 	where := "PATH"
 	if env.installDir != "" {
 		where += ", then " + driver.EscapeOutside(env.installDir) +
@@ -374,15 +406,21 @@ func notFound(name string, env lookupEnv, skipped []skippedCopy) error {
 		where += ", then " + driver.EscapeOutside(env.selfDir) +
 			", where warden is installed"
 	}
-	msg := fmt.Sprintf("driver %q not found (searched %s)", name, where)
+	file := driverFileName(name, env.windows)
+	return &notInstalledError{name: name,
+		searched: " (searched " + where + ")" + passedOver(skipped),
+		fix: fmt.Sprintf("install it with `warden driver install %s`, put %s on PATH or "+
+			"beside warden, or name its file: --driver /path/to/%s. `warden driver "+
+			"list` shows the drivers warden can find", name, file, file)}
+}
+
+// passedOver names each file a lookup passed over, with the reason.
+func passedOver(skipped []skippedCopy) string {
+	msg := ""
 	for _, s := range skipped {
 		msg += fmt.Sprintf("; passed over %s (%s)", driver.EscapeOutside(s.Path), s.Reason)
 	}
-	return driver.Fixable(fmt.Sprintf("install it with `warden driver install %s`, "+
-		"put %s on PATH or beside warden, or name its file: --driver /path/to/%s. "+
-		"`warden driver list` shows the drivers warden can find", name,
-		driverFileName(name, env.windows), driverFileName(name, env.windows)),
-		"%s", msg)
+	return msg
 }
 
 // listedDriver is one entry of driver list.
@@ -403,9 +441,8 @@ type listedDriver struct {
 }
 
 // listDrivers is driver list's entries: the bundled names, every other
-// warden-driver-* on PATH, installed or beside warden, by name, and the old copy
-// of the container driver last. It reads directories
-// only and runs no driver. sel, when set, is the selected driver, marked; a
+// warden-driver-* on PATH, installed or beside warden, by name. It reads
+// directories only and runs no driver. sel, when set, is the selected driver, marked; a
 // path selection is listed under its name with the file named. The error is
 // why the selection cannot be used.
 func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
@@ -437,12 +474,11 @@ func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
 // listedNames are the names driver list shows, in order. byPath, when set, is the
 // driver a path selected, which may be in no directory that is searched.
 func listedNames(env lookupEnv, byPath *foundDriver) []string {
-	last := len(bundledDrivers) - 1
-	names := append(slices.Clone(bundledDrivers[:last]), foundNames(env)...)
-	if byPath != nil && !contains(names, byPath.Name) && byPath.Name != bundledDrivers[last] {
+	names := append(slices.Clone(bundledDrivers), foundNames(env)...)
+	if byPath != nil && !contains(names, byPath.Name) {
 		names = append(names, byPath.Name)
 	}
-	return append(names, bundledDrivers[last])
+	return names
 }
 
 // newListed is the entry of name, which the lookup found as fd, or not, with
@@ -461,11 +497,14 @@ func newListed(name string, fd *foundDriver, err error, selected bool) listedDri
 }
 
 // foundNames are the names of the warden-driver-* files on PATH's absolute
-// entries, installed and beside warden that are not bundled, sorted.
+// entries, installed and beside warden that are not bundled, sorted. A file of
+// the retired name container is not one of them, as no name reaches it.
 func foundNames(env lookupEnv) []string {
 	names := namesIn(append(filepath.SplitList(env.path), env.installDir, env.selfDir),
 		env.windows)
-	return slices.DeleteFunc(names, func(n string) bool { return contains(bundledDrivers, n) })
+	return slices.DeleteFunc(names, func(n string) bool {
+		return n == oldContainer || contains(bundledDrivers, n)
+	})
 }
 
 // namesIn are the names of the warden-driver-* files in those of dirs that are

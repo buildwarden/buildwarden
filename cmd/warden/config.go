@@ -116,6 +116,11 @@ type DriversConfig struct {
 	Guest map[string]GuestDrivers `toml:"guest"`
 	// EnvPrefer is WARDEN_DRIVER_PREFER, its names separated by commas.
 	EnvPrefer string `toml:"-"`
+	// Install says whether a build downloads a driver that is not installed,
+	// "auto" or "never". Any type is read, so that another one is refused with
+	// the two values (installSetting). EnvInstall is WARDEN_DRIVER_INSTALL.
+	Install    any    `toml:"install"`
+	EnvInstall string `toml:"-"`
 	// Registries and Dir are keys a config file may not have, of any type:
 	// they are read only to be refused (checkDriverKeys).
 	Registries any `toml:"registries"`
@@ -455,6 +460,7 @@ func loadConfigFile(path, source string) (*Config, error) {
 		cfg.Runtime.Guest, cfg.Runtime.GuestSource = g, sourceGuestEnv
 	}
 	cfg.Drivers.EnvPrefer = os.Getenv(envDriverPrefer)
+	cfg.Drivers.EnvInstall = os.Getenv(envDriverInstall)
 	if os.Getenv("NO_COLOR") != "" {
 		cfg.Output.Color = "never"
 	}

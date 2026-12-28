@@ -130,6 +130,7 @@ func TestUpstreamAllowInsideTheLink(t *testing.T) {
 	}
 
 	flagDriver = "qemu"
+	scanOldCopy([]string{"doctor", "--driver", flagDriver})
 	var out bytes.Buffer
 	doctorCmd.SetOut(&out)
 	defer doctorCmd.SetOut(nil)

@@ -83,7 +83,7 @@ enforces the topology; the build VM cannot create new interfaces.
 
 ### Relay VM iptables
 
-This is the relay VM of the qemu copy linked into warden. The driver from its
+This is the relay VM of the old qemu copy, which warden does not run. The driver from its
 own repository boots a relay release's image, which sets its own firewall
 ([The relay](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay)).
 
@@ -129,7 +129,7 @@ the relay process. No amount of privilege inside the VM can change this.
 
 ## Hyper-V Driver — Topological Isolation
 
-This is the copy of the driver linked into warden. The driver from its own
+This is the old copy of the driver, which warden does not run. The driver from its own
 repository boots a relay release's disk, which sets its own firewall and
 refuses private and local addresses, and has no slot switches
 ([The build link](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link)).
@@ -146,7 +146,7 @@ only path is the relay; before it starts, the driver refuses a slot that holds
 any adapter but the relay's build NIC and its own.
 
 The same relay-VM iptables rules apply (the init script is shared with the qemu
-copy linked into warden): `PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, an `INPUT`
+old copy): `PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, an `INPUT`
 rule that lets the build VM reach the control plane but drops it from the claim
 port, and the upstream `INPUT` rules. The claim endpoint lives only on the
 host-only NAT switch, so the build VM cannot reach it even before iptables, and
@@ -208,7 +208,7 @@ and `100.127.255.254`): each bridge is its own segment with no host route. The T
   `br_netfilter` is loaded.
 - `WARDEN-FC-NAT`: MASQUERADE from `100.64.88.0/22` out of the uplink.
 
-Inside the relay VM of the copy linked into warden the iptables rules of
+Inside the relay VM of the old copy the iptables rules of
 [Relay VM iptables](#relay-vm-iptables) apply; a relay release's image sets its
 own firewall. Setup refuses to
 run on a host whose filter FORWARD policy is ACCEPT, or whose firewalld or

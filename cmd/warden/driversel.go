@@ -18,13 +18,19 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// selectedDriver is the driver an invocation runs: linked into warden, or a
-// binary reached through the exec transport. Exactly one of linked and bin
-// is set.
+// selectedDriver is the driver an invocation runs: a binary reached through the
+// exec transport. Exactly one of linked, bin and offer is set.
 type selectedDriver struct {
-	found  *foundDriver
+	found *foundDriver
+	// linked is an old copy compiled into warden. No lookup finds one: only its
+	// own tests set it, until the copies go.
 	linked *linkedDriver
 	bin    *execDriver
+	// offer is a driver that is not installed and that a registry lists. It can
+	// be stated and installed (driverChoice.ready), and nothing else.
+	offer *driverOffer
+	// fetched is where this command downloaded it from, nil when it was there.
+	fetched *installedFrom
 	// guest is the guest a build of it runs, set once it is known to fit.
 	// guestSource says who asked for it.
 	guest       guestSpec
@@ -49,11 +55,15 @@ func (s *selectedDriver) caps() capabilities {
 	return s.linked.Capabilities
 }
 
-// statement is what the driver states: its describe's, or for a linked driver
-// its row's guests and warden's own table of what it needs.
+// statement is what the driver states: its describe's, or for one that is only
+// listed its entry's, or for a linked driver its row's guests and warden's own
+// table of what it needs.
 func (s *selectedDriver) statement() driverStatement {
-	if s.bin != nil {
+	switch {
+	case s.bin != nil:
 		return s.bin.desc.statement()
+	case s.offer != nil:
+		return s.offer.statement()
 	}
 	return linkedStatement(s.name(), runtime.GOOS+"/"+runtime.GOARCH)
 }
@@ -78,15 +88,22 @@ type driverChoice struct {
 	// gave it.
 	named        bool
 	driverSource string
+	// namedAs is the selection that named it, and version the version asked for
+	// with it, empty for none.
+	namedAs selection
+	version string
 	// guest is the guest a build runs. For a named driver it is set by
 	// requireFit, since only a build asks for one.
 	guest       guestSpec
 	guestSource string
 	// candidates are the names considered and what became of each.
 	candidates []driverCandidate
-	// oldCopy: none was selected, and the old copy of the container driver is
-	// beside warden and was not a candidate.
-	oldCopy bool
+	// unread: none was selected, and no registry was asked for one. barred is
+	// why, empty for a command that never asks, and sudoer the user under sudo.
+	unread         bool
+	barred, sudoer string
+	// said: ready has given the selection line, and what of the report before it.
+	said, saidAll bool
 }
 
 // namedDriver is the driver cfg's sources name, by --driver, else
@@ -147,6 +164,9 @@ func preferenceList(cfg *Config, system string) ([]string, error) {
 		return nil, driver.Fixable(fix, "%s is empty", place)
 	}
 	for i, n := range list {
+		if n == oldContainer {
+			return nil, &retiredDriverError{place: place, list: true}
+		}
 		if !driverNameRE.MatchString(n) || checkDriverName(n) != nil {
 			return nil, driver.Fixable(fix, "%s: %q is not a driver's name", place, n)
 		}
@@ -172,40 +192,30 @@ func checkGuestTables(cfg *Config) error {
 }
 
 // chooseDriver selects the driver cfg asks for (DRV-6, DRV-11, DRV-38): the
-// named one, looked up and described, or the first of the preference list
-// that fits the guest. The choice is returned with an error too, holding what
-// was found before it.
-func chooseDriver(cfg *Config) (*driverChoice, error) {
+// named one, or the first of the preference list that fits the guest, among the
+// installed drivers and then, for a command of reach r that may ask, among those
+// a registry lists. What needs no driver to be refused is refused first. The
+// choice is returned with an error too, holding what was found before it.
+func chooseDriver(cfg *Config, r reach) (*driverChoice, error) {
+	c := &driverChoice{driverSource: driverFirstThatFit}
 	if err := checkDriverKeys(cfg); err != nil {
-		return &driverChoice{driverSource: driverFirstThatFit}, err
+		return c, err
+	}
+	if _, err := installSettingOf(cfg); err != nil {
+		return c, err
 	}
 	if sel, ok := namedDriver(cfg); ok {
-		c := &driverChoice{named: true, driverSource: sel.source,
-			candidates: []driverCandidate{
-				{Name: sel.value, State: candidatePassedOver}}}
-		if sel.source == sourceConfig {
-			c.driverSource = "[runtime] driver"
-		}
-		sd, err := findNamed(cfg)
-		if sd != nil {
-			c.candidates[0] = driverCandidate{Name: sd.name(), Path: sd.found.Path,
-				Found: sd.found.Found, State: candidateSelected}
-		}
-		if err != nil {
-			return c, c.refuse(err)
-		}
-		c.sd = sd
-		return c, nil
+		return chooseNamed(cfg, sel, r)
 	}
 	host := thisHost()
 	guest, src, err := askedGuest(cfg, platformArch(host.platform))
 	if err != nil {
-		return &driverChoice{driverSource: driverFirstThatFit}, err
+		return c, err
 	}
 	if src == "" {
 		guest, src = statedGuest(kindVM+":"+host.platform), guestMachinesOwn
 	}
-	c := &driverChoice{driverSource: driverFirstThatFit, guest: guest, guestSource: src}
+	c.guest, c.guestSource = guest, src
 	names, err := preferenceList(cfg, guest.os)
 	if err != nil {
 		return c, err
@@ -220,9 +230,15 @@ func chooseDriver(cfg *Config) (*driverChoice, error) {
 		return c, err
 	}
 	if c.sd == nil {
-		old, err := findByName(oldContainer, env)
-		c.oldCopy = err == nil && old.Found == foundBeside &&
-			!contains(names, oldContainer)
+		a, err := newAsker(cfg, r)
+		if err != nil {
+			return c, err
+		}
+		defer a.stop()
+		if a.asks() {
+			return c, c.pickOffer(a, host)
+		}
+		c.unread, c.barred, c.sudoer = true, a.barred, a.sudoer
 		return c, errNoneFits
 	}
 	c.sd.guest, c.sd.guestSource = guest, src
@@ -232,6 +248,63 @@ func chooseDriver(cfg *Config) (*driverChoice, error) {
 	return c, nil
 }
 
+// chooseNamed is chooseDriver for the driver sel names. No other driver is tried.
+func chooseNamed(cfg *Config, sel selection, r reach) (*driverChoice, error) {
+	c := &driverChoice{named: true, driverSource: sel.source, namedAs: sel,
+		candidates: []driverCandidate{{Name: sel.value, State: candidatePassedOver}}}
+	if sel.source == sourceConfig {
+		c.driverSource = "[runtime] driver"
+	}
+	sel, err := sel.split()
+	if err != nil {
+		return c, c.refuse(err)
+	}
+	c.namedAs, c.version, c.candidates[0].Name = sel, sel.version, sel.value
+	if r == reachInstall {
+		if err := checkOldSettings(cfg, sel.value); err != nil {
+			return c, c.refuse(err)
+		}
+	}
+	sd, err := findNamed(cfg, sel)
+	var none *notInstalledError
+	if errors.As(err, &none) {
+		sd, err = offerNamed(cfg, sel, r, none)
+	}
+	if sd != nil {
+		c.candidates[0] = driverCandidate{Name: sd.name(), Path: sd.found.Path,
+			Found: sd.found.Found, State: candidateSelected}
+		if o := sd.offer; o != nil {
+			c.candidates[0].Version = o.entry.Version
+			c.candidates[0].Registry = o.reg.String()
+		}
+	}
+	if err != nil {
+		return c, c.refuse(err)
+	}
+	c.sd = sd
+	return c, nil
+}
+
+// offerNamed is the entry of a named driver that is not installed, or for a
+// command that asks no registry the error that says so.
+func offerNamed(cfg *Config, sel selection, r reach, none *notInstalledError) (
+	*selectedDriver, error) {
+	a, err := newAsker(cfg, r)
+	if err != nil {
+		return nil, err
+	}
+	defer a.stop()
+	if !a.asks() {
+		return nil, a.missing(none)
+	}
+	o, err := a.named(driverRequest{sel.value, sel.version})
+	if err != nil {
+		return nil, a.ended(driver.Fixable(fixOf(err), "driver %q is not installed: %v",
+			sel.value, err))
+	}
+	return offered(sel.value, o), nil
+}
+
 // firstLine is err's first line, for a table and a JSON string: the whole
 // error follows them.
 func firstLine(err error) string {
@@ -239,11 +312,10 @@ func firstLine(err error) string {
 	return line
 }
 
-// findNamed finds the driver cfg names and, for a binary, runs its describe
-// once. With an error of describe it returns where the driver was found, and
-// nothing else of it.
-func findNamed(cfg *Config) (*selectedDriver, error) {
-	sel, _ := namedDriver(cfg)
+// findNamed finds the driver sel names and runs its describe once. With an error
+// of describe, or a version that is not the one asked for, it returns where the
+// driver was found, and nothing else of it.
+func findNamed(cfg *Config, sel selection) (*selectedDriver, error) {
 	env, err := hostLookupEnv()
 	if err != nil {
 		return nil, err
@@ -256,18 +328,15 @@ func findNamed(cfg *Config) (*selectedDriver, error) {
 	if err != nil {
 		return &selectedDriver{found: fd}, err
 	}
-	if sd.bin != nil {
-		sd.bin.teardown = cfg.Build.teardown()
+	if sel.version != "" && sd.bin.desc.Version != sel.version {
+		return &selectedDriver{found: fd}, otherVersion(sel, sd)
 	}
+	sd.bin.teardown = cfg.Build.teardown()
 	return sd, nil
 }
 
-// describeFound is the driver the lookup found: a binary, described, or the
-// linked one.
+// describeFound is the driver the lookup found, described.
 func describeFound(fd *foundDriver) (*selectedDriver, error) {
-	if fd.Linked {
-		return &selectedDriver{found: fd, linked: linkedDrivers[fd.Name]}, nil
-	}
 	bin, err := describeDriver(fd, time.After)
 	if err != nil {
 		return nil, err
@@ -275,19 +344,25 @@ func describeFound(fd *foundDriver) (*selectedDriver, error) {
 	return &selectedDriver{found: fd, bin: bin}, nil
 }
 
-// selectDriver selects the driver for a command that is not a build.
-func selectDriver(cfg *Config) (*driverChoice, error) {
-	c, err := chosenDriver(cfg)
+// selectDriver selects the driver for a command that is not a build, of reach r,
+// and installs it for one that installs.
+func selectDriver(cfg *Config, r reach) (*driverChoice, error) {
+	c, err := chosenDriver(cfg, r)
+	if err == nil && r == reachInstall {
+		err = c.ready(cfg, false)
+	}
 	return c, c.explain(err, sourceGuestEnv)
 }
 
-// chosenDriver is chooseDriver, or the choice the scan of the command line
-// made, when it was made from the same configuration.
-func chosenDriver(cfg *Config) (*driverChoice, error) {
-	if st := driverFlags; st.choice != nil && st.key == choiceKey(cfg) {
+// chosenDriver is chooseDriver, or the choice the scan of the command line made,
+// when it was made from the same configuration. A failure of a scan of another
+// reach is not the command's: it may go further.
+func chosenDriver(cfg *Config, r reach) (*driverChoice, error) {
+	if st := driverFlags; st.choice != nil && st.key == choiceKey(cfg) &&
+		(st.choiceErr == nil || st.reach == r) {
 		return st.choice, st.choiceErr
 	}
-	return chooseDriver(cfg)
+	return chooseDriver(cfg, r)
 }
 
 // choiceKey is what of cfg a choice is made from.
@@ -296,10 +371,13 @@ func choiceKey(cfg *Config) string {
 		cfg.File)
 }
 
-// selectForBuild is selectDriver for a build or a shell, which a named driver
-// has to fit.
-func selectForBuild(cfg *Config) (*driverChoice, error) {
-	c, err := chosenDriver(cfg)
+// selectForBuild is selectDriver for a build or a shell, or for driver which,
+// which says what they would do: a named driver has to fit.
+func selectForBuild(cfg *Config, r reach) (*driverChoice, error) {
+	c, err := chosenDriver(cfg, r)
+	if err == nil && r == reachInstall {
+		err = c.ready(cfg, true)
+	}
 	switch {
 	case err != nil && c.named:
 		return c, c.refuseNamed(cfg, thisHost(), err)
@@ -362,7 +440,10 @@ func (c *driverChoice) fitNamed(cfg *Config, host hostFacts, stated driverStatem
 // refuse leaves the choice with no driver, for err, which it returns.
 func (c *driverChoice) refuse(err error) error {
 	c.sd = nil
-	c.candidates[0].State, c.candidates[0].Reason = candidatePassedOver, firstLine(err)
+	k := &c.candidates[max(0, slices.IndexFunc(c.candidates, func(k driverCandidate) bool {
+		return k.State == candidateSelected
+	}))]
+	k.State, k.Reason = candidatePassedOver, firstLine(err)
 	return err
 }
 
@@ -388,22 +469,40 @@ var errNoneFits = errors.New("no driver fits")
 // fix, which names what to install where that is known. guestBy is how the
 // command takes a guest: --guest, or WARDEN_GUEST for one that has no such flag.
 func (c *driverChoice) explain(err error, guestBy string) error {
+	var retired *retiredDriverError
+	if errors.As(err, &retired) {
+		return retired.fixable(guestBy)
+	}
 	if !errors.Is(err, errNoneFits) {
 		return err
 	}
-	msg := fmt.Sprintf("no driver fits %s (%s):", c.guest, c.guestSource)
+	msg := fmt.Sprintf("no driver fits %s (%s)", c.guest, c.guestSource)
+	if c.unread {
+		msg = "no installed driver" + strings.TrimPrefix(msg, "no driver")
+	}
+	if c.barred != "" {
+		msg += ", and " + c.barred
+	}
+	msg += ":"
 	installs := c.runtimeInstall()
+	byNumber := ""
 	for _, k := range c.candidates {
 		msg += "\n  " + k.Name + ": " + k.Reason
 		if k.install != "" {
 			installs = append(installs, k.install)
 		}
+		if k.byNumber != "" {
+			byNumber += "`" + k.byNumber + "`, or "
+		}
+	}
+	if fix := c.barredFix(); fix != "" {
+		return driver.Fixable(fix, "%s", msg)
 	}
 	what := "what one of them lacks"
 	if len(installs) > 0 {
 		what = strings.Join(installs, ", or ")
 	}
-	fix := "install " + what + ", ask for another guest with " + guestBy +
+	fix := byNumber + "install " + what + ", ask for another guest with " + guestBy +
 		", or name a driver with --driver"
 	// A user who asked for a Linux VM may do with a Linux container, which on
 	// some hosts, as x86-64 Windows, is all there is.
@@ -411,10 +510,24 @@ func (c *driverChoice) explain(err error, guestBy string) error {
 	if (c.guestSource == guestMachinesOwn || linuxVM) && guestBy == sourceGuestFlag {
 		fix += "; a container build is --guest container:linux"
 	}
-	if c.linuxContainer() && c.oldCopy {
-		fix += "; --driver " + oldContainer + " runs the old copy that came with warden"
-	}
 	return driver.Fixable(fix, "%s", msg)
+}
+
+// barredFix is the fix where the setting or sudo kept warden from asking a
+// registry: what to run so that a driver is installed. It is "" when nothing did,
+// or when warden knows no driver of the list that runs the guest here.
+func (c *driverChoice) barredFix() string {
+	if c.sudoer != "" {
+		return "`warden driver which`, without sudo, says which to install"
+	}
+	if c.barred == "" {
+		return ""
+	}
+	name := c.installHint(thisHost())
+	if name == "" {
+		return ""
+	}
+	return "`warden driver install " + name + "`, which runs " + c.guest.String()
 }
 
 // linuxContainer says whether the guest is one the container drivers run.
@@ -423,12 +536,13 @@ func (c *driverChoice) linuxContainer() bool {
 }
 
 // runtimeInstall is what to install for a Linux container where a driver of the
-// three runtimes was tried and is not installed, or nil. The three are one file for
-// the runtime someone has, so they are named together, once.
+// three runtimes is not installed and no registry's entry said more, or nil. The
+// three are one file for the runtime someone has, so they are named together, once.
 func (c *driverChoice) runtimeInstall() []string {
 	var files []string
 	for _, k := range c.candidates {
-		if c.linuxContainer() && k.Path == "" && contains(runtimeDrivers, k.Name) {
+		if c.linuxContainer() && k.Path == "" && k.install == "" &&
+			contains(runtimeDrivers, k.Name) {
 			files = append(files, driverPrefix+k.Name)
 		}
 	}
@@ -454,11 +568,15 @@ func (c *driverChoice) line() string {
 // each candidate passed over.
 func (c *driverChoice) report(verbose bool, say func(string)) {
 	for _, k := range c.candidates {
-		if verbose && k.State == candidatePassedOver {
+		if verbose && !c.saidAll && k.State == candidatePassedOver {
 			say("passed over " + k.Name + ": " + k.Reason)
 		}
 	}
-	say(c.line())
+	if !c.said {
+		say(c.line())
+	}
+	// ready reports before a download, and the command after it: once is enough.
+	c.said, c.saidAll = true, c.saidAll || verbose
 }
 
 // reportUnnamed is report for a command that is not a build: it runs a named
@@ -480,6 +598,8 @@ type driverJSON struct {
 	SHA256   string       `json:"sha256"`
 	Found    string       `json:"found"`
 	Shadowed []driverCopy `json:"shadowed"`
+	// InstalledFrom is on the build that downloaded the driver alone.
+	InstalledFrom *installedFrom `json:"installed_from,omitempty"`
 }
 
 // newDriverJSON is the driver.json of a build of s; for a linked driver the
@@ -487,7 +607,7 @@ type driverJSON struct {
 func newDriverJSON(s *selectedDriver) (*driverJSON, error) {
 	dj := &driverJSON{Name: s.name(), Version: version, Contract: contractVersion,
 		Path: s.found.Path, Found: s.found.Found,
-		Shadowed: append([]driverCopy{}, s.found.Shadowed...)}
+		Shadowed: append([]driverCopy{}, s.found.Shadowed...), InstalledFrom: s.fetched}
 	if s.bin != nil {
 		dj.Version, dj.Contract = s.bin.desc.Version, s.bin.contract
 	}

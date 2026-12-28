@@ -151,6 +151,9 @@ guest = ""                 # Guest to build in: [vm:|container:]<os>[/<arch>],
 [drivers]                  # Which driver warden picks when none is named
                            # the default:
 prefer = ["vz", "hyperv", "firecracker", "qemu", "finch", "podman", "docker"]
+install = "auto"           # Download a driver that a build needs and that is not
+                           #   installed; "never" = stop and say how to install it
+                           #   (see Driver registries; WARDEN_DRIVER_INSTALL wins)
 
 [drivers.guest.windows]    # ... and for guests of one system: linux, windows, ...
 prefer = ["hyperv", "qemu"]  # replaces the list above for them (default: unset)
@@ -236,9 +239,8 @@ verbose = false            # Verbose output (shows container runtime commands)
 [driver]                   # Common keys, for every driver that honours them
 image_refresh_after = "7d" # qemu, hyperv: re-prepare the base in the background at this age
 image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation grace left
-# The relay's keys: the drivers from their own repositories read them, and no
-# bundled driver does (see The relay's release). Each is unset here; the values
-# are examples.
+# The relay's keys (see The relay's release). Each is unset here; the values are
+# examples.
 # relay_shapes = ["binary:linux/native"]
                            # the relay's shapes and binary entries, in order, each
                            #   one the driver can run (unset: the driver's default)
@@ -248,8 +250,7 @@ image_min_grace = "1d"     # qemu, hyperv: refuse builds with less evaluation gr
 # relay_verify = "manifest" # what is checked of it: none, manifest, or sha256:<hex>
                            #   (unset: none)
 # The size of the VM a driver runs its relay in (see The relay VM's size): the
-# VM drivers from their own repositories read these two; no bundled driver
-# does, nor do the container drivers.
+# VM drivers read these two, and the container drivers do not.
 # relay_memory_mb = 1024   # its memory in MiB (unset: what the relay's release states)
 # relay_cpus = 2           # its CPUs (unset: 4, or half this host's, rounded up,
                            #   whichever is lower)
@@ -395,8 +396,8 @@ If `WARDEN_IMAGE` is still set to a relay image somewhere, a build shows it:
 
 warden reads its own keys: `[runtime] driver` and `guest`, `[drivers]`, `[build]`, `[relay]`, `[vm]
 cpus`, `memory_mb`, `build_link` and `dns`, and `[output]`. Every other key is
-a driver's, and only the selected driver reads it, in its own process for a
-driver binary, from the config file warden read (warden passes the file's
+a driver's, and only the selected driver reads it, in its own process, from the
+config file warden read (warden passes the file's
 path on). A driver's key that the run does not use is not read, so one file
 can hold the settings of several drivers.
 
@@ -407,16 +408,14 @@ can hold the settings of several drivers.
   below), and `relay_memory_mb` and `relay_cpus` (The relay VM's size, below).
   A driver reads the ones it honours (qemu and hyperv honour the two ages; the
   container drivers honour the relay's first three, and
-  the VM drivers from theirs all five; no bundled driver honours any of the
-  relay's) and ignores the rest.
+  the VM drivers all five) and ignores the rest.
 - `[driver.<name>]` holds the keys of the driver `<name>` and its overrides
   of the common keys. It is read before `[driver]`: with `[driver]
   image_refresh_after = "3d"` and `[driver.hyperv] image_refresh_after =
   "30d"`, hyperv uses 30 days and qemu 3.
 
 For one setting the order is: the driver's flag, then its environment
-variable (`WARDEN_RELAY_IMAGE`; for the old container driver also
-`WARDEN_CTR_CLI`), then `[driver.<name>]`, then
+variable (`WARDEN_RELAY_IMAGE`), then `[driver.<name>]`, then
 `[driver]` for a common key, then the driver's default. A value found at
 one place that the driver cannot use is an error naming that place; the
 next place is not tried.
@@ -428,8 +427,7 @@ Three common keys say which relay a driver starts. The container drivers, `finch
 [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
 read them; [their guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay)
 has their default source, their one entry, and their `relay_image`, which is not
-set together with any of the three. So do the VM drivers from their own
-repositories, each of whose guides has its default source and its one entry:
+set together with any of the three. So do the VM drivers, each of whose guides has its default source and its one entry:
 
 - qemu, from [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu):
   `linux-vm/v1` ([The relay](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay));
@@ -440,11 +438,6 @@ repositories, each of whose guides has its default source and its one entry:
   ([The relay](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay));
 - firecracker, from [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker):
   `linux-vm/v1` ([The relay](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
-
-The bundled copies of the five never read them. The old container driver keeps its
-own `relay_image` ([Relay Image](#relay-image)), and the VM drivers' keep the
-relay of this repository: a boot disk for hyperv, an initramfs for qemu and
-firecracker, a host process for vz.
 
 - `relay_shapes` is the order in which the driver tries the relay's
   *shapes*, prebuilt environments for it such as an image, and its *binary
@@ -520,7 +513,7 @@ relay_cpus = 4
 relay_cpus = 2             # qemu's relay VM gets 2 CPUs, and 1024 MiB
 ```
 
-**The VM drivers from their own repositories read them**, each up to limits of
+The VM drivers read them, each up to limits of
 its own (The relay:
 [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
 [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
@@ -532,9 +525,8 @@ its own (The relay:
 - hyperv takes up to this host's logical processors and memory, and refuses an
   odd number of MiB, which Hyper-V does not take.
 
-The bundled drivers ignore both keys: they keep the fixed sizes they have, and
-vz's copy has no relay VM. The container drivers never read them: their relay runs
-in a container. For the drivers that do:
+The container drivers never read them: their relay runs in a container. For the
+drivers that do:
 
 - The two are separate: setting one leaves the other at its default.
 - A value below the least is an error that names the file and the key, and is
@@ -558,15 +550,15 @@ There is no flag and no variable for either.
 
 ### Renamed keys
 
-Seven keys moved into these tables. Each old name is still read, as the
+Five keys moved into these tables. Each old name is still read, as the
 key itself, until BuildWarden 1.0, and only by the driver it belongs to; a
 file that sets one prints one warning line that names the new key. A file
-that sets both names of one key is refused, with both named.
+that sets both names of one key is refused, with both named. The old container
+driver had two more, `[runtime] cli` and `relay_image`, which are refused
+([below](#settings-of-the-old-container-driver)).
 
 | Old name | New name | Driver |
 |---|---|---|
-| `[runtime] cli` | `[driver.container] cli` | container |
-| `[runtime] relay_image` | `[driver.container] relay_image` | container |
 | `[vm] image_refresh_after` | `[driver] image_refresh_after` | qemu, hyperv |
 | `[vm] image_min_grace` | `[driver] image_min_grace` | qemu, hyperv |
 | `[vm] network` | `[driver.hyperv] network` | hyperv |
@@ -578,25 +570,24 @@ read below `[driver.hyperv]`, like `[driver] image_refresh_after`.
 
 ### Settings of the old container driver
 
-The driver `container` is the old copy of what is now three drivers, `finch`,
-`podman` and `docker`. It keeps its settings: `[driver.container] cli`,
-`relay_image` and `start_finch_vm`, `--runtime` and `WARDEN_CTR_CLI`, with the
-[runtime](#the-container-runtime) detected when none names it. The three read none
-of them, and `build`, `shell`, `doctor` and `clean` with one of the three stop while
-any is set, even beside the new key, rather than pass it over:
+The driver `container` is now three drivers, `finch`, `podman` and `docker`, and
+`warden` refuses the old name wherever a driver is named. The settings that were
+that driver's alone, `[driver.container]` with its old names `[runtime] cli` and
+`relay_image`, `--runtime` and `WARDEN_CTR_CLI`, have no effect any more. `build`,
+`shell`, `doctor` and `clean` with one of the three stop while any is set, even
+beside the new key, rather than pass it over:
 
 ```
 [warden] ERROR: podman does not read the settings of the old container driver:
   WARDEN_CTR_CLI: unset it, and name the runtime as the driver, as --driver docker
   [driver.container] relay_image in /src/app/warden.toml: write it as [driver.podman] relay_image
-  To fix: change each as its line says, or run the old copy with --driver container
+  To fix: change each as its line says
 ```
 
 A `[build.driver.container]` is refused too, where the build's input would
 otherwise come from a lower level. [Upgrading: the container
 drivers](../getting-started/installation.md#upgrading-the-container-drivers) has
-what to write for each. A file that has to serve the old copy and the three needs a
-second file, given with `--config`.
+what to write for each.
 
 ### Keys are case-sensitive
 
@@ -606,8 +597,8 @@ driver that owns it, naming the file, the spelling and the key to write,
 before its value is looked at:
 
 ```
-[warden] ERROR: /src/repo/warden.toml: [Runtime] CLI: keys are case-sensitive, and the container driver reads [driver.container] cli (old name [runtime] cli)
-  To fix: write it as [driver.container] cli
+[warden] ERROR: /src/repo/warden.toml: [VM] Network: keys are case-sensitive, and the hyperv driver reads [driver.hyperv] network (old name [vm] network)
+  To fix: write it as [driver.hyperv] network
 ```
 
 Two spellings of one key in one table are refused the same way. A key that
@@ -706,11 +697,9 @@ there and cannot be read stops the build whatever the setting. With
 `system_ca_bundle = false` leaves the host's certificates out. The relay then
 trusts only those of `upstream_ca_certs`. With none listed either, the
 build asks for HTTP only: the relay has no root to trust an HTTPS server
-with. The relay that the bundled drivers run today cannot do that and keeps the roots
-of its own image; while it is in use, each such build prints a warning that
-says so. With the host's certificates, or some listed, that relay trusts its
-own roots beside them, unless `system_ca_bundle = false` is set and some are
-listed.
+with. An older relay, named with `relay_source` or `relay_image`, may not be able to
+do that and keep the roots of its own image; each such build prints a warning that
+says so.
 
 A host on which no CA certificate to send can be read stops the build, with an
 error that names the first few that were left out, if any: install the system's CA certificates (the `ca-certificates` package on most Linux
@@ -854,14 +843,15 @@ flag, variable, file, default.
 
 | Variable | Overrides | Description |
 |----------|-----------|-------------|
-| `WARDEN_DRIVER` | `runtime.driver` | The driver to run, by name or path (see [Driver Selection](#driver-selection)) |
+| `WARDEN_DRIVER` | `runtime.driver` | The driver to run, by name, `<name>@<version>` or path (see [Driver Selection](#driver-selection)) |
 | `WARDEN_GUEST` | `runtime.guest` | The guest to build in, as `--guest` takes it |
 | `WARDEN_DRIVER_PREFER` | `drivers.prefer` and `drivers.guest.<os>.prefer` | The preference list for every guest: names separated by commas |
-| `WARDEN_REGISTRIES` | nothing: no config file sets it | The driver registries `warden driver install` reads, in order, separated by commas: each an `https` address or an absolute directory. No default (see [Driver registries](#driver-registries)) |
+| `WARDEN_REGISTRIES` | nothing: no config file sets it | The driver registries, in order, separated by commas: each an `https` address or an absolute directory. They replace BuildWarden's, `https://buildwarden.github.io/buildwarden-registry`; set and empty, there is no registry (see [Driver registries](#driver-registries)) |
+| `WARDEN_DRIVER_INSTALL` | `drivers.install` | `auto` or `never`: whether a build may download a driver that is not installed (see [Driver registries](#driver-registries)) |
 | `WARDEN_DRIVER_DIR` | nothing: no config file sets it | The folder drivers are installed in and looked up in: an absolute directory (see [Driver registries](#driver-registries)) |
 | `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE` | the whole input of `[build]`, `[build.guest.<os>]` and `[build.driver.<name>]` | What to build: a Containerfile, or a script and its image (see [The build input](#the-build-input)) |
-| `WARDEN_RELAY_IMAGE` | `driver.<name>.relay_image` | Relay image override (`finch`, `podman`, `docker`, and the old copy, `container`) |
-| `WARDEN_CTR_CLI` | `driver.container.cli` | The old container driver's runtime; `finch`, `podman` and `docker` refuse it (see [Settings of the old container driver](#settings-of-the-old-container-driver)) |
+| `WARDEN_RELAY_IMAGE` | `driver.<name>.relay_image` | Relay image override (`finch`, `podman` and `docker`) |
+| `WARDEN_CTR_CLI` | `driver.container.cli` | Refused: it was the old container driver's runtime; name the runtime as the driver (see [Settings of the old container driver](#settings-of-the-old-container-driver)) |
 | `WARDEN_CONFIG` | the config file | The config file to read when `--config` is not given (see [The config file](#the-config-file)); set it absolute |
 | `WARDEN_UPSTREAM_CA_CERTS` | `relay.upstream_ca_certs` | Replaces `relay.upstream_ca_certs`; paths separated by `:` (`;` on Windows) |
 | `NO_COLOR` | `output.color` | Disable colored output (any value) |
@@ -877,8 +867,7 @@ takes is refused as an unknown flag for that driver.
 | Flag | Scope | Description |
 |------|-------|-------------|
 | `--config` | Global | The config file to read, the only one that is (see [The config file](#the-config-file)) |
-| `--driver` | Global | Driver to run: vz, hyperv, firecracker, qemu, finch, podman, docker, or the name or path of a driver binary (default: the first that fits; see [Driver Selection](#driver-selection)) |
-| `--runtime` | the old container driver: build/shell/doctor/clean | Its runtime; with `finch`, `podman` or `docker`, name the runtime as the driver (see [Settings of the old container driver](#settings-of-the-old-container-driver)) |
+| `--driver` | Global | Driver to run: vz, hyperv, firecracker, qemu, finch, podman, docker, or the name or path of a driver binary; a name also with a version, as `qemu@1.0.0` (default: the first that fits; see [Driver Selection](#driver-selection)) |
 | `--color` | Global | Color mode |
 | `-v, --verbose` | Global | Verbose output |
 | `-o, --output` | build/shell | Output directory |
@@ -959,8 +948,7 @@ sent to the relay in its claim. Every VM driver sends one:
   the build link and, per driver, one on the host itself or inside its NAT
   are left out; when none is left the build is refused, naming each server
   and why, with the fix (an off-host DNS server on the host, or `[vm] dns`).
-  No public resolver stands in. (The frozen copy of the vz driver, whose relay
-  is a process on the Mac, keeps loopback and link-local servers.)
+  No public resolver stands in.
 - **Set: used exclusively.** The listed servers, in order, are the relay's
   only resolvers: the host's are not read, added or tried when the listed
   ones fail.
@@ -996,17 +984,15 @@ service. This key lists the exceptions, such as an internal registry or mirror:
 upstream_allow = ["10.20.0.80", "192.168.7.0/24"]
 ```
 
-**The relay of every VM driver from its own repository takes this key** (The
+The relay of every VM driver takes this key (The
 build link: [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link),
 [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link),
 [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link),
 [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link)).
 It is the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay).
-The bundled copies run an older one: the relay VMs of the qemu, hyperv and
-firecracker copies linked into warden refuse none of these addresses, and the
-host relay of vz's copy refuses them with no exceptions. With any of the four, a
-build that sets the key stops:
+With a relay of your own that does not take it (`relay_source`), a build that sets
+the key stops:
 
 ```
 [warden] ERROR: this driver's relay does not take [vm] upstream_allow (<the relay's reply>)
@@ -1068,8 +1054,7 @@ waits. `-1` waits until every one has ended, however long that takes.
 
 **The relay that takes this key** is the one in
 [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay),
-from the release that has this setting, `v1.0.0-dev.1`, and not the relay
-warden's bundled drivers run. The drivers from their own repositories
+from the release that has this setting, `v1.0.0-dev.1`. The drivers
 ([container](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-relay),
 [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
 [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
@@ -1121,14 +1106,9 @@ else sets it. The commands that check it, its errors, and finch's VM with `start
 are in the drivers' guide:
 [The container runtime](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#the-container-runtime).
 
-The old copy, `--driver container`, takes its runtime from `--runtime`, else
-`WARDEN_CTR_CLI`, else `[driver.container] cli`. Unset, it is the first of finch,
-podman and docker that answers; on macOS and Windows a finch whose VM is stopped is
-used, and its VM started, only when none does.
-
 ## Driver Selection
 
-When `driver` is empty (the default), warden uses the first driver of its preference list that fits the guest and this machine ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)). Name one with `--driver`, `WARDEN_DRIVER` or `driver`; the first two may also give the path of a driver binary, which `driver` in a config file may not ([Drivers](drivers.md#where-a-driver-comes-from)).
+When `driver` is empty (the default), warden uses the first driver of its preference list that fits the guest and this machine ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)). Name one with `--driver`, `WARDEN_DRIVER` or `driver`; the first two may also give the path of a driver binary, which `driver` in a config file may not ([Drivers](drivers.md#where-a-driver-comes-from)). All three take a name with a version, as `qemu@1.0.0`: that version is then used, or downloaded, and another one that is installed is an error.
 
 The guest is `--guest`, else `WARDEN_GUEST`, else `[runtime] guest`. With none, it is this machine's own system as a virtual machine, or the first guest of the driver you named.
 
@@ -1138,17 +1118,14 @@ The preference list is the built-in one, `vz`, `hyperv`, `firecracker`, `qemu`, 
 2. `[drivers.guest.<os>] prefer`, for guests of that system;
 3. `WARDEN_DRIVER_PREFER`, such as `WARDEN_DRIVER_PREFER=qemu,podman`.
 
-A list holds driver names. An empty list, a path, a name no driver can have or a name given twice is an error that says where the list is, and so is a `[drivers.guest.<os>]` whose name is not a system in lower case, such as `Windows` or `linux/arm64`; a name of a driver that is not installed is passed over. A list is read only when no driver is named.
+A list holds driver names. An empty list, a path, a name no driver can have or a name given twice is an error that says where the list is, and so is a `[drivers.guest.<os>]` whose name is not a system in lower case, such as `Windows` or `linux/arm64`; a name with a version is one too, and so is the name `container`, which is now `finch`, `podman` and `docker`. warden goes through the list twice: over the installed drivers first, and only when none fits over those that a registry has. A list is read only when no driver is named.
 
 BuildWarden's drivers:
 
-- `finch`, `podman`, `docker` — Unprivileged container of that runtime, with iptables isolation; the only ones that run container guests. No release has them ([Installation](../getting-started/installation.md#container-drivers-any-platform)); `container`, the old copy of all three, is used only when named, or in a list of yours
-- `qemu` — Two-VM topology, cross-platform, requires `qemu-system-*`; the copy linked into warden runs on arm64 hosts only, so on x86-64 Linux it needs the driver's own `warden-driver-qemu`; no qemu driver runs on x86-64 Windows or an Intel Mac
-- `vz` — macOS/arm64 only, uses Virtualization.framework; needs the driver
-  `warden-driver-vz`, which `make build` builds and signs from source on an
-  Apple Silicon Mac (a release has no vz driver, so `--driver vz` is not
-  found there)
-- `hyperv` — Windows, two-VM topology on Hyper-V with a host-only NAT switch
+- `finch`, `podman`, `docker` — Unprivileged container of that runtime, with iptables isolation; the only ones that run container guests
+- `qemu` — Two-VM topology on Linux and Apple Silicon Macs, requires `qemu-system-*` and `qemu-img`; no qemu driver runs on Windows or an Intel Mac
+- `vz` — macOS/arm64 only, uses Virtualization.framework
+- `hyperv` — Windows, two-VM topology on Hyper-V; needs its network service, `BuildWardenHyperVService`, installed once
 - `firecracker` — x86_64 Linux with KVM, two Firecracker microVMs on a network
   slot made by `sudo warden setup --driver firecracker`; no config keys of its own
 
@@ -1157,16 +1134,38 @@ BuildWarden's drivers:
 A driver registry is a set of files, served from an `https` address or kept in a
 directory, that says which released drivers there are and where each one's file
 is. Its format is
-[specified](../concepts/seams.md), so anyone can run one. `warden driver
-install`, `refresh`, `outdated` and `upgrade` ([CLI](cli.md#warden-driver-install))
-read the registries that `WARDEN_REGISTRIES` names; no build reads one.
+[specified](../concepts/seams.md), so anyone can run one. BuildWarden's is
+`https://buildwarden.github.io/buildwarden-registry`, and it is the default.
+
+A build, `shell`, `setup` or `image prepare` whose driver is not installed reads the
+registry and downloads the driver ([CLI](cli.md#the-driver-and-the-guest)). `doctor`
+and `driver which` read it to say what a build would do. `warden driver install`,
+`refresh`, `outdated` and `upgrade` ([CLI](cli.md#warden-driver-install)) read it when
+you type them. A command that finds an installed driver that fits reads none.
+
+To have only the drivers you installed yourself:
+
+```toml
+[drivers]
+install = "never"          # "auto", the default, downloads a driver that is needed
+```
+
+`WARDEN_DRIVER_INSTALL`, `auto` or `never`, replaces the key, so whoever runs `warden`
+decides, whatever the `warden.toml` of the repository being built says. Any other
+value of either is an error. With `never`, a build that needs another driver stops,
+and the error has the `warden driver install` line to run. warden also downloads
+nothing under `sudo`.
+
+`WARDEN_REGISTRIES` names registries of your own in place of BuildWarden's:
 
 ```sh
 export WARDEN_REGISTRIES=https://registry.example.com/drivers
 export WARDEN_REGISTRIES=/srv/warden-registry,https://registry.example.com/drivers
 ```
 
-- There is no default: with the variable unset those commands stop and say so.
+- The variable replaces the default whole; name BuildWarden's in it too if you
+  want both. Set and empty, there is no registry, and a command that needs one stops
+  and says so.
 - With several, the first that has a driver's name is the only one asked for it.
   A registry that fails stops the command; the next one is not tried in its
   place.
@@ -1196,6 +1195,12 @@ Drivers are installed in one folder, one file for each driver:
 | macOS | `~/Library/Application Support/warden/drivers` |
 | Windows | `%LOCALAPPDATA%\warden\drivers` |
 
+A driver is trusted because its registry is: it runs on this machine with your
+rights. A file whose SHA-256 is not the one the registry lists is deleted and not run;
+BuildWarden's registry lists one for every file, and **one that a registry of yours
+lists without a digest is installed unchecked, and warden does not say so**. Nothing
+is signed.
+
 Every command that looks up a driver looks there, after `PATH`
 ([Drivers](drivers.md#where-a-driver-comes-from)). Under `sudo` it is the folder
 of the user who ran `sudo`, so that `sudo warden setup` runs the driver that
@@ -1216,31 +1221,10 @@ choice. For the same reason neither variable takes a relative path.
 
 ## Relay Image
 
-This section is the old container driver's, `--driver container`. The drivers
-`finch`, `podman` and `docker` run a pinned release of the new relay, build none
-from source and refuse `"dev"`; what their `relay_image` names is in [their
-guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#naming-an-image).
-
-For release builds (`warden --version` shows a version tag), the relay is pulled as a pre-built container image. For development builds (`version = "dev"`), it's compiled from source.
-
-Override with `[driver.container] relay_image` (or its old name `[runtime]
-relay_image`), or `WARDEN_RELAY_IMAGE`, which replaces it (the old copy's
-own errors still call the variable `WARDEN_IMAGE`, its earlier name):
-- `"dev"` — force build from source (requires Go toolchain, and a `warden`
-  run from its source tree: `dist/warden` after `make build`)
-- `"ghcr.io/buildwarden/relay:v0.1.0"` — pin a specific version
-- `""` — automatic (pull for releases, build for dev)
-
-Any other value must be shaped like an image reference: one that starts with
-`-` or holds a space or a control character (any character that does not
-print, a right-to-left override or a zero-width space among them) would reach
-the container runtime's command line as an option. It is refused, with the container
-driver, by `build`, `shell` and `doctor` before anything is created:
-
-```
-[warden] ERROR: [driver.container] relay_image in /src/repo/warden.toml is "--volume=/:/host": not an image reference
-  To fix: set it to an image reference such as ghcr.io/buildwarden/relay:v0.2.0 or to "dev", or remove it
-```
+`[driver.finch]`, `[driver.podman]` and `[driver.docker]` each take a `relay_image`,
+the image to run as the relay in place of the driver's pinned release, and
+`WARDEN_RELAY_IMAGE` replaces it. What it may name is in the drivers'
+[guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#naming-an-image).
 
 Nothing more of a reference is checked: the runtime's own error says what is
 wrong with a well-shaped one.

@@ -27,3 +27,11 @@ func fileHeld(path string) bool {
 		time.Sleep(100 * time.Millisecond)
 	}
 }
+
+// renameBusy reports whether a rename failed for a file that is held a moment
+// longer. A program that runs or has just ended denies access to its file, and a
+// scanner that reads one shares it with nobody.
+func renameBusy(err error) bool {
+	return errors.Is(err, windows.ERROR_ACCESS_DENIED) ||
+		errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+}

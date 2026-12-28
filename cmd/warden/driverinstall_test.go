@@ -302,40 +302,38 @@ func TestDriverInstallSaysWhatBuildsUse(t *testing.T) {
 	file := b.installedFile("qemu")
 	copying := "copying qemu 0.1.0 for " + thisPlatform + " from " +
 		filepath.Join(b.reg, "files", "qemu-0.1.0")
-	const old = "the old copy of qemu compiled into warden"
 	b.says([]string{"install", "qemu"}, "registry: "+b.reg, copying,
-		"installed qemu 0.1.0: "+file, "builds now use it in place of "+old)
+		"installed qemu 0.1.0: "+file)
 
 	out := b.says([]string{"list"})
 	wantIn(t, "driver list", out, "0.1.0", file+"  installed",
-		"shadows the old copy compiled into warden",
 		"warden driver install puts drivers in "+b.folder)
 
-	b.says([]string{"uninstall", "qemu"}, "removed qemu: "+file, "builds now use "+old)
+	// Removed, nothing takes its place: warden has an old copy of qemu compiled
+	// into it, which it neither uses nor names.
+	b.says([]string{"uninstall", "qemu"}, "removed qemu: "+file, "no driver qemu is left")
 	_, _, err := b.run("uninstall", "qemu")
-	wantFixable(t, err, "qemu is not installed in "+b.folder+"; builds use "+old+
-		", and `warden driver` does not manage that", "")
+	wantFixable(t, err, "qemu is not installed in "+b.folder, "")
 	_, _, err = b.run("upgrade", "qemu")
-	wantFixable(t, err, "qemu is not installed in "+b.folder+"; builds use "+old+
-		", and `warden driver` does not manage that", "warden driver install qemu")
+	wantFixable(t, err, "qemu is not installed in "+b.folder, "warden driver install qemu")
 
 	first := b.put(filepath.Join(b.onPATH, driverFileName("qemu", isWindows)), src)
 	b.says([]string{"install", "qemu"}, "registry: "+b.reg, copying,
 		"installed qemu 0.1.0: "+file, "builds still use "+first+", which is on PATH")
 	b.says([]string{"uninstall", "qemu"}, "removed qemu: "+file,
 		"builds still use "+first+", which is on PATH")
+	_, _, err = b.run("uninstall", "qemu")
+	wantFixable(t, err, "qemu is not installed in "+b.folder+"; builds use "+first+
+		", which is on PATH, and `warden driver` does not manage that", "")
 }
 
-// The copies beside warden are named by their path, and as old copies only
-// where warden ships one.
+// A copy that is not in the folder is named by its path and where it is.
 func TestUsedCopy(t *testing.T) {
-	for _, tc := range []struct{ name, found, want string }{
-		{"vz", foundBeside, "the old copy of vz beside warden, /w/f"},
-		{"nomad", foundBeside, "/w/f, which is beside warden"},
-		{"nomad", foundPATH, "/w/f, which is on PATH"},
-		{"qemu", foundLinked, "the old copy of qemu compiled into warden"},
+	for _, tc := range []struct{ found, want string }{
+		{foundBeside, "/w/f, which is beside warden"},
+		{foundPATH, "/w/f, which is on PATH"},
 	} {
-		if got := usedCopy(tc.name, driverCopy{"/w/f", tc.found}); got != tc.want {
+		if got := usedCopy(driverCopy{"/w/f", tc.found}); got != tc.want {
 			t.Errorf("%v is %q", tc, got)
 		}
 	}
@@ -637,7 +635,8 @@ func TestDriverInstallRefuses(t *testing.T) {
 		t.Setenv(envRegistries, "")
 		refuses(c, "no driver registry is configured", "set WARDEN_REGISTRIES to a registry's "+
 			"https address or directory, such as WARDEN_REGISTRIES=/srv/warden-registry; "+
-			"separate several by commas")
+			"separate several by commas; or "+
+			"unset it to use BuildWarden's")
 		// With an @ in the list, the refused registry is named by its place.
 		t.Setenv(envRegistries, "http://ana:hidden@a.example/x")
 		refuses(c, "WARDEN_REGISTRIES: registry 1 (not shown, as the list has an @ in it) "+

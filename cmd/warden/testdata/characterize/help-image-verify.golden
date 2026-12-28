@@ -6,8 +6,8 @@ unchanged; verify reads every byte instead. A file whose contents changed is
 re-recorded as a local file (its download/prepare provenance no longer
 applies) and a missing file is dropped. Exits 1 if anything drifted.
 
-With --driver, only that driver's cache is checked; otherwise every VM
-driver's cache on this host.
+With --driver, only that driver's cache is checked; otherwise that of every VM
+driver installed on this host.
 
 Usage:
   warden image verify [flags]
@@ -22,5 +22,5 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output

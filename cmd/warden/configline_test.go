@@ -144,7 +144,7 @@ func TestConfigLineEscapesThePath(t *testing.T) {
 // A driver the file names that warden cannot find is reported after the
 // config: line, which says which file named it.
 func TestConfigLineBeforeAnUnknownDriver(t *testing.T) {
-	const msg = `driver "bogus" not found`
+	const msg = `driver "bogus" is not installed`
 	inConfigFiles(t, "[runtime]\ndriver = \"bogus\"\n")
 	want := "config: " + configPath(t) + " (found in the working directory)"
 	stderr := captureLog(t)
@@ -152,7 +152,7 @@ func TestConfigLineBeforeAnUnknownDriver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("announcedConfig: %v", err)
 	}
-	if _, err := selectDriver(cfg); err == nil || !strings.Contains(err.Error(), msg) {
+	if _, err := selectDriver(cfg, reachInstall); err == nil || !strings.Contains(err.Error(), msg) {
 		t.Fatalf("selectDriver: %v, want %s", err, msg)
 	}
 	if got := stderr.String(); got != "[warden] "+want+"\n" {
@@ -189,7 +189,7 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			inConfigFiles(t, "[output]\nverbose = false\n")
 			t.Setenv("PATH", t.TempDir())
-			t.Setenv(sourceEnv, "container")
+			t.Setenv(sourceEnv, oldCopyPath("container"))
 			want := "[warden] config: " + configPath(t) +
 				" (found in the working directory)\n"
 			stderr := captureLog(t)
@@ -205,7 +205,7 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 	t.Run("doctor", func(t *testing.T) {
 		inConfigFiles(t, "[output]\nverbose = false\n")
 		t.Setenv("PATH", t.TempDir())
-		t.Setenv(sourceEnv, "container")
+		t.Setenv(sourceEnv, oldCopyPath("container"))
 		want := "config: " + configPath(t) + " (found in the working directory)\n"
 		stderr := captureLog(t)
 		var report bytes.Buffer

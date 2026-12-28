@@ -6,10 +6,14 @@ UNAME_M := $(shell uname -m)
 # by its .exe name; go env GOEXE follows GOOS, so a cross-build gets none.
 EXE := $(shell go env GOEXE)
 
+# The old copies of the container and vz drivers, which this repository still
+# builds for its own tests, go in dist/old/: warden runs a driver it finds beside
+# itself, and must not run these. One an earlier build left there is removed.
 build:
-	@mkdir -p dist
+	@mkdir -p dist/old
+	@rm -f dist/warden-driver-container$(EXE) dist/warden-driver-vz
 	CGO_ENABLED=0 go build -o dist/warden ./cmd/warden/
-	go build -o dist/warden-driver-container$(EXE) ./cmd/warden-driver-container/
+	go build -o dist/old/warden-driver-container$(EXE) ./cmd/warden-driver-container/
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/warden-relay-linux-amd64 ./cmd/relay/
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-relay-linux-arm64 ./cmd/relay/
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/warden-io-linux-amd64 ./cmd/warden-io/
@@ -18,12 +22,12 @@ ifeq ($(UNAME_S),Darwin)
 ifeq ($(UNAME_M),arm64)
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-io-darwin-arm64 ./cmd/warden-io/
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-relay-darwin-arm64 ./cmd/relay/
-	CGO_ENABLED=1 go build -o dist/warden-driver-vz ./cmd/warden-driver-vz/
+	CGO_ENABLED=1 go build -o dist/old/warden-driver-vz ./cmd/warden-driver-vz/
 	@$(MAKE) sign
 endif
 endif
 
-# The vz driver is the one binary that needs cgo and the virtualization
+# The old copy of the vz driver is the one binary that needs cgo and the virtualization
 # entitlement, so it is built on an Apple Silicon Mac only and signed there;
 # warden itself is built without cgo on every host and is not signed.
 # Use CODESIGN_IDENTITY=- for ad-hoc signing (contributors without a Developer ID).
@@ -31,7 +35,7 @@ CODESIGN_IDENTITY ?= -
 
 sign:
 ifeq ($(UNAME_S),Darwin)
-	@if codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements entitlements.plist dist/warden-driver-vz 2>/dev/null; then \
+	@if codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements entitlements.plist dist/old/warden-driver-vz 2>/dev/null; then \
 		echo "Signed warden-driver-vz with virtualization entitlement (identity: $(CODESIGN_IDENTITY))"; \
 	else \
 		echo "WARNING: codesign failed; VZ driver will not work without entitlement"; \
@@ -50,8 +54,7 @@ release-build:
 	@for t in $(RELEASE_TARGETS); do \
 		echo "== $$t"; \
 		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 \
-			go build ./cmd/warden ./cmd/warden-driver-container ./cmd/warden-io \
-				./cmd/relay ./cmd/warden-pause || exit 1; \
+			go build ./cmd/warden ./cmd/warden-io ./cmd/relay || exit 1; \
 	done
 
 integration-test:
@@ -59,7 +62,8 @@ integration-test:
 
 # The driver contract's conformance suite, both tiers, against the driver
 # binary DRIVER. The lifecycle tier runs real builds, so it needs a host the
-# driver runs on; DRIVER_CONFORMANCE_FLAGS are driver-conformance's flags for
+# driver runs on; by default it is the old copy of the container driver, which
+# this repository builds. DRIVER_CONFORMANCE_FLAGS are driver-conformance's flags for
 # that host (--driver-arg, --config-file, --base-image, --skip,
 # --case-deadline, ...). With none it is the qualification tier: every case
 # for every guest OS the driver lists. --smoke runs the smoke tier, five
@@ -67,7 +71,7 @@ integration-test:
 # exits 1 for any failure of the command, so through make a guest not run
 # (the command's exit 3) and a failed check (1) are told apart by the verdict
 # lines only; a caller that needs the code builds the command and runs it.
-DRIVER ?= dist/warden-driver-container$(EXE)
+DRIVER ?= dist/old/warden-driver-container$(EXE)
 driver-conformance:
 	go run ./conformance/driver/cmd/driver-conformance --driver $(DRIVER) \
 		$(DRIVER_CONFORMANCE_FLAGS)

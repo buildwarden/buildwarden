@@ -50,7 +50,7 @@ func TestFindBuildImage(t *testing.T) {
 	byPath := listing("firecracker", foundPath, "linux", []string{"linux"})
 	noImages := listing("small", foundPATH, "linux", []string{"linux"})
 	noImages.bin.desc.Commands = []string{"run", "reap"}
-	vz := listing("vz", foundBeside, "darwin", []string{"macos"})
+	vz := listing("vz", foundPath, "darwin", []string{"macos"})
 	vz.bin.desc.BugURL = bugURL
 	separateVZ := listing("vz", foundBeside, "darwin", []string{"macos"})
 	linked := func(name, guest string) *selectedDriver {
@@ -141,7 +141,7 @@ func TestFindBuildImage(t *testing.T) {
 				"a file only, and there is no file server (--image)",
 			fix: "name a file, or leave the image out to use the one the driver has prepared"},
 		{name: "vz's old copy", sd: vz, value: "macos",
-			err: "the vz driver beside warden, an old copy, takes an image as a file only, " +
+			err: "the vz driver (/opt/warden-driver-vz), an old copy, takes an image as a file only, " +
 				"and there is no file macos (--image)",
 			fix: "name a file, or leave the image out to use the one the driver has prepared"},
 		{name: "a separate driver put beside warden", sd: separateVZ, value: "macos",

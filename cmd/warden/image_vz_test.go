@@ -14,7 +14,7 @@ import (
 func TestImageUpdateIsVZs(t *testing.T) {
 	for _, drv := range []string{"qemu", "hyperv", "firecracker", "container"} {
 		inConfigFiles(t, "")
-		_, err := runWarden(t, "image", "prepare", "--driver", drv, "--update")
+		_, err := runOldCopy(t, "image", "prepare", "--driver", drv, "--update")
 		want := `unknown flag --update for driver "` + drv + `"`
 		var fe *driver.FixableError
 		if err == nil || err.Error() != want || !errors.As(err, &fe) ||

@@ -10,15 +10,65 @@ import (
 )
 
 // The container driver became three, one for each runtime it could run. The
-// name container stays with the old copy of it, built from this repository and
-// put beside warden, until that copy is removed (K3b). It reads the settings
-// it always has. The three read none of them, and by the contract a driver
-// ignores every table but its own (DRV-C5), so that a setting of the old copy
-// would be passed over in silence: warden refuses it instead, with what to
-// write.
+// name container is retired: warden refuses it wherever a driver is named by
+// name, and picks none of the three for the user, since which runtime to use is
+// theirs to say. The old copy of the driver, still built from this repository,
+// runs only when its file is named by path.
+//
+// The three read none of its settings, and by the contract a driver ignores
+// every table but its own (DRV-C5), so that a setting of the old driver would be
+// passed over in silence: warden refuses it instead, with what to write.
 
-// oldContainer is the name of the old copy.
+// oldContainer is the retired name.
 const oldContainer = "container"
+
+// retiredDriverError is the name container where a driver is named.
+type retiredDriverError struct {
+	// place is what holds the name. list: it is a preference list; otherwise
+	// example is how the place names a driver.
+	place, example string
+	list           bool
+}
+
+// retiredSelection is the error of sel, which names container.
+func retiredSelection(sel selection) error {
+	e := &retiredDriverError{place: sel.source, example: sel.source + " docker"}
+	switch sel.source {
+	case sourceEnv:
+		e.example = sourceEnv + "=docker"
+	case sourceConfig:
+		e.place = "[runtime] driver in " + driver.EscapeOutside(sel.file)
+		e.example = `driver = "docker"`
+	}
+	return e
+}
+
+func (e *retiredDriverError) Error() string {
+	is := "is"
+	if e.list {
+		is = "names"
+	}
+	return fmt.Sprintf("%s %s %q, which warden no longer runs: it is now three drivers, "+
+		"finch, podman and docker, each named for its container runtime", e.place, is,
+		oldContainer)
+}
+
+// Unwrap gives the error the fix of a command that takes --guest.
+func (e *retiredDriverError) Unwrap() error { return e.fixable(sourceGuestFlag) }
+
+// fixable is the error with its fix, for a command that takes a guest by guestBy.
+func (e *retiredDriverError) fixable(guestBy string) error {
+	if e.list {
+		return driver.Fixable("write the ones you have of finch, podman and docker in "+
+			"its place", "%s", e.Error())
+	}
+	guest := guestBy + " " + kindContainer + ":linux"
+	if guestBy == sourceGuestEnv {
+		guest = guestBy + "=" + kindContainer + ":linux"
+	}
+	return driver.Fixable("name the runtime you have, as "+e.example+"; or name no driver "+
+		"and ask for a Linux container with "+guest, "%s", e.Error())
+}
 
 // runtimeDrivers are the drivers that took its place, each named for the
 // container runtime it runs, in the preference list's order.
@@ -27,13 +77,13 @@ var runtimeDrivers = []string{"finch", "podman", "docker"}
 // runtimeDriversURL is where they come from.
 const runtimeDriversURL = "https://github.com/buildwarden/buildwarden-driver-container"
 
-// The variable and the flag that name the old copy's runtime.
+// The variable and the flag that named the old driver's runtime.
 const (
 	envOldRuntime  = "WARDEN_CTR_CLI"
 	oldRuntimeFlag = "runtime"
 )
 
-// checkOldSettings refuses the old copy's settings for one of the three
+// checkOldSettings refuses the old driver's settings for one of the three
 // drivers, naming each that is set and what to write in its place. It does so
 // even where the new key is set too: one rule is easier to follow than which of
 // the two wins. An empty variable is not set, and a key that is written is.
@@ -63,13 +113,12 @@ func checkOldSettings(cfg *Config, name string) error {
 	if len(lines) == 0 {
 		return nil
 	}
-	return driver.Fixable("change each as its line says, or run the old copy with "+
-		"--driver "+oldContainer,
+	return driver.Fixable("change each as its line says",
 		"%s does not read the settings of the old container driver:\n  %s", name,
 		strings.Join(lines, "\n  "))
 }
 
-// oldKeyFix is what to do with key, a key of the old copy's that holds v, for a
+// oldKeyFix is what to do with key, a key of the old driver's that holds v, for a
 // build of the driver name.
 func oldKeyFix(name, key string, v any) string {
 	switch key {

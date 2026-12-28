@@ -22,10 +22,10 @@ changes, lives in
   included, until a later step removes it. It is developed in
   [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz).
 - Xcode Command Line Tools, for cgo and Objective-C
-- The vz driver's binary, `dist/warden-driver-vz`, needs the virtualization
+- The copy's binary, `dist/old/warden-driver-vz`, needs the virtualization
   entitlement; `warden` does not. `make build` builds the driver on
   macOS/arm64 only and signs it ad hoc; to sign by hand:
-  `codesign --sign - --entitlements entitlements.plist dist/warden-driver-vz`
+  `codesign --sign - --entitlements entitlements.plist dist/old/warden-driver-vz`
 
 **QEMU driver (any platform):**
 
@@ -43,7 +43,10 @@ change, fixes and security fixes included, until a later step removes it.
 
 - Hyper-V and its management stack enabled
 - Membership in Hyper-V Administrators, or an elevated terminal
-- One-time network setup from an elevated terminal: `warden setup --driver hyperv`
+
+The Hyper-V driver is developed in
+[buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv), as the binary
+`warden-driver-hyperv.exe`; `warden` does not run the copy here (`driver/hyperv/`).
 
 **Firecracker driver (x86_64 Linux with KVM):**
 
@@ -75,7 +78,7 @@ make cover               # Tests with a coverage report
 make deadcode            # Code unreachable on Linux, macOS and Windows
 make integration-test    # Real builds plus ledger checks; needs a container runtime
 make driver-conformance  # The driver suite's both tiers against DRIVER (default:
-                         #   dist/warden-driver-container, .exe on Windows); the lifecycle tier runs
+                         #   dist/old/warden-driver-container, .exe on Windows); the lifecycle tier runs
                          #   real builds; DRIVER_CONFORMANCE_FLAGS for the host;
                          #   with none it is the qualification tier, every case for
                          #   every guest OS the driver lists; --smoke runs the smoke
@@ -90,8 +93,9 @@ make clean               # Remove built binaries
 
 `make build` cross-compiles the relay and `warden-io` for linux/amd64 and
 linux/arm64; on macOS/arm64 it also builds `warden-io` and the relay for
-darwin/arm64, and the vz driver `dist/warden-driver-vz` with cgo, which it
-signs. `warden` is built without cgo on every host. Run a development `warden` from its tree as `dist/warden`: it
+darwin/arm64. The old copies of the drivers that are files go in `dist/old/`: the
+container driver's, and on macOS/arm64 vz's, with cgo, which it signs. `warden`
+never looks there; this repository's own tests name them by their files. `warden` is built without cgo on every host. Run a development `warden` from its tree as `dist/warden`: it
 finds its source only from where its executable is, never from the working
 directory, so `go run ./cmd/warden` or a copy elsewhere stops at the first
 thing it would build from source. Platform-specific code has build-tagged
@@ -153,11 +157,11 @@ Local builds report `version = "dev"`, which builds the relay from source. After
 changing the relay or orchestrator, a quick end-to-end check is:
 
 ```sh
-export WARDEN_DRIVER=container            # both are Dockerfiles; this is the old copy, which make build makes
-./warden build --dockerfile Dockerfile    # self-build: COPY provenance, Go modules, artifacts
-./warden build --dockerfile examples/Dockerfile.simple examples # pip and Debian packages
-./warden inspect warden-output            # check the ledger
-./warden clean                            # if a build crashed or was interrupted
+export WARDEN_DRIVER=$PWD/dist/old/warden-driver-container  # the old copy, by its file: it runs this tree's relay
+dist/warden build --dockerfile Dockerfile    # self-build: COPY provenance, Go modules, artifacts
+dist/warden build --dockerfile examples/Dockerfile.simple examples # pip and Debian packages
+dist/warden inspect warden-output            # check the ledger
+dist/warden clean                            # if a build crashed or was interrupted
 ```
 
 ### Seam specifications and conformance
@@ -243,8 +247,8 @@ make pin-specs REF=<commit>                        # Pin all eight at one commit
    Run `make release-build` too: it compiles each
    program a release builds, for each release target, without cgo, as
    GoReleaser does (CI's `release` job runs it on every PR that changes code).
-   A release ships no `warden-driver-vz`, which needs cgo and signing: with a
-   released macOS arm64 `warden`, `--driver vz` is not found.
+   A release ships no driver: `warden` downloads them from the driver registry.
+   A released `warden` takes no driver that is a pre-release.
 2. Tag the commit and push the tag: `git tag v0.x.y && git push origin v0.x.y`.
 3. GoReleaser, run by GitHub Actions, builds and publishes the binaries.
 

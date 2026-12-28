@@ -30,7 +30,7 @@ rejects only the flags it genuinely cannot use.
 - `--guest <spec>` — Guest to build in, `[vm:|container:]<os>[/<arch>]`, such as `linux`, `vm:windows` or `container:linux`; warden picks a driver that runs it (default: this machine's own system as a VM; see [the driver and the guest](#the-driver-and-the-guest))
 - `--cpus <n>` — Build VM vCPUs (VM drivers; default per driver)
 - `--memory <MiB>` — Build VM memory in MiB (VM drivers; default per driver)
-- `--network <name>` — Pre-provisioned network to reuse (hyperv: the durable network from `warden setup`, whose build switches are `<name>-0` and up)
+- `--network <name>` — Pre-provisioned network to reuse (hyperv: the durable network from `warden setup`)
 - `--keep-vms` — Leave VMs, disks and the work dir in place for inspection (VM drivers)
 - `--tmpdir <dir>` — Directory each build's private work dir is created in (default: the OS temp dir, which honours `TMPDIR`)
 - `--build-link <cidr>` — Advanced: the VM drivers' relay-to-build link, a `/30`
@@ -50,9 +50,8 @@ slot made by `warden setup`).
 Defaults for `--cpus` and `--memory` come from the `[vm]` section of
 `warden.toml`, and for `--network` from `[driver.hyperv] network` (old name
 `[vm] network`; see [Configuration](configuration.md#driver-settings)). Per-driver VM defaults: qemu 4 CPU / 4096 MiB, vz 4 / 8192,
-hyperv 4 / 4096, firecracker 4 / 4096 (the relay VM of the copy linked into
-warden: 2 / 256; the driver from its own repository takes its relay VM's from
-[two keys](configuration.md#the-relay-vms-size)).
+hyperv 4 / 4096, firecracker 4 / 4096. The relay VM's size is [two
+keys](configuration.md#the-relay-vms-size) of the driver's.
 
 With `--driver firecracker`, `--keep-vms` stops neither VM and leaves their
 network slot held. The relay VM goes on running; the build VM ends with its
@@ -138,7 +137,9 @@ keys and what they are for.
 
 With no driver named, warden runs the first driver of its preference list that
 is installed here, runs the guest you ask for and finds what it needs on this
-machine ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)). A
+machine ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)). When
+none is, it takes the first of the list that a registry has and that this machine
+can use. A
 line on stderr, after the `config:` line, says which driver and guest a build
 or a shell uses and where each came from:
 
@@ -153,37 +154,61 @@ guest`, `this machine's own` or `the driver's first`. With `--verbose`, a line
 for each driver passed over comes first: `passed over firecracker: firecracker
 is not on PATH`.
 
+When that driver is not installed, `build`, `shell`, `setup` and `image prepare`
+download it before they go on, and say so. The next command uses it and reads no
+registry:
+
+```
+[warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
+[warden] driver: vz for vm:darwin/arm64 (driver: first that fits; guest: this machine's own)
+[warden] vz is not installed: downloading it ([drivers] install = "never" turns this off)
+[warden] registry: https://buildwarden.github.io/buildwarden-registry
+[warden] downloading vz 1.0.0-dev.1 for darwin/arm64 from https://github.com/buildwarden/buildwarden-driver-vz/releases/download/v1.0.0-dev.1/warden-driver-vz-darwin-arm64
+[warden] installed vz 1.0.0-dev.1: /Users/ana/Library/Application Support/warden/drivers/warden-driver-vz
+```
+
+These lines are printed with `--quiet` too. Which version it takes, and the checks,
+are those of [`warden driver install`](#warden-driver-install). `--timeout` does not
+count the download. A download that fails, or a registry that cannot be read, stops
+the command: no other driver is tried. Ctrl-C ends it with exit code 130 and leaves
+no part of the file. Two builds at once that need the same driver make one download.
+
+Nothing is downloaded with `[drivers] install = "never"` or
+`WARDEN_DRIVER_INSTALL=never` ([Configuration](configuration.md#driver-registries)),
+for `--help`, or under `sudo`: `sudo warden` runs the driver that you installed, and
+when there is none it stops and gives the command to run without `sudo`.
+
+`--driver`, `WARDEN_DRIVER` and `[runtime] driver` also take one version, in full,
+as `--driver qemu@1.0.0`. When another one is installed the command stops, and the
+fix says how to replace it.
+
 In a guest spec, a missing kind is `vm` and a missing architecture is this
 machine's. A Linux container is always asked for: `--guest container:linux`.
 
 When no driver fits, the command exits 1 before anything is made and gives each
 driver's reason. The fix names what to install on this machine for that guest,
-where warden knows it. A reason that starts with `the copy linked into warden`
-is about that copy alone; the driver's own `warden-driver-<name>` may run on
-other hosts:
+where warden knows it:
 
 ```
-ERROR: no driver fits vm:darwin/arm64 (this machine's own):
-  vz: not installed
-  hyperv: the copy linked into warden runs on windows/amd64, not darwin/arm64
-  firecracker: the copy linked into warden runs on linux/amd64, not darwin/arm64
-  qemu: runs vm:linux/arm64, vm:windows/arm64, not vm:darwin/arm64
-  container: runs container:linux/arm64, not vm:darwin/arm64
-To fix: install what one of them lacks, ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
-```
-
-On an x86-64 Linux host without Firecracker the last lines are:
-
-```
+ERROR: no driver fits vm:linux/amd64 (this machine's own):
+  vz: runs on darwin/arm64, not linux/amd64
+  hyperv: runs on windows/amd64, not linux/amd64
   firecracker: firecracker is not on PATH
-  qemu: the copy linked into warden runs on darwin/arm64, linux/arm64, windows/arm64, not linux/amd64
-  container: runs container:linux/amd64, not vm:linux/amd64
-To fix: install firecracker, or warden-driver-qemu (https://github.com/buildwarden/buildwarden-driver-qemu), ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
+  qemu: qemu-system-x86_64 is not on PATH; qemu-img is not on PATH
+  finch: runs container:linux/amd64, not vm:linux/amd64
+  podman: runs container:linux/amd64, not vm:linux/amd64
+  docker: runs container:linux/amd64, not vm:linux/amd64
+To fix: install firecracker (see https://github.com/buildwarden/buildwarden-driver-firecracker/blob/v1.0.0-dev.1/docs/installation.md), or qemu-system-x86_64 and qemu-img (see https://github.com/buildwarden/buildwarden-driver-qemu/blob/v1.0.0-dev.1/docs/installation.md), ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
 ```
+
+Where no registry was read, the error begins `no installed driver fits`, says why
+(`[drivers] install is "never"`, or `sudo`), and the fix is the command that installs
+one.
 
 A driver you name is the only one considered. Its guest, when you ask for
 none, is the first it runs. A build or a shell of a named driver that does not
-fit exits 1 with the reason.
+fit exits 1 with the reason. The name `container` is refused: it is now `finch`,
+`podman` or `docker`.
 
 `--guest-os` is now `--guest`: a line that gives `--guest-os` is refused, with
 the new spelling in the fix.
@@ -387,22 +412,18 @@ Read-only preflight for the selected driver: the one you name, else the one a
 build would use ([the driver and the guest](#the-driver-and-the-guest)); with
 no flag for the guest here, `WARDEN_GUEST` or `[runtime] guest` asks for
 another one. A driver you name is checked whether or not it fits, which is how
-you learn what it lacks. The report's first line says
+you learn what it lacks. Doctor checks an installed driver and downloads none: when
+the driver is not installed it says what a build here would download, and exits 1
+with the line that installs it. The report's first line says
 which config file was read and how it was chosen, the same `config:` line
 the other commands print on stderr
 ([Configuration](configuration.md#the-config-file)). It then checks a container runtime
-(container), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host has it and
-the relay's keys (qemu; the copy linked into warden checks its relay VM's boot
-assets in place of the last two), Apple
-Silicon macOS and a `warden-driver-vz` built with cgo and signed with the
-virtualization entitlement, and the relay's keys (vz; the frozen copy reads
-none; where there is no `warden-driver-vz`, as in
-a release, the driver is not found), or the hypervisor and
-management stack and the privilege tier this process holds (hyperv; the driver
-from its own repository also checks the relay's keys). For
+(finch, podman and docker), `qemu-system-*` + `qemu-img`, `/dev/kvm` where the host
+has it and the relay's keys (qemu), Apple Silicon macOS, the driver's signature with
+the virtualization entitlement and the relay's keys (vz), or the hypervisor and
+management stack, the network service and the relay's keys (hyperv). For
 firecracker it checks `/dev/kvm`, the `firecracker` binary (v1.17.0 or later),
-the boot assets (the relay VM's too for the copy linked into warden; the driver
-from its own repository checks the relay's keys instead), the disk-image tools (`qemu-img`, `genisoimage`; a warning
+the boot assets, the relay's keys, the disk-image tools (`qemu-img`, `genisoimage`; a warning
 only), the network slots owned by this user and their sysctls, firewalld, an
 off-host upstream resolver, reflink support on the cache filesystem (a warning)
 and VMMs left on a slot with no warden (a warning). Run as root (`sudo warden
@@ -457,42 +478,27 @@ Every VM driver's doctor also prints its build link and where it came from
 (`build link 100.127.255.252/30 (default)`, the config file's name such as
 `warden.toml`, or `--build-link`), whether a host interface overlaps it (an address inside the
 link is BLOCKED, since every build would refuse it; a host network that only
-contains it is a warning), and the state of each launcher asset's
-link-channel stamp: `current`, or `missing`/`stale` with the one-time rebuild
-(the qemu and Firecracker direct-boot initramfs, the vz prepared image, and the
-relay boot VHDX of the hyperv copy linked into warden). A missing or stale stamp
-on that VHDX or the vz prepared image is BLOCKED and fails doctor, since every build
-of that driver uses the asset; on the direct-boot initramfs, which only direct
-boot uses, it is reported only. The hyperv driver from its own repository has no
-such asset and prints no stamp. `--build-link` checks a value before you configure it;
+contains it is a warning). The vz doctor adds the state of the prepared image's
+link-channel stamp: `current`, or `missing`/`stale` with the one-time refresh, which
+is BLOCKED and fails doctor. `--build-link` checks a value before you configure it;
 the container drivers refuse it.
 
 With `[vm] upstream_allow` set, every VM driver's doctor also prints the
 private addresses builds may reach through the relay, and stops with the error
-a build would get when an entry cannot be used. It does not check that the
-driver's relay takes the setting: only the VM drivers from their own
-repositories have a relay that does, and a build that sets it with a bundled
-copy stops
+a build would get when an entry cannot be used
 ([Configuration](configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow)).
 
 With `[relay] trailing_download_timeout_seconds` set, every driver's doctor
 also prints how long the relay waits, when a build completes, for downloads
 still running. It does not check that the driver's relay takes the setting:
-only the drivers from their own repositories run one that does by default,
-and with a relay that does not, a build that sets it stops
+with a relay of yours that does not, a build that sets it stops
 ([Configuration](configuration.md#downloads-still-running-when-a-build-completes-relay-trailing_download_timeout_seconds)).
 
 Every VM driver's doctor also prints the relay's upstream resolvers and their
 source (`[vm] dns`, or the host source it read them from), or the refusal a
-build would get, which is BLOCKED and fails doctor. The hyperv doctor adds a
-`Build network` block: the NAT's name, prefix and host IP as read back from
-the host (or the NAT a build would make), a NAT prefix that overlaps the build
-link (BLOCKED, naming that NAT, or the default prefix when the host has none
-yet), any other address on the NAT's vNIC (a warning naming the
-`Remove-NetIPAddress` that removes it; two in the NAT prefix leave the host IP
-ambiguous, which is BLOCKED), and for the durable strategy each slot switch, `free` or `in
-use by` the VMs attached to it, or a missing-slots line naming `warden setup
---driver hyperv`.
+build would get, which is BLOCKED and fails doctor. What the Hyper-V doctor shows of
+the network is in [its
+guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md).
 
 Exits non-zero when a required capability is unmet, so it works as a CI or agent gate.
 Replaces the old `warden hyperv doctor`.
@@ -503,20 +509,15 @@ Replaces the old `warden hyperv doctor`.
 warden setup [--driver <name>] [flags]
 ```
 
-Idempotent host preparation. Hyper-V and Firecracker need it. With no
+Idempotent host preparation. Firecracker needs it; Hyper-V only for a network of your own. With no
 `--driver` it prepares for the driver a build would use, and says which on
-stderr.
+stderr. A driver that is not installed is downloaded first, but not under `sudo`: run
+`warden driver install firecracker` before `sudo warden setup --driver firecracker`.
 
-- `--driver hyperv` creates the durable network builds reuse: `--slots`
-  Private build switches (default 4) named `<network>-0` to `<network>-<N-1>`
-  (`--network`, default `warden-dev`), one per concurrent build, plus an
-  Internal NAT switch, host IP and NAT rule for relay egress. Slot switches
-  above `--slots` with nothing attached are removed, and the single
-  `<network>` Private switch of earlier setups is retired when nothing is
-  attached to it; either refuses, naming the VMs, while one is in use. Re-run
-  it after upgrading from a warden whose setup made that single switch:
-  durable builds refuse to start until the slots exist. Run once from an
-  elevated terminal; afterwards builds run without elevation.
+- `--driver hyperv` makes or adopts, from an elevated terminal, the durable network
+  that `--network` names. A host that configures nothing needs none: each build gets
+  a network from the driver's service ([the
+  guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md)).
 - `--driver firecracker` (as root, with `sudo`) creates `--slots` network slots
   owned by the user who ran sudo: per slot a bridge and three TAPs with their
   sysctls, plus the `warden_fc` bridge table and the `WARDEN-FC` iptables and
@@ -531,26 +532,13 @@ stderr.
 Other drivers print that no host setup is needed. Replaces the old
 `warden hyperv setup`.
 
-**Flags:**
-- `--network <name>` — Durable network name, the prefix of its build switches `<name>-0` to `<name>-<N-1>` and of its NAT `<name>-nat` (default: `[driver.hyperv] network`, then `warden-dev`)
-- `--nat-prefix <cidr>` — NAT CIDR for relay egress (default 192.168.240.0/20).
-  Every build reads the NAT back from the host and gives its relay its own
-  address in this prefix, so a non-default value takes effect on every build.
-  Refused, before anything changes, when it overlaps the build link (`[vm]
-  build_link`, or the default `100.127.255.252/30`); setup has no
-  `--build-link` of its own, and a build refuses an overlapping NAT too.
-  Durable builds use only the NAT `<network>-nat`, so setup refuses, naming it
-  and how to remove it, when another NAT already owns this prefix, and when
-  `<network>-nat` exists on another prefix
-- `--host-ip <ip>` — Host gateway IP on the NAT switch (default 192.168.240.1),
-  the relay's upstream gateway on every build. When setup makes the NAT, the
-  host IP is the only IPv4 address left on its vNIC, `vEthernet
-  (<network>-nat)`: an address an earlier setup left there (on the old
-  prefix, after that NAT was removed) is removed, and no other interface is
-  touched
-- `--slots <n>` — hyperv: build switches to create, 1 to 64 (default 4), the
-  number of durable builds that can run at once; firecracker: network slots
-  to create, 1 to 256 (default 16). Refused for other drivers
+**Flags**, each its driver's own (`warden setup --driver <name> --help`):
+- `--network <name>` — hyperv: the durable network's name (default: `[driver.hyperv] network`)
+- `--nat-prefix <cidr>` — hyperv: the durable NAT's prefix (default 192.168.240.0/20).
+  Refused when it overlaps the build link (`[vm] build_link`, or the default
+  `100.127.255.252/30`)
+- `--host-ip <ip>` — hyperv: the host's address in that prefix (default 192.168.240.1)
+- `--slots <n>` — firecracker: network slots to create, 1 to 256 (default 16)
 
 ## warden hyperv service
 
@@ -558,33 +546,11 @@ Other drivers print that no host setup is needed. Replaces the old
 warden hyperv service install|uninstall|run
 ```
 
-Manage the privileged Hyper-V helper service (a LocalSystem Windows service
-that performs only host network standup on behalf of non-elevated builds, over
-a named pipe ACL'd to Administrators and Hyper-V Administrators). With it
-installed, `warden build --driver hyperv` runs entirely without elevation and
-stands up a fresh isolated network per build. VM lifecycle always runs
-in-process; only network standup is delegated.
-
-A service installed by a warden that speaks another protocol version is
-stale: `warden doctor --driver hyperv` reports it, and a non-elevated build
-is refused, naming the reinstall (`uninstall`, then `install`, elevated). A
-stale service is never treated as absent, so the build does not fall back
-to the durable network.
-
-A service that is installed but not running (stopped, say) is reported as
-such, not as not installed, with the fix: from an elevated shell, `Start-Service
-WardenHyperV` (or `sc start WardenHyperV`); one that runs but whose pipe does
-not answer, `Restart-Service WardenHyperV`. Doctor's blocked remedies then name
-starting it rather than installing it. When the service manager will not give
-this process the service's state, a failed read is never reported as not
-installed: doctor says the state could not be read and why (`installed, but
-its state could not be read` when access is denied, since the service manager
-found the name), and names checking it from an elevated shell with
-`Get-Service WardenHyperV`, starting it if it is stopped.
-
-- `install` — Install and start the service (run once, elevated)
-- `uninstall` — Stop and remove the service (elevated)
-- `run` — Run the helper (invoked by the SCM; or in a console to smoke-test)
+Manages the network service of the old Hyper-V driver that `warden` once carried,
+`WardenHyperV`. No driver uses it now. If you installed it, `warden hyperv service
+uninstall`, from an elevated shell, removes it. The Hyper-V driver has a service of
+its own, `BuildWardenHyperVService`, and a program that installs it ([its
+page](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/service.md)).
 
 ## warden clean
 
@@ -595,11 +561,12 @@ warden clean [--driver <name>] [--cache]
 Remove orphaned containers, networks and per-build images left by interrupted
 or crashed builds. Only removes resources not associated with a currently
 running warden process, and nothing a later build would reuse: prepared and
-downloaded VM images, the Hyper-V relay boot disk (of the driver copy linked
-into warden) and the support images stay.
+downloaded VM images and the support images stay.
 
 It cleans up after one driver: the one you name, else the one a build would
-use, which it names on stderr. Container builds are cleaned up one runtime at a
+use, which it names on stderr. It downloads none. With no driver installed that fits,
+and none named, it says that there are no builds to clean up after, does `--cache`,
+and exits 0; a driver you name that is not installed is an error. Container builds are cleaned up one runtime at a
 time: `warden clean --driver podman` removes what they left in Podman.
 
 Under every driver it first cleans up after the selected driver's builds
@@ -612,19 +579,15 @@ build's temporary directory) and then its lock and record, printing
 
 Under `finch`, `podman` or `docker` it then removes the containers and networks
 that builds left in that runtime, and their work directories, whichever container
-driver made them, the old copy included. It removes no image: a development build
-of the old copy makes a relay image of its own, `warden-relay:<id>`, which only
-`warden clean --driver container` removes. A setting of the old container driver fails the command
-before anything is listed or removed
-([Configuration](configuration.md#settings-of-the-old-container-driver)).
+driver made them, one from before there were three included. It removes no image. A
+setting of the old container driver fails the command before anything is listed or
+removed ([Configuration](configuration.md#settings-of-the-old-container-driver)).
 
 Every running build of yours is left alone, a `warden shell` session included and
 whatever its driver, by its lock. So is another user's, whose lock is not in your
 lock directory, while its `warden-driver-finch`, `-podman`, `-docker` or
 `-container` runs: clean lists every user's processes and keeps a build
-whose driver still waits on its `warden-build-<id>` container. The old copy looks
-for its own name only, so **`warden clean --driver container` can remove another
-user's running build of `finch`, `podman` or `docker`** on a runtime you share. A build whose
+whose driver still waits on its `warden-build-<id>` container. A build whose
 `warden` and driver were both killed is removed, although its containers may
 still be running. On Windows, which has no `ps`, only the lock keeps a
 running build, so another user's running build there is removed.
@@ -633,7 +596,7 @@ With `--driver vz` it removes what a vz build left when it was killed: for
 each build whose warden is gone, the driver's `run` process if it survives,
 with both its VMs, and its `warden-vz-<id>-*` work directory with
 the build's disk clones (in `[build] tmpdir` when set, else the OS temp
-dir). The frozen copy of the driver also removes the build's relay process.
+dir).
 Each is counted in `Removed <n> resource(s).`. One that cannot be
 removed is reported, the build's record is kept for the next `warden clean`,
 and the command exits 1. What a `--keep-vms` build kept stays until you
@@ -664,20 +627,21 @@ Run it as a Hyper-V Administrator.
 warden driver install <name>[@<version>]...
 ```
 
-Installs each named driver, in turn, from the driver registries that
-`WARDEN_REGISTRIES` names ([Configuration](configuration.md#driver-registries)).
-There is no default registry: with none configured it is an error. The first
+Installs each named driver, in turn, from BuildWarden's driver registry, or from
+those that `WARDEN_REGISTRIES` names in its place
+([Configuration](configuration.md#driver-registries)). A build installs a driver it
+needs by itself; this is for doing it ahead of time, or for another version.
+`[drivers] install = "never"` does not limit it. The first
 registry that has the name is the one the driver comes from. Without a version it
 installs the newest one there is for this machine; with one, exactly that one.
 
 ```
 $ warden driver install qemu
 [warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
-[warden] registry: https://registry.example.com/drivers
-[warden] downloading qemu 1.0.0 for linux/amd64 from https://example.com/qemu/1.0.0/warden-driver-qemu-linux-amd64
+[warden] registry: https://buildwarden.github.io/buildwarden-registry
+[warden] downloading qemu 1.0.0 for linux/amd64 from https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0/warden-driver-qemu-linux-amd64
 [warden] installed qemu 1.0.0: /home/ana/.local/share/warden/drivers/warden-driver-qemu
-[warden] builds now use it in place of the old copy of qemu compiled into warden
-[warden] qemu-system-x86_64 is not on PATH, and qemu needs it: see https://example.com/qemu/installation
+[warden] qemu-system-x86_64 is not on PATH, and qemu needs it: see https://github.com/buildwarden/buildwarden-driver-qemu/blob/v1.0.0/docs/installation.md
 ```
 
 - A driver that is installed already is left as it is, whatever the registry
@@ -730,8 +694,9 @@ warden driver uninstall <name>[@<version>]
 ```
 
 Removes an installed driver; with a version, only if that is the one installed.
-It then says what builds use for the name: the old copy that warden ships, a file
-on `PATH`, or none. It removes neither of the first two. It does not check whether
+It then says what is left of the name: a file on `PATH` or beside warden, which it
+does not remove, or none. The next build that needs the driver downloads it again,
+unless `[drivers] install` is `"never"`. It does not check whether
 another user's build needs the driver ([above](#warden-driver-install)).
 
 ## warden driver refresh
@@ -757,7 +722,7 @@ warden last read the registry:
 
 ```
 NAME  INSTALLED    NEWEST  REGISTRY
-qemu  1.0.0-dev.1  1.0.0   https://registry.example.com/drivers
+qemu  1.0.0-dev.1  1.0.0   https://buildwarden.github.io/buildwarden-registry
 as read on 2026-12-27 09:14: warden driver refresh reads the registries again
 ```
 
@@ -787,10 +752,10 @@ warden driver list [--json]
 ```
 
 Lists one entry per driver name: BuildWarden's own, found or not, and every other
-`warden-driver-<name>` on `PATH`, installed or beside warden. The last is
-`container`, the old container driver. Each entry
+`warden-driver-<name>` on `PATH`, installed or beside warden. It reads no registry.
+Each entry
 gives the driver's version, the file that would run and where it was found (`PATH`,
-`installed`, `beside warden`, `linked`, or `path (--driver)` / `path
+`installed`, `beside warden`, or `path (--driver)` / `path
 (WARDEN_DRIVER)` when the selection names a file), and beneath it every other copy
 in lookup order: the ones it `shadows` and the ones it `skips` because they cannot
 be run, with the reason. `*` marks the driver that `--driver`, `WARDEN_DRIVER` or
@@ -807,18 +772,15 @@ finch           -        -                                                      
 podman       *  0.2.0    /home/ana/bin/warden-driver-podman                        PATH
 docker          -        -                                                         not found
 qemu            1.0.0    /home/ana/.local/share/warden/drivers/warden-driver-qemu  installed
-                           shadows the old copy compiled into warden
 vz              -        -                                                         not found
-hyperv          0.9.0    (the old copy compiled into warden)                       linked
-firecracker     0.9.0    (the old copy compiled into warden)                       linked
-container       0.9.0    /home/ana/.local/bin/warden-driver-container              beside warden
-                           the old container driver, used only when named: finch, podman and docker replace it
+hyperv          -        -                                                         not found
+firecracker     -        -                                                         not found
 warden driver install puts drivers in /home/ana/.local/share/warden/drivers
 ```
 
 With `--json` it prints one object:
 `{"drivers":[{"name","version","error","path","found","source","selected","shadowed":[{"path","found"}],"skipped":[{"path","reason"}]}]}`,
-where `found` is `path`, `PATH`, `installed`, `beside-warden` or `linked`,
+where `found` is `path`, `PATH`, `installed` or `beside-warden`,
 `source` names the flag or variable behind a `path`, and `version` is empty when
 the driver did not say one, with the reason in `error`.
 
@@ -828,29 +790,32 @@ the driver did not say one, with the reason in `error`.
 warden driver which [--guest <spec>] [--json]
 ```
 
-Says which driver a build would use here, and why. It asks the drivers what
-they run and need (`describe`) and starts nothing else.
+Says which driver a build would use here, and why. It asks the installed drivers what
+they run and need (`describe`) and starts nothing else. When none fits it reads the
+registry, as a build would, and downloads nothing.
 
 ```
 driver: qemu for vm:linux/amd64 (driver: first that fits; guest: this machine's own)
-  vz           not installed
-  hyperv       the copy linked into warden runs on windows/amd64, not linux/amd64
+  vz           runs on darwin/arm64, not linux/amd64
+  hyperv       runs on windows/amd64, not linux/amd64
   firecracker  firecracker is not on PATH
-  qemu         fits (/home/ana/bin/warden-driver-qemu)
+  qemu         fits (would download 1.0.0-dev.1 from https://buildwarden.github.io/buildwarden-registry)
   finch        not considered
   podman       not considered
   docker       not considered
 ```
 
-A driver after the one that fits is `not considered`: it is neither looked up
-nor run. `container`, the old container driver, is there only when it is named or
-in a list of yours. With a driver named, that driver is the only line. It exits 0 when a
-build would have a driver; otherwise it prints what it found and the build's
-error, and exits 1.
+With an installed driver that fits, its line is `fits (<its file>)`, and the names
+that are not installed say so. A driver after the one that fits is `not considered`:
+it is neither looked up nor run. With a driver named, that driver is the only line. It
+exits 0 when a build would have a driver, one it would download included; otherwise it
+prints what it found and the build's error, and exits 1.
 
 With `--json` it prints one object:
-`{"guest","guest_source","driver","driver_source","candidates":[{"name","path","found","state","reason"}]}`,
-where `state` is `selected`, `passed-over` or `not-considered`, `driver` is
+`{"guest","guest_source","driver","driver_source","candidates":[{"name","path","found","state","reason","version","registry"}]}`,
+where `found` is `registry`, with an empty `path`, for a driver that a build would
+download, whose `version` and `registry` are then set and are empty for every other;
+`state` is `selected`, `passed-over` or `not-considered`, `driver` is
 null when none fits, and `guest_source` and `driver_source` are the words of
 the selection line.
 
@@ -870,7 +835,7 @@ selected.
 | Flag | Description |
 |------|-------------|
 | `--config <path>` | The config file to read, which is then the only one read (default: the file `WARDEN_CONFIG` names, then `./warden.toml` if it exists; see [Configuration](configuration.md#the-config-file)). It has no short form. Given with an empty value it is an error |
-| `--driver <name>` | The driver to run: `vz`, `hyperv`, `firecracker`, `qemu`, `finch`, `podman` or `docker`, or the name or path of another driver binary ([Drivers](drivers.md#where-a-driver-comes-from)). Default: `WARDEN_DRIVER`, then `[runtime] driver`, then the first that fits ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)) |
+| `--driver <name>` | The driver to run: `vz`, `hyperv`, `firecracker`, `qemu`, `finch`, `podman` or `docker`, or the name or path of another driver binary; a name also with a version, as `qemu@1.0.0` ([Drivers](drivers.md#where-a-driver-comes-from)). Default: `WARDEN_DRIVER`, then `[runtime] driver`, then the first that fits ([how warden picks a driver](drivers.md#how-warden-picks-a-driver)) |
 | `--color <mode>` | Color output (auto, always, never) |
 | `-v, --verbose` | Verbose output; with upstream CA paths, also the list of the files that give a certificate and of the entries not read; and how many of the host's CA certificates are sent |
 | `--version` | Print version |

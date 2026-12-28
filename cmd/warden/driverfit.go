@@ -19,8 +19,7 @@ import (
 
 // builtinPrefer is the preference list when none is configured. It is one
 // list for every host: what a driver states does the work a list per host
-// would. The old copy, container, is not in it: it runs only when it is named,
-// by a list someone wrote or as the driver.
+// would.
 var builtinPrefer = append([]string{"vz", "hyperv", "firecracker", "qemu"},
 	runtimeDrivers...)
 
@@ -176,8 +175,14 @@ type driverCandidate struct {
 	State string `json:"state"`
 	// Reason is why it was passed over, or what stopped the selection at it.
 	Reason string `json:"reason"`
-	// install is its misfit's, for the error when nothing fits.
-	install string
+	// Version and Registry are of a driver that is only listed and would be
+	// downloaded, and empty for every other.
+	Version  string `json:"version"`
+	Registry string `json:"registry"`
+	// install is its misfit's, for the error when nothing fits. byNumber is the
+	// command that installs a pre-release of it that would fit, and skipped the
+	// files the lookup passed over, as its reason ends with them.
+	install, byNumber, skipped string
 }
 
 // metDriver is what the lookup and describe of a name gave: the driver and
@@ -186,6 +191,8 @@ type metDriver struct {
 	sd     *selectedDriver
 	stated driverStatement
 	absent string
+	// skipped and byNumber are a candidate's.
+	skipped, byNumber string
 }
 
 // pickDriver goes through names in order and returns the first driver that
@@ -207,7 +214,7 @@ func pickDriver(names []string, guest guestSpec, h hostFacts,
 			return nil, cands, err
 		}
 		if met.absent != "" {
-			c.State, c.Reason = candidatePassedOver, met.absent
+			c.State, c.Reason, c.skipped = candidatePassedOver, met.absent, met.skipped
 			continue
 		}
 		c.Path, c.Found = met.sd.found.Path, met.sd.found.Found
@@ -233,7 +240,8 @@ func pickDriver(names []string, guest guestSpec, h hostFacts,
 func meetDriver(name string, env lookupEnv) (*metDriver, error) {
 	fd, err := findByName(name, env)
 	if err != nil && fd != nil {
-		return &metDriver{absent: notInstalled(fd.Skipped)}, nil
+		skipped := passedOver(fd.Skipped)
+		return &metDriver{absent: "not installed" + skipped, skipped: skipped}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -247,15 +255,4 @@ func meetDriver(name string, env lookupEnv) (*metDriver, error) {
 		return nil, err
 	}
 	return &metDriver{sd: sd, stated: sd.statement()}, nil
-}
-
-// notInstalled is the reason for a name the lookup did not find, with the
-// files it passed over.
-func notInstalled(skipped []skippedCopy) string {
-	reason := "not installed"
-	for _, s := range skipped {
-		reason += fmt.Sprintf("; passed over %s (%s)",
-			driver.EscapeOutside(s.Path), s.Reason)
-	}
-	return reason
 }

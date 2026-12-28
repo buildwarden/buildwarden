@@ -7,52 +7,8 @@ on:
 permissions:
   contents: write
   id-token: write
-  packages: write
 
 jobs:
-  # The container driver's namespace holder and iptables sidecar. Their digests
-  # are compiled into warden-driver-container, which runs exactly these images
-  # (never a tag).
-  support-images:
-    runs-on: ubuntu-latest
-    outputs:
-      holder: ${{ steps.holder.outputs.digest }}
-      netns: ${{ steps.netns.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-      - name: Build warden-pause
-        run: |
-          for arch in amd64 arm64; do
-            GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -ldflags="-s -w" \
-              -o images/warden-pause-$arch ./cmd/warden-pause
-          done
-          cp driver/container/images/*.Containerfile images/
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v3
-      - id: holder
-        uses: docker/build-push-action@v6
-        with:
-          context: images
-          file: images/holder.Containerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ghcr.io/buildwarden/holder:${{ github.ref_name }}
-      - id: netns
-        uses: docker/build-push-action@v6
-        with:
-          context: images
-          file: images/netns.Containerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ghcr.io/buildwarden/netns:${{ github.ref_name }}
-
   # The release gate's deterministic half: tier 1 over everything
   # since the previous release.
   tier1:
@@ -73,7 +29,7 @@ jobs:
           ./dist/tier1 -base "$prev"
 
   release:
-    needs: [support-images, tier1]
+    needs: [tier1]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,5 +45,3 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOLDER_IMAGE: ghcr.io/buildwarden/holder@${{ needs.support-images.outputs.holder }}
-          NETNS_IMAGE: ghcr.io/buildwarden/netns@${{ needs.support-images.outputs.netns }}

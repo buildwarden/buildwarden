@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -129,7 +128,7 @@ release, or refreshes it in place when already prepared, and makes it active.`,
 
 var imageListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List prepared build-guest base images for every driver",
+	Short: "List prepared build-guest base images for every installed driver",
 	Args:  cobra.NoArgs,
 	RunE:  runImageList,
 }
@@ -171,7 +170,7 @@ func runImagePrepare(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := selectDriver(cfg)
+	c, err := selectDriver(cfg, reachInstall)
 	if err != nil {
 		return err
 	}
@@ -368,9 +367,6 @@ func runImageList(_ *cobra.Command, _ []string) error {
 		}
 		found = found || resultInt(res, "count") > 0
 	}
-	if listLinkedImages(bins) {
-		found = true
-	}
 	if !found {
 		fmt.Println("No prepared images. Run 'warden image prepare --driver <driver>'.")
 	}
@@ -438,8 +434,6 @@ func bundledBinaries() (map[string]*execDriver, error) {
 			continue // not found
 		case err != nil:
 			return nil, err
-		case fd.Linked:
-			continue
 		}
 		bin, err := describeDriver(fd, time.After)
 		if err != nil {
@@ -458,43 +452,4 @@ func unparsedConfigFile() string {
 		return ""
 	}
 	return path
-}
-
-// listLinkedImages prints the images of the linked drivers that no driver
-// binary answers for, and reports whether there were any.
-func listLinkedImages(bins map[string]*execDriver) bool {
-	found := false
-	qemuImages, _ := filepath.Glob(filepath.Join(driver.CacheDir(), "images", "*.qcow2"))
-	if bins["qemu"] != nil {
-		qemuImages = nil
-	}
-	for _, p := range qemuImages {
-		osName := "linux"
-		if strings.HasPrefix(filepath.Base(p), "windows-") {
-			osName = "windows"
-		}
-		fmt.Printf("qemu    %-8s %s\n", osName, p)
-		found = true
-	}
-	for _, p := range firecracker.ListImages() {
-		if bins["firecracker"] != nil {
-			break
-		}
-		fmt.Printf("firecracker linux %s\n", p)
-		found = true
-	}
-	if st := hyperv.Status(); st.Base != "" && bins["hyperv"] == nil {
-		pin := "pinned"
-		if !st.Pinned {
-			pin = "UNPINNED"
-		}
-		fmt.Printf("hyperv  windows  base     %s (%s)\n", st.Base, pin)
-		fmt.Printf("hyperv  windows  prepared %s\n", st.Summary(time.Now()))
-		for _, p := range st.Older {
-			fmt.Printf("hyperv  windows  older    %s (deleted by the next prepare)\n",
-				p.Path)
-		}
-		found = true
-	}
-	return found
 }

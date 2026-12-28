@@ -269,15 +269,15 @@ func (b *buildImage) prepareCommand(source string) string {
 }
 
 // driverCalled is how an error names a driver that takes files only, and
-// whether it is an old copy: one built from this repository, compiled into
-// warden or beside it, whose driver now has a repository of its own.
+// whether it is an old copy: one built from this repository, whose driver now has
+// a repository of its own. Its describe files bugs here, wherever the file is.
 func driverCalled(sd *selectedDriver) (string, bool) {
 	switch {
 	case sd.linked != nil:
 		return "the " + sd.name() + " driver compiled into warden, an old copy,", true
-	case sd.found.Found == foundBeside && hasOldCopy(sd.name()) &&
-		sd.bin.desc.BugURL == bugURL:
-		return "the " + sd.name() + " driver beside warden, an old copy,", true
+	case contains(bundledDrivers, sd.name()) && sd.bin.desc.BugURL == bugURL:
+		return fmt.Sprintf("the %s driver (%s), an old copy,", sd.name(),
+			driver.EscapeOutside(sd.found.Path)), true
 	}
 	return fmt.Sprintf("the %s driver (%s)", sd.name(),
 		driver.EscapeOutside(sd.found.Path)), false

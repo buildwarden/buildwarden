@@ -175,6 +175,7 @@ func withoutProbe(t *testing.T, d string) {
 func parseBuildLine(t *testing.T, args ...string) []string {
 	t.Helper()
 	resetCommandFlags(t)
+	args = scanOldCopy(args)
 	c, rest, err := rootCmd.Find(args)
 	if err != nil {
 		t.Fatal(err)

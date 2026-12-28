@@ -105,9 +105,9 @@ func TestE2EVZBinary(t *testing.T) {
 	wantIn(t, "doctor's refusal", stderr, "To fix:")
 }
 
-// image verify with no --driver reports qemu, vz, hyperv, firecracker in
-// that one order, a driver binary's lines between the linked drivers'.
-func TestE2EImageVerifyOrder(t *testing.T) {
+// image verify with no --driver asks the drivers that are installed, here vz's
+// alone: what the old copies linked into warden recorded is not read.
+func TestE2EImageVerifyInstalled(t *testing.T) {
 	e := newE2E(t)
 	home, cache := filepath.Join(e.root, "home"), filepath.Join(e.root, "cache")
 	t.Setenv("HOME", home)
@@ -137,11 +137,9 @@ func TestE2EImageVerifyOrder(t *testing.T) {
 	// (vz.DefaultCacheDir).
 	vzCache := &driver.LayerCache{Path: filepath.Join(home, ".cache", "warden", "images",
 		driver.LayerCacheFile)}
-	want := []string{
-		"qemu " + record(qemu.LayerCache(), "qemu.img"),
-		"vz " + record(vzCache, "vz.img"),
-		"firecracker " + record(firecracker.LayerCache(), "firecracker.img"),
-	}
+	record(qemu.LayerCache(), "qemu.img")
+	record(firecracker.LayerCache(), "firecracker.img")
+	want := []string{"vz " + record(vzCache, "vz.img")}
 	stdout, stderr, code := e.run("", nil, "image", "verify")
 	wantExit(t, code, 0, stderr)
 	var got []string
@@ -161,10 +159,7 @@ func TestHostRequestCarriesVMDNS(t *testing.T) {
 	inConfigFiles(t, "")
 	cfg := &Config{Runtime: RuntimeConfig{Driver: "vz"}}
 	cfg.VM.DNSAddrs = []netip.Addr{netip.MustParseAddr("10.20.0.53")}
-	sd, err := findNamed(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sd := linkedSel(cfg)
 	req, err := hostRequest(cfg, sd, "doctor")
 	if err != nil {
 		t.Fatal(err)
