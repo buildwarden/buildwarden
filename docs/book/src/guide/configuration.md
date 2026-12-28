@@ -89,8 +89,9 @@ control:
   receives it;
 - pass `--no-auto-prepare` to have no build download an image: a repository's file
   can name any image of the driver's list, or turn `auto_update` on. That costs
-  the download and its disk space, from the addresses the driver holds and no
-  other;
+  the download and its disk space, from the addresses the driver holds and those
+  that their servers redirect to, as a distribution may to a mirror of its own.
+  Every one is `https`: a redirect to anything else stops the build;
 - under `sudo`, pass `--config`: `sudo` resets the environment by default, so
   a `WARDEN_CONFIG` you set is dropped and the repository's `./warden.toml`
   is read. `sudo --preserve-env=WARDEN_CONFIG`, or a sudoers `env_keep`,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -107,12 +108,29 @@ func PrepareNamed(name string, update bool, log io.Writer) (string, error) {
 		fmt.Fprintf(log, "[warden] a newer %s is there\n", name)
 	}
 	if err := downloadNamed(url, path, log); err != nil {
-		return "", driver.Fixable("check this machine's network and run the build again, "+
-			"or name a file with --image", "could not download %s from %s: %v", name,
-			url, err)
+		fix := "check this machine's network and run the build again, or name a file " +
+			"with --image"
+		if onDisk(err) {
+			fix = "check the space and the permissions of " + ImageDir() +
+				" and run the build again, or name a file with --image"
+		}
+		return "", driver.Fixable(fix, "could not download %s from %s: %v", name, url, err)
 	}
 	return path, nil
 }
+
+// onDisk reports whether err is a file of this machine's that could not be
+// written, as on a full disk, and not what curl says of the network.
+func onDisk(err error) bool {
+	var file *fs.PathError
+	var rename *os.LinkError
+	return errors.As(err, &file) || errors.As(err, &rename)
+}
+
+// httpsOnly keeps the redirects that curl follows on https, where it would also
+// take http: a build reaches no other kind of address, as TLS is what is trusted
+// of an image. The first address is this package's own.
+var httpsOnly = []string{"--proto-redir", "=https"}
 
 // lockImage takes the lock of the image name, cached at path, waiting while
 // another process has it.
@@ -155,19 +173,39 @@ func downloadNamed(url, path string, log io.Writer) error {
 }
 
 // curlTo downloads url into the file partial, and the responses' headers into
-// the file headers.
+// the file headers. A file that cannot be written is the error, and not the
+// broken pipe that curl then reports.
 func curlTo(partial, headers, url string, log io.Writer) error {
 	f, err := os.Create(partial)
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("curl", "-fSL", "--progress-bar", "-D", headers, url)
-	cmd.Stdout = struct{ io.Writer }{f} // not f itself, which curl would be given
+	cmd := exec.Command("curl", append(httpsOnly, "-fSL", "--progress-bar", "-D", headers,
+		url)...)
+	out := &fileOutput{f: f} // not f itself, which curl would be given
+	cmd.Stdout = out
 	err = runCurl(cmd, log)
+	if out.failed != nil {
+		err = out.failed
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	return err
+}
+
+// fileOutput writes to f, and keeps the error that ended that.
+type fileOutput struct {
+	f      *os.File
+	failed error
+}
+
+func (o *fileOutput) Write(p []byte) (int, error) {
+	n, err := o.f.Write(p)
+	if err != nil {
+		o.failed = err
+	}
+	return n, err
 }
 
 // runCurl runs cmd, a curl, with its standard error on log, and returns why it
@@ -195,8 +233,8 @@ func runCurl(cmd *exec.Cmd, log io.Writer) error {
 // copies that other code downloaded carry the time of their download, which is
 // no earlier than that of what they hold.
 func newerThan(url string, have time.Time) (bool, error) {
-	cmd := exec.Command("curl", "-fsSLI", "--connect-timeout", "30", "--max-time", "120",
-		url)
+	cmd := exec.Command("curl", append(httpsOnly, "-fsSLI", "--connect-timeout", "30",
+		"--max-time", "120", url)...)
 	var headers bytes.Buffer
 	cmd.Stdout = &headers
 	if err := runCurl(cmd, io.Discard); err != nil {

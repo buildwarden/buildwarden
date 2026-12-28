@@ -2,7 +2,10 @@ package linuxguest
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	stdlog "log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,13 +29,19 @@ type mediaServer struct {
 	content  string
 	modified time.Time // none is not sent
 	hold     chan struct{}
-	cut      bool // end the response halfway
+	cut      bool   // end the response halfway
+	redirect string // the address every request is sent on to
 }
 
 func (m *mediaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	content, modified, hold, cut := m.content, m.modified, m.hold, m.cut
+	redirect := m.redirect
 	m.mu.Unlock()
+	if redirect != "" {
+		http.Redirect(w, r, redirect, http.StatusFound)
+		return
+	}
 	if !modified.IsZero() {
 		w.Header().Set("Last-Modified", modified.UTC().Format(http.TimeFormat))
 	}
@@ -315,6 +324,101 @@ func TestInterruptedDownload(t *testing.T) {
 	m.change(func() { m.cut = false })
 	mustPrepare(t, "alpine:3.21", false)
 	wantContent(t, path, "media 1")
+}
+
+// An image's server may send the download and the look on to another address, as
+// a distribution does to its mirrors: one of https is followed, and no other is
+// asked for anything, since TLS is all that vouches for an image.
+func TestRedirectsStayOnHTTPS(t *testing.T) {
+	m := newMedia(t)
+	path, _ := mustPrepare(t, "alpine:3.21", false)
+	var asked atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.Header().Set("Last-Modified", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat))
+		_, _ = io.WriteString(w, "a mirror's media")
+	}))
+	defer plain.Close()
+	// curl does not trust this server's certificate: that curl went there to see
+	// it is what shows the redirect followed.
+	reached := make(chan struct{}, 100)
+	secure := httptest.NewUnstartedServer(http.NotFoundHandler())
+	secure.Config.ErrorLog = stdlog.New(io.Discard, "", 0)
+	secure.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			reached <- struct{}{}
+		}
+	}
+	secure.StartTLS()
+	defer secure.Close()
+	for _, c := range []struct {
+		name, image string // the look is alpine's, prepared above; debian's is downloaded
+		says        string
+	}{
+		{"the download", "debian:bookworm", "could not download debian:bookworm from "},
+		{"the look", "alpine:3.21", "could not look for a newer alpine:3.21 at "},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, to := range []*httptest.Server{plain, secure} {
+				m.change(func() { m.redirect = to.URL + "/media" })
+				_, err := PrepareNamed(c.image, true, io.Discard)
+				if err == nil || !strings.HasPrefix(err.Error(), c.says) {
+					t.Errorf("redirected to %s: err = %v", to.URL, err)
+				}
+			}
+			if n := asked.Load(); n != 0 {
+				t.Errorf("the http address was asked %d times", n)
+			}
+			select {
+			case <-reached:
+			case <-time.After(10 * time.Second):
+				t.Error("the https address was not asked")
+			}
+			for len(reached) > 0 {
+				<-reached
+			}
+		})
+	}
+	wantContent(t, path, "media 1")
+	if _, err := os.Stat(imagePath("debian:bookworm")); !os.IsNotExist(err) {
+		t.Errorf("an image was kept (%v)", err)
+	}
+}
+
+// A disk that is full, or an image that cannot be put there, is not reported as
+// the network's failure, which curl's own words of a broken pipe would be.
+func TestDownloadNotWritten(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		stop func(partial string) error
+		says string
+	}{
+		{"a full disk", func(partial string) error {
+			if _, err := os.Stat("/dev/full"); err != nil {
+				t.Skip("this system has no /dev/full")
+			}
+			return os.Symlink("/dev/full", partial)
+		}, "no space left on device"},
+		{"a file that cannot be made", func(partial string) error {
+			return os.Mkdir(partial, 0o755)
+		}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newMedia(t)
+			// Longer than a pipe holds, so that curl fails too.
+			m.set(strings.Repeat("media", 1<<18), time.Time{})
+			path := cachedImagePath("alpine:3.21")
+			if err := c.stop(path + ".partial"); err != nil {
+				t.Fatal(err)
+			}
+			_, err := PrepareNamed("alpine:3.21", false, io.Discard)
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(err.Error(), c.says) ||
+				!strings.HasPrefix(fe.Fix, "check the space and the permissions of "+ImageDir()) {
+				t.Errorf("err = %v, fix %q", err, fe)
+			}
+		})
+	}
 }
 
 // Without curl a missing image cannot be prepared, and a prepared one is used.
