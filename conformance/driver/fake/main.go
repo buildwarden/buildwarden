@@ -19,6 +19,12 @@
 // fixable error, in a probe and in a build, as a host that cannot run that
 // guest does: the suite's tests of more than one guest use both.
 //
+// WARDEN_FAKE_VM, when set, makes its guests virtual machines' in describe, and
+// nothing else: warden then takes the images it lists by name, fake:1 and
+// fake:2, for a build. WARDEN_FAKE_DEFAULT_IMAGE makes the one it names the
+// default. WARDEN_FAKE_PREPARE_GATE names a file that preparing an image waits
+// for, so that a test can look at a machine where one is being prepared.
+//
 // WARDEN_FAKE_FAULT names one fault for the suite's self-test (faults.go).
 // WARDEN_FAKE_TEARDOWN, a Go duration, makes run's teardown take that long
 // after it has stopped the relay, so that a test can signal warden again
@@ -62,6 +68,7 @@ func describe() map[string]any {
 		"capabilities": map[string]any{"shell": true, "keep": "stopped",
 			"exited":   true,
 			"image_os": []string{"linux"}, "default_image_os": "linux",
+			"images":       listedImages(),
 			"relay_shapes": relayShapes()},
 		"flags": []map[string]any{
 			{"name": "greeting", "value": true, "commands": greetingCommands,
@@ -129,6 +136,9 @@ func guests() []string {
 	var out []string
 	for _, system := range systems() {
 		g := "container:" + system
+		if os.Getenv("WARDEN_FAKE_VM") != "" {
+			g = "vm:" + system
+		}
 		if fault != faultPartGuest {
 			g += "/" + runtime.GOARCH
 		}
@@ -253,6 +263,9 @@ type request struct {
 	OS         string   `json:"os"`
 	KeepIDs    []string `json:"keep_ids"`
 	Cache      bool     `json:"cache"`
+	Source     string   `json:"source"`
+	ForBuild   bool     `json:"for_build"`
+	Update     bool     `json:"update"`
 	fields     map[string]json.RawMessage
 }
 
@@ -323,8 +336,16 @@ func answer(command string, argv []string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if command == "image-prepare" {
+		if err := checkForBuild(req); err != nil {
+			return nil, err
+		}
+	}
 	if req.Probe {
 		cfg.echo()
+		if req.ForBuild {
+			return probeImage(req)
+		}
 		return map[string]any{}, nil
 	}
 	return commands[command](req, cfg, argv)

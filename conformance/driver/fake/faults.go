@@ -23,6 +23,12 @@ const (
 	// faultOneVMKey lists relay_memory_mb without relay_cpus.
 	faultOneVMKey       = "one-relay-vm-key"
 	faultUnknownOSShape = "unknown-os-relay-shape"
+	// The three faults of images by name: a listed image of a system that is not
+	// in image_os, a probe that prepares the image, and image_pending taken for
+	// an invalid request.
+	faultImageOS      = "image-of-another-os"
+	faultImageProbe   = "image-probe-prepares"
+	faultImagePending = "refuse-image-pending"
 	// The four faults of the statement: a guest with no architecture, a
 	// program given as a path, the platform of another build, and a URL that
 	// names no host.

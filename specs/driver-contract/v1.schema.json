@@ -376,6 +376,35 @@
             "default_image_os": {
               "type": "string"
             },
+            "images": {
+              "description": "The images image-prepare takes by name (DRV-87). Absent is none.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$"
+                  },
+                  "os": {
+                    "description": "One of image_os.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "default": {
+                    "description": "A build of a guest of os that names no image uses it. At most one of an os.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "os"
+                ]
+              }
+            },
             "reserved_ranges": {
               "type": "array",
               "items": {
@@ -514,9 +543,28 @@
         "probe": {
           "$ref": "#/$defs/probe"
         },
+        "image_pending": {
+          "description": "In a probe alone: the image is still to be prepared, and image is empty (DRV-91).",
+          "const": true
+        },
         "collector": {
           "description": "Reserved; never sent in version 1.",
           "not": {}
+        }
+      },
+      "dependentSchemas": {
+        "image_pending": {
+          "properties": {
+            "probe": {
+              "const": true
+            },
+            "image": {
+              "const": ""
+            }
+          },
+          "required": [
+            "probe"
+          ]
         }
       },
       "required": [
@@ -862,6 +910,14 @@
         "source": {
           "type": "string"
         },
+        "for_build": {
+          "description": "The image a build is about to use: source is a name of capabilities.images, or empty for the default (DRV-88).",
+          "type": "boolean"
+        },
+        "update": {
+          "description": "With for_build: look for newer media and take it (DRV-90).",
+          "type": "boolean"
+        },
         "config_file": {
           "$ref": "#/$defs/config-file"
         },
@@ -875,7 +931,27 @@
       "required": [
         "contract",
         "os"
-      ]
+      ],
+      "if": {
+        "properties": {
+          "update": {
+            "const": true
+          }
+        },
+        "required": [
+          "update"
+        ]
+      },
+      "then": {
+        "properties": {
+          "for_build": {
+            "const": true
+          }
+        },
+        "required": [
+          "for_build"
+        ]
+      }
     },
     "image-list": {
       "type": "object",

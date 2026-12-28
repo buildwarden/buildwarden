@@ -131,6 +131,8 @@ type buildInput struct {
 	// image is what a script runs in, as given, or the Containerfile's FROM. It
 	// is empty for a script whose VM boots its driver's own image.
 	image string
+	// imageSource is what named a script's image, as the input line says it.
+	imageSource string
 	// contextDir is the build context, absolute.
 	contextDir string
 	// line is the input line.
@@ -285,6 +287,9 @@ func (b *inputFor) resolveAt(l *inputLevel) (*buildInput, error) {
 		return nil, err
 	}
 	in := &buildInput{script: path, image: l.Image, contextDir: b.contextDir}
+	if l.Image != "" {
+		in.imageSource = l.source(l.names.image)
+	}
 	if !b.container() {
 		return in, nil
 	}

@@ -73,7 +73,9 @@ func kitDriver(t *testing.T) *Driver {
 			Guests: []string{"container:linux/arm64"},
 			Capabilities: Capabilities{Shell: true, Keep: "none", Exited: true,
 				Containerfile: "translate", ImageOS: []string{"linux"},
-				DefaultImageOS: "linux"},
+				DefaultImageOS: "linux",
+				Images: []Image{{Name: "a:1", OS: "linux"},
+					{Name: "nowhere", OS: "linux", Default: true}}},
 			Settings: []Setting{
 				{Name: "greeting", Type: String, Flag: "greeting",
 					Key:      "driver.kit.greeting",
@@ -114,7 +116,21 @@ func kitDriver(t *testing.T) *Driver {
 		},
 		Setup: func(context.Context, *SetupRequest) error { return errors.New("boom") },
 		Prepare: func(_ context.Context, req *PrepareRequest) (string, error) {
+			switch {
+			case req.Update:
+				return "/images/updated/" + req.Source, nil
+			case req.ForBuild && req.Source == "nowhere":
+				return "", nil
+			case req.ForBuild:
+				return "/images/" + req.Source, nil
+			}
 			return "/images/" + req.OS, nil
+		},
+		PrepareProbe: func(_ context.Context, req *PrepareRequest) (string, error) {
+			if req.Source == "" {
+				return "/images/the default", nil
+			}
+			return "", nil
 		},
 		List: func(context.Context, *ListRequest) (int, error) { return 2, nil },
 		Verify: func(context.Context, *VerifyRequest) (int, int, error) {
@@ -188,6 +204,27 @@ func TestDispatch(t *testing.T) {
 			`{"error":{"code":"internal","msg":"boom"}}`, ""},
 		{"image-prepare", []string{CmdImagePrepare}, `{"contract":1,"os":"linux"}`, 0,
 			`{"path":"/images/linux"}`, ""},
+		// DRV-88 to DRV-90: a build's image, its probe, and its update. A probe
+		// with no for_build still does nothing.
+		{"image-prepare for a build", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","for_build":true}`, 0,
+			`{"path":"/images/a:1"}`, ""},
+		{"its update", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","for_build":true,"update":true}`, 0,
+			`{"path":"/images/updated/a:1"}`, ""},
+		{"its probe, not prepared", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","for_build":true,"probe":true}`, 0,
+			`{"path":""}`, ""},
+		{"its probe, the default prepared", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","for_build":true,"probe":true}`, 0,
+			`{"path":"/images/the default"}`, ""},
+		{"image-prepare for a build with no path", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"nowhere","for_build":true}`, 1,
+			`{"error":{"code":"internal","msg":"preparing the build's image gave no path"}}`,
+			""},
+		{"probe of image-prepare", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","probe":true}`, 0,
+			`{"path":""}`, ""},
 		{"image-list", []string{CmdImageList}, `{"contract":1}`, 0, `{"count":2}`, ""},
 		{"image-verify", []string{CmdImageVerify}, `{"contract":1}`, 0,
 			`{"checked":3,"drift":1}`, ""},
@@ -224,7 +261,7 @@ func TestDispatch(t *testing.T) {
 // cannot take, each with its error object.
 func TestRefusals(t *testing.T) {
 	d := kitDriver(t)
-	d.Setup, d.Prepare = nil, nil
+	d.Setup, d.Prepare, d.PrepareProbe = nil, nil, nil
 	for _, tc := range []struct {
 		name, command, request string
 		code                   int
@@ -379,6 +416,20 @@ func TestDescribeRefuses(t *testing.T) {
 			d.Describe.Settings = d.Describe.Settings[:1]
 		},
 		"no reap": func(d *Driver) { d.Reap = nil },
+		// DRV-87, and an image that a build could not ask about first.
+		"an image of a system not in image_os": func(d *Driver) {
+			d.Describe.Capabilities.Images[0].OS = "windows"
+		},
+		"an image given twice": func(d *Driver) {
+			d.Describe.Capabilities.Images[1].Name = "a:1"
+		},
+		"two default images for a system": func(d *Driver) {
+			d.Describe.Capabilities.Images[0].Default = true
+		},
+		"an image's name that is a path": func(d *Driver) {
+			d.Describe.Capabilities.Images[0].Name = "./a:1"
+		},
+		"images without a probe": func(d *Driver) { d.PrepareProbe = nil },
 		"a compatible entry that is neither a shape nor a binary entry": func(d *Driver) {
 			d.Describe.Capabilities.RelayShapes = []string{"self-built"}
 		},
@@ -673,6 +724,43 @@ func TestRunProbe(t *testing.T) {
 	if code := runMain(d, []string{CmdRun}, nil, strings.NewReader(bad), &out,
 		io.Discard); code != 2 {
 		t.Errorf("probe with a build ID: exit %d, %q", code, out.String())
+	}
+}
+
+// DRV-88, DRV-90, DRV-91: requests about a build's image that the orchestrator
+// may not send are invalid, and an image to come reaches the driver's checks.
+func TestBuildImageRequests(t *testing.T) {
+	d := kitDriver(t)
+	for name, request := range map[string]string{
+		"a name not listed":          `"os":"linux","source":"b:1","for_build":true`,
+		"a name of another system":   `"os":"windows","source":"a:1","for_build":true`,
+		"no default for the system":  `"os":"windows","for_build":true`,
+		"an update for no build":     `"os":"linux","source":"a:1","update":true`,
+		"a probe of an unlisted one": `"os":"linux","source":"b:1","for_build":true,"probe":true`,
+	} {
+		code, _, res := invoke(t, d, []string{CmdImagePrepare}, `{"contract":1,`+request+`}`)
+		if e, _ := res["error"].(map[string]any); code != 2 || e["code"] != CodeInvalidRequest {
+			t.Errorf("%s: exit %d, %v", name, code, res)
+		}
+	}
+
+	var pending bool
+	d.Preflight = func(_ context.Context, s *driver.Start) error {
+		pending = s.ImagePending
+		return nil
+	}
+	start := func(fields string) (int, string) {
+		var out bytes.Buffer
+		code := runMain(d, []string{CmdRun}, nil, strings.NewReader(`{"type":"start",`+
+			`"contract":1,"mode":"build","guest_os":"linux","context_dir":"/c",`+fields+
+			"}\n"), &out, io.Discard)
+		return code, out.String()
+	}
+	if code, out := start(`"probe":true,"image_pending":true`); code != 0 || !pending {
+		t.Errorf("a probe with an image to come: exit %d, pending %v, %s", code, pending, out)
+	}
+	if code, out := start(`"probe":true,"image":"/i","image_pending":true`); code != 2 {
+		t.Errorf("an image to come beside an image: exit %d, %s", code, out)
 	}
 }
 

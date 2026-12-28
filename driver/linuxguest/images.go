@@ -162,11 +162,15 @@ func LayerCache() *driver.LayerCache {
 }
 
 func cachedImagePath(ref string) string {
+	_ = os.MkdirAll(ImageDir(), 0755)
+	return imagePath(ref)
+}
+
+// imagePath is where the image ref is cached, whether it is there or not.
+func imagePath(ref string) string {
 	safe := strings.NewReplacer(
 		"/", "_", ":", "_", ".", "_").Replace(ref)
-	dir := ImageDir()
-	_ = os.MkdirAll(dir, 0755)
-	return filepath.Join(dir, safe+".qcow2")
+	return filepath.Join(ImageDir(), safe+".qcow2")
 }
 
 // DownloadImage downloads url to dest with curl, writes its sha256 beside it
@@ -180,7 +184,12 @@ func DownloadImage(url, dest string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
+	return keepImage(tmp, dest, url)
+}
 
+// keepImage makes the downloaded file tmp the image dest, by a rename, with its
+// sha256 beside it and its hash and url recorded.
+func keepImage(tmp, dest, url string) error {
 	hash, err := driver.HashFileSHA256(tmp)
 	if err != nil {
 		_ = os.Remove(tmp)

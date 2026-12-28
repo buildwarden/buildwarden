@@ -213,6 +213,9 @@ func TestSelfTest(t *testing.T) {
 		"another-host":                "statement",
 		"instructions-without-host":   "statement",
 		"one-relay-vm-key":            "relay VM keys together",
+		"image-of-another-os":         "images by name",
+		"image-probe-prepares":        "probes of a build's image",
+		"refuse-image-pending":        "an image to come",
 		"accept-unlisted-guest":       "guests",
 		"listed-guest-internal-error": "guests",
 	} {

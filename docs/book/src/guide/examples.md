@@ -10,9 +10,10 @@ warden inspect warden-output
 ```
 
 A Dockerfile builds in a container only. To run one of these under `--driver
-qemu` or `--driver firecracker`, write its steps as a script, prepare a disk
-image such as `ubuntu:24.04` with `warden image prepare`, and give both, as
-`--script` and `--image`; the script installs the toolchain it expects (see
+qemu` or `--driver firecracker`, write its steps as a script, and give it with
+an image, as `--script` and `--image`. The separate qemu driver takes the image by name and
+prepares it on the first build, as `--image ubuntu:24.04`; for Firecracker, prepare
+it with `warden image prepare` and give the file it prints. The script installs the toolchain it expects (see
 [Cloud Images](./drivers.md#cloud-images) and the Firecracker
 [Images](./drivers.md#images)).
 

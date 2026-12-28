@@ -69,7 +69,8 @@ var oldNames = map[string]map[string]string{
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
 	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
-		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link"},
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link",
+		"no-auto-prepare", "auto-update"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},
 	"clean":         {"cache"},
@@ -88,6 +89,13 @@ type describeKey struct {
 	Commands []string `json:"commands"`
 }
 
+// image is one entry of describe's capabilities.images.
+type image struct {
+	Name    string `json:"name"`
+	OS      string `json:"os"`
+	Default bool   `json:"default"`
+}
+
 // description is the part of describe the suite reads.
 type description struct {
 	SpecVersion []int    `json:"spec_version"`
@@ -104,6 +112,7 @@ type description struct {
 		Exited         bool     `json:"exited"`
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
+		Images         []image  `json:"images"`
 		RelayShapes    []string `json:"relay_shapes"`
 	} `json:"capabilities"`
 	Flags []struct {

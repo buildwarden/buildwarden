@@ -31,6 +31,8 @@ type start struct {
 	Keep           bool     `json:"keep"`
 	ConfigFile     string   `json:"config_file"`
 	Args           []string `json:"args"`
+	Image          string   `json:"image"`
+	ImagePending   bool     `json:"image_pending"`
 }
 
 // out writes run's messages; a write that fails is dropped, so that the
@@ -86,7 +88,7 @@ func run() int {
 		return failed(err)
 	}
 	// The guest is checked before anything of the host (DRV-84).
-	if err := checkGuest(&st); err != nil {
+	if err := checkStart(&st); err != nil {
 		return failed(err)
 	}
 	relay, err := stubRelay()
@@ -95,10 +97,24 @@ func run() int {
 	}
 	if st.Probe {
 		cfg.echo()
+		fmt.Fprintf(os.Stderr, "fake: probe: image=%q image_pending=%v\n", st.Image,
+			st.ImagePending)
 		send(map[string]any{"type": "stopped"})
 		return 0
 	}
 	return build(&st, cfg, relay, in)
+}
+
+// checkStart checks what start asks for: its guest, and that an image to come
+// is a probe's and has no image beside it (DRV-91).
+func checkStart(st *start) error {
+	if err := checkGuest(st); err != nil {
+		return err
+	}
+	if st.ImagePending && (!st.Probe || st.Image != "" || fault == faultImagePending) {
+		return invalid("image_pending is set in a build, or beside an image")
+	}
+	return nil
 }
 
 // stubRelay is the stubrelay program beside the fake.
@@ -173,6 +189,9 @@ messages:
 				g = strings.ToUpper(g)
 			}
 			fmt.Fprintf(os.Stderr, "fake: %s, build %s\n", g, st.BuildID)
+			if st.Image != "" {
+				fmt.Fprintf(os.Stderr, "fake: image %s\n", st.Image)
+			}
 			send(map[string]any{"type": "environment-started"})
 		case "stop":
 			stopped = true

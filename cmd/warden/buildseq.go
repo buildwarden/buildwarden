@@ -23,7 +23,8 @@ import (
 // process, or a driver binary's run over its pipes.
 
 // buildExitGrace is how long a build whose environment exited is given to
-// deliver a completion already on its way, before it is failed (DRV-48).
+// deliver a completion already on its way, before it is failed (DRV-48), and a
+// driver whose relay's connection ended to say why (DRV-54).
 const buildExitGrace = 10 * time.Second
 
 // eventKind is what a runEvent reports.
@@ -148,7 +149,9 @@ type seqState struct {
 	waitDone    chan error
 	attachDone  chan attachResult
 	grace       <-chan time.Time
+	envExited   bool // the environment exited, for the reason graceDetail
 	graceDetail string
+	relayLost   error  // the relay's connection ended; the grace is for the driver
 	relayGone   string // why a claim in progress was cancelled
 }
 
@@ -196,17 +199,12 @@ func (s *buildSequence) run() buildOutcome {
 		case err := <-st.claimDone:
 			st.onClaimed(err)
 		case err := <-st.waitDone:
-			reason := driver.StopCompleted
-			var ee *driver.ExitError
-			if err != nil && !errors.As(err, &ee) {
-				reason = driver.StopFailed
-			}
-			st.decide(err, reason)
+			st.onWaited(err)
 		case r := <-st.attachDone:
 			st.out.shellCode = r.code
 			st.decide(r.err, driver.StopShellExited)
 		case <-st.grace:
-			st.decide(st.exitedError(), driver.StopFailed)
+			st.decide(st.graceError(), driver.StopFailed)
 		case sig := <-s.signals:
 			st.onSignal(sig)
 		case <-deadline:
@@ -216,6 +214,33 @@ func (s *buildSequence) run() buildOutcome {
 			}
 		}
 	}
+}
+
+// onWaited ends the build with what waiting for it gave. The end of the relay's
+// connection alone is not yet why the build failed: a driver that cannot go on
+// stops its relay first and sends its error last, so it gets the grace.
+func (st *seqState) onWaited(err error) {
+	var ee *driver.ExitError
+	switch {
+	case errors.Is(err, driver.ErrRelayLost) && !st.stopped:
+		st.relayLost = err
+		if st.grace == nil {
+			st.grace = st.after(buildExitGrace)
+		}
+	case err != nil && !errors.As(err, &ee):
+		st.decide(err, driver.StopFailed)
+	default:
+		st.decide(err, driver.StopCompleted)
+	}
+}
+
+// graceError is the build's failure once the grace has passed: the exit of the
+// environment, where the driver reported it, says more than the lost relay.
+func (st *seqState) graceError() error {
+	if st.envExited {
+		return st.exitedError()
+	}
+	return st.relayLost
 }
 
 // exitedError is the build's failure when the environment exited and no
@@ -309,12 +334,14 @@ func (st *seqState) onExited(ev runEvent) {
 		st.cancelClaim()
 	case ev.which == driver.ExitedRelay:
 		st.decide(fmt.Errorf("the relay exited: %s", ev.detail), driver.StopFailed)
-	case st.grace == nil:
+	case !st.envExited:
 		if _, ok := st.session.result(); ok {
 			return // the completion is in; wait returns it
 		}
-		st.graceDetail = ev.detail
-		st.grace = st.after(buildExitGrace)
+		st.envExited, st.graceDetail = true, ev.detail
+		if st.grace == nil { // else a lost relay's runs, and ends as it would
+			st.grace = st.after(buildExitGrace)
+		}
 	}
 }
 

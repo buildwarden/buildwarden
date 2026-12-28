@@ -40,6 +40,9 @@ var (
 	flagKeepVMs    bool
 	flagTempDir    string
 	flagBuildLink  string
+
+	flagNoAutoPrepare bool
+	flagAutoUpdate    bool
 )
 
 var rootCmd = &cobra.Command{
@@ -67,11 +70,16 @@ anything is used, and nothing below it:
   - dockerfile, script and image in [build.driver.<name>], then
     [build.guest.<os>], then [build] of warden.toml
 
+A VM's image is a file, or a name its driver prepares, such as ubuntu:24.04.
+A named image that is not on this machine yet is downloaded and prepared
+before the build starts, unless --no-auto-prepare is given.
+
 All network traffic during the build is recorded to a cryptographically
 signed ledger. The output directory is printed on completion.`,
 	Example: `  warden build --script build.sh
   warden build --guest container:linux --dockerfile Dockerfile
   warden build --guest container:linux --script build.sh --image alpine:3.21
+  warden build --guest linux --script build.sh --image ubuntu:24.04
   warden build --guest windows --script win/build.ps1 --cpus 8 ./win`,
 	RunE: runBuild,
 }
@@ -128,9 +136,15 @@ func init() {
 			"script to run as the build (default: WARDEN_SCRIPT, then script in "+
 				"warden.toml)")
 		f.StringVar(&flagImage, "image", "",
-			"what the script runs in: an image reference for a container, a disk "+
-				"image for a VM (default: WARDEN_IMAGE, then image in "+
-				"warden.toml)")
+			"what the script runs in: an image reference for a container; for a VM, "+
+				"an image the driver prepares, such as ubuntu:24.04, or a disk "+
+				"image file (default: WARDEN_IMAGE, then image in warden.toml)")
+		f.BoolVar(&flagNoAutoPrepare, flagNameNoPrepare, false,
+			"prepare no image: stop when the build's is not prepared on this "+
+				"machine (VM drivers; default: [vm] auto_prepare)")
+		f.BoolVar(&flagAutoUpdate, flagNameUpdate, false,
+			"look for newer media of the build's named or default image first (VM "+
+				"drivers; default: [vm] auto_update)")
 		addGuestFlag(c)
 		f.IntVar(&flagCPUs, "cpus", 0,
 			"build VM vCPUs (VM drivers; default per driver)")
@@ -467,11 +481,11 @@ func checkUse(cfg *Config, sd *selectedDriver, mode string) error {
 	return checkOldSettings(cfg, sd.name())
 }
 
-// prepare resolves everything a build or shell needs and probes the driver's
-// run, then makes the build ID, takes the build's lock and writes its
-// record, and creates the output directory with driver.json and stages the
-// build script, in that order (DRV-33, DRV-45, DRV-56). A shell needs a
-// driver with capabilities.shell.
+// prepare resolves everything a build or shell needs, probes the driver's run
+// and has the build's image prepared, then makes the build ID, takes the
+// build's lock and writes its record, and creates the output directory with
+// driver.json and stages the build script, in that order (DRV-33, DRV-45,
+// DRV-56). A shell needs a driver with capabilities.shell.
 func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 	cfg, err := announcedConfig()
 	if err != nil {
@@ -503,7 +517,7 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 			return nil, err
 		}
 	}
-	if err := probeRun(p); err != nil {
+	if err := readyImage(p, c, in); err != nil {
 		return nil, err
 	}
 	dj, err := newDriverJSON(sd)
@@ -534,9 +548,10 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 }
 
 // probeRun probes the driver's run before anything is created (DRV-33).
-func probeRun(p *prepared) error {
+// imagePending says that the image it will boot is still to be prepared.
+func probeRun(p *prepared, imagePending bool) error {
 	probe := newStart(p.cfg, p.req, p.sd.caps(), "", "", "")
-	probe.Probe = true
+	probe.Probe, probe.ImagePending = true, imagePending
 	if p.sd.bin != nil {
 		probe.Contract = p.sd.bin.contract
 		return p.sd.bin.probeRun(probe)

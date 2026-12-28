@@ -109,10 +109,16 @@ func setup(_ *request, _ *config, _ []string) (map[string]any, error) {
 }
 
 func prepare(req *request, _ *config, _ []string) (map[string]any, error) {
+	if req.ForBuild {
+		return prepareImage(req)
+	}
 	if err := os.MkdirAll(imagesDir(), 0o700); err != nil {
 		return nil, err
 	}
 	path := filepath.Join(imagesDir(), req.OS+".img")
+	if slices.Contains(imageNames, req.Source) {
+		path = imageFile(req.Source)
+	}
 	fmt.Fprintf(os.Stderr, "fake: preparing %s\n", path)
 	if err := os.WriteFile(path, []byte(req.OS), 0o600); err != nil {
 		return nil, err

@@ -77,7 +77,9 @@ func (f *fakeSession) wait(ctx context.Context) error {
 	f.waited.Store(true)
 	select {
 	case err := <-f.done:
-		f.complete(err)
+		if !errors.Is(err, driver.ErrRelayLost) { // no completion came
+			f.complete(err)
+		}
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
@@ -525,6 +527,71 @@ func TestBuildSequenceExitGrace(t *testing.T) {
 			want = "stop failed"
 		}
 		wantTrace(t, s.tr.get(), traceOf(want, "stopped")...)
+	}
+}
+
+// Failure table: a driver that cannot go on stops its relay before it sends its
+// error, so warden first sees only that the connection to the relay ended. The
+// driver's error is still the build's, as is a relay's or an environment's exit it
+// reports; the lost connection is, once the grace has passed with none of them.
+func TestBuildSequenceRelayLost(t *testing.T) {
+	why := driver.Fixable("run the build again", "the image was replaced")
+	waits := func(tr *trace, h driver.Host) error {
+		tr.add("waits") // what it said before is taken: Exited returns then
+		h.Wait(context.Background())
+		return nil
+	}
+	for _, c := range []struct {
+		name string
+		end  func(tr *trace, h driver.Host) error // what the driver does once its relay is gone
+		// graceEnds says that the build fails only when the grace has passed.
+		graceEnds bool
+		want      string
+	}{
+		{"the driver says why", func(*trace, driver.Host) error { return why }, false,
+			"the image was replaced"},
+		{"the relay exited", func(tr *trace, h driver.Host) error {
+			h.Exited(driver.ExitedRelay, "killed")
+			return waits(tr, h)
+		}, false, "the relay exited: killed"},
+		{"the environment exited", func(tr *trace, h driver.Host) error {
+			h.Exited(driver.ExitedBuild, "kernel panic")
+			return waits(tr, h)
+		}, true, "the build environment exited before the build completed: kernel panic"},
+		{"nothing is said", waits, true, driver.ErrRelayLost.Error()},
+	} {
+		gone := make(chan struct{})
+		s := newSequenceTest(func(tr *trace, _ *driver.Start, h driver.Host) ([]string, error) {
+			if err := h.ClaimRelay(context.Background(), fakeRelay); err != nil {
+				return nil, err
+			}
+			_ = h.Started()
+			tr.add("environment-started")
+			<-gone
+			return nil, c.end(tr, h)
+		}, 0)
+		s.begin()
+		s.waitFor(t, "environment-started")
+		s.sess.done <- driver.ErrRelayLost
+		var grace time.Duration
+		select { // the end of the connection is known before the driver speaks
+		case grace = <-s.clock.asked:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: no grace was given", c.name)
+		}
+		close(gone)
+		if c.graceEnds {
+			s.waitFor(t, "waits")
+			s.clock.asked <- grace // for fire, which takes it again
+			s.clock.fire(t, buildExitGrace)
+		}
+		out := s.end(t)
+		if out.err == nil || out.err.Error() != c.want || out.teardownErr != nil {
+			t.Errorf("%s: outcome %+v (%v), want %q", c.name, out, out.err, c.want)
+		}
+		if len(s.clock.asked) != 0 {
+			t.Errorf("%s: the grace was started a second time", c.name)
+		}
 	}
 }
 

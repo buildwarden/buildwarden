@@ -212,6 +212,11 @@ func (s *Session) claim(ctx context.Context, addr, token string,
 	return relaycfg.Claim(ctx, addr, token, cfg)
 }
 
+// ErrRelayLost is a build whose relay's tunnel ended before the build
+// completed. It is a symptom: a driver that cannot go on stops its relay before
+// it says why.
+var ErrRelayLost = errors.New("build failed: lost the connection to the relay")
+
 // Wait blocks until the build completes, its guest stops heartbeating, the
 // relay's tunnel drops, or ctx ends. A non-zero exit code is an error.
 func (s *Session) Wait(ctx context.Context) error {
@@ -243,7 +248,7 @@ func (s *Session) Wait(ctx context.Context) error {
 					" for the last thing the build printed",
 				"build failed: %v", err)
 		case tunnelLost.Load():
-			return fmt.Errorf("build failed: lost the connection to the relay")
+			return ErrRelayLost
 		}
 		return err
 	}
