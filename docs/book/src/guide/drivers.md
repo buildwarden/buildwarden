@@ -1,6 +1,6 @@
 # Build Drivers
 
-BuildWarden supports five build drivers, each providing the same hermetic build
+BuildWarden supports seven build drivers, three of them for containers, each providing the same hermetic build
 guarantee with different isolation technologies. The driver determines what
 runs your build code and how network isolation is enforced.
 
@@ -26,7 +26,7 @@ What to build is named too, on the command line as here, or once in
 ```sh
 warden build --driver qemu --script build.sh
 warden build --driver vz --script build.sh
-warden build --driver container --dockerfile Dockerfile
+warden build --driver podman --dockerfile Dockerfile
 ```
 
 **Config file** (`warden.toml`):
@@ -44,7 +44,7 @@ architecture it is this machine's.
 
 warden then goes through its preference list in order and uses the first
 driver that fits. The built-in list is the same on every host: `vz`, `hyperv`,
-`firecracker`, `qemu`, `container`. A driver fits when, checked in this order:
+`firecracker`, `qemu`, `finch`, `podman`, `docker`. A driver fits when, checked in this order:
 
 1. it is installed, and its file is built for this platform;
 2. it runs the guest;
@@ -87,6 +87,11 @@ is what says what qemu lacks.
 A container is less isolated than a virtual machine, so warden uses the
 container driver only when you ask for a container guest or name the driver.
 
+For a container guest it uses the first of `finch`, `podman` and `docker` whose
+driver and program are both installed. It looks at what is installed, not at what
+runs: with Podman installed but stopped and Docker running it picks `podman`, and
+the build stops and says how to start Podman or name another.
+
 **Coming from a release where the container driver was the default:** a build
 with nothing configured now runs in a VM of the machine's own system. The old
 behaviour is `--guest container:linux`, or in `warden.toml`:
@@ -98,7 +103,7 @@ guest = "container:linux"
 
 A release has no vz driver ([VZ Driver](#vz-driver)), so on a Mac with only a
 release installed a build with nothing configured stops with the error above.
-`warden clean --driver container` removes what container builds left.
+`warden clean --driver podman` removes what container builds left in Podman.
 
 ### Where a driver comes from
 
@@ -112,7 +117,9 @@ Two kinds of driver go by the same names today:
   repositories of their own. `qemu`, `hyperv` and `firecracker` are compiled into
   `warden`; `container` and `vz` are files beside it. They are frozen and get no
   fixes. No registry lists them, and no `warden driver` command installs, upgrades
-  or removes one.
+  or removes one. `container` is the old copy of what is now three drivers, `finch`,
+  `podman` and `docker`, so nothing runs in its place: it is used only when you name
+  it, or put it in a preference list.
 
 An installed driver runs in place of the old copy of its name. `warden driver list`
 says which of the two each name runs.
@@ -223,18 +230,25 @@ provider's to decide.
 
 ---
 
-## Container Driver
+## Container Drivers
 
-`--driver container`, or a container guest: `--guest container:linux`. The
-container driver,
-`warden-driver-container`, runs builds in an unprivileged OCI container on an
-isolated network of a container runtime (finch, podman or docker), with the
-relay as a sidecar container. It is developed in its own repository,
+`--driver finch`, `--driver podman` or `--driver docker`, or a container guest:
+`--guest container:linux`. Each runs builds in an unprivileged OCI container on an
+isolated network of the container runtime it is named for, with the
+relay as a sidecar container. The three are one program, which takes its name, and
+so its runtime, from its file's name: `warden-driver-finch`, `warden-driver-podman`
+or `warden-driver-docker`. They are developed in their own repository,
 [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container),
 and
-[its guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md)
-is there: its requirements, how the runtime is chosen, finch's VM,
+[their guide](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md)
+is there: their requirements, finch's VM,
 concurrent builds on one runtime, and examples.
+[Installation](../getting-started/installation.md#container-drivers-any-platform)
+says how to get them.
+
+`--driver container` is the old copy, which warden still ships. It keeps [its own
+settings](configuration.md#settings-of-the-old-container-driver), which the three
+refuse.
 
 ---
 

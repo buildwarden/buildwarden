@@ -166,8 +166,8 @@ func TestFitUnreadableServices(t *testing.T) {
 
 // shipped is what each driver of the built-in list states on a host of
 // platform, all of them installed: a linked one by its row and warden's table
-// of needs, and the two binaries as they describe themselves. vz has no
-// binary but the Mac's.
+// of needs, and the binaries as they describe themselves: vz, which has none but
+// the Mac's, a container driver for each runtime, and the old copy of theirs.
 func shipped(platform string) map[string]driverStatement {
 	arch := platformArch(platform)
 	out := map[string]driverStatement{"container": {host: platform,
@@ -175,6 +175,11 @@ func shipped(platform string) map[string]driverStatement {
 	if platform == "darwin/arm64" {
 		out["vz"] = driverStatement{host: platform, guests: []string{"vm:darwin/arm64"},
 			versions: []int{1}}
+	}
+	for _, name := range runtimeDrivers {
+		st := out[oldContainer]
+		st.external = drivercmd.External{Executables: []string{name}}
+		out[name] = st
 	}
 	for name := range linkedDrivers {
 		st := linkedStatement(name, platform)
@@ -233,7 +238,12 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 		{"darwin/arm64", "linux", nil, "qemu"},
 		{"darwin/arm64", "linux", []string{"qemu-img"}, ""},
 		{"darwin/arm64", "windows", []string{"qemu-system-aarch64"}, ""},
-		{"darwin/arm64", "container:linux", nil, "container"},
+		// Every host gives a container build the driver of a runtime it has, in the
+		// list's order, and never the old copy, which is only ever named.
+		{"darwin/arm64", "container:linux", nil, "finch"},
+		{"darwin/arm64", "container:linux", []string{"finch"}, "podman"},
+		{"darwin/arm64", "container:linux", []string{"finch", "podman"}, "docker"},
+		{"darwin/arm64", "container:linux", []string{"finch", "podman", "docker"}, ""},
 		{"darwin/amd64", "", nil, ""},
 		{"darwin/amd64", "linux", nil, ""},
 		{"linux/amd64", "", nil, "firecracker"},
@@ -241,13 +251,17 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 		// with every program of QEMU's installed.
 		{"linux/amd64", "", []string{"firecracker"}, ""},
 		{"linux/amd64", "windows", nil, ""},
-		{"linux/amd64", "container:linux", nil, "container"},
+		{"linux/amd64", "container:linux", nil, "finch"},
+		{"linux/amd64", "container:linux", []string{"finch"}, "podman"},
+		{"linux/amd64", "container:linux", []string{"finch", "podman", "docker"}, ""},
 		{"linux/arm64", "", nil, "qemu"},
 		{"linux/arm64", "", []string{"qemu-system-aarch64"}, ""},
 		{"windows/amd64", "", nil, "hyperv"},
 		{"windows/amd64", "", []string{"vmms"}, ""},
 		{"windows/amd64", "linux", nil, ""},
-		{"windows/amd64", "container:linux", nil, "container"},
+		{"windows/amd64", "container:linux", nil, "finch"},
+		{"windows/amd64", "container:linux", []string{"finch", "podman"}, "docker"},
+		{"windows/amd64", "container:linux", []string{"finch", "podman", "docker"}, ""},
 		{"windows/arm64", "", nil, "qemu"},
 		{"windows/arm64", "", []string{"qemu-img"}, ""},
 	} {
@@ -420,7 +434,7 @@ func TestPreferenceList(t *testing.T) {
 		want                    []string
 	}{
 		{"built in", "", "", "linux", []string{"vz", "hyperv", "firecracker", "qemu",
-			"container"}},
+			"finch", "podman", "docker"}},
 		{"[drivers] prefer", both, "", "linux", []string{"qemu", "container"}},
 		{"[drivers.guest.windows] prefer", both, "", "windows", []string{"hyperv"}},
 		{"WARDEN_DRIVER_PREFER", both, "nomad,vz", "windows", []string{"nomad", "vz"}},
@@ -456,10 +470,10 @@ func TestPreferenceListRefused(t *testing.T) {
 	} {
 		inConfigFiles(t, "[drivers.guest.linux]\nprefer = "+tc.list+"\n")
 		t.Setenv(envDriverPrefer, tc.env)
-		want, fix := tc.want, "WARDEN_DRIVER_PREFER=qemu,container"
+		want, fix := tc.want, "WARDEN_DRIVER_PREFER=qemu,podman"
 		if tc.env == "" {
 			want = fmt.Sprintf(tc.want, "[drivers.guest.linux] prefer in "+configPath(t))
-			fix = `prefer = ["qemu", "container"]`
+			fix = `prefer = ["qemu", "podman"]`
 		}
 		_, err := runWarden(t, "driver", "which", "--guest", "linux")
 		wantFixable(t, err, want, "name drivers in the order to try them, as "+fix)
@@ -565,9 +579,11 @@ func TestSelectionOverInstalledDrivers(t *testing.T) {
 }
 
 // warden's own directory is where a bundled driver is found: container, built
-// beside this test's binary, takes its turn in the list.
+// beside this test's binary, takes its turn in a list that names it. The
+// built-in one does not (TestOldCopyIsNeverPickedByItself).
 func TestSelectionOfABundledDriver(t *testing.T) {
 	inDriverDir(t, "")
+	t.Setenv(envDriverPrefer, "vz,container")
 	out, err := runWarden(t, "driver", "which", "--guest", "container:linux")
 	if err != nil || !strings.HasPrefix(out, "driver: container for container:linux/") {
 		t.Errorf("%v\n%s", err, out)

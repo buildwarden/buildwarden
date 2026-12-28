@@ -31,7 +31,7 @@ Or download from [Releases](https://github.com/buildwarden/buildwarden/releases)
 make build
 ```
 
-A container build requires a container runtime: [Finch](https://github.com/runfinch/finch), Podman, or Docker. The VM drivers have [their own needs](docs/book/src/getting-started/installation.md).
+A container build requires a container runtime, [Finch](https://github.com/runfinch/finch), Podman, or Docker, and [the driver of that name](docs/book/src/getting-started/installation.md#container-drivers-any-platform), which a release does not have. The VM drivers have [their own needs](docs/book/src/getting-started/installation.md).
 
 ### Build something
 
@@ -148,9 +148,10 @@ warden driver which           # Which driver a build would use here, and why
 A driver can be a binary of its own, `warden-driver-<name>`, which warden
 finds on `PATH`, among those it installed (`warden driver install`) or beside
 itself, the way git finds its subcommands;
-`--driver` also takes a driver's path. The container driver is one,
-`warden-driver-container`, installed beside `warden`, and the vz driver
-another, `warden-driver-vz`, built from source on an Apple Silicon Mac; the
+`--driver` also takes a driver's path. The container drivers,
+`warden-driver-finch`, `warden-driver-podman` and `warden-driver-docker`, are such
+binaries, whose old copy, `warden-driver-container`, a release installs beside
+`warden`; the vz driver is another, `warden-driver-vz`, built from source on an Apple Silicon Mac; the
 other VM drivers have a copy linked into `warden`, which the driver's own binary
 replaces. See
 [Drivers](docs/book/src/guide/drivers.md#where-a-driver-comes-from).
@@ -164,9 +165,8 @@ replaces. See
 guest = ""                   # what to build in, e.g. "container:linux"
                              #   (default: this machine's own system as a VM)
 
-[driver.container]
-cli = "finch"                # container runtime (finch, podman, docker)
-relay_image = ""             # relay image override ("dev" = build from source)
+[driver.podman]              # and [driver.finch], [driver.docker]
+relay_image = ""             # an image to run as the relay
 
 [build]
 script = "build.sh"          # what to build: a script (and image), or a dockerfile
@@ -179,12 +179,12 @@ color = "auto"               # auto, always, never
 verbose = false
 ```
 
-Environment overrides: `WARDEN_CONFIG`, `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
+Environment overrides: `WARDEN_CONFIG`, `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_RELAY_IMAGE`, `NO_COLOR`, `WARDEN_VERBOSE`.
 
 A driver's settings live in `[driver]` and `[driver.<name>]`, and their keys
-are case-sensitive. The earlier `[runtime] cli` and `[runtime] relay_image`
-are still read, with a warning, until 1.0; see
-[Renamed keys](docs/book/src/guide/configuration.md#renamed-keys).
+are case-sensitive. The settings of the old container driver, such as
+`[driver.container] cli`, are refused with the three; see
+[Settings of the old container driver](docs/book/src/guide/configuration.md#settings-of-the-old-container-driver).
 
 ## Examples
 

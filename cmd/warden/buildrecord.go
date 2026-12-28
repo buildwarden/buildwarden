@@ -136,16 +136,26 @@ func buildLocks(driverName string) (map[string]string, error) {
 	return locks, nil
 }
 
-// heldBuildIDs are the IDs of the driver's builds whose locks are held: the
-// live builds this user's warden can see, which clean is sent as keep_ids
-// (DRV-58).
-func heldBuildIDs(driverName string) ([]string, error) {
-	locks, err := buildLocks(driverName)
+// buildLockForm is the file name of a build's lock, of any driver, and the
+// build's ID in it.
+var buildLockForm = regexp.MustCompile(`^build-[a-z][a-z0-9]{0,31}-([a-z0-9]{8})\.lock$`)
+
+// heldBuildIDs are the IDs of the builds whose locks are held, whatever their
+// driver: the live builds this user's warden can see, which clean is sent as
+// keep_ids (DRV-58). Two drivers can share one runtime, as the old container
+// driver and podman, and the clean of one finds what the other's builds made.
+func heldBuildIDs() ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(driver.LockDir(), "build-*.lock"))
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
-	for id, p := range locks {
+	for _, p := range paths {
+		m := buildLockForm.FindStringSubmatch(filepath.Base(p))
+		if m == nil {
+			continue
+		}
+		id := m[1]
 		l, held, err := driver.TryBuildLock(p)
 		switch {
 		case err != nil:

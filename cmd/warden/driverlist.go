@@ -26,9 +26,10 @@ var driverListCmd = &cobra.Command{
 	Use:   "list",
 	Args:  cobra.NoArgs,
 	Short: "List the drivers warden can find, and which file runs for each",
-	Long: `List one entry per driver name warden can find: the five it ships an old
-copy of, and every warden-driver-<name> on PATH, installed with warden driver
-install or beside warden. Each entry gives the driver's version, the file that
+	Long: `List one entry per driver name: BuildWarden's own, found or not, and every
+other warden-driver-<name> on PATH, installed with warden driver install or
+beside warden. The last is container, the old container driver, which is used
+only when named. Each entry gives the driver's version, the file that
 would run and where it was found (PATH, installed, beside-warden, linked, or
 path when --driver or WARDEN_DRIVER names the file), and beneath it every other
 copy in lookup order: the ones an earlier copy shadows, and the ones that cannot
@@ -168,6 +169,12 @@ func printDriverList(w io.Writer, list []listedDriver) {
 			version = "-"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", d.Name, mark, version, runs, foundLabel(d))
+		if d.Name == oldContainer && d.Found != "" {
+			// Its cell is the line's last, without a tab after it, so that this long
+			// line does not widen the column.
+			fmt.Fprintln(tw, "\t\t\t  the old container driver, used only when "+
+				"named: finch, podman and docker replace it")
+		}
 		if d.Error != "" {
 			fmt.Fprintf(tw, "\t\t\t  gives no version: %s\t\n",
 				driver.EscapeOutside(d.Error))

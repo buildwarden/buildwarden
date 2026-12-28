@@ -1,6 +1,7 @@
-List one entry per driver name warden can find: the five it ships an old
-copy of, and every warden-driver-<name> on PATH, installed with warden driver
-install or beside warden. Each entry gives the driver's version, the file that
+List one entry per driver name: BuildWarden's own, found or not, and every
+other warden-driver-<name> on PATH, installed with warden driver install or
+beside warden. The last is container, the old container driver, which is used
+only when named. Each entry gives the driver's version, the file that
 would run and where it was found (PATH, installed, beside-warden, linked, or
 path when --driver or WARDEN_DRIVER names the file), and beneath it every other
 copy in lookup order: the ones an earlier copy shadows, and the ones that cannot
@@ -21,5 +22,5 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: container, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
   -v, --verbose         verbose output

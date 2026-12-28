@@ -33,6 +33,9 @@ type Config struct {
 	// working directory's, which a repository or an archive names.
 	File       string `toml:"-"`
 	FileSource string `toml:"-"`
+	// tree is the whole file as TOML gives it, the tables that are not warden's
+	// too, which it looks in only to refuse a setting (checkOldSettings).
+	tree map[string]any
 }
 
 // VMConfig holds warden's keys in [vm]: the defaults for the VM flags
@@ -81,7 +84,7 @@ type RelayConfig struct {
 }
 
 // RuntimeConfig is warden's keys in [runtime]: the driver and the guest. The
-// table's other keys are the container driver's old names, which it reads
+// table's other keys are the old container driver's old names, which it reads
 // (v1.md, Old names).
 type RuntimeConfig struct {
 	// Driver selects the driver, by name or, from the flag or the variable,
@@ -437,7 +440,7 @@ func loadConfigFile(path, source string) (*Config, error) {
 	}
 
 	// Environment variable overrides. WARDEN_CTR_CLI and WARDEN_RELAY_IMAGE are
-	// the container driver's, which it reads (DRV-C9). The build's input is
+	// a container driver's, which it reads (DRV-C9). The build's input is
 	// resolved apart (inputFor.resolve).
 	if d := os.Getenv("WARDEN_DRIVER"); d != "" {
 		cfg.Runtime.Driver, cfg.Runtime.DriverSource = d, sourceEnv
@@ -465,6 +468,9 @@ func decodeConfig(file string, data []byte, cfg *Config) error {
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
 		return driver.Fixable("fix the TOML syntax in "+path, "parsing %s: %v", path, err)
+	}
+	if _, err := toml.Decode(string(data), &cfg.tree); err != nil {
+		return err
 	}
 	if cfg.Build.TeardownTimeout, err = teardownTimeout(file, data); err != nil {
 		return err
