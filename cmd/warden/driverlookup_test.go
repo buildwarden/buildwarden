@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,17 +44,15 @@ func put(t *testing.T, dir, name string, mode os.FileMode) string {
 
 func (d lookupDirs) env(path ...string) lookupEnv {
 	return lookupEnv{path: strings.Join(path, string(os.PathListSeparator)),
-		selfDir: d.self, self: filepath.Join(d.self, "warden"), windows: isWindows,
-		linked: func(n string) bool { return n == "qemu" }}
+		selfDir: d.self, windows: isWindows}
 }
 
-// The lookup's order: a path, PATH in order, warden's directory, a linked
-// driver (DRV-6); the bundled copy by identity, listed once (DRV-10).
+// The lookup's order: a path, PATH in order, warden's directory (DRV-6); the
+// bundled copy by identity, listed once (DRV-10).
 func TestDriverLookupOrder(t *testing.T) {
 	d := newLookupDirs(t)
 	inA, inB, inSelf := put(t, d.a, "nomad", 0o755), put(t, d.b, "nomad", 0o755),
 		put(t, d.self, "nomad", 0o755)
-	qemuInA := put(t, d.a, "qemu", 0o755)
 	for _, tc := range []struct {
 		name     string
 		sel      selection
@@ -72,11 +71,6 @@ func TestDriverLookupOrder(t *testing.T) {
 			d.env(d.self, d.self), inSelf, foundBeside, nil},
 		{"warden's directory when PATH has none", selection{value: "nomad"},
 			d.env(d.c), inSelf, foundBeside, nil},
-		{"a linked name replaced by a file", selection{value: "qemu"}, d.env(d.a),
-			qemuInA, foundPATH, []driverCopy{{filepath.Join(d.self, "warden"),
-				foundLinked}}},
-		{"a linked driver last", selection{value: "qemu"}, d.env(d.b),
-			filepath.Join(d.self, "warden"), foundLinked, nil},
 		{"a path is used as given", selection{value: inB, source: sourceFlag},
 			d.env(d.a), inB, foundPath, []driverCopy{{inA, foundPATH},
 				{inSelf, foundBeside}}},
@@ -228,8 +222,31 @@ func TestDriverLookupPaths(t *testing.T) {
 	}
 }
 
-// driverListFixture is a lookup in which container is on PATH and beside
-// warden, nomad on PATH, and (on Unix) an unrunnable nomad earlier on PATH.
+// No old copy linked into warden is found by its name, nor listed as one that is:
+// each of the three is not installed until its own file is there.
+func TestNoLinkedCopyIsLookedUp(t *testing.T) {
+	d := newLookupDirs(t)
+	for name := range linkedDrivers {
+		_, err := findDriver(selection{value: name}, d.env(d.a))
+		var none *notInstalledError
+		if !errors.As(err, &none) {
+			t.Errorf("%s: %v, want it not installed", name, err)
+		}
+	}
+	list, err := listDrivers(d.env(d.a), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf strings.Builder
+	printDriverList(&buf, list)
+	if n := strings.Count(buf.String(), "not found"); n != len(bundledDrivers) {
+		t.Errorf("%d of %d are not found:\n%s", n, len(bundledDrivers), buf.String())
+	}
+}
+
+// driverListFixture is a lookup in which docker is on PATH and beside
+// warden, nomad on PATH, and (on Unix) an unrunnable nomad earlier on PATH; and a
+// file of the retired name container is in both places.
 type driverListFixture struct {
 	env         lookupEnv
 	inA, inSelf string
@@ -238,8 +255,10 @@ type driverListFixture struct {
 func newDriverListFixture(t *testing.T) driverListFixture {
 	t.Helper()
 	d := newLookupDirs(t)
-	f := driverListFixture{env: d.env(d.a, d.b), inA: put(t, d.a, "container", 0o755),
-		inSelf: put(t, d.self, "container", 0o755)}
+	f := driverListFixture{env: d.env(d.a, d.b), inA: put(t, d.a, "docker", 0o755),
+		inSelf: put(t, d.self, "docker", 0o755)}
+	put(t, d.a, "container", 0o755)
+	put(t, d.self, "container", 0o755)
 	put(t, d.b, "nomad", 0o755)
 	if !isWindows {
 		put(t, d.a, "nomad", 0o644)
@@ -248,11 +267,11 @@ func newDriverListFixture(t *testing.T) driverListFixture {
 }
 
 // driver list: BuildWarden's own names and every other warden-driver-* found,
-// the old container driver last, the selected one marked, and shadowed and
+// but for a file of the retired name, the selected one marked, and shadowed and
 // skipped copies beneath.
 func TestDriverList(t *testing.T) {
 	f := newDriverListFixture(t)
-	list, err := listDrivers(f.env, &selection{value: "container", source: sourceFlag})
+	list, err := listDrivers(f.env, &selection{value: "docker", source: sourceFlag})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,15 +281,15 @@ func TestDriverList(t *testing.T) {
 		byName[l.Name] = l
 		names = append(names, l.Name)
 	}
-	if strings.Join(names, " ") != "finch podman docker qemu vz hyperv firecracker nomad container" {
+	if strings.Join(names, " ") != "finch podman docker qemu vz hyperv firecracker nomad" {
 		t.Errorf("names %v", names)
 	}
-	c := byName["container"]
+	c := byName["docker"]
 	if !c.Selected || c.Path != f.inA || c.Found != foundPATH ||
 		len(c.Shadowed) != 1 || c.Shadowed[0] != (driverCopy{f.inSelf, foundBeside}) {
-		t.Errorf("container %+v", c)
+		t.Errorf("docker %+v", c)
 	}
-	if q := byName["qemu"]; q.Found != foundLinked || q.Selected {
+	if q := byName["qemu"]; q.Found != "" || q.Selected {
 		t.Errorf("qemu %+v", q)
 	}
 	if n := byName["nomad"]; !isWindows && len(n.Skipped) != 1 {
@@ -292,7 +311,7 @@ func TestDriverListPathSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		at := len(list) - 1 // the old copy is the last
+		at := slices.Index(bundledDrivers, "docker")
 		c := list[at]
 		if !c.Selected || c.Path != f.inSelf || c.Found != foundPath || c.Source != src ||
 			len(c.Shadowed) == 0 || c.Shadowed[0].Path != f.inA {
@@ -324,7 +343,7 @@ func TestHostLookupEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env.selfDir == "" || env.installDir != os.Getenv(envDriverDir) || !env.linked("qemu") || env.linked("nomad") {
+	if env.selfDir == "" || env.installDir != os.Getenv(envDriverDir) {
 		t.Errorf("host lookup environment %+v", env)
 	}
 }

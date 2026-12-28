@@ -34,6 +34,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # The old copy of the container driver, which make build writes away from
+  # warden so that it is never picked. This job names it by its file, and
+  # downloads no driver.
+  OLD_CONTAINER_DRIVER: ${{ github.workspace }}/dist/old/warden-driver-container
+  WARDEN_DRIVER_INSTALL: never
+
 jobs:
   tier1:
     runs-on: ubuntu-latest
@@ -65,7 +72,7 @@ jobs:
       - name: build the relay image's base
         run: |
           make build
-          detected=$(env -u WARDEN_CTR_CLI dist/warden doctor --driver container 2>/dev/null |
+          detected=$(env -u WARDEN_CTR_CLI dist/warden doctor --driver "$OLD_CONTAINER_DRIVER" 2>/dev/null |
             sed -n 's/^container runtime: //p') || true
           if [ -z "$detected" ]; then
             echo "::error::warden doctor detected no container runtime: make integration-test would have none"
@@ -96,7 +103,7 @@ jobs:
         run: |
           project=$(mktemp -d)
           printf 'FROM alpine:latest\nRUN echo built > /built\n' > "$project/Dockerfile"
-          env -u WARDEN_DRIVER dist/warden build --driver container --guest container:linux \
+          env -u WARDEN_DRIVER dist/warden build --driver "$OLD_CONTAINER_DRIVER" --guest container:linux \
             --dockerfile "$project/Dockerfile" -o /tmp/warden-integ-guest "$project"
           jq -e '.name == "container"' /tmp/warden-integ-guest/driver.json
           code=0
@@ -110,7 +117,7 @@ jobs:
           echo payload > "$project/input.txt"
           printf '#!/bin/sh\nset -e\ngrep -q ^3.20 /etc/alpine-release\nwget -qO- http://cwd/input.txt | grep -qx payload\n' \
             > "$project/build.sh"
-          env -u WARDEN_DRIVER dist/warden build --driver container --guest container:linux \
+          env -u WARDEN_DRIVER dist/warden build --driver "$OLD_CONTAINER_DRIVER" --guest container:linux \
             --script "$project/build.sh" --image alpine:3.20 \
             -o /tmp/warden-integ-script "$project" 2>&1 | tee /tmp/warden-script.log
           grep -F "input: script $project/build.sh in alpine:3.20 (--script, --image)" \
@@ -118,17 +125,17 @@ jobs:
           dist/warden inspect /tmp/warden-integ-script
           test ! -e /tmp/warden-integ-script/inputs
       # The driver suite against the container driver binary make build
-      # left in dist: first its smoke tier, then both tiers in full, which
+      # left in dist/old: first its smoke tier, then both tiers in full, which
       # is the container driver's qualification. attach needs a terminal,
       # which a runner step has not, and a container's first process cannot
       # be killed from inside it to make the environment exit: those two
       # cases are natively validated (macos-finch, container-any).
       - run: >-
-          make driver-conformance DRIVER=dist/warden-driver-container
+          make driver-conformance DRIVER=dist/old/warden-driver-container
           DRIVER_CONFORMANCE_FLAGS="--smoke --driver-arg=--runtime=docker
           --base-image alpine:3.20 --skip shell --skip exited"
       - run: >-
-          make driver-conformance DRIVER=dist/warden-driver-container
+          make driver-conformance DRIVER=dist/old/warden-driver-container
           DRIVER_CONFORMANCE_FLAGS="--driver-arg=--runtime=docker
           --base-image alpine:3.20 --skip shell --skip exited"
       - if: failure()

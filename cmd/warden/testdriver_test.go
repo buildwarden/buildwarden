@@ -22,7 +22,7 @@ import (
 // plays the variant the WARDEN_TEST_* variables name.
 //
 //	WARDEN_TEST_DESCRIBE  ok, hang, wrong-name, no-reap, clash, bad-key,
-//	                      contract-9
+//	                      contract-9, no-shell
 //	WARDEN_TEST_CALL      ok, blocked, fixable, busy, exit-2, exit-3, exit-4,
 //	                      exit-7, no-result, not-json, hang
 //	WARDEN_TEST_RUN       ok, failed, noise, early, no-stop, probe-hang
@@ -32,10 +32,11 @@ import (
 //	                      it was given to, as one line
 //
 // Copied under another name (putTestDriver), it describes itself by that
-// name, and three more apply:
+// name, and four more apply:
 //
 //	WARDEN_TEST_DESCRIBE_<name>  its variant, in place of WARDEN_TEST_DESCRIBE
 //	WARDEN_TEST_GUESTS_<name>    its guests, separated by commas
+//	WARDEN_TEST_NEEDS_<name>     the programs it needs, separated by commas
 //	WARDEN_TEST_DESCRIBED        a file its name is appended to by describe
 
 func TestMain(m *testing.M) {
@@ -59,6 +60,10 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	var builtDrivers []string
+	// No test downloads a driver unless it says so, and names its own registry.
+	if err := os.Setenv(envDriverInstall, installNever); err != nil {
+		panic(err)
+	}
 	for _, name := range []string{"container", "vz"} {
 		file, built, err := buildDriver(name)
 		if err != nil {
@@ -93,19 +98,24 @@ func testHostRoots(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots
 // testHostRootsLine is what --verbose and doctor say of testHostRoots.
 const testHostRootsLine = "host CA certificates: 1 to send (1 from the test's host); 0 left out"
 
-// buildDriver builds warden-driver-<name>, the container driver's or the vz
-// driver's, beside the test binary, where warden finds its bundled drivers,
-// so that the commands the tests run in this process find it as a warden
-// built from source on a Mac does. The vz driver is built for the host: off
+// oldCopyPath is the file of the old copy of the driver name, container or vz, in
+// old/ beside the test binary, as make build puts them in dist/old: warden finds
+// neither by name, and a test that needs one names its file.
+func oldCopyPath(name string) string {
+	self, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	return filepath.Join(filepath.Dir(self), "old", driverFileName(name, isWindows))
+}
+
+// buildDriver builds the old copy of the driver name, container or vz, at
+// oldCopyPath. The vz driver is built for the host: off
 // an Apple Silicon Mac, with the stand-ins for its bindings. It returns the
 // file's path, and whether it built it: a test's child process, the same
 // binary, finds the parent's.
 func buildDriver(name string) (string, bool, error) {
-	self, err := os.Executable()
-	if err != nil {
-		return "", false, err
-	}
-	path := filepath.Join(filepath.Dir(self), driverFileName(name, isWindows))
+	path := oldCopyPath(name)
 	if _, err := os.Stat(path); err == nil {
 		return path, false, nil
 	}
@@ -175,6 +185,9 @@ func testDescription(variant string) map[string]any {
 		versions = []int{9}
 	}
 	caps := map[string]any{"shell": true, "keep": "none", "exited": true}
+	if variant == "no-shell" {
+		caps["shell"] = false
+	}
 	d := map[string]any{"spec_version": versions, "name": name, "version": "0.1.0",
 		"vendor": "test", "bug_url": "https://example.com/tst/bugs",
 		"host":     runtime.GOOS + "/" + runtime.GOARCH,
@@ -199,6 +212,10 @@ func describeAs(d map[string]any, name string) {
 	d["flags"], d["keys"] = []any{}, []any{}
 	if g := os.Getenv("WARDEN_TEST_GUESTS_" + name); g != "" {
 		d["guests"] = strings.Split(g, ",")
+	}
+	if n := os.Getenv("WARDEN_TEST_NEEDS_" + name); n != "" {
+		d["external"] = map[string]any{"executables": strings.Split(n, ","),
+			"instructions": "https://example.com/" + name}
 	}
 	if path := os.Getenv("WARDEN_TEST_DESCRIBED"); path != "" {
 		appendLine(path, name)

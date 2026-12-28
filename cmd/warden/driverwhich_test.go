@@ -18,13 +18,15 @@ import (
 // without one the variable. Only the default guest's fix points at a container
 // build.
 func TestNoDriverFits(t *testing.T) {
-	inDriverDir(t, "[drivers]\nprefer = [\"gone\", \"container\"]\n")
+	dir := inDriverDir(t, "[drivers]\nprefer = [\"gone\", \"one\"]\n")
 	arch := runtime.GOARCH
+	putTestDriver(t, dir, "one", "container:linux/"+arch)
 	own := runtime.GOOS + "/" + arch
 	const fix = "install what one of them lacks, ask for another guest with "
 	const orName = ", or name a driver with --driver"
 	reasons := func(guest string) string {
-		return ":\n  gone: not installed\n  container: runs container:linux/" + arch +
+		return `, and WARDEN_DRIVER_INSTALL is "never"` +
+			":\n  gone: not installed\n  one: runs container:linux/" + arch +
 			", not " + guest
 	}
 	for _, tc := range []struct {
@@ -33,16 +35,13 @@ func TestNoDriverFits(t *testing.T) {
 		msg, fix string
 	}{
 		{args: []string{"build"},
-			msg: "no driver fits vm:" + own + " (this machine's own)" + reasons("vm:"+own),
+			msg: "no installed driver fits vm:" + own + " (this machine's own)" + reasons("vm:"+own),
 			fix: fix + "--guest" + orName + "; a container build is --guest container:linux"},
 		{args: []string{"shell", "--guest", "windows"},
-			msg: "no driver fits vm:windows/" + arch + " (--guest)" + reasons("vm:windows/"+arch),
+			msg: "no installed driver fits vm:windows/" + arch + " (--guest)" + reasons("vm:windows/"+arch),
 			fix: fix + "--guest" + orName},
 		{args: []string{"doctor"}, env: "plan9",
-			msg: "no driver fits vm:plan9/" + arch + " (WARDEN_GUEST)" + reasons("vm:plan9/"+arch),
-			fix: fix + "WARDEN_GUEST" + orName},
-		{args: []string{"clean"},
-			msg: "no driver fits vm:" + own + " (this machine's own)" + reasons("vm:"+own),
+			msg: "no installed driver fits vm:plan9/" + arch + " (WARDEN_GUEST)" + reasons("vm:plan9/"+arch),
 			fix: fix + "WARDEN_GUEST" + orName},
 	} {
 		t.Setenv(sourceGuestEnv, tc.env)
@@ -56,8 +55,8 @@ func TestNoDriverFits(t *testing.T) {
 func TestHelpWhenNoDriverFits(t *testing.T) {
 	inDriverDir(t, "[drivers]\nprefer = [\"gone\"]\n")
 	out, err := runWarden(t, "build", "--guest", "linux/amd64", "--help")
-	if err != nil || !strings.Contains(out, "Flags of the driver: not shown: no driver fits "+
-		"vm:linux/amd64 (--guest); see 'warden driver which'\n") {
+	if err != nil || !strings.Contains(out, "Flags of the driver: not shown: no installed driver "+
+		"fits vm:linux/amd64 (--guest); see 'warden driver which'\n") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
@@ -194,17 +193,17 @@ func TestNamedDriverWithItsProgramAbsent(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
 	hostFor(t, "qemu") // the linked copy is stated here, so that a program is what is absent
-	_, err := runWarden(t, "build", "--driver", "qemu")
+	_, err := runOldCopy(t, "build", "--driver", "qemu")
 	if err == nil || !strings.HasPrefix(err.Error(), `driver "qemu": qemu-img is not on PATH`) {
 		t.Errorf("build: %v, want the program named", err)
 	}
-	out, err := runWarden(t, "doctor", "--driver", "qemu")
+	out, err := runOldCopy(t, "doctor", "--driver", "qemu")
 	if err == nil || strings.HasPrefix(err.Error(), `driver "qemu":`) ||
 		!strings.Contains(out, "build link") {
 		t.Errorf("doctor: %v\n%s\nwant the driver's own report", err, out)
 	}
 	stderr := captureLog(t)
-	if _, err := runWarden(t, "clean", "--driver", "qemu"); err != nil {
+	if _, err := runOldCopy(t, "clean", "--driver", "qemu"); err != nil {
 		t.Errorf("clean: %v", err)
 	}
 	if strings.Contains(stderr.String(), "driver:") {
@@ -242,14 +241,16 @@ func TestOtherCommandsUseTheBuildsDriver(t *testing.T) {
 // warden shell stays with the driver a build would have, and names the
 // command that has a shell.
 func TestShellDoesNotMoveToAnotherDriver(t *testing.T) {
-	inDriverDir(t, "")
-	useHostFor(t, "qemu")
-	t.Setenv(envDriverPrefer, "qemu,container")
+	dir := inDriverDir(t, "")
+	putTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
+	putTestDriver(t, dir, "two", "vm:linux/"+runtime.GOARCH)
+	t.Setenv("WARDEN_TEST_DESCRIBE_one", "no-shell")
+	t.Setenv(envDriverPrefer, "one,two")
 	stderr := captureLog(t)
 	_, err := runWarden(t, "shell", "--guest", "linux")
-	wantFixable(t, err, "warden shell is not supported by --driver qemu", "use warden build, "+
+	wantFixable(t, err, "warden shell is not supported by --driver one", "use warden build, "+
 		"or warden shell --guest container:linux")
-	if !strings.Contains(stderr.String(), "driver: qemu for vm:linux/") {
+	if !strings.Contains(stderr.String(), "driver: one for vm:linux/") {
 		t.Errorf("no selection line:\n%s", stderr)
 	}
 }
@@ -277,10 +278,10 @@ func TestFormerGuestFlag(t *testing.T) {
 // command without --guest does not choose a guest.
 func TestGuestScanAndParseAgree(t *testing.T) {
 	inConfigFiles(t, "")
-	_, err := runWarden(t, "build", "--driver", "hyperv", "--network", "--guest", "linux")
+	_, err := runOldCopy(t, "build", "--driver", "hyperv", "--network", "--guest", "linux")
 	wantFixable(t, err, "--guest was read as the value of --network",
 		"give --network its value, or write --network=<value>")
-	_, err = runWarden(t, "build", "--driver", "container", "--output", "--guest",
+	_, err = runOldCopy(t, "build", "--driver", "container", "--output", "--guest",
 		"container:linux")
 	wantFixable(t, err, "--guest was not read as warden's --guest", "write --guest=<value>")
 	// Behind a flag of the command's own the scan does not find the command,
@@ -306,12 +307,12 @@ func TestGuestScanAndParseAgree(t *testing.T) {
 			t.Errorf("%q did not select by --guest:\n%s%s", args, stderr, out)
 		}
 	}
-	prepareDriverFlags([]string{"clean", "--driver", "container", "--guest", "windows"})
+	scanOldCopy([]string{"clean", "--driver", "container", "--guest", "windows"})
 	if driverFlags.guestGiven {
 		t.Error("clean was given a guest")
 	}
 	var fe *driver.FixableError
-	if _, err = runWarden(t, "clean", "--driver", "container", "--guest", "windows"); !errors.As(err,
+	if _, err = runOldCopy(t, "clean", "--driver", "container", "--guest", "windows"); !errors.As(err,
 		&fe) || !strings.HasPrefix(fe.Msg, "unknown flag --guest") {
 		t.Errorf("clean --guest: %v, want an unknown flag", err)
 	}

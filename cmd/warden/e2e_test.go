@@ -45,7 +45,10 @@ func e2eBinaries(t *testing.T) string {
 			return
 		}
 		for _, b := range []struct{ out, pkg string }{
-			{driverFileName("container", isWindows), "../warden-driver-container"},
+			// The old copy of the container driver, where make build puts it: only
+			// a test that names its file runs it.
+			{filepath.Join("old", driverFileName("container", isWindows)),
+				"../warden-driver-container"},
 			{driverFileName("vz", isWindows), "../warden-driver-vz"},
 			{driverFileName("fake", isWindows), "../../conformance/driver/fake"},
 			{exeName("stubrelay"), "../../conformance/driver/stubrelay"},
@@ -116,7 +119,7 @@ func newE2E(t *testing.T) *e2e {
 		}
 		e.env = append(e.env, kv)
 	}
-	e.env = append(e.env, envTestAsWarden+"=1",
+	e.env = append(e.env, envTestAsWarden+"=1", envDriverInstall+"="+installNever,
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"TMPDIR="+e.tmp, "TMP="+e.tmp, "TEMP="+e.tmp,
 		"HOME="+filepath.Join(root, "home"),
@@ -318,8 +321,8 @@ func TestE2EDriverByPath(t *testing.T) {
 	}
 }
 
-// driver list shows the container driver, the vz driver and the fake beside
-// warden, the linked drivers, and with --driver a path, that path selected (DRV-4).
+// driver list shows the vz driver and the fake beside warden, and that the drivers
+// whose old copies are linked into warden are not found, and with --driver a path, that path selected (DRV-4).
 func TestE2EDriverList(t *testing.T) {
 	e := newE2E(t)
 	stdout, stderr, code := e.run("", nil, "driver", "list")
@@ -331,9 +334,7 @@ func TestE2EDriverList(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		"container": "dev " + filepath.Join(e.bin, driverFileName("container", isWindows)) +
-			" beside warden",
-		"qemu": "dev (the old copy compiled into warden) linked",
+		"qemu": "- - not found",
 		"vz":   "dev " + filepath.Join(e.bin, driverFileName("vz", isWindows)) + " beside warden",
 		"fake": "1.0.0 " + filepath.Join(e.bin, driverFileName("fake", isWindows)) +
 			" beside warden",
@@ -348,10 +349,10 @@ func TestE2EDriverList(t *testing.T) {
 	if !strings.Contains(stdout, "`warden driver which` shows the one a build would use") {
 		t.Errorf("driver list with no driver named:\n%s", stdout)
 	}
-	stdout, stderr, code = e.run("", []string{"WARDEN_DRIVER=container"}, "driver", "list")
+	stdout, stderr, code = e.run("", []string{"WARDEN_DRIVER=vz"}, "driver", "list")
 	wantExit(t, code, 0, stderr)
 	if n := strings.Count(stdout, "*"); n != 1 || strings.Contains(stdout, "driver which") {
-		t.Errorf("driver list with container named marks %d:\n%s", n, stdout)
+		t.Errorf("driver list with vz named marks %d:\n%s", n, stdout)
 	}
 
 	path := filepath.Join(e.bin, driverFileName("fake", isWindows))
@@ -518,7 +519,8 @@ func TestE2ENamedRuntimeNotInstalled(t *testing.T) {
 	e := newE2E(t)
 	// With only warden's directory on PATH, no runtime is installed.
 	path := "PATH=" + e.bin
-	build := []string{"build", "--driver", "container", "--tmpdir", e.tmp, "--output",
+	old := filepath.Join(e.bin, "old", driverFileName("container", isWindows))
+	build := []string{"build", "--driver", old, "--tmpdir", e.tmp, "--output",
 		e.out()}
 	for _, tc := range []struct {
 		name, setting string
@@ -538,7 +540,7 @@ func TestE2ENamedRuntimeNotInstalled(t *testing.T) {
 			if _, err := os.Stat(e.out()); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("the output directory was created: %v", err)
 			}
-			doctor := append([]string{"doctor", "--driver", "container"}, tc.args...)
+			doctor := append([]string{"doctor", "--driver", old}, tc.args...)
 			stdout, stderr, code := e.run("", env, doctor...)
 			wantExit(t, code, 1, stderr)
 			wantIn(t, "doctor's stderr", stderr, tc.setting+

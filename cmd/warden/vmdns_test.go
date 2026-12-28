@@ -187,7 +187,7 @@ func TestSetupSlots(t *testing.T) {
 		{"container", "4", `unknown flag --slots for driver "container"`},
 	} {
 		inConfigFiles(t, "")
-		_, err := runWarden(t, "setup", "--driver", c.driver, "--slots="+c.slots)
+		_, err := runOldCopy(t, "setup", "--driver", c.driver, "--slots="+c.slots)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("--driver %s --slots %s: err = %v, want %q", c.driver, c.slots,
 				err, c.want)
@@ -197,7 +197,7 @@ func TestSetupSlots(t *testing.T) {
 		"hyperv":      "build switches to create, 1-64 (default 4)",
 		"firecracker": "network slots to create, 1-256 (default 16)"} {
 		inConfigFiles(t, "")
-		if _, err := runWarden(t, "setup", "--driver", drv, "--help"); err != nil {
+		if _, err := runOldCopy(t, "setup", "--driver", drv, "--help"); err != nil {
 			t.Fatal(err)
 		}
 		if f := setupCmd.Flags().Lookup("slots"); f == nil ||

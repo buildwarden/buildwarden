@@ -6,23 +6,20 @@ With no driver named, the next line says which driver was selected.
 
   finch, podman, docker
              the container runtime of that name is installed and running
-  qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
-  vz         Apple Silicon macOS; warden-driver-vz built with cgo and signed
-             with the virtualization entitlement
-  hyperv     hypervisor and management stack present; which privilege tier this
-             process holds and which operations run, delegate, or are blocked
+  qemu       qemu-system-* and qemu-img are on PATH
+  vz         Apple Silicon macOS; warden-driver-vz signed with the
+             virtualization entitlement
+  hyperv     hypervisor and management stack present; the driver's network
+             service
   firecracker  /dev/kvm, the firecracker binary and boot assets, network slots
              owned by this user and their sysctls, an off-host resolver,
              reflink on the cache, orphaned VMMs; run as root it also checks
              the bridge table, WARDEN-FC rules and FORWARD policy
 
 Every VM driver also reports its build link (the relay-to-build /30, from
---build-link, [vm] build_link or the default) and where it came from, whether
-a host interface overlaps it, and the state of each launcher asset's
-link-channel stamp (current, missing or stale, with the one-time rebuild).
-A missing or stale stamp fails doctor on the hyperv relay boot VHDX and the
-vz prepared image, which every build uses; on the qemu and firecracker
-direct-boot initramfs it is reported only. Each VM driver also prints the
+--build-link, [vm] build_link or the default) and where it came from, and
+whether a host interface overlaps it. vz also reports its prepared image's
+link-channel stamp; a missing or stale one fails doctor. Each VM driver prints the
 relay's upstream resolvers and their source ([vm] dns, or the host's), or
 the refusal a build would get, which fails doctor. With [vm] upstream_allow
 set, it prints the private addresses builds may reach through the relay.
@@ -56,7 +53,7 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output
 
 Flags of driver "container":

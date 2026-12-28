@@ -23,7 +23,7 @@ native:
     macos-finch: [[sh, -c, "finch vm status | grep -qx Running"]]
     macos-qemu: [[qemu-system-aarch64, --version]]
     qemu-any: [[qemu-system-aarch64, --version]]
-    macos-vz: [[sh, -c, "codesign -d --entitlements - dist/warden-driver-vz 2>&1 | grep -q com.apple.security.virtualization"]]
+    macos-vz: [[sh, -c, "codesign -d --entitlements - dist/old/warden-driver-vz 2>&1 | grep -q com.apple.security.virtualization"]]
   # Hosts every change owes a run of when it can reach them: CI has no macOS
   # job (testing.md, "macOS").
   required: [macos-any]

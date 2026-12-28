@@ -29,21 +29,21 @@ func TestScanAndParseAgree(t *testing.T) {
 	})
 	t.Run("--driver read as the value of --network", func(t *testing.T) {
 		inConfigFiles(t, "")
-		_, err := runWarden(t, "build", "--network", "--driver", "hyperv")
+		_, err := runOldCopy(t, "build", "--network", "--driver", "hyperv")
 		wantFixable(t, err, "--driver was read as the value of --network",
 			"give --network its value, or write --network=<value>")
 	})
 	t.Run("--config read as the value of --network", func(t *testing.T) {
 		inConfigFiles(t, "")
 		cfg := write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"hyperv\"\n")
-		_, err := runWarden(t, "build", "--network", "--config", cfg)
+		_, err := runOldCopy(t, "build", "--network", "--config", cfg)
 		wantFixable(t, err, "--config was read as the value of --network",
 			"give --network its value, or write --network=<value>")
 	})
 	t.Run("the driver selected from the file --config names", func(t *testing.T) {
 		inConfigFiles(t, "")
 		cfg := write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"hyperv\"\n")
-		if _, err := runWarden(t, "build", "--config", cfg, "--network=a",
+		if _, err := runOldCopy(t, "build", "--config", cfg, "--network=a",
 			"--help"); err != nil {
 			t.Fatal(err)
 		}
@@ -78,8 +78,8 @@ func TestDriverArgs(t *testing.T) {
 		inConfigFiles(t, "")
 		// The lines with --runtime name no driver, since the scan has to find
 		// it elsewhere than in them; the flag is the container driver's.
-		t.Setenv(sourceEnv, "container")
-		if _, err := runWarden(t, tc.line...); err != nil {
+		t.Setenv(sourceEnv, oldCopyPath("container"))
+		if _, err := runOldCopy(t, tc.line...); err != nil {
 			t.Fatalf("%q: %v", tc.line, err)
 		}
 		if got := driverFlags.argsFor(tc.cmd); !slices.Equal(got, tc.want) {
@@ -92,7 +92,7 @@ func TestDriverArgs(t *testing.T) {
 // own, and never fails for the driver's sake.
 func TestHelpShowsTheDriversFlags(t *testing.T) {
 	inConfigFiles(t, "")
-	out, err := runWarden(t, "build", "--driver", "hyperv", "--help")
+	out, err := runOldCopy(t, "build", "--driver", "hyperv", "--help")
 	if err != nil || !strings.Contains(out, "Flags of driver \"hyperv\":") ||
 		!strings.Contains(out, "--network") {
 		t.Errorf("help with hyperv: %v\n%s", err, out)
@@ -100,7 +100,8 @@ func TestHelpShowsTheDriversFlags(t *testing.T) {
 	inConfigFiles(t, "")
 	t.Setenv("PATH", t.TempDir())
 	out, err = runWarden(t, "build", "--driver", "nomad", "--help")
-	if err != nil || !strings.Contains(out, "Flags of the driver: not shown: ") {
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(out),
+		"Flags of the driver: not shown: nomad is not installed") {
 		t.Errorf("help with a driver that is not found: %v\n%s", err, out)
 	}
 }
@@ -108,14 +109,14 @@ func TestHelpShowsTheDriversFlags(t *testing.T) {
 // a27 (6): warden's own keys are still read in any letter case, as on main,
 // while the same file's [Runtime] CLI is the container driver's to refuse.
 func TestWardensOwnKeysInAnyCase(t *testing.T) {
-	inConfigFiles(t, "[Runtime]\ndriver = \"container\"\nCLI = \"podman\"\n"+
+	inConfigFiles(t, "[Runtime]\ndriver = \"docker\"\nCLI = \"podman\"\n"+
 		"[BUILD]\nteardown_timeout = \"90s\"\n")
 	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Runtime.Driver != "container" || cfg.Build.teardown() != 90*time.Second {
-		t.Errorf("driver %q, teardown %v; want container and 90s", cfg.Runtime.Driver,
+	if cfg.Runtime.Driver != "docker" || cfg.Build.teardown() != 90*time.Second {
+		t.Errorf("driver %q, teardown %v; want docker and 90s", cfg.Runtime.Driver,
 			cfg.Build.teardown())
 	}
 	_, err = drivercmd.Resolve("container", container.Settings, drivercmd.CmdRun, nil,

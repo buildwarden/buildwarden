@@ -18,6 +18,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -121,6 +122,53 @@ func runWarden(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
+// runOldCopy is runWarden for a line that names the old copy of a driver, as
+// --driver qemu: warden itself finds none, so the test gives it the one linked into
+// warden, or the path of the file. The copies have to keep working while their
+// code is here.
+func runOldCopy(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	resetCommandFlags(t)
+	var out bytes.Buffer
+	rootCmd.SetOut(&out)
+	rootCmd.SetErr(&out)
+	rootCmd.SetFlagErrorFunc(flagError)
+	fixableArgs(rootCmd)
+	if err := formerGuestFlag(args); err != nil {
+		return "", err
+	}
+	args = scanOldCopy(args)
+	rootCmd.SetArgs(args)
+	err := rootCmd.Execute()
+	return out.String(), err
+}
+
+// scanOldCopy is prepareDriverFlags for a line that names an old copy, which it
+// makes the scan's choice. It returns the line to parse.
+func scanOldCopy(args []string) []string {
+	args = slices.Clone(args)
+	for i, a := range args[:max(0, len(args)-1)] {
+		if v := args[i+1]; a == "--driver" && (v == "container" || v == "vz") {
+			args[i+1] = oldCopyPath(v)
+		}
+	}
+	prepareDriverFlags(args)
+	st := driverFlags
+	var none *notInstalledError
+	if !errors.As(st.err, &none) || linkedDrivers[none.name] == nil {
+		return args
+	}
+	sd := linkedSel(&Config{Runtime: RuntimeConfig{Driver: none.name}})
+	sd.guest = guestSpec{}
+	c := st.choice
+	c.sd, st.sel, st.err, st.choiceErr = sd, sd, nil, nil
+	c.candidates[0] = driverCandidate{Name: none.name, Found: foundLinked,
+		State: candidateSelected}
+	st.flags, st.err = sd.declaredFlags()
+	st.register()
+	return args
+}
+
 // helpLines are the command lines whose help is characterized: every command.
 var helpLines = [][]string{
 	{"--help"},
@@ -159,7 +207,7 @@ func TestCharacterizeHelp(t *testing.T) {
 			inConfigFiles(t, "")
 			// Named, so that the driver's own flags in the help are the same
 			// on every host.
-			t.Setenv(sourceEnv, "container")
+			t.Setenv(sourceEnv, oldCopyPath("container"))
 			out, err := runWarden(t, line...)
 			if err != nil {
 				t.Fatalf("%v: %v", line, err)
@@ -254,7 +302,7 @@ func TestCharacterizeRefusals(t *testing.T) {
 		for name, body := range r.files {
 			write(t, dir, name, body)
 		}
-		_, err := runWarden(t, r.args...)
+		_, err := runOldCopy(t, r.args...)
 		fmt.Fprintf(&b, "warden %s", strings.Join(r.args, " "))
 		if r.conf != "" {
 			fmt.Fprintf(&b, "  (warden.toml: %q)", r.conf)
@@ -412,7 +460,7 @@ func TestCharacterizeRequests(t *testing.T) {
 func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	t.Helper()
 	resetCommandFlags(t)
-	prepareDriverFlags(args)
+	args = scanOldCopy(args)
 	c, rest, err := rootCmd.Find(args)
 	if err != nil {
 		return nil, err
@@ -623,12 +671,14 @@ func cacheFile(t *testing.T, root, rel, body string) string {
 	return p
 }
 
-// The output of image list and image verify over a cache with images and
-// layers of qemu and firecracker. The cache's place and the drivers listed
-// differ by platform; Linux's are characterized.
+// The output of image list and image verify with no driver installed, over an empty
+// cache and over one with images and layers of the old copies of qemu and firecracker,
+// which are not read. TestE2EImageVerifyInstalled has an installed driver's layers, and
+// the exit code when one changed or is missing. The cache's place differs by platform;
+// Linux's is characterized.
 func TestCharacterizeImageCommands(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("the cache's place and the drivers listed are Linux's")
+		t.Skip("the cache's place is Linux's")
 	}
 	var b strings.Builder
 	show := func(title string, args ...string) {
@@ -663,15 +713,8 @@ func TestCharacterizeImageCommands(t *testing.T) {
 	}
 	var listing strings.Builder
 	show("prepared images", "image", "list")
-	show("layers unchanged", "image", "verify")
+	show("recorded layers", "image", "verify")
 	show("one driver", "image", "verify", "--driver", "qemu")
-	if err := os.WriteFile(linux, []byte("changed"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(fc); err != nil {
-		t.Fatal(err)
-	}
-	show("one layer changed, one missing", "image", "verify")
 	listing.WriteString(strings.ReplaceAll(b.String(), root, "$CACHE"))
 	golden(t, "image-commands", listing.String())
 }

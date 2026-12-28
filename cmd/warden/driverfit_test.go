@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestMalformedGuestNamesItsPlace(t *testing.T) {
 		{"LINUX", "--guest=", `--guest: "" is not a guest`},
 	} {
 		t.Setenv(sourceGuestEnv, tc.env)
-		for _, line := range [][]string{{"build"}, {"build", "--driver", "container"},
+		for _, line := range [][]string{{"build"}, {"build", "--driver", oldCopyPath("container")},
 			{"shell"}, {"driver", "which"}} {
 			if tc.flag != "" {
 				line = append(line, tc.flag)
@@ -164,38 +165,59 @@ func TestFitUnreadableServices(t *testing.T) {
 	}
 }
 
-// shipped is what each driver of the built-in list states on a host of
-// platform, all of them installed: a linked one by its row and warden's table
-// of needs, and the binaries as they describe themselves: vz, which has none but
-// the Mac's, a container driver for each runtime, and the old copy of theirs.
+// shipped is what each driver of the built-in list states on a host of platform,
+// all of them installed: the drivers of their own repositories, as BuildWarden's
+// registry lists them. One that has no file for the platform is not in it.
 func shipped(platform string) map[string]driverStatement {
 	arch := platformArch(platform)
-	out := map[string]driverStatement{"container": {host: platform,
-		guests: []string{"container:linux/" + arch}, versions: []int{1}}}
-	if platform == "darwin/arm64" {
-		out["vz"] = driverStatement{host: platform, guests: []string{"vm:darwin/arm64"},
-			versions: []int{1}}
+	state := func(external drivercmd.External, guests ...string) driverStatement {
+		return driverStatement{host: platform, guests: guests, versions: []int{1},
+			external: external}
 	}
-	for _, name := range runtimeDrivers {
-		st := out[oldContainer]
-		st.external = drivercmd.External{Executables: []string{name}}
-		out[name] = st
+	needs := func(programs ...string) drivercmd.External {
+		return drivercmd.External{Executables: programs}
 	}
-	for name := range linkedDrivers {
-		st := linkedStatement(name, platform)
-		if name != "hyperv" {
-			// The row's guests are of the architecture this test was built for.
-			var of []string
-			for _, g := range st.guests {
-				spec := statedGuest(g)
-				spec.arch = arch
-				of = append(of, spec.String())
-			}
-			st.guests = of
+	out := map[string]driverStatement{}
+	if platform != "windows/arm64" {
+		for _, name := range runtimeDrivers {
+			out[name] = state(needs(name), "container:linux/"+arch)
 		}
-		out[name] = st
+	}
+	vms := []string{"vm:linux/" + arch, "vm:windows/" + arch}
+	switch platform {
+	case "darwin/arm64":
+		out["vz"] = state(drivercmd.External{}, "vm:darwin/arm64")
+		out["qemu"] = state(needs("qemu-system-aarch64", "qemu-img"), vms...)
+	case "linux/arm64":
+		out["qemu"] = state(needs("qemu-system-aarch64", "qemu-img"), vms...)
+	case "linux/amd64":
+		out["qemu"] = state(needs("qemu-system-x86_64", "qemu-img"), vms...)
+		out["firecracker"] = state(needs("firecracker"), "vm:linux/amd64")
+	case "windows/amd64":
+		out["hyperv"] = state(drivercmd.External{Services: []string{hypervService},
+			Instructions: "https://example.com/service"}, "vm:windows/amd64")
 	}
 	return out
+}
+
+// hypervService is the service the separate Hyper-V driver needs.
+const hypervService = "BuildWardenHyperVService"
+
+// linkedOn is what the old copy linked into warden as name states on a host of
+// platform, by its row and warden's table of needs.
+func linkedOn(name, platform string) driverStatement {
+	st := linkedStatement(name, platform)
+	if name != "hyperv" {
+		// The row's guests are of the architecture this test was built for.
+		var of []string
+		for _, g := range st.guests {
+			spec := statedGuest(g)
+			spec.arch = platformArch(platform)
+			of = append(of, spec.String())
+		}
+		st.guests = of
+	}
+	return st
 }
 
 // pickOf runs the rule over statements, and returns the selected name, or
@@ -239,7 +261,7 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 		{"darwin/arm64", "linux", []string{"qemu-img"}, ""},
 		{"darwin/arm64", "windows", []string{"qemu-system-aarch64"}, ""},
 		// Every host gives a container build the driver of a runtime it has, in the
-		// list's order, and never the old copy, which is only ever named.
+		// list's order.
 		{"darwin/arm64", "container:linux", nil, "finch"},
 		{"darwin/arm64", "container:linux", []string{"finch"}, "podman"},
 		{"darwin/arm64", "container:linux", []string{"finch", "podman"}, "docker"},
@@ -247,23 +269,24 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 		{"darwin/amd64", "", nil, ""},
 		{"darwin/amd64", "linux", nil, ""},
 		{"linux/amd64", "", nil, "firecracker"},
-		// The linked qemu copy boots nothing on x86-64, so it is not offered there
-		// with every program of QEMU's installed.
-		{"linux/amd64", "", []string{"firecracker"}, ""},
-		{"linux/amd64", "windows", nil, ""},
+		{"linux/amd64", "", []string{"firecracker"}, "qemu"},
+		{"linux/amd64", "", []string{"firecracker", "qemu-system-x86_64"}, ""},
+		{"linux/amd64", "windows", nil, "qemu"},
 		{"linux/amd64", "container:linux", nil, "finch"},
 		{"linux/amd64", "container:linux", []string{"finch"}, "podman"},
 		{"linux/amd64", "container:linux", []string{"finch", "podman", "docker"}, ""},
 		{"linux/arm64", "", nil, "qemu"},
 		{"linux/arm64", "", []string{"qemu-system-aarch64"}, ""},
 		{"windows/amd64", "", nil, "hyperv"},
-		{"windows/amd64", "", []string{"vmms"}, ""},
+		{"windows/amd64", "", []string{hypervService}, ""},
 		{"windows/amd64", "linux", nil, ""},
 		{"windows/amd64", "container:linux", nil, "finch"},
 		{"windows/amd64", "container:linux", []string{"finch", "podman"}, "docker"},
 		{"windows/amd64", "container:linux", []string{"finch", "podman", "docker"}, ""},
-		{"windows/arm64", "", nil, "qemu"},
-		{"windows/arm64", "", []string{"qemu-img"}, ""},
+		// Only the old qemu copy ran there, and no old copy runs.
+		{"windows/arm64", "", nil, ""},
+		{"windows/arm64", "linux", nil, ""},
+		{"windows/arm64", "container:linux", nil, ""},
 	} {
 		t.Run(fmt.Sprint(tc.platform, " ", tc.guest, " ", tc.missing), func(t *testing.T) {
 			guest := statedGuest("vm:" + tc.platform)
@@ -287,62 +310,24 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 	}
 }
 
-// On x86-64 Linux the qemu driver from its own repository takes the linked
-// copy's turn in the list, after firecracker, and holds to what it states
-// itself.
-func TestInstalledQemuOnX86(t *testing.T) {
-	const platform, system = "linux/amd64", "qemu-system-x86_64"
-	stated := shipped(platform)
-	stated["qemu"] = driverStatement{host: platform, versions: []int{1},
-		guests:   []string{"vm:linux/amd64", "vm:windows/amd64"},
-		external: drivercmd.External{Executables: []string{"qemu-img", system}}}
-	for _, tc := range []struct {
-		guest   string
-		missing []string
-		want    string
-	}{
-		{"vm:linux/amd64", nil, "firecracker"},
-		{"vm:linux/amd64", []string{"firecracker"}, "qemu"},
-		{"vm:linux/amd64", []string{"firecracker", system}, ""},
-		{"vm:windows/amd64", nil, "qemu"},
-	} {
-		got, reasons, _ := pickOf(t, builtinPrefer, statedGuest(tc.guest),
-			facts(platform, tc.missing...), stated)
-		if got != tc.want {
-			t.Errorf("%s without %v selected %q, want %q: %v", tc.guest, tc.missing, got,
-				tc.want, reasons)
-		}
-	}
-}
-
 // When nothing fits, the fix says what to install on this machine for the guest
-// asked for: the qemu driver's own file where the linked copy cannot boot, and
-// nothing that would not run there. qemu's reason on x86-64 is that of a driver
-// for another host, and says that it is the linked copy's: the qemu driver's own
-// file runs on x86-64 Linux.
+// asked for, and nothing that would not run there.
 func TestNothingFitsSaysWhatToInstall(t *testing.T) {
-	const qemuFile = "warden-driver-qemu (https://github.com/buildwarden/buildwarden-driver-qemu)"
 	const container = "; a container build is --guest container:linux"
-	const elsewhere = "the copy linked into warden runs on darwin/arm64, linux/arm64, windows/arm64, not "
 	for _, tc := range []struct {
 		platform, guest string // guest "" is the default one
 		missing         []string
 		install, hint   string
 		qemu            string // its reason
 	}{
-		{"linux/amd64", "", []string{"firecracker"}, "firecracker, or " + qemuFile, container,
-			elsewhere + "linux/amd64"},
-		{"linux/amd64", "windows", nil, qemuFile, "", elsewhere + "linux/amd64"},
-		// The qemu driver runs no darwin guest, so its file is no help.
-		{"linux/amd64", "darwin", nil, "what one of them lacks", "", elsewhere + "linux/amd64"},
-		// The qemu driver refuses a Windows host, so it is not named there.
-		{"windows/amd64", "", []string{"vmms"},
-			"Hyper-V, a Windows feature, with its management tools", container,
-			elsewhere + "windows/amd64"},
-		{"windows/amd64", "linux", nil, "what one of them lacks", container,
-			elsewhere + "windows/amd64"},
-		{"darwin/amd64", "linux", nil, "what one of them lacks", container,
-			elsewhere + "darwin/amd64"},
+		{"linux/amd64", "", []string{"firecracker", "qemu-img"}, "firecracker, or qemu-img",
+			container, "qemu-img is not on PATH"},
+		{"linux/amd64", "darwin", nil, "what one of them lacks", "",
+			"runs vm:linux/amd64, vm:windows/amd64, not vm:darwin/amd64"},
+		{"windows/amd64", "", []string{hypervService}, "the Windows service " + hypervService +
+			" (see https://example.com/service)", container, "not installed"},
+		{"windows/amd64", "linux", nil, "what one of them lacks", container, "not installed"},
+		{"darwin/amd64", "linux", nil, "what one of them lacks", container, "not installed"},
 		{"linux/arm64", "", []string{"qemu-img"}, "qemu-img", container,
 			"qemu-img is not on PATH"},
 	} {
@@ -400,7 +385,7 @@ func TestNamedLinkedCopyOnAnotherHost(t *testing.T) {
 		{"hyperv", "linux/amd64", "vm:windows/amd64", "windows/amd64", ""},
 	} {
 		t.Run(tc.name+" "+tc.platform+" "+tc.guest, func(t *testing.T) {
-			why, err := shipped(tc.platform)[tc.name].fit(statedGuest(tc.guest),
+			why, err := linkedOn(tc.name, tc.platform).fit(statedGuest(tc.guest),
 				facts(tc.platform))
 			if err != nil || why == nil {
 				t.Fatalf("got %v, %v; want a misfit", why, err)
@@ -418,7 +403,8 @@ func TestNamedLinkedCopyOnAnotherHost(t *testing.T) {
 // Windows passes it over for that.
 func TestLinkedHypervRunsWindowsAlone(t *testing.T) {
 	_, reasons, _ := pickOf(t, builtinPrefer, statedGuest("vm:linux/amd64"),
-		facts("windows/amd64"), shipped("windows/amd64"))
+		facts("windows/amd64"),
+		map[string]driverStatement{"hyperv": linkedOn("hyperv", "windows/amd64")})
 	if want := "runs vm:windows/amd64, not vm:linux/amd64"; reasons["hyperv"] != want {
 		t.Errorf("hyperv was passed over since %q, want %q", reasons["hyperv"], want)
 	}
@@ -427,7 +413,7 @@ func TestLinkedHypervRunsWindowsAlone(t *testing.T) {
 // The list's three places, each replacing the one before it whole, and a
 // list for another system not read.
 func TestPreferenceList(t *testing.T) {
-	const both = "[drivers]\nprefer = [\"qemu\", \"container\"]\n" +
+	const both = "[drivers]\nprefer = [\"qemu\", \"docker\"]\n" +
 		"[drivers.guest.windows]\nprefer = [\"hyperv\"]\n"
 	for _, tc := range []struct {
 		name, conf, env, system string
@@ -435,7 +421,7 @@ func TestPreferenceList(t *testing.T) {
 	}{
 		{"built in", "", "", "linux", []string{"vz", "hyperv", "firecracker", "qemu",
 			"finch", "podman", "docker"}},
-		{"[drivers] prefer", both, "", "linux", []string{"qemu", "container"}},
+		{"[drivers] prefer", both, "", "linux", []string{"qemu", "docker"}},
 		{"[drivers.guest.windows] prefer", both, "", "windows", []string{"hyperv"}},
 		{"WARDEN_DRIVER_PREFER", both, "nomad,vz", "windows", []string{"nomad", "vz"}},
 	} {
@@ -477,7 +463,7 @@ func TestPreferenceListRefused(t *testing.T) {
 		}
 		_, err := runWarden(t, "driver", "which", "--guest", "linux")
 		wantFixable(t, err, want, "name drivers in the order to try them, as "+fix)
-		if _, err := runWarden(t, "driver", "which", "--driver", "container"); err != nil {
+		if _, err := runWarden(t, "driver", "which", "--driver", oldCopyPath("container")); err != nil {
 			t.Errorf("%s with a driver named: %v", tc.list, err)
 		}
 	}
@@ -487,12 +473,15 @@ func TestPreferenceListRefused(t *testing.T) {
 // refused, unless the variable replaces every list of the file.
 func TestGuestTableOfNoSystemRefused(t *testing.T) {
 	for _, system := range []string{"Windows", "linux/arm64"} {
-		inConfigFiles(t, fmt.Sprintf("[drivers.guest.%q]\nprefer = [\"container\"]\n", system))
+		inConfigFiles(t, fmt.Sprintf("[drivers.guest.%q]\nprefer = [\"one\"]\n", system))
+		useTestDriver(t)
+		t.Setenv("PATH", t.TempDir())
+		putTestDriver(t, os.Getenv("PATH"), "one", "container:linux/"+runtime.GOARCH)
 		_, err := runWarden(t, "driver", "which", "--guest", "container:linux")
 		wantFixable(t, err, fmt.Sprintf("[drivers.guest] in %s: %q is not a guest's system",
 			configPath(t), system), "name the table by a guest's system alone, in lower case, "+
 			"as [drivers.guest.windows]")
-		t.Setenv(envDriverPrefer, "container")
+		t.Setenv(envDriverPrefer, "one")
 		if _, err := runWarden(t, "driver", "which", "--guest", "container:linux"); err != nil {
 			t.Errorf("%s with the variable set: %v", system, err)
 		}
@@ -524,35 +513,35 @@ func describedDrivers(t *testing.T) func() []string {
 	}
 }
 
-// Over drivers that are really there: a binary on PATH, warden's own copy
-// beside it and a linked one are one list; each is described once, in order,
-// and none after the selected one (DRV-38).
+// Over drivers that are really there: each is described once, in order, and none
+// after the selected one (DRV-38).
 func TestSelectionOverInstalledDrivers(t *testing.T) {
 	dir := inDriverDir(t, "")
-	hostFor(t, "qemu") // the linked copy is stated here, and lacks its programs
 	arch := platformArch(thisHost().platform)
 	described := describedDrivers(t)
 	putTestDriver(t, dir, "one", "vm:plan9/"+arch)
 	two := putTestDriver(t, dir, "two", "vm:linux/"+arch+",vm:plan9/"+arch)
 	putTestDriver(t, dir, "three", "vm:linux/"+arch)
-	t.Setenv(envDriverPrefer, "gone,one,qemu,two,three")
+	putTestDriver(t, dir, "lacks", "vm:linux/"+arch)
+	t.Setenv("WARDEN_TEST_NEEDS_lacks", "qemu-img,qemu-system")
+	t.Setenv(envDriverPrefer, "gone,one,lacks,two,three")
 
 	out, err := runWarden(t, "driver", "which", "--guest", "linux")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const system = "qemu-system-aarch64"
+	const system = "qemu-system"
 	want := "driver: two for vm:linux/" + arch + " (driver: first that fits; guest: --guest)\n" +
 		"  gone   not installed\n" +
 		"  one    runs vm:plan9/" + arch + ", not vm:linux/" + arch + "\n" +
-		"  qemu   qemu-img is not on PATH; " + system + " is not on PATH\n" +
+		"  lacks  qemu-img is not on PATH; " + system + " is not on PATH\n" +
 		"  two    fits (" + two + ")\n" +
 		"  three  not considered\n"
 	if out != want {
 		t.Errorf("got\n%swant\n%s", out, want)
 	}
-	if got := described(); !slices.Equal(got, []string{"one", "two"}) {
-		t.Errorf("described %v, want one and two", got)
+	if got := described(); !slices.Equal(got, []string{"one", "lacks", "two"}) {
+		t.Errorf("described %v, want one, lacks and two", got)
 	}
 	// A build describes them once each as well: its scan's selection is used.
 	stderr := captureLog(t)
@@ -560,13 +549,13 @@ func TestSelectionOverInstalledDrivers(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "nothing names what to build in ") {
 		t.Fatalf("a build: %v, want it past the selection", err)
 	}
-	if got := described(); !slices.Equal(got, []string{"one", "two"}) {
-		t.Errorf("a build described %v, want one and two", got)
+	if got := described(); !slices.Equal(got, []string{"one", "lacks", "two"}) {
+		t.Errorf("a build described %v, want one, lacks and two", got)
 	}
 	_, lines, _ := strings.Cut(stderr.String(), "\n") // after the config: line
 	wantLines := "[warden] passed over gone: not installed\n" +
 		"[warden] passed over one: runs vm:plan9/" + arch + ", not vm:linux/" + arch + "\n" +
-		"[warden] passed over qemu: qemu-img is not on PATH; " + system + " is not on PATH\n" +
+		"[warden] passed over lacks: qemu-img is not on PATH; " + system + " is not on PATH\n" +
 		"[warden] driver: two for vm:linux/" + arch + " (driver: first that fits; guest: --guest)\n"
 	if lines != wantLines {
 		t.Errorf("a build with --verbose printed\n%swant\n%s", lines, wantLines)
@@ -575,18 +564,6 @@ func TestSelectionOverInstalledDrivers(t *testing.T) {
 	_, _ = runWarden(t, "build", "--guest", "linux", t.TempDir())
 	if strings.Contains(stderr.String(), "passed over") {
 		t.Errorf("a build without --verbose printed\n%s", stderr)
-	}
-}
-
-// warden's own directory is where a bundled driver is found: container, built
-// beside this test's binary, takes its turn in a list that names it. The
-// built-in one does not (TestOldCopyIsNeverPickedByItself).
-func TestSelectionOfABundledDriver(t *testing.T) {
-	inDriverDir(t, "")
-	t.Setenv(envDriverPrefer, "vz,container")
-	out, err := runWarden(t, "driver", "which", "--guest", "container:linux")
-	if err != nil || !strings.HasPrefix(out, "driver: container for container:linux/") {
-		t.Errorf("%v\n%s", err, out)
 	}
 }
 
@@ -621,7 +598,7 @@ func TestBrokenCandidateStopsTheSelection(t *testing.T) {
 		putTestDriver(t, dir, "bad", "vm:linux/"+arch)
 		t.Chdir(filepath.Dir(dir))
 		t.Setenv("PATH", filepath.Base(dir))
-		t.Setenv(envDriverPrefer, "bad,container")
+		t.Setenv(envDriverPrefer, "bad,good")
 		_, err := runWarden(t, "driver", "which", "--guest", "container:linux")
 		if err == nil || !strings.Contains(err.Error(), "relative PATH entry") {
 			t.Errorf("got %v, want the entry refused", err)

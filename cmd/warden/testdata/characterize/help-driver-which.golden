@@ -1,7 +1,9 @@
 Show the driver a build here would use for the guest asked for, and why
 each driver before it in the preference list was passed over.
 
-It runs the drivers' describe, up to the one selected, and nothing else. It
+It runs the drivers' describe, up to the one selected, and nothing else. When no
+installed driver fits it reads the registry, as a build would, and says what the
+build would download; it downloads nothing. It
 exits 0 when a build would have a driver; otherwise it prints what it found,
 then the build's error, and exits 1.
 
@@ -21,5 +23,5 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output

@@ -20,7 +20,9 @@ var driverWhichCmd = &cobra.Command{
 	Long: `Show the driver a build here would use for the guest asked for, and why
 each driver before it in the preference list was passed over.
 
-It runs the drivers' describe, up to the one selected, and nothing else. It
+It runs the drivers' describe, up to the one selected, and nothing else. When no
+installed driver fits it reads the registry, as a build would, and says what the
+build would download; it downloads nothing. It
 exits 0 when a build would have a driver; otherwise it prints what it found,
 then the build's error, and exits 1.`,
 	Example: `  warden driver which
@@ -41,7 +43,7 @@ func runDriverWhich(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := selectForBuild(cfg)
+	c, err := selectForBuild(cfg, reachRegistry)
 	out := cmd.OutOrStdout()
 	switch {
 	case flagDriverWhichJSON:
@@ -86,20 +88,21 @@ func (c *driverChoice) printJSON(w io.Writer) error {
 
 // print is driver which's report: the selection line, and for a list what
 // became of each candidate. A named driver is the one line, which a refusal
-// that has no guest to name leaves to the error.
+// that has no guest to name leaves to the error, and a second one when it would be
+// downloaded.
 func (c *driverChoice) print(w io.Writer) {
 	if c.guestSource != "" {
 		fmt.Fprintln(w, c.line())
 	}
-	if c.named {
+	if c.named && (c.sd == nil || c.sd.offer == nil) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	for _, k := range c.candidates {
 		what := k.Reason
 		switch {
-		case k.State == candidateSelected && k.Found == foundLinked:
-			what = "fits (linked into warden)"
+		case k.State == candidateSelected && k.Found == foundRegistry:
+			what = "fits (would download " + k.Version + " from " + k.Registry + ")"
 		case k.State == candidateSelected:
 			what = "fits (" + driver.EscapeOutside(k.Path) + ")"
 		case k.Reason == "":

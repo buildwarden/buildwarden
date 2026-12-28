@@ -105,9 +105,10 @@ func TestE2EVZBinary(t *testing.T) {
 	wantIn(t, "doctor's refusal", stderr, "To fix:")
 }
 
-// image verify with no --driver reports qemu, vz, hyperv, firecracker in
-// that one order, a driver binary's lines between the linked drivers'.
-func TestE2EImageVerifyOrder(t *testing.T) {
+// image verify with no --driver asks the drivers that are installed, here vz's
+// alone: what the old copies linked into warden recorded is not read. It exits 1,
+// with the count, when a recorded layer changed or is missing.
+func TestE2EImageVerifyInstalled(t *testing.T) {
 	e := newE2E(t)
 	home, cache := filepath.Join(e.root, "home"), filepath.Join(e.root, "cache")
 	t.Setenv("HOME", home)
@@ -137,22 +138,34 @@ func TestE2EImageVerifyOrder(t *testing.T) {
 	// (vz.DefaultCacheDir).
 	vzCache := &driver.LayerCache{Path: filepath.Join(home, ".cache", "warden", "images",
 		driver.LayerCacheFile)}
-	want := []string{
-		"qemu " + record(qemu.LayerCache(), "qemu.img"),
-		"vz " + record(vzCache, "vz.img"),
-		"firecracker " + record(firecracker.LayerCache(), "firecracker.img"),
-	}
-	stdout, stderr, code := e.run("", nil, "image", "verify")
-	wantExit(t, code, 0, stderr)
-	var got []string
-	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
-		if f := strings.Fields(line); len(f) == 3 && f[1] == "ok" {
-			got = append(got, f[0]+" "+f[2])
+	record(qemu.LayerCache(), "qemu.img")
+	record(firecracker.LayerCache(), "firecracker.img")
+	kept, changed, gone := record(vzCache, "vz.img"), record(vzCache, "changed.img"),
+		record(vzCache, "gone.img")
+	verify := func(wantCode int, want ...string) string {
+		t.Helper()
+		stdout, stderr, code := e.run("", nil, "image", "verify")
+		wantExit(t, code, wantCode, stderr)
+		var got []string
+		for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
+			got = append(got, strings.Join(strings.Fields(line), " "))
 		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("image verify reported %q, want %q", got, want)
+		}
+		return stderr
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("image verify reported %q, want %q:\n%s", got, want, stdout)
+	verify(0, "vz ok "+kept, "vz ok "+changed, "vz ok "+gone)
+	if err := os.WriteFile(changed, []byte("other content"), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	stderr := verify(1, "vz ok "+kept, "vz changed "+changed, "vz missing "+gone)
+	wantIn(t, "image verify", stderr, "2 cached layer(s) changed or missing")
 }
 
 // A doctor request of a VM driver's binary carries [vm] dns, so that its
@@ -161,10 +174,7 @@ func TestHostRequestCarriesVMDNS(t *testing.T) {
 	inConfigFiles(t, "")
 	cfg := &Config{Runtime: RuntimeConfig{Driver: "vz"}}
 	cfg.VM.DNSAddrs = []netip.Addr{netip.MustParseAddr("10.20.0.53")}
-	sd, err := findNamed(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sd := linkedSel(cfg)
 	req, err := hostRequest(cfg, sd, "doctor")
 	if err != nil {
 		t.Fatal(err)

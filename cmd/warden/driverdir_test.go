@@ -134,7 +134,7 @@ func TestDriverConfigKeys(t *testing.T) {
 	}
 }
 
-// The four places of a lookup in order, each hiding the next, and the folder
+// The three places of a lookup in order, each hiding the next, and the folder
 // that is absent, not known, and warden's own or an entry of PATH (DRV-6,
 // DRV-10).
 func TestInstalledDriverLookup(t *testing.T) {
@@ -148,6 +148,10 @@ func TestInstalledDriverLookup(t *testing.T) {
 	found := func(e lookupEnv) string {
 		t.Helper()
 		fd, err := findDriver(selection{value: "qemu"}, e)
+		var none *notInstalledError
+		if errors.As(err, &none) {
+			return "none"
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,18 +161,18 @@ func TestInstalledDriverLookup(t *testing.T) {
 		}
 		return strings.Join(all, " ")
 	}
-	if got := found(env(folder, d.a)); got != "linked" { // it does not exist yet
+	if got := found(env(folder, d.a)); got != "none" { // it does not exist yet
 		t.Errorf("with no folder: %s", got)
 	}
 	if err := os.Mkdir(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	put(t, d.self, "qemu", 0o755)
-	if got := found(env(folder, d.a)); got != "beside-warden linked" {
+	if got := found(env(folder, d.a)); got != "beside-warden" {
 		t.Errorf("with an empty folder: %s", got)
 	}
 	put(t, folder, "qemu", 0o755)
-	if got := found(env(folder, d.a)); got != "installed beside-warden linked" {
+	if got := found(env(folder, d.a)); got != "installed beside-warden" {
 		t.Errorf("installed: %s", got)
 	}
 	put(t, d.a, "qemu", 0o755)
@@ -176,12 +180,12 @@ func TestInstalledDriverLookup(t *testing.T) {
 		env  lookupEnv
 		want string
 	}{
-		{env(folder, d.a), "PATH installed beside-warden linked"},
-		{env("", d.a), "PATH beside-warden linked"},
+		{env(folder, d.a), "PATH installed beside-warden"},
+		{env("", d.a), "PATH beside-warden"},
 		// The folder on PATH is still the folder, and warden's own directory is
 		// warden's own, whichever step met it.
-		{env(folder, folder, d.a), "installed PATH beside-warden linked"},
-		{env(d.self, d.a), "PATH beside-warden linked"},
+		{env(folder, folder, d.a), "installed PATH beside-warden"},
+		{env(d.self, d.a), "PATH beside-warden"},
 	} {
 		if got := found(tc.env); got != tc.want {
 			t.Errorf("found %q, want %q", got, tc.want)
@@ -204,7 +208,7 @@ func TestInstalledDriverLookup(t *testing.T) {
 	}
 	_, err := findDriver(selection{value: "vz"}, env(folder, d.a))
 	file := driverFileName("vz", isWindows)
-	wantFixable(t, err, `driver "vz" not found (searched PATH, then `+folder+
+	wantFixable(t, err, `driver "vz" is not installed (searched PATH, then `+folder+
 		", where warden installs drivers, then "+d.self+", where warden is installed)",
 		"install it with `warden driver install vz`, put "+file+" on PATH or beside warden, "+
 			"or name its file: --driver /path/to/"+file+". `warden driver list` shows the "+

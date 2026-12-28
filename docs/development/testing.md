@@ -106,14 +106,15 @@ A change that can reach macOS is tested on a maintainer's Mac before it
 merges. That run is the host `macos-any`: from the change's checkout, each of
 these exits 0, with no `sudo` and no container runtime. The last one reads the
 Mac's own CA certificates from its keychains, and needs the network: it
-downloads the published relay and claims it with them.
+downloads the published relay and claims it with them, and reads BuildWarden's
+driver registry.
 
 ```sh
 make build
 ./dist/warden --help
 make test
 make conformance TARGETS="collector-disk warden-client"
-WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource -run '^TestLive' -count=1 -p 1 -v
+WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./cmd/warden -run '^TestLive' -count=1 -p 1 -v
 ```
 
 ---

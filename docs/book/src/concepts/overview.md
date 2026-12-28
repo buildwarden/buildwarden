@@ -35,17 +35,26 @@ warden build [directory]:
         be read is an error, and so is a ./warden.toml that is not a
         regular file or that gives more than 1 MiB)
                                             # the driver may be named in it
+    a bad [drivers] install, or the driver named container: an error
+                                            # it is finch, podman, docker now
     find(name) := a path as given, else warden-driver-<name> on PATH in
               PATH's order, else in the folder of warden driver install,
-              else beside warden, else an old copy linked into warden
+              else beside warden
+    listed(name) := the first configured registry's file that has the name
+              (WARDEN_REGISTRIES, else BuildWarden's), read now: its newest
+              entry for this host that warden can install, or the version
+              asked for. Not read, and none is there, when [drivers] install
+              or WARDEN_DRIVER_INSTALL is never, or under sudo. A registry
+              that fails is an error: nothing is tried in its place
     guest := --guest (found by the same scan), WARDEN_GUEST or [runtime]
               guest, as [vm:|container:]<os>[/<arch>], else none
     named := --driver (found by the same scan), WARDEN_DRIVER or
               [runtime] driver (in the config file a name, never a path),
-              else none
+              a name also as <name>@<version>, else none
     if named:
-        driver := find(named); not found is an error
-        d := driver.describe                # what it is; the flags it takes
+        driver := find(named), else listed(named); neither is an error, and
+            so is a found one of another version than asked for
+        d := driver.describe, or the entry  # what it is; the flags it takes
         guest := guest, else the first of d.guests
         refuse unless d fits guest          # a build and a shell only
     else:
@@ -55,20 +64,28 @@ warden build [directory]:
                                             # [drivers.guest.<os>] prefer,
                                             # else [drivers] prefer, else vz,
                                             # hyperv, firecracker, qemu,
-                                            # container
+                                            # finch, podman, docker
             driver := find(name); d := driver.describe
             stop with an error if describe fails
             take the first that fits guest; none after it is looked up
+        none fits: go through the list again, over the names not found:
+            driver := listed(name); d := the entry
+            take the first that fits guest; none after it is read
         none fits: an error with every candidate's reason, and what to
-            install here where that is known. The old copy of the
-            container driver is in no list but one the user wrote
-    fits := installed and built for this platform, the guest is one of
+            install here where that is known
+    fits := installed, or listed, for this platform, the guest is one of
             d.guests, a contract version in common, and all of d.external
             there (programs on PATH, Windows services registered)
     print the driver, the guest and where each came from
                                             # no later failure changes them
     finch, podman or docker with a setting of the old container driver:
         an error that names each and what to write for it
+    the driver is only listed: install it   # build, shell, setup and image
+                                            # prepare; as warden driver install
+        lock the folder; one is there now, another warden's: use that
+        download beside its place; the digest must be the entry's, and what
+            describe says the entry's; else delete it, and an error
+        move it into place; unlock; find(name) again
     parse the command line: warden's flags, and the driver's declared
         flags, whose values are passed on unread; a flag neither declares
         is refused, and so is a line whose parsed --driver, --config or
@@ -153,13 +170,11 @@ warden build [directory]:
         script's exit code
 ```
 
-Each driver's `run` follows the same skeleton, in a process of its own for a
-driver binary (the container drivers, `warden-driver-finch`, `-podman` and
-`-docker`, and the vz driver, `warden-driver-vz`) and as a Go call for a driver linked into warden
-(qemu, hyperv, firecracker). Only the marked steps differ per driver.
+Each driver's `run` follows the same skeleton, in a process of its own:
+each driver is a binary, `warden-driver-<name>`. Only the marked steps differ per driver.
 
 ```
-run (one process per build, or a linked driver's Run):
+run (one process per build):
     <- start
     read its own configuration: its flags from start, the two existing
         variables, its keys from the config file start names (its own
@@ -181,18 +196,19 @@ run (one process per build, or a linked driver's Run):
 ```
 
 The other commands run the driver once each and exit: `doctor`, `setup`,
-`image prepare`, `image list` and `image verify` (the bundled drivers'
-binaries; a linked driver's code stays in warden until it is a binary),
+`image prepare`, `image list` and `image verify`,
 `clean`, which probes the driver's `clean`, then runs `reap` for every
 dead build from its record and the driver's `clean` with the live builds'
 IDs as `keep_ids`, `shell`, which runs a build in mode shell and then the
 driver's `attach`, and `warden <name> ...`, a driver's own commands. Each
 takes the driver a build would, except that a named driver need not fit a
 guest there, and finds it by the same lookup: a path as given, else `PATH`,
-else the folder of `warden driver install`, else beside warden, else an old copy
-linked into warden (`warden driver list` shows it, and
-`warden driver which` the choice). `warden <name>` names its driver itself,
-and `image list` and `image verify` ask every one.
+else the folder of `warden driver install`, else beside warden (`warden driver
+list` shows it, and `warden driver which` the choice). `setup` and `image prepare`
+install one that is not there, as a build does; `doctor` stops and says what a
+build would install, and `clean` with none installed that fits has nothing to
+call. `warden <name>` names its driver itself, and `image list` and `image
+verify` ask every installed one.
 
 ## Session and collector (`driver/session.go`, `collector/`)
 
@@ -276,22 +292,21 @@ records its bytes.
 The flow of the container drivers, `finch`, `podman` and `docker`, as pseudocode, is in their own repository:
 [How it works](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/how-it-works.md), in buildwarden/buildwarden-driver-container, where the
 drivers are developed. The old copy in this repository (`driver/container`,
-`cmd/warden-driver-container`), one driver for the three runtimes, is frozen.
+`cmd/warden-driver-container`), one driver for the three runtimes, is frozen, and
+warden does not run it.
 
 ## VM drivers (`driver/qemu`, `driver/hyperv`, `driver/vz`, `driver/firecracker`)
 
-qemu, hyperv and firecracker are linked into warden. vz is the binary
-`warden-driver-vz`, developed in its own repository,
-[buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz),
-whose [How it works](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md)
-has its `run` and `reap`; the copy here, `cmd/warden-driver-vz` over
-`driver/vz`, is frozen. The steps below are every VM driver's, vz's
-included; "the vz copy" is the one here, whose relay is a host process, where
-the driver from its own repository boots a relay VM. The hyperv steps, its
-relay boot VHDX and slot switches among them, are those of the copy linked into
-warden: the driver from its own repository boots a relay release's disk and has
-no slot switches, and its [guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#a-build)
-has its build.
+The VM drivers are developed in their own repositories, whose documents have
+their `run` and `reap`: [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md),
+[hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#a-build),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md) and
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md).
+The steps below are those of the old copies whose source is still here, frozen,
+until it is removed; warden runs none of them.
+"The vz copy" is the one whose relay is a host process, where the driver from
+its own repository boots a relay VM; and the hyperv steps, its relay boot VHDX
+and slot switches among them, are the copy's alone.
 
 ```
 before anything boots:
@@ -543,8 +558,8 @@ relay --mode=container|vm|host:
 
 ## Relay VM init (`tools/relay-vm/init`)
 
-The init of the relay VMs built from this repository: those of the qemu,
-Hyper-V and Firecracker copies linked into warden. The VM drivers from their own
+The init of the relay VMs built from this repository: those of the old qemu,
+Hyper-V and Firecracker copies, which warden does not run. The VM drivers from their own
 repositories boot a relay release's image, which has its own. It carries
 only the relay's pre-claim values; the build link and the resolvers come in
 the claim.

@@ -24,10 +24,12 @@ interrupted or crashed warden builds. Only removes resources that are not
 associated with a currently running warden process.
 
 What is removed is the selected driver's: the one named (--driver,
-WARDEN_DRIVER or the config file), else the one a build would use. Name the
-driver to clean up after its builds: --driver podman removes what container
-builds left in Podman. A build of yours that is still running is kept, whatever
-its driver.
+WARDEN_DRIVER or the config file), else the installed one a build would use. Name
+the driver to clean up after its builds: --driver podman removes what container
+builds left in Podman. No driver is downloaded: with none installed that fits and
+none named, there is only --cache to do. finch, podman and docker also remove what
+warden kept of the builds of the old container driver. A build of yours that is
+still running is kept, whatever its driver.
 
 With --driver firecracker it needs no container runtime: it kills VMMs left
 on a network slot by a warden that did not exit cleanly (or by --keep-vms)
@@ -37,7 +39,7 @@ it removes the build and relay VMs, ephemeral build switch and work dir of
 each build that is no longer running (including VMs kept with --keep-vms).
 
 Nothing that a later build would reuse is removed: prepared and downloaded
-VM images, the relay boot disk and the support images stay. --cache also
+VM images and the support images stay. --cache also
 removes warden's whole cache directory, so the next VM build downloads and
 prepares its images again. The copies of what driver registries said go with it;
 the drivers that warden driver install installed stay.`,
@@ -48,7 +50,7 @@ var flagCleanCache bool
 
 func init() {
 	cleanCmd.Flags().BoolVar(&flagCleanCache, "cache", false,
-		"also remove the whole cache (prepared and downloaded VM images, relay boot disk)")
+		"also remove the whole cache (prepared and downloaded VM images)")
 	rootCmd.AddCommand(cleanCmd)
 }
 
@@ -57,9 +59,23 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := selectDriver(cfg)
+	c, err := chosenDriver(cfg, reachInstalled)
+	if errors.Is(err, errNoneFits) {
+		// No driver could have run a build here, or it was removed since: there
+		// is none to call, and the cache is warden's own.
+		log.Info(fmt.Sprintf("no installed driver fits %s (%s), so there are no "+
+			"builds to clean up after; name a driver to clean up after its builds",
+			c.guest, c.guestSource))
+		finishClean(0)
+		return nil
+	}
+	var missing *notInstalledError
+	if errors.As(err, &missing) {
+		return driver.Fixable("`warden driver install "+missing.name+"`, then clean again",
+			"%s", missing.Error())
+	}
 	if err != nil {
-		return err
+		return c.explain(err, sourceGuestEnv)
 	}
 	c.reportUnnamed(cfg.Output.Verbose, log.Info)
 	sd := c.sd
@@ -249,6 +265,15 @@ func cleanBinary(cfg *Config, sd *selectedDriver) error {
 	}
 	n, reapErr := cleanDeadBuilds(sd.name(), reap, os.Stderr)
 	removed += n
+	if contains(runtimeDrivers, sd.name()) {
+		// What the old container driver's builds left in the runtime is in the
+		// clean of the driver that took its place, below. The files warden made
+		// for them go here, and nothing is reaped: the file such a record names
+		// can be the old copy, which warden runs no more.
+		n, err := cleanDeadBuilds(oldContainer, nil, os.Stderr)
+		removed += n
+		reapErr = errors.Join(reapErr, err)
+	}
 	if bin.desc.lists("clean") {
 		keep, err := heldBuildIDs()
 		if err != nil {

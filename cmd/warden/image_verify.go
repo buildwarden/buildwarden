@@ -1,16 +1,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
-	"os"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/firecracker"
-	"github.com/buildwarden/buildwarden/driver/hyperv"
-	"github.com/buildwarden/buildwarden/driver/qemu"
 )
 
 var imageVerifyCmd = &cobra.Command{
@@ -25,8 +21,8 @@ unchanged; verify reads every byte instead. A file whose contents changed is
 re-recorded as a local file (its download/prepare provenance no longer
 applies) and a missing file is dropped. Exits 1 if anything drifted.
 
-With --driver, only that driver's cache is checked; otherwise every VM
-driver's cache on this host.`,
+With --driver, only that driver's cache is checked; otherwise that of every VM
+driver installed on this host.`,
 	Example: `  warden image verify
   warden image verify --driver hyperv`,
 	RunE: runImageVerify,
@@ -36,63 +32,29 @@ func init() {
 	imageCmd.AddCommand(imageVerifyCmd)
 }
 
-func layerCaches(drv string) (map[string]*driver.LayerCache, error) {
-	all := map[string]*driver.LayerCache{
-		"qemu":        qemu.LayerCache(),
-		"hyperv":      hyperv.LayerCache(),
-		"firecracker": firecracker.LayerCache(),
-	}
-	if drv == "" {
-		return all, nil
-	}
-	c, ok := all[drv]
-	if !ok {
-		return nil, driver.Fixable("warden image verify --driver "+
-			"qemu|hyperv|vz|firecracker",
-			"driver %q has no base-image layer cache on this host", drv)
-	}
-	return map[string]*driver.LayerCache{drv: c}, nil
-}
-
-// runImageVerify asks each driver in turn, in the bundled drivers' order
-// (qemu, vz, hyperv, firecracker): its binary's image-verify, or for a
-// driver linked into warden its layer cache. With --driver it asks that one
-// alone.
+// runImageVerify asks the image-verify of each of BuildWarden's drivers that is
+// installed, in their order, or with --driver of that one alone.
 func runImageVerify(_ *cobra.Command, _ []string) error {
-	bins, err := verifyBinaries()
+	bins, names, err := verifyBinaries()
 	if err != nil {
 		return err
 	}
-	// A linked driver's cache is read here; a driver binary that keeps no
-	// layer cache, the container driver's, gets layerCaches' refusal.
-	var caches map[string]*driver.LayerCache
-	if bin := bins[flagDriver]; bin == nil || !bin.desc.lists("image-verify") {
-		if caches, err = layerCaches(flagDriver); err != nil {
+	drift, asked := 0, false
+	for _, name := range names {
+		bin := bins[name]
+		if bin == nil || !bin.desc.lists("image-verify") {
+			continue
+		}
+		asked = true
+		res, err := bin.call("image-verify", withConfig(map[string]any{
+			"contract": bin.contract}, unparsedConfigFile()), callOpts{})
+		if err != nil {
 			return err
 		}
+		drift += resultInt(res, "drift")
 	}
-	names := bundledDrivers
-	if flagDriver != "" {
-		names = []string{flagDriver}
-	}
-	drift := 0
-	for _, name := range names {
-		bin, cache := bins[name], caches[name]
-		switch {
-		case bin != nil && bin.desc.lists("image-verify"):
-			res, err := bin.call("image-verify", withConfig(map[string]any{
-				"contract": bin.contract}, unparsedConfigFile()), callOpts{})
-			if err != nil {
-				return err
-			}
-			drift += resultInt(res, "drift")
-		case bin == nil && cache != nil:
-			_, n, err := cache.Report(os.Stdout, name)
-			if err != nil {
-				return err
-			}
-			drift += n
-		}
+	if !asked {
+		fmt.Println("Nothing to verify: no installed driver keeps base images.")
 	}
 	return finishVerify(drift)
 }
@@ -105,26 +67,41 @@ func finishVerify(drift int) error {
 	return nil
 }
 
-// verifyBinaries are the driver binaries image verify asks: the one --driver
-// names, or the bundled names the lookup resolves to a binary.
-func verifyBinaries() (map[string]*execDriver, error) {
+// verifyBinaries are the drivers image verify asks, and their names in order: the
+// one --driver names, which has to keep images, or the bundled ones that are
+// installed.
+func verifyBinaries() (map[string]*execDriver, []string, error) {
 	if flagDriver == "" {
-		return bundledBinaries()
+		bins, err := bundledBinaries()
+		return bins, bundledDrivers, err
+	}
+	sel, err := selection{value: flagDriver, source: sourceFlag}.split()
+	if err != nil {
+		var retired *retiredDriverError
+		if errors.As(err, &retired) { // the command takes no --guest
+			err = retired.fixable(sourceGuestEnv)
+		}
+		return nil, nil, err
 	}
 	env, err := hostLookupEnv()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	fd, err := findDriver(selection{value: flagDriver, source: sourceFlag}, env)
+	fd, err := findDriver(sel, env)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if fd.Linked {
-		return map[string]*execDriver{}, nil
-	}
-	bin, err := describeDriver(fd, time.After)
+	sd, err := describeFound(fd)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return map[string]*execDriver{flagDriver: bin}, nil
+	if sel.version != "" && sd.bin.desc.Version != sel.version {
+		return nil, nil, otherVersion(sel, sd)
+	}
+	if !sd.bin.desc.lists("image-verify") {
+		return nil, nil, driver.Fixable("warden image verify --driver "+
+			"qemu|hyperv|vz|firecracker",
+			"driver %q has no base-image layer cache on this host", fd.Name)
+	}
+	return map[string]*execDriver{fd.Name: sd.bin}, []string{fd.Name}, nil
 }

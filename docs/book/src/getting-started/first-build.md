@@ -38,13 +38,11 @@ and which one wins.
 `warden driver which` says which driver a build would use, and why each other
 one was passed over; every build prints its choice too
 ([how warden picks a driver](../guide/drivers.md#how-warden-picks-a-driver)).
-On a Mac with only a release installed no VM driver runs macOS, so the first
-line stops and says so.
+When the driver is not installed yet, the build says so and downloads it first
+([Drivers from a registry](./installation.md#drivers-from-a-registry)).
 
 The VM drivers need a one-time setup first; see
 [Installation](./installation.md) and the [drivers guide](../guide/drivers.md).
-For vz that starts with building from source on the Mac: a release ships no
-vz driver.
 
 A container also runs a script, in the image you name with it, and the directory
 a build may fetch files from, the working directory otherwise, is `warden
@@ -55,11 +53,11 @@ warden build --guest container:linux --script build.sh --image alpine:3.21
 warden build --guest container:linux --dockerfile ./my-project/Dockerfile.prod ./my-project
 ```
 
-Each container runtime has a driver of its own, `finch`, `podman` or `docker`,
-which a release does not have:
-[install the one for yours](./installation.md#container-drivers-any-platform). A
+Each container runtime has a driver of its own, `finch`, `podman` or `docker`
+([Container drivers](./installation.md#container-drivers-any-platform)). A
 container guest uses the first of the three whose driver and runtime are both
-installed, so with both `docker` and `podman` it uses `podman`, and says so. To
+installed, and says so; with no driver installed it downloads the first whose
+runtime is here, so with both Docker and Podman it takes `podman`. To
 choose one, name it:
 
 ```sh
@@ -132,7 +130,7 @@ warden-output/
 │   └── myapp.whl
 ├── captures/               # Captured payloads (only with --capture)
 ├── payloads/               # Content-addressed payload storage
-├── relay.log               # Relay log (every driver but qemu, hyperv and firecracker linked into warden)
+├── relay.log               # Relay log
 ├── inputs/                 # Only for a build from a Dockerfile (ORCH-02)
 │   ├── Containerfile       #   the Dockerfile you submitted, unchanged
 │   └── build.sh            #   the script it was translated to: what ran
@@ -190,12 +188,7 @@ warden build --driver firecracker --script build.sh --image <that file> ./src
 ```
 
 Doctor's output includes the build link and its source, for example
-`build link 100.127.255.252/30 (default)`, then
-`build link: no host interface overlaps it` and
-`firecracker direct-boot launcher initramfs: link-channel stamp current`. A
-`BLOCKED` line names its fix; an initramfs built before the configurable
-build link is `missing` or `stale` until `tools/firecracker-vm/build-initramfs.sh`
-rebuilds it once.
+`build link 100.127.255.252/30 (default)`. A `BLOCKED` line names its fix.
 
 `image prepare` takes `ubuntu:24.04`, `debian:bookworm`, `alpine:3.21` or a disk
 image file, converts it once and prints the file to give as `--image`, which the
@@ -234,13 +227,9 @@ warden doctor --driver hyperv                         # every check should pass
 warden build --driver hyperv --guest windows --script ./win-project/build.ps1 ./win-project
 ```
 
-Each build gets its own relay address on the NAT, its own claim token and one
-of the build switches `warden setup` made, so you can start several builds at
-once, up to the `--slots` you set up (4 by default). One more is refused
-before any VM boots, naming the VMs on each switch and `--slots`. A
-`--keep-vms` build keeps its switch until you remove its VMs with
-`warden clean --driver hyperv`; until then doctor lists the switch as
-`in use by` them. Clean never removes the build switches themselves.
+Each build gets a relay, a claim token and a network of its own, so you can start
+several builds at once. `warden clean --driver hyperv` removes the VMs that a
+`--keep-vms` build left.
 
 The Windows build VM takes its address from the relay's DHCP lease. A guest
 that gets no lease waits for the relay, fails, and powers off; its

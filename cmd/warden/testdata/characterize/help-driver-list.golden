@@ -1,12 +1,12 @@
 List one entry per driver name: BuildWarden's own, found or not, and every
 other warden-driver-<name> on PATH, installed with warden driver install or
-beside warden. The last is container, the old container driver, which is used
-only when named. Each entry gives the driver's version, the file that
-would run and where it was found (PATH, installed, beside-warden, linked, or
-path when --driver or WARDEN_DRIVER names the file), and beneath it every other
-copy in lookup order: the ones an earlier copy shadows, and the ones that cannot
-be run (skipped). * marks the driver that --driver, WARDEN_DRIVER or the config
-file names. A line under the table is the folder drivers are installed in.
+beside warden. Each entry gives the driver's version, the file that would run and
+where it was found (PATH, installed, beside-warden, or path when --driver or
+WARDEN_DRIVER names the file), and beneath it every other copy in lookup order: the
+ones an earlier copy shadows, and the ones that cannot be run (skipped). * marks
+the driver that --driver, WARDEN_DRIVER or the config file names. A line under the
+table is the folder drivers are installed in. No registry is read: a driver that is
+not installed is "not found" here, though a build may download it.
 
 It asks each driver shown for its version. One that does not answer has "-" and
 the reason beneath it. With none named, warden driver which shows the driver a
@@ -22,5 +22,5 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output

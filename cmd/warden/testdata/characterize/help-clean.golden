@@ -3,10 +3,12 @@ interrupted or crashed warden builds. Only removes resources that are not
 associated with a currently running warden process.
 
 What is removed is the selected driver's: the one named (--driver,
-WARDEN_DRIVER or the config file), else the one a build would use. Name the
-driver to clean up after its builds: --driver podman removes what container
-builds left in Podman. A build of yours that is still running is kept, whatever
-its driver.
+WARDEN_DRIVER or the config file), else the installed one a build would use. Name
+the driver to clean up after its builds: --driver podman removes what container
+builds left in Podman. No driver is downloaded: with none installed that fits and
+none named, there is only --cache to do. finch, podman and docker also remove what
+warden kept of the builds of the old container driver. A build of yours that is
+still running is kept, whatever its driver.
 
 With --driver firecracker it needs no container runtime: it kills VMMs left
 on a network slot by a warden that did not exit cleanly (or by --keep-vms)
@@ -16,7 +18,7 @@ it removes the build and relay VMs, ephemeral build switch and work dir of
 each build that is no longer running (including VMs kept with --keep-vms).
 
 Nothing that a later build would reuse is removed: prepared and downloaded
-VM images, the relay boot disk and the support images stay. --cache also
+VM images and the support images stay. --cache also
 removes warden's whole cache directory, so the next VM build downloads and
 prepares its images again. The copies of what driver registries said go with it;
 the drivers that warden driver install installed stay.
@@ -25,13 +27,13 @@ Usage:
   warden clean [flags]
 
 Flags:
-      --cache   also remove the whole cache (prepared and downloaded VM images, relay boot disk)
+      --cache   also remove the whole cache (prepared and downloaded VM images)
   -h, --help    help for clean
 
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, or the name or path of another driver binary (default: the first that fits the guest and this machine; see 'warden driver which')
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output
 
 Flags of driver "container":

@@ -324,33 +324,39 @@ func TestE2EDriverInUse(t *testing.T) {
 	wantIn(t, "upgrade", stderr, "installed fake 1.1.0")
 }
 
-// An install the user stops ends with 130 and leaves no part of a driver.
+// An install the user stops ends with 130 and leaves no part of a driver, also one
+// that a build began, which has then no output directory either.
 func TestE2EInstallInterrupted(t *testing.T) {
-	e, env, folder := installSandbox(t)
+	e, env, folder := alone(t)
 	reg := strings.TrimPrefix(env[0], envRegistries+"=")
 	// A driver's file that never ends, as a server that is slow.
-	files, err := filepath.Glob(filepath.Join(reg, "files", "fake-1.1.0"))
-	if err != nil || len(files) != 1 {
-		t.Fatal(files, err)
-	}
-	if err := os.Remove(files[0]); err != nil {
+	file := filepath.Join(reg, "files", "fake-1.1.0")
+	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Mkfifo(files[0], 0o600); err != nil {
+	if err := syscall.Mkfifo(file, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := e.start(env, "driver", "install", "fake@1.1.0")
-	r.waitFor("copying fake 1.1.0")
-	if err := r.cmd.Process.Signal(os.Interrupt); err != nil {
-		t.Fatal(err)
+	out := filepath.Join(t.TempDir(), "out")
+	for _, args := range [][]string{{"driver", "install", "fake@1.1.0"},
+		{"build", "--driver", "fake", "--output", out, e.ctx}} {
+		r := e.start(env, args...)
+		r.waitFor("copying fake 1.1.0")
+		if err := r.cmd.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		<-r.done
+		if code := r.cmd.ProcessState.ExitCode(); code != 130 {
+			t.Errorf("%q: exit code %d:\n%s", args, code, r.output.String())
+		}
+		left, err := os.ReadDir(folder)
+		if err != nil || len(left) != 2 || left[0].Name() != lockName ||
+			left[1].Name() != "stubrelay" { // which alone put there
+			t.Errorf("%q: the folder has %v, %v", args, left, err)
+		}
 	}
-	<-r.done
-	if code := r.cmd.ProcessState.ExitCode(); code != 130 {
-		t.Errorf("exit code %d:\n%s", code, r.output.String())
-	}
-	left, err := os.ReadDir(folder)
-	if err != nil || len(left) != 1 || left[0].Name() != lockName {
-		t.Errorf("the folder has %v, %v", left, err)
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the build's output directory: %v", err)
 	}
 }
 

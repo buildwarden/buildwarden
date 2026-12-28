@@ -30,9 +30,7 @@ The relay will MITM the TLS connection to your internal registry and record all 
 ## Internal Hosts on Private Addresses
 
 An internal registry, module proxy or mirror usually has a private address.
-With a VM driver whose relay refuses those, the one in
-[buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay)
-(every VM driver from its own repository; not the copies bundled with warden),
+A VM driver's relay refuses those:
 list the host's address, or the build gets `502 upstream unreachable`:
 
 ```toml
@@ -41,9 +39,7 @@ upstream_allow = ["10.20.0.80"]
 ```
 
 List the mirror's own address and not its network, which can hold the machine
-that runs the build too. The qemu, hyperv and firecracker copies linked into
-warden reach private addresses without the key, the bundled vz copy reaches none,
-and a build with any of the four stops when it is set. The container driver
+that runs the build too. The container drivers' relay refuses none, and
 ignores it. The details are in
 [Configuration](./configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow).
 
@@ -56,12 +52,26 @@ the host does not trust, list it in `[relay] upstream_ca_certs`.
 
 ## Driver Registries
 
-`warden driver install` reads a driver registry and downloads a driver on the host,
-before any build, so it uses the host's network settings and not the relay's: the
+A build whose driver is not installed downloads it from BuildWarden's driver registry,
+`https://buildwarden.github.io/buildwarden-registry`, whose files are on
+`github.com` (which sends a download on to `githubusercontent.com`). A later build
+reads no registry.
+`warden` downloads the driver on the host, before the build, and so does `warden
+driver install`. Both use the host's network settings and not the relay's: the
 proxy of `HTTPS_PROXY` and `NO_PROXY`, and the machine's CA certificates. To trust
 others, set `SSL_CERT_FILE` to a file or `SSL_CERT_DIR` to directories of
 certificates in PEM form. They replace the machine's, on Linux, macOS and Windows
 alike.
+
+Three ways to keep a machine from reaching that registry:
+
+- Install the drivers ahead of time, while it can be reached, or put a driver's file on
+  `PATH`: a build that an installed driver can run reads no registry.
+- Set `WARDEN_DRIVER_INSTALL=never`: a build that lacks its driver then stops with the
+  line that installs it. The variable outranks the `warden.toml` of the repository
+  being built.
+- Name a registry of your own in `WARDEN_REGISTRIES`, which replaces BuildWarden's. Set
+  and empty, there is none.
 
 On a network that cannot reach a registry, copy it: a registry whose files name
 their drivers by relative locations is a directory that can be copied whole, to a
@@ -149,28 +159,20 @@ precedence of the flag and the config file, are in
 
 ## Address Collisions with the Hyper-V NAT
 
-The Hyper-V relay VM reaches upstream through warden's Internal NAT switch,
-by default on `192.168.240.0/20` with the host at `192.168.240.1`. Each
+The Hyper-V relay VM reaches upstream through an Internal NAT switch, by default on
+`192.168.240.0/20` with the host at `192.168.240.1`. Each
 build's relay takes its own free address in that prefix. If your LAN, VPN or
-a mirror you fetch from uses addresses in it, set the durable network up on
-another prefix, from an elevated terminal:
+a mirror you fetch from uses addresses in it, set a durable network up on
+another prefix, from an elevated terminal, and name it in `[driver.hyperv] network`:
 
 ```sh
-warden setup --driver hyperv --nat-prefix 192.168.250.0/24 --host-ip 192.168.250.1
+warden setup --driver hyperv --network <name> --nat-prefix 192.168.250.0/24 --host-ip 192.168.250.1
 ```
 
-Every build then reads the NAT back from the host and addresses its relay
-inside it; nothing else needs changing. Setup refuses a prefix that overlaps
-the build link, and one another NAT on the host already owns, naming that
-NAT and how to remove it. A build checks the build link against the NAT it
-reads back too, by name, before any per-build work. Elevated and
-service builds use the same NAT once setup has made it.
-
-When setup makes the NAT, the host IP is the only IPv4 address it leaves on
-the NAT's vNIC, `vEthernet (warden-dev-nat)`: an address from the old prefix
-is removed, and no other interface is touched. `warden doctor --driver hyperv`
-prints the NAT a build would use under `Build network`, and warns about any
-other address on that vNIC, naming the `Remove-NetIPAddress` that removes it.
+Setup refuses a prefix that overlaps the build link. The driver's
+[guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md)
+has the rest: how to move an existing network, and what `warden doctor --driver
+hyperv` shows of it.
 
 ## Certificate Trust
 

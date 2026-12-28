@@ -7,7 +7,7 @@ name: conformance
 # and the disk collector are built from (go list -deps ./cmd/relay
 # ./cmd/collector), so a change to a shared package runs the suites (the TEST-02
 # caveat); warden's commands and every package driver/registry is built from
-# (what the client does; the drivers linked into warden take no part in it); and
+# (what the client does; the old driver copies compiled into warden take no part in it); and
 # the pins, the target files and this file.
 #
 # It runs on pull requests and on pushes to any branch but main that reach

@@ -76,6 +76,7 @@ func TestUnusedRuntimeIsNotValidated(t *testing.T) {
 			inConfigFiles(t, cliFile(unused))
 			t.Setenv("XDG_CACHE_HOME", t.TempDir())
 			t.Setenv("LocalAppData", t.TempDir())
+			scanOldCopy([]string{"clean", "--driver", drv})
 			flagDriver, flagTempDir = drv, t.TempDir()
 			if err := runClean(cleanCmd, nil); err != nil {
 				t.Fatalf("clean: %v", err)
@@ -100,7 +101,7 @@ func TestDoctorChild(t *testing.T) {
 	if drv == "" {
 		return
 	}
-	flagDriver = drv
+	flagDriver = scanOldCopy([]string{"doctor", "--driver", drv})[2]
 	fmt.Println(doctorChildRan)
 	if err := doctorCmd.RunE(doctorCmd, nil); err != nil {
 		fmt.Printf("ERROR: %v\n", err)
@@ -156,7 +157,7 @@ func runLine(t *testing.T, command string) error {
 	if runtimeFlag != "" {
 		line = append(line, "--runtime="+runtimeFlag)
 	}
-	_, err := runWarden(t, line...)
+	_, err := runOldCopy(t, line...)
 	return err
 }
 

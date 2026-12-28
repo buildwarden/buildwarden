@@ -412,6 +412,7 @@ func TestStartFinchVMMustBeABoolean(t *testing.T) {
 func TestLoadConfig_Defaults(t *testing.T) {
 	inConfigFiles(t, "")
 	resetPrecedenceFlags(t)
+	t.Setenv(envDriverInstall, "") // every other test turns downloads off
 	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatalf("resolveConfig: %v", err)

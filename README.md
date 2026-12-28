@@ -31,7 +31,7 @@ Or download from [Releases](https://github.com/buildwarden/buildwarden/releases)
 make build
 ```
 
-A container build requires a container runtime, [Finch](https://github.com/runfinch/finch), Podman, or Docker, and [the driver of that name](docs/book/src/getting-started/installation.md#container-drivers-any-platform), which a release does not have. The VM drivers have [their own needs](docs/book/src/getting-started/installation.md).
+A container build requires a container runtime, [Finch](https://github.com/runfinch/finch), Podman, or Docker. The VM drivers have [their own needs](docs/book/src/getting-started/installation.md). The driver itself, `warden` downloads on the first build that needs it, from [BuildWarden's driver registry](docs/book/src/getting-started/installation.md#drivers-from-a-registry).
 
 ### Build something
 
@@ -141,19 +141,16 @@ warden inspect --json <path>  # Machine-readable output
 warden shell [directory]      # Interactive shell in audited environment (container guests)
 warden clean                  # Remove what interrupted builds of the driver left
 warden driver list            # Which driver binary each --driver name runs
-warden driver install qemu    # Install a driver from a registry you name
+warden driver install qemu    # Install a driver ahead of the first build
 warden driver which           # Which driver a build would use here, and why
 ```
 
-A driver can be a binary of its own, `warden-driver-<name>`, which warden
-finds on `PATH`, among those it installed (`warden driver install`) or beside
+A driver is a program of its own, `warden-driver-<name>`, which warden
+finds on `PATH`, among those it installed or beside
 itself, the way git finds its subcommands;
-`--driver` also takes a driver's path. The container drivers,
-`warden-driver-finch`, `warden-driver-podman` and `warden-driver-docker`, are such
-binaries, whose old copy, `warden-driver-container`, a release installs beside
-`warden`; the vz driver is another, `warden-driver-vz`, built from source on an Apple Silicon Mac; the
-other VM drivers have a copy linked into `warden`, which the driver's own binary
-replaces. See
+`--driver` also takes a driver's path. One that a build needs and warden does not
+find is downloaded from BuildWarden's driver registry, or from one that
+`WARDEN_REGISTRIES` names; `WARDEN_DRIVER_INSTALL=never` turns that off. See
 [Drivers](docs/book/src/guide/drivers.md#where-a-driver-comes-from).
 
 ## Configuration
@@ -179,11 +176,11 @@ color = "auto"               # auto, always, never
 verbose = false
 ```
 
-Environment overrides: `WARDEN_CONFIG`, `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_RELAY_IMAGE`, `NO_COLOR`, `WARDEN_VERBOSE`.
+Environment overrides: `WARDEN_CONFIG`, `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_DRIVER_INSTALL`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_RELAY_IMAGE`, `NO_COLOR`, `WARDEN_VERBOSE`.
 
 A driver's settings live in `[driver]` and `[driver.<name>]`, and their keys
 are case-sensitive. The settings of the old container driver, such as
-`[driver.container] cli`, are refused with the three; see
+`[driver.container] cli`, are refused by the three that replace it; see
 [Settings of the old container driver](docs/book/src/guide/configuration.md#settings-of-the-old-container-driver).
 
 ## Examples

@@ -30,7 +30,8 @@ var driverRefreshCmd = &cobra.Command{
 	Use:   "refresh",
 	Args:  cobra.NoArgs,
 	Short: "Read the registries again",
-	Long: `Read again, from the registries of WARDEN_REGISTRIES, what they say of each
+	Long: `Read again, from the registries (BuildWarden's own, or those of
+WARDEN_REGISTRIES), what they say of each
 installed driver and of each driver warden has a copy of. warden driver outdated
 and warden driver upgrade work from those copies. It installs nothing.
 
@@ -309,6 +310,9 @@ func runDriverUpgrade(cmd *cobra.Command, args []string) error {
 		if err := checkDriverName(n); err != nil {
 			return err
 		}
+		if err := refuseRetired(n, "upgrade"); err != nil {
+			return err
+		}
 		path := filepath.Join(m.env.installDir, driverFileName(n, m.env.windows))
 		if _, err := os.Lstat(path); err != nil {
 			return m.notInFolder(n, "warden driver install "+n)
@@ -344,8 +348,8 @@ func (m *driverManager) upgrade(names []string) error {
 			log.Info(c.cur.String() + " is the newest that " +
 				c.got.Registry.String() + " has for this warden")
 		default:
-			if err := m.place(c.got.Registry, *c.newer,
-				driverRequest{n, c.newer.Version}); err != nil {
+			if _, err := m.place(c.got.Registry, *c.newer,
+				driverRequest{n, c.newer.Version}, false); err != nil {
 				return err
 			}
 		}
