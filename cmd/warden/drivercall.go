@@ -329,7 +329,8 @@ func validateSchema(def string, data []byte) error {
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
 	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
-		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link"},
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link",
+		"no-auto-prepare", "auto-update"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},
 	"clean":         {"cache"},

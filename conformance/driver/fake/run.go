@@ -31,6 +31,8 @@ type start struct {
 	Keep           bool     `json:"keep"`
 	ConfigFile     string   `json:"config_file"`
 	Args           []string `json:"args"`
+	Image          string   `json:"image"`
+	ImagePending   bool     `json:"image_pending"`
 }
 
 // out writes run's messages; a write that fails is dropped, so that the
@@ -89,12 +91,17 @@ func run() int {
 	if err := checkGuest(&st); err != nil {
 		return failed(err)
 	}
+	if st.ImagePending && (!st.Probe || st.Image != "" || fault == faultImagePending) {
+		return failed(invalid("image_pending is set in a build, or beside an image"))
+	}
 	relay, err := stubRelay()
 	if err != nil {
 		return failed(err)
 	}
 	if st.Probe {
 		cfg.echo()
+		fmt.Fprintf(os.Stderr, "fake: probe: image=%q image_pending=%v\n", st.Image,
+			st.ImagePending)
 		send(map[string]any{"type": "stopped"})
 		return 0
 	}

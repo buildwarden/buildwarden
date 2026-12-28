@@ -1,7 +1,9 @@
 package drivercmd
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"runtime"
 	"slices"
 
@@ -49,7 +51,8 @@ type DescribeKey struct {
 var ReservedFlags = map[string][]string{
 	everyCommand: {"driver", "config", "verbose", "color", "help", "version"},
 	CmdRun: {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
-		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link"},
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link",
+		"no-auto-prepare", "auto-update"},
 	CmdDoctor:       {"build-link"},
 	CmdImagePrepare: {"os", "source"},
 	CmdClean:        {"cache"},
@@ -63,8 +66,9 @@ var ReservedFlags = map[string][]string{
 // or of a command the driver does not list (DRV-C1, DRV-C4), and
 // capabilities that do not match the commands (DRV-37), compatible entries
 // that are not shapes or binary entries, or that repeat (DRV-71), one of
-// relay_memory_mb and relay_cpus without the other (DRV-72), and guests or
-// external of another form than the contract's (DRV-36).
+// relay_memory_mb and relay_cpus without the other (DRV-72), images that are not
+// image_os's or that repeat (DRV-87), and guests or external of another form
+// than the contract's (DRV-36).
 func (d *Driver) Description() (*Description, error) {
 	ds := &d.Describe
 	if err := checkSettings(ds.Name, ds.Settings); err != nil {
@@ -85,6 +89,9 @@ func (d *Driver) Description() (*Description, error) {
 		return nil, fmt.Errorf("driver %q: capabilities.image_os is %v but "+
 			"image-prepare is listed: %v", ds.Name, ds.Capabilities.ImageOS,
 			has(CmdImagePrepare))
+	}
+	if err := checkImages(&ds.Capabilities, d.PrepareProbe != nil); err != nil {
+		return nil, fmt.Errorf("driver %q: capabilities.images: %w", ds.Name, err)
 	}
 	if err := relaysource.CheckCompatible(ds.Capabilities.RelayShapes); err != nil {
 		return nil, fmt.Errorf("driver %q: capabilities.relay_shapes: %w", ds.Name, err)
@@ -129,6 +136,33 @@ func (d *Driver) Description() (*Description, error) {
 		}
 	}
 	return out, nil
+}
+
+// imageName is the form of an image's name (v1.schema.json).
+var imageName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$`)
+
+// checkImages checks the images c lists (DRV-87). probed is whether the driver
+// can answer for one without preparing it, which a build asks first (DRV-89).
+func checkImages(c *Capabilities, probed bool) error {
+	names, defaults := map[string]bool{}, map[string]bool{}
+	for _, i := range c.Images {
+		switch {
+		case !imageName.MatchString(i.Name) || len(i.Name) > 128:
+			return fmt.Errorf("%q is not an image's name", i.Name)
+		case !slices.Contains(c.ImageOS, i.OS):
+			return fmt.Errorf("%s is for %q, which is not in image_os", i.Name, i.OS)
+		case names[i.Name]:
+			return fmt.Errorf("%s is given twice", i.Name)
+		case i.Default && defaults[i.OS]:
+			return fmt.Errorf("%s is a second default for %s", i.Name, i.OS)
+		}
+		names[i.Name] = true
+		defaults[i.OS] = defaults[i.OS] || i.Default
+	}
+	if len(c.Images) > 0 && !probed {
+		return errors.New("the driver has no PrepareProbe")
+	}
+	return nil
 }
 
 // describeFlag is s's entry in describe's flags, for a driver that lists

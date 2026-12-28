@@ -767,6 +767,22 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		{"start", startWithToken("k3v9x2ab", hexToken+"0")},
 		{"relay-started", `{"type": "relay-started", "guest_os": "linux",
 		  "claim": {"network": "unix", "address": "/s"}}`},
+		// The images by name (DRV-87): an empty list, a name that is a path, a
+		// name with no os; and what only a probe, or a request for a build, has
+		// (DRV-91, DRV-90).
+		{"describe", describeWithImages(`[]`)},
+		{"describe", describeWithImages(`[{"name": "./x:1", "os": "linux"}]`)},
+		{"describe", describeWithImages(`[{"name": "X:1", "os": "linux"}]`)},
+		{"describe", describeWithImages(`[{"name": "x:1"}]`)},
+		{"start", strings.Replace(startWithToken("k3v9x2ab", hexToken), `"mode"`,
+			`"image_pending": true, "mode"`, 1)},
+		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
+		  "context_dir": "/c", "probe": true, "image": "/i", "image_pending": true}`},
+		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
+		  "context_dir": "/c", "probe": true, "image_pending": false}`},
+		{"image-prepare", `{"contract": 1, "os": "linux", "update": true}`},
+		{"image-prepare", `{"contract": 1, "os": "linux", "for_build": false,
+		  "update": true}`},
 		{"stop", `{"type": "stop", "reason": "bored"}`},
 		{"failed", `{"type": "failed"}`},
 		{"error", `{"code": "oops", "msg": "m"}`},
@@ -802,6 +818,12 @@ func describeWith(old, with string) string {
 	return strings.Replace(valid, old, with, 1)
 }
 
+// describeWithImages is a valid describe but for what images makes it.
+func describeWithImages(images string) string {
+	return describeWith(`"exited": false`, `"exited": false, "image_os": ["linux"],
+	  "images": `+images)
+}
+
 // hexToken is a claim token of the form DRV-85 gives.
 const hexToken = "9f2c4e7a1b3d5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8"
 
@@ -827,6 +849,12 @@ func TestDriverContractSchemaAccepts(t *testing.T) {
 		// (DRV-20).
 		{"describe", describeWith(`"exited": false`,
 			`"exited": false, "containerfile": "translate"`)},
+		{"describe", describeWithImages(`[{"name": "x:1.0_a-b", "os": "linux"},
+		  {"name": "y", "os": "linux", "default": true}]`)},
+		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
+		  "context_dir": "/c", "probe": true, "image": "", "image_pending": true}`},
+		{"image-prepare", `{"contract": 1, "os": "linux", "source": "x:1",
+		  "for_build": true, "update": true}`},
 	} {
 		def, doc := tc.def, tc.doc
 		sch, err := c.Compile(id + "#/$defs/" + def)
