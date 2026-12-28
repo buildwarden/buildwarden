@@ -528,6 +528,60 @@ func TestBuildSequenceExitGrace(t *testing.T) {
 	}
 }
 
+// Failure table: a driver that cannot go on stops its relay before it sends its
+// error, so warden first sees only that the connection to the relay ended. The
+// driver's error is still the build's, as is a relay's exit it reports; the lost
+// connection is, once the grace has passed with neither.
+func TestBuildSequenceRelayLost(t *testing.T) {
+	why := driver.Fixable("run the build again", "the image was replaced")
+	for _, c := range []struct {
+		name string
+		end  func(h driver.Host) error // what the driver does once its relay is gone
+		want string
+	}{
+		{"the driver says why", func(driver.Host) error { return why },
+			"the image was replaced"},
+		{"the relay exited", func(h driver.Host) error {
+			h.Exited(driver.ExitedRelay, "killed")
+			h.Wait(context.Background())
+			return nil
+		}, "the relay exited: killed"},
+		{"nothing is said", func(h driver.Host) error {
+			h.Wait(context.Background())
+			return nil
+		}, driver.ErrRelayLost.Error()},
+	} {
+		gone := make(chan struct{})
+		s := newSequenceTest(func(tr *trace, _ *driver.Start, h driver.Host) ([]string, error) {
+			if err := h.ClaimRelay(context.Background(), fakeRelay); err != nil {
+				return nil, err
+			}
+			_ = h.Started()
+			tr.add("environment-started")
+			<-gone
+			return nil, c.end(h)
+		}, 0)
+		s.begin()
+		s.waitFor(t, "environment-started")
+		s.sess.done <- driver.ErrRelayLost
+		if c.want == driver.ErrRelayLost.Error() {
+			close(gone)
+			s.clock.fire(t, buildExitGrace)
+		} else {
+			select { // the end of the connection is known before the driver speaks
+			case <-s.clock.asked:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s: no grace was given", c.name)
+			}
+			close(gone)
+		}
+		out := s.end(t)
+		if out.err == nil || out.err.Error() != c.want || out.teardownErr != nil {
+			t.Errorf("%s: outcome %+v, want %q", c.name, out, c.want)
+		}
+	}
+}
+
 // The exit ordering firecracker's waitBuild had (its Decision 8), now the
 // sequence's for every driver: a non-zero completion within the grace is the
 // build's result, and a relay that exits during the grace fails the build at
