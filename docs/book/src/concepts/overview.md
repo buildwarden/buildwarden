@@ -138,7 +138,10 @@ warden build [directory]:
     <- environment-started
     session.Wait()      # completion, a failure, SIGINT or SIGTERM, or the
                         # driver's `exited` (a relay exit at once, a build
-                        # exit after 10 s)
+                        # exit after 10 s). The end of the connection to the
+                        # relay gives the driver 10 s to say why, with
+                        # `failed` or `exited`: a driver that cannot go on
+                        # stops its relay before its last message
     -> stop; <- stopped                     # the driver tears down
     a driver that died or would not stop within [build] teardown_timeout:
         kill it, `driver reap <id>` with the record's values

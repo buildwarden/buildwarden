@@ -149,6 +149,7 @@ type seqState struct {
 	waitDone    chan error
 	attachDone  chan attachResult
 	grace       <-chan time.Time
+	envExited   bool // the environment exited, for the reason graceDetail
 	graceDetail string
 	relayLost   error  // the relay's connection ended; the grace is for the driver
 	relayGone   string // why a claim in progress was cancelled
@@ -233,12 +234,13 @@ func (st *seqState) onWaited(err error) {
 	}
 }
 
-// graceError is the build's failure once the grace has passed.
+// graceError is the build's failure once the grace has passed: the exit of the
+// environment, where the driver reported it, says more than the lost relay.
 func (st *seqState) graceError() error {
-	if st.graceDetail == "" && st.relayLost != nil {
-		return st.relayLost
+	if st.envExited {
+		return st.exitedError()
 	}
-	return st.exitedError()
+	return st.relayLost
 }
 
 // exitedError is the build's failure when the environment exited and no
@@ -332,12 +334,14 @@ func (st *seqState) onExited(ev runEvent) {
 		st.cancelClaim()
 	case ev.which == driver.ExitedRelay:
 		st.decide(fmt.Errorf("the relay exited: %s", ev.detail), driver.StopFailed)
-	case st.grace == nil:
+	case !st.envExited:
 		if _, ok := st.session.result(); ok {
 			return // the completion is in; wait returns it
 		}
-		st.graceDetail = ev.detail
-		st.grace = st.after(buildExitGrace)
+		st.envExited, st.graceDetail = true, ev.detail
+		if st.grace == nil { // else a lost relay's runs, and ends as it would
+			st.grace = st.after(buildExitGrace)
+		}
 	}
 }
 
