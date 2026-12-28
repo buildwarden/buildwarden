@@ -105,16 +105,29 @@ warden build [directory]:
                 else none
     req.TrailingDownloadTimeout := [relay] trailing_download_timeout_seconds
                 (checked as the file loads), printed when it is not 0
-    probe `driver run`                      # the driver reads and checks its
+    VM drivers: the image (Images by name, in the contract)
+        listed := the images d lists for the guest's system
+        name := the input's image when listed has it exactly, else d's
+            default for a build that names none
+        no name: a value that is no path and no file is an error with the
+            names it could be; else the image is that file, or none
+        a name: ready := probe `driver image-prepare` for the build: the
+            prepared file, or none; none with preparing off is an error
+    probe `driver run`, with the image, or told that it is still to come
+                                            # the driver reads and checks its
                                             # own flags and keys, then the
                                             # guest asked for against the ones
                                             # it lists (DRV-84), then makes
                                             # its preflight
+    a name that is not ready, or --auto-update: `driver image-prepare` for
+        the build, which downloads it; Ctrl-C ends it and the build
+    the image := the prepared file; a default is not named to the driver
     lock build-<driver>-<id>; write the build record beside the lock
     write <output>/driver.json
     script := the input's script, as it is, or
               translate(its Containerfile, context)     # see Translator
     if script was translated: keep both under <output>/inputs/   # ORCH-02
+    # --timeout counts from here
     start `driver run`; send start{id, claim token, script, the image (in
         image for a vm: guest, in base_image for a container: one),
         state file, the config file's path, the driver's flags, ...}

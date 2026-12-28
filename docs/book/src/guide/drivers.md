@@ -213,7 +213,8 @@ If that is you, for an organization or as a service, then write the `warden.toml
 yourself and name it with `--config` or `WARDEN_CONFIG`, so that the one in a
 repository is not read ([Configuration](configuration.md#building-a-repository-you-do-not-control)).
 Choosing the drivers, installing them ahead of time from a registry of yours,
-preparing images and setting limits are yours too. You can write a driver for your
+preparing images ([Preparing images](configuration.md#preparing-images)) and
+setting limits are yours too. You can write a driver for your
 own machines and keep it in a registry of your own; no part of warden has to know
 it.
 
@@ -270,8 +271,9 @@ the driver downloads, chosen and sized by five keys: [The relay](https://github.
 
 ### Cloud Images
 
-The names `warden image prepare` takes for cloud images, and where they are cached:
-the driver's [Cloud Images](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#cloud-images).
+The images a build can name, as `--image ubuntu:24.04`, which its first build
+prepares ([a VM's image](cli.md#a-vms-image)), the names `warden image prepare` takes, and
+where they are cached: the driver's [Cloud Images](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#cloud-images).
 
 ### Examples
 

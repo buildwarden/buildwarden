@@ -24,7 +24,9 @@ rejects only the flags it genuinely cannot use.
 - `--timeout <duration>` — Maximum build duration (e.g. "10m", "1h"); all drivers
 - `--dockerfile <file>` — Containerfile to build, in a container guest only
 - `--script <file>` — Build script to run
-- `--image <image>` — What the script runs in: an image reference for a container guest, which needs one; a disk image file for a VM guest (vz: or a URL), whose driver otherwise boots its own
+- `--image <image>` — What the script runs in: an image reference for a container guest, which needs one; for a VM guest, an image its driver prepares by name, such as `ubuntu:24.04`, or a disk image file (vz: or a URL); without one a VM's driver boots its own (see [a VM's image](#a-vms-image))
+- `--no-auto-prepare` — Prepare no image: stop when the one the build names is not prepared on this machine (VM drivers; default: `[vm] auto_prepare`)
+- `--auto-update` — Look for newer media of the build's named or default image first, and use it (VM drivers; default: `[vm] auto_update`)
 - `--guest <spec>` — Guest to build in, `[vm:|container:]<os>[/<arch>]`, such as `linux`, `vm:windows` or `container:linux`; warden picks a driver that runs it (default: this machine's own system as a VM; see [the driver and the guest](#the-driver-and-the-guest))
 - `--cpus <n>` — Build VM vCPUs (VM drivers; default per driver)
 - `--memory <MiB>` — Build VM memory in MiB (VM drivers; default per driver)
@@ -37,7 +39,7 @@ rejects only the flags it genuinely cannot use.
 - `-q, --quiet` — Do not echo the guest build console (still captured to `build-output.log`)
 
 The container driver refuses the VM-only flags (`--cpus`, `--memory`,
-`--keep-vms`, `--build-link`). A driver's own flags, such as the
+`--keep-vms`, `--build-link`, `--no-auto-prepare`, `--auto-update`). A driver's own flags, such as the
 container driver's `--runtime` and hyperv's `--network`, are taken only when
 that driver is selected, and `--help` lists the selected driver's under
 `Flags of driver "<name>":`; with another driver each is refused as `unknown
@@ -90,6 +92,47 @@ line, with where it was set and which lower places are set and not used:
 [warden] input: script build.ps1 ([build.guest.windows]; not used: [build])
 [warden] input: script build.sh in alpine:3.21 (--script, --image)
 ```
+
+### A VM's image
+
+A VM driver can list images that it prepares by name. The separate qemu driver's are
+`alpine:3.21`, `debian:bookworm`, `ubuntu:22.04` and `ubuntu:24.04`, for Linux
+guests. The first build that names one on a machine downloads and prepares it, and later
+ones use that copy:
+
+```
+[warden] input: script build.sh in ubuntu:24.04 ([build.guest.linux]; not used: [build])
+[warden] image: ubuntu:24.04 is not prepared on this machine; preparing it now (--no-auto-prepare turns this off)
+[warden] downloading https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-arm64.img
+[warden] image cached (sha256:4f1c0e9a7b2d)
+[warden] image: ubuntu:24.04, prepared: /home/ana/.cache/warden/images/ubuntu_24_04.qcow2
+```
+
+```
+[warden] image: ubuntu:24.04, already prepared: /home/ana/.cache/warden/images/ubuntu_24_04.qcow2
+```
+
+The driver checks the machine before the download, and the build starts after it:
+`--timeout` does not count it, and Ctrl-C during it exits 130 with nothing
+made. Two builds that need the same missing image download it once; the second
+waits and says so.
+
+A value that is not exactly a listed name is a file. A file that has such a
+name is written with a directory, as `./ubuntu:24.04`. A value that is neither is refused with the names
+it could have been:
+
+```
+[warden] ERROR: the image "ubuntu" (--image) is not specific enough
+  To fix: name ubuntu:22.04 or ubuntu:24.04
+```
+
+The copies of the drivers that ship with `warden`, and a separate driver that lists no names, take a
+file only: prepare it with `warden image prepare` and name the file it
+prints.
+
+`--no-auto-prepare` and `--auto-update` do not go together, and each replaces its
+key, `=false` too; [Preparing images](configuration.md#preparing-images) has the
+keys and what they are for.
 
 ### The driver and the guest
 
@@ -178,8 +221,11 @@ warden build --guest container:linux --dockerfile ./my-project/Dockerfile ./my-p
 # A Linux container, from a script and the image it runs in
 warden build --guest container:linux --script build.sh --image alpine:3.21
 
-# QEMU driver with a cloud image, by the file image prepare printed
-warden build --driver qemu --script build.sh --image ubuntu-24.04.qcow2 ./my-project
+# QEMU driver with a cloud image, which the first build prepares
+warden build --driver qemu --script build.sh --image ubuntu:24.04 ./my-project
+
+# The same with a disk image file of your own
+warden build --driver qemu --script build.sh --image ./my-image.qcow2 ./my-project
 
 # VZ driver with a macOS build script
 warden build --driver vz --script build.sh ./my-project
@@ -223,7 +269,8 @@ Verify and display a build ledger.
 - `--verbosity <n>` — Detail level: 0=compact, 1=tree, 2=full
 - `--extract <dir>` — Extract captured payloads to a directory
 - `--verify-disks` — Re-hash each VM disk layer the environment record names
-  (reads every byte of every base image)
+  (reads every byte of every base image). An image that was updated since is
+  reported as changed: the build ran in the earlier one
 
 Inspect also decodes the build environment record and checks
 `environment.json` against it; a mismatch fails verification. For VM builds it
@@ -251,6 +298,9 @@ driver; it replaces the old `image restore`, `image fetch`, and vz-only
 `image prepare`. The driver is the one you name, else the one a build would use; `--os`
 defaults per driver (vz: macos, qemu and firecracker: linux, hyperv: windows). `[source]` (or
 `--source`) is a local path or URL.
+
+A build prepares the image it names by itself ([a VM's image](#a-vms-image)); run
+this when a machine is set up to have builds download nothing.
 
 | Driver / OS | Source | Behavior |
 |---|---|---|

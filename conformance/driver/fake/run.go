@@ -180,6 +180,9 @@ messages:
 				g = strings.ToUpper(g)
 			}
 			fmt.Fprintf(os.Stderr, "fake: %s, build %s\n", g, st.BuildID)
+			if st.Image != "" {
+				fmt.Fprintf(os.Stderr, "fake: image %s\n", st.Image)
+			}
 			send(map[string]any{"type": "environment-started"})
 		case "stop":
 			stopped = true

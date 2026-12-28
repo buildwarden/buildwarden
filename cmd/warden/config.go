@@ -61,6 +61,12 @@ type VMConfig struct {
 	// base name when it set the key.
 	UpstreamAllow       []string `toml:"upstream_allow"`
 	UpstreamAllowSource string   `toml:"-"`
+	// AutoPrepare is [vm] auto_prepare, whether a build prepares its named or
+	// default image when it is missing (unset is yes), and AutoUpdate [vm]
+	// auto_update, whether it looks for newer media of it first
+	// (resolveImageSettings).
+	AutoPrepare *bool `toml:"auto_prepare"`
+	AutoUpdate  *bool `toml:"auto_update"`
 }
 
 type RelayConfig struct {
@@ -570,6 +576,8 @@ func validateFlagsForDriver(isVM bool) error {
 		{flagMemoryMB != 0, "--memory"},
 		{flagKeepVMs, "--keep-vms"},
 		{flagBuildLink != "", "--build-link"},
+		{flagNoAutoPrepare, "--" + flagNameNoPrepare},
+		{flagAutoUpdate, "--" + flagNameUpdate},
 	} {
 		if f.set && !isVM {
 			return driver.Fixable("",

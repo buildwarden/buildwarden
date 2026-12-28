@@ -1,5 +1,9 @@
 Acquire, verify and ready a build-guest base image for a VM driver.
 
+A build prepares an image that it names, such as ubuntu:24.04, by itself, for a
+driver that takes names. Prepare it here first to have builds download nothing,
+with auto_prepare = false in [vm] of warden.toml.
+
 The driver comes from --driver, WARDEN_DRIVER or warden.toml, else it is the
 one a build would use; --os defaults per driver
 (vz: macos, qemu and firecracker: linux, hyperv: windows). [source] (or --source) is a local

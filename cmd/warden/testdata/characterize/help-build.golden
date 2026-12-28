@@ -11,6 +11,10 @@ anything is used, and nothing below it:
   - dockerfile, script and image in [build.driver.<name>], then
     [build.guest.<os>], then [build] of warden.toml
 
+A VM's image is a file, or a name its driver prepares, such as ubuntu:24.04.
+A named image that is not on this machine yet is downloaded and prepared
+before the build starts, unless --no-auto-prepare is given.
+
 All network traffic during the build is recorded to a cryptographically
 signed ledger. The output directory is printed on completion.
 
@@ -21,18 +25,21 @@ Examples:
   warden build --script build.sh
   warden build --guest container:linux --dockerfile Dockerfile
   warden build --guest container:linux --script build.sh --image alpine:3.21
+  warden build --guest linux --script build.sh --image ubuntu:24.04
   warden build --guest windows --script win/build.ps1 --cpus 8 ./win
 
 Flags:
+      --auto-update         look for newer media of the build's named or default image first (VM drivers; default: [vm] auto_update)
       --build-link string   advanced: the VM drivers' relay-to-build link, a /30 (default: [vm] build_link, then $DEFAULT_LINK)
       --capture string      capture payloads (none, headers, bodies, all)
       --cpus int            build VM vCPUs (VM drivers; default per driver)
       --dockerfile string   Containerfile to build, in a container only (default: WARDEN_DOCKERFILE, then dockerfile in warden.toml)
       --guest string        what the build runs in, [vm:|container:]<os>[/<arch>], such as windows or container:linux (default: WARDEN_GUEST, then [runtime] guest, then a VM of this machine's own system, or the named driver's first guest)
   -h, --help                help for build
-      --image string        what the script runs in: an image reference for a container, a disk image for a VM (default: WARDEN_IMAGE, then image in warden.toml)
+      --image string        what the script runs in: an image reference for a container; for a VM, an image the driver prepares, such as ubuntu:24.04, or a disk image file (default: WARDEN_IMAGE, then image in warden.toml)
       --keep-vms            leave VMs, disks and the work dir in place for inspection (VM drivers)
       --memory int          build VM memory in MiB (VM drivers; default per driver)
+      --no-auto-prepare     prepare no image: stop when the build's is not prepared on this machine (VM drivers; default: [vm] auto_prepare)
       --no-compress         disable zstd compression of the ledger and CA certificate
   -o, --output string       output directory for build results (default: warden-output)
   -q, --quiet               do not echo the guest build console (still captured to build-output.log)

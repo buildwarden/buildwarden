@@ -124,21 +124,45 @@ func lockImage(name, path string, log io.Writer) (func(), error) {
 
 // downloadNamed downloads url to the image path, whose lock is held. The partial
 // file has one name for each image, so that the next download replaces what an
-// interrupted one left. The file's modification time is the one the server
-// gives the media, which newerThan compares.
+// interrupted one left. This process writes it, from curl's standard output: a
+// curl that outlives it ends at its next write, and never writes into the file
+// of the download that comes after. The file's modification time is the one the
+// server gives the media, which newerThan compares.
 func downloadNamed(url, path string, log io.Writer) error {
 	fmt.Fprintf(log, "[warden] downloading %s\n", url)
-	partial := path + ".partial"
-	cmd := exec.Command("curl", "-fSL", "--progress-bar", "--remote-time", "-o", partial, url)
-	if err := runCurl(cmd, log); err != nil {
+	partial, headers := path+".partial", path+".headers"
+	defer func() { _ = os.Remove(headers) }()
+	if err := curlTo(partial, headers, url, log); err != nil {
 		_ = os.Remove(partial)
 		return err
+	}
+	if said, err := os.ReadFile(headers); err == nil {
+		// Without a time the file keeps that of its download.
+		if at, err := lastModified(string(said)); err == nil {
+			_ = os.Chtimes(partial, at, at)
+		}
 	}
 	if err := keepImage(partial, path, url); err != nil {
 		_ = os.Remove(partial)
 		return err
 	}
 	return nil
+}
+
+// curlTo downloads url into the file partial, and the responses' headers into
+// the file headers.
+func curlTo(partial, headers, url string, log io.Writer) error {
+	f, err := os.Create(partial)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("curl", "-fSL", "--progress-bar", "-D", headers, url)
+	cmd.Stdout = struct{ io.Writer }{f} // not f itself, which curl would be given
+	err = runCurl(cmd, log)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // runCurl runs cmd, a curl, with its standard error on log, and returns why it
@@ -173,9 +197,15 @@ func newerThan(url string, have time.Time) (bool, error) {
 	if err := runCurl(cmd, io.Discard); err != nil {
 		return false, err
 	}
-	// Each response of a redirect has its own headers; the last is the media's.
+	at, err := lastModified(headers.String())
+	return at.After(have), err
+}
+
+// lastModified is the time that headers, a request's as curl prints them, give
+// the media. Each response of a redirect has its own; the last is the media's.
+func lastModified(headers string) (time.Time, error) {
 	modified := ""
-	for _, l := range strings.Split(headers.String(), "\n") {
+	for _, l := range strings.Split(headers, "\n") {
 		name, value, _ := strings.Cut(l, ":")
 		switch {
 		case strings.HasPrefix(l, "HTTP/"):
@@ -185,11 +215,7 @@ func newerThan(url string, have time.Time) (bool, error) {
 		}
 	}
 	if modified == "" {
-		return false, errors.New("the server does not say when it was last modified")
+		return time.Time{}, errors.New("the server does not say when it was last modified")
 	}
-	at, err := http.ParseTime(modified)
-	if err != nil {
-		return false, err
-	}
-	return at.After(have), nil
+	return http.ParseTime(modified)
 }

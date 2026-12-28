@@ -170,6 +170,21 @@ warden-io fetch . -o /workspace
 
 This works in all drivers — the relay serves context files over HTTP regardless of whether the build environment is a container or VM.
 
+## A first build in a Linux VM
+
+With the separate
+[qemu driver](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md)
+installed, name a cloud image and a script:
+
+```sh
+warden build --driver qemu --guest linux --script build.sh --image ubuntu:24.04 ./src
+```
+
+The first build downloads the image and says so; later ones use that copy. The
+names are in [a VM's image](../guide/cli.md#a-vms-image), and [Preparing
+images](../guide/configuration.md#preparing-images) says how to prepare them ahead
+or to keep them new.
+
 ## A first Firecracker build
 
 On an x86_64 Linux host with KVM, after the

@@ -80,6 +80,13 @@ type describedExt struct {
 	Usage string   `json:"usage"`
 }
 
+// describedImage is one of describe's images.
+type describedImage struct {
+	Name    string `json:"name"`
+	OS      string `json:"os"`
+	Default bool   `json:"default"`
+}
+
 // description is a driver's describe, as warden reads it.
 type description struct {
 	SpecVersion  []int              `json:"spec_version"`
@@ -98,6 +105,8 @@ type description struct {
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
 		ReservedRanges []string `json:"reserved_ranges"`
+		// Images are the images it prepares by name (DRV-87).
+		Images []describedImage `json:"images"`
 	} `json:"capabilities"`
 	Flags []describedFlag     `json:"flags"`
 	Keys  []describedKey      `json:"keys"`
@@ -121,6 +130,39 @@ func (d *description) statement() driverStatement {
 
 // lists reports whether the driver implements command.
 func (d *description) lists(command string) bool { return slices.Contains(d.Commands, command) }
+
+// imagesFor are the images the driver lists for system, as image_os writes it.
+func (d *description) imagesFor(system string) []describedImage {
+	var out []describedImage
+	for _, i := range d.Capabilities.Images {
+		if i.OS == system {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// checkImages refuses a list of images that the schema cannot see is wrong:
+// one with no command to prepare them, or of a system that is not in image_os,
+// given twice, or a second default for its system (DRV-87).
+func (d *description) checkImages() error {
+	names, defaults := map[string]bool{}, map[string]bool{}
+	for _, i := range d.Capabilities.Images {
+		switch {
+		case !d.lists("image-prepare"):
+			return errors.New("image-prepare is not listed")
+		case !slices.Contains(d.Capabilities.ImageOS, i.OS):
+			return fmt.Errorf("%s is for %q, which is not in image_os", i.Name, i.OS)
+		case names[i.Name]:
+			return fmt.Errorf("%s is given twice", i.Name)
+		case i.Default && defaults[i.OS]:
+			return fmt.Errorf("%s is a second default for %s", i.Name, i.OS)
+		}
+		names[i.Name] = true
+		defaults[i.OS] = defaults[i.OS] || i.Default
+	}
+	return nil
+}
 
 // clock is when a limit passes; tests replace it.
 type clock func(time.Duration) <-chan time.Time
@@ -294,6 +336,9 @@ func parseDescription(out []byte, name string) (*description, error) {
 			return nil, fmt.Errorf("keys: %w", err)
 		}
 	}
+	if err := d.checkImages(); err != nil {
+		return nil, fmt.Errorf("capabilities.images: %w", err)
+	}
 	return &d, nil
 }
 
@@ -437,6 +482,10 @@ type callOpts struct {
 	limit time.Duration
 	// ctx ends the command early, as a further signal ends a reap.
 	ctx context.Context
+	// ownGroup starts the command in a process group of its own, so that the
+	// terminal's Ctrl-C reaches warden only, and ctx ends all the command
+	// started.
+	ownGroup bool
 }
 
 // call runs one command other than describe and run, with req as its
@@ -456,6 +505,9 @@ func (d *execDriver) call(command string, req any, o callOpts) (map[string]json.
 	cmd, tail, err := d.command(command, req, o.argv, dir)
 	if err != nil {
 		return nil, err
+	}
+	if o.ownGroup {
+		ownGroup(cmd)
 	}
 	code, err := runLimited(o.ctx, cmd, o.limit, d.after)
 	switch {

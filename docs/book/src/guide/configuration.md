@@ -71,7 +71,8 @@ runtime among finch, podman and docker, the relay image, the relay's extra
 trust roots, the private addresses the build may reach through a relay VM, how
 long the relay waits for downloads when the build completes (`-1` can hold it
 open), whether payloads are captured, where the output and work directories
-go, and, with `--driver hyperv`, a base image that later builds of every
+go, an image for a VM build to download from the driver's own list, whether it
+looks for a newer one on each build, and, with `--driver hyperv`, a base image that later builds of every
 project boot. The `config:` line says the file was
 read; it does not stop it. On a machine that builds repositories it does not
 control:
@@ -86,6 +87,10 @@ control:
   `[build]` input whole. A repository's file can name any script or
   Containerfile that you can read, inside the repository or not, and the build
   receives it;
+- pass `--no-auto-prepare` to have no build download an image: a repository's file
+  can name any image of the driver's list, or turn `auto_update` on. That costs
+  the download and its disk space, from the addresses the driver holds and no
+  other;
 - under `sudo`, pass `--config`: `sudo` resets the environment by default, so
   a `WARDEN_CONFIG` you set is dropped and the repository's `./warden.toml`
   is read. `sudo --preserve-env=WARDEN_CONFIG`, or a sudoers `env_keep`,
@@ -157,7 +162,8 @@ prefer = ["hyperv", "qemu"]  # replaces the list above for them (default: unset)
 # unset here; the values are examples. No build has an input by default.
 # script = "build.sh"      # The script a build runs
 # image = "alpine:3.21"    # What the script runs in: an image reference for a
-                           #   container, which needs one; a disk image file for a VM
+                           #   container, which needs one; for a VM an image its
+                           #   driver prepares by name, or a disk image file
                            #   (unset: the driver's own)
 # dockerfile = "Dockerfile" # Or a Containerfile, for container guests only
 context = ""               # Override context directory
@@ -215,6 +221,11 @@ dns = ["10.20.0.53"]       # the relay's upstream DNS servers, in order, used ex
 upstream_allow = ["10.20.0.80", "192.168.7.0/24"]
                            # private addresses builds may reach through the relay (every
                            #   VM driver; unset: none; see Advanced options)
+auto_prepare = true        # Prepare a build's named or default image when it is not
+                           #   on this machine (see Preparing images;
+                           #   --no-auto-prepare wins). No variable
+auto_update = false        # Look for newer media of that image on every build
+                           #   (see Preparing images; --auto-update wins). No variable
 
 [output]
 color = "auto"             # Color mode: auto, always, never
@@ -268,8 +279,9 @@ What a build builds is named, never found. It is a Containerfile
 (`dockerfile`), or a script (`script`) with the image it runs in (`image`). A
 Containerfile builds in a container guest only. A script runs in either kind of
 guest: a container needs an image with it, an image reference such as
-`alpine:3.21`; a VM driver boots its own when there is none, or the disk image
-file you name (vz: or a URL).
+`alpine:3.21`; a VM driver boots its own when there is none, or the image you
+name: one the driver prepares, such as `ubuntu:24.04`, or a disk image file (vz: or
+a URL).
 
 The three can be set at five levels, from the highest:
 
@@ -288,7 +300,11 @@ not set; an empty flag is an error.
 
 ```toml
 [build]
-script = "build.sh"            # Linux and macOS guests
+script = "build.sh"            # macOS guests
+
+[build.guest.linux]
+script = "build.sh"
+image = "ubuntu:24.04"         # prepared on the machine's first build
 
 [build.guest.windows]
 script = "build.ps1"
@@ -318,7 +334,43 @@ the variable or the table that is wrong:
 - in a container, a script with no image or with `scratch`, a Containerfile that
   names none or `FROM scratch`, or an image that is not shaped like a reference (it starts with
   `-`, or holds a space or a character that does not print);
-- a file that does not exist or is a directory.
+- a file that does not exist or is a directory;
+- in a VM, an image that is neither a name the driver prepares nor a file.
+
+### Preparing images
+
+A VM driver can list images that it prepares by name: the separate qemu driver's are
+`alpine:3.21`, `debian:bookworm`, `ubuntu:22.04` and `ubuntu:24.04`. A
+`warden.toml` that names one needs no path that differs from machine to
+machine. A build uses the copy prepared on its machine, however old, or
+prepares it first ([a VM's image](cli.md#a-vms-image) shows both).
+
+```toml
+[vm]
+auto_prepare = true            # false, or --no-auto-prepare: a build prepares nothing
+auto_update = false            # true, or --auto-update: look for newer media first
+```
+
+Whoever provides the machines that builds run on usually writes this file, and
+names in it the driver and the image of each guest system. To have no build
+download anything, run `warden image prepare` for each image when a machine is
+set up, and set `auto_prepare = false`: a build whose image is not prepared
+then stops with the command that prepares it.
+
+With `auto_update` on, each build asks the image's server whether it has newer
+media, and downloads it when it does. A build that cannot ask stops: it does not
+use the older copy in silence. An update replaces the prepared file, so `warden
+inspect --verify-disks` then reports the disk of an earlier build as changed. A
+build that was starting while its image was replaced stops, and says to run it again.
+
+A flag replaces its key, given as `=false` too. Both settings at one level, two flags
+or two keys, are an error; between the levels the command line's stands. `--auto-update` for a
+build whose image is a file, or which has none, is an error, and the key is then
+not used. Neither applies to a container guest: the container runtime pulls its images,
+and both flags are refused.
+
+A prepared copy whose digest is no longer the recorded one is not used. It is
+downloaded again, which `auto_prepare = false` turns off as any preparing.
 
 ### Moving to a named input
 
@@ -328,7 +380,7 @@ Earlier releases looked for the input. What changed:
 |---|---|
 | A `Dockerfile`, `Containerfile`, `build.sh` or `build.ps1` found in the directory | An error, `nothing names what to build`: name it with a flag, a variable or `[build]` |
 | `warden build <file>` | An error: give the directory, and name the file with `--dockerfile` or `--script` |
-| A Containerfile in a VM guest, its `FROM` a name such as `ubuntu:24.04` or a path of the host | An error: build it with `--guest container:linux`, or prepare the image with `warden image prepare` and name the file it prints with `--image`, beside a `--script` |
+| A Containerfile in a VM guest, its `FROM` a name such as `ubuntu:24.04` or a path of the host | An error: build it with `--guest container:linux`, or name a script with `--script` and the image with `--image`: a name the driver prepares, or the file `warden image prepare` prints |
 | `WARDEN_IMAGE` as the container driver's relay image | `WARDEN_RELAY_IMAGE`; `WARDEN_IMAGE` is now the build's image |
 
 If `WARDEN_IMAGE` is still set to a relay image somewhere, a build shows it:
@@ -816,7 +868,9 @@ takes is refused as an unknown flag for that driver.
 | `--timeout` | build/shell | Maximum build duration (all drivers) |
 | `--dockerfile` | build/shell | Containerfile to build, in a container guest (see [The build input](#the-build-input)) |
 | `--script` | build/shell | Build script |
-| `--image` | build/shell | What the script runs in: an image reference for a container, a disk image for a VM |
+| `--image` | build/shell | What the script runs in: an image reference for a container; for a VM, an image its driver prepares by name, or a disk image file |
+| `--no-auto-prepare` | build/shell | Prepare no image (VM drivers; see [Preparing images](#preparing-images)) |
+| `--auto-update` | build/shell | Look for newer media of the build's named or default image first (VM drivers; see [Preparing images](#preparing-images)) |
 | `--guest` | build/shell/driver which | Guest to build in: `[vm:\|container:]<os>[/<arch>]` (default: this machine's own system as a VM, or a named driver's first guest) |
 | `--cpus` | build/shell | Build VM vCPUs (VM drivers) |
 | `--memory` | build/shell | Build VM memory in MiB (VM drivers) |

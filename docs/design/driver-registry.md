@@ -363,8 +363,9 @@ build's input is configured explicitly, in one of two forms:
 | An image and a script | `image`, `script` | `container:` and `vm:` |
 
 For a `container:` guest the image is an OCI image reference and the script
-runs in it; for a `vm:` guest the image is the base disk image, as today: a
-file (vz: or a URL), which `warden image prepare` prints for a catalog name.
+runs in it; for a `vm:` guest the image is the base disk image: a name that the
+driver lists (`capabilities.images`), which is prepared when it is missing, or a
+file (vz: or a URL), as `warden image prepare` prints one.
 
 Each key may be set at five levels, and the highest level that sets any of
 the three is the build's input, used exclusively: nothing of a lower level's
