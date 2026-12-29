@@ -57,13 +57,9 @@ func (s *selectedDriver) statement() driverStatement {
 // The guest's and the driver's sources, as the selection line and driver
 // which say them, beside the flags' and the variables' own names.
 const (
-	sourceGuestFlag    = "--guest"
-	sourceGuestEnv     = "WARDEN_GUEST"
-	sourceGuestConfig  = "[runtime] guest"
 	guestMachinesOwn   = "this machine's own"
 	guestDriversFirst  = "the driver's first"
 	driverFirstThatFit = "first that fits"
-	envDriverPrefer    = "WARDEN_DRIVER_PREFER"
 )
 
 // driverChoice is the driver a command runs and how it was selected.

@@ -28,9 +28,8 @@ import (
 const defaultRegistries = "https://buildwarden.github.io/buildwarden-registry"
 
 const (
-	envDriverInstall = "WARDEN_DRIVER_INSTALL"
-	installAuto      = "auto"
-	installNever     = "never"
+	installAuto  = "auto"
+	installNever = "never"
 )
 
 // reach is how far a command goes for a driver that is not installed: looking at

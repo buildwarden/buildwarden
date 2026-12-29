@@ -568,22 +568,64 @@ func validateCapture(c string) error {
 	}
 }
 
-func validateFlagsForDriver(isVM bool) error {
-	for _, f := range []struct {
-		set  bool
-		name string
-	}{
-		{flagCPUs != 0, "--cpus"},
-		{flagMemoryMB != 0, "--memory"},
-		{flagKeepVMs, "--keep-vms"},
-		{flagBuildLink != "", "--build-link"},
-		{flagNoAutoPrepare, "--" + flagNameNoPrepare},
-		{flagAutoUpdate, "--" + flagNameUpdate},
-	} {
-		if f.set && !isVM {
-			return driver.Fixable("",
-				"%s requires a driver that runs virtual machines", f.name)
-		}
-	}
-	return nil
+// InputCfg is a build's input as a table of the config file sets it: [build],
+// [build.guest.<os>] and [build.driver.<name>] each hold one.
+type InputCfg struct {
+	Dockerfile string `toml:"dockerfile"`
+	Script     string `toml:"script"`
+	Image      string `toml:"image"`
 }
+
+// resolveBuildLink returns the build link and where it came from: the flag,
+// then [vm] build_link (already checked at load), then the default. The flag
+// is checked here, before any driver work.
+func resolveBuildLink(cfg *Config) (buildlink.Link, string, error) {
+	if flagBuildLink != "" {
+		link, err := checkBuildLink(flagBuildLink)
+		if err != nil {
+			return buildlink.Link{}, "", driver.Fixable(
+				fmt.Sprintf("pass --build-link a valid /30, e.g. --build-link %s",
+					exampleBuildLink),
+				"--build-link: %v", err)
+		}
+		return link, "--build-link", nil
+	}
+	if cfg.VM.BuildLink != "" {
+		link, err := checkBuildLink(cfg.VM.BuildLink)
+		if err != nil {
+			return buildlink.Link{}, "", driver.Fixable("",
+				"[vm] build_link in %s: %v", cfg.VM.BuildLinkSource, err)
+		}
+		return link, cfg.VM.BuildLinkSource, nil
+	}
+	return buildlink.Default(), "default", nil
+}
+
+// absConfigFile is the absolute path of the config file warden read, or ""
+// when it read none.
+func absConfigFile(cfg *Config) string {
+	if cfg.File == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(cfg.File); err == nil {
+		return abs
+	}
+	return cfg.File
+}
+
+// The flags, the variables and the keys that name a driver and a guest, as the
+// lines and the errors give what named one.
+const (
+	sourceFlag        = "--driver"
+	sourceEnv         = "WARDEN_DRIVER"
+	sourceConfig      = "config"
+	sourceGuestFlag   = "--guest"
+	sourceGuestEnv    = "WARDEN_GUEST"
+	sourceGuestConfig = "[runtime] guest"
+)
+
+// The variables that replace keys of [drivers].
+const (
+	envDriverPrefer  = "WARDEN_DRIVER_PREFER"
+	envDriverInstall = "WARDEN_DRIVER_INSTALL"
+)

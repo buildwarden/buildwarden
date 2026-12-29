@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
@@ -39,18 +38,6 @@ func stageBuild(req *driver.BuildRequest, id string, dj *driverJSON) (func(), er
 	}
 	req.BuildScript = staged
 	return remove, nil
-}
-
-// stageDirName is the base name of the stage directory of the build id.
-func stageDirName(id string) string { return "warden-stage-" + id }
-
-// stageDir is the stage directory of the build id under tmpdir, the system's
-// temporary directory when tmpdir is empty.
-func stageDir(tmpdir, id string) string {
-	if tmpdir == "" {
-		tmpdir = os.TempDir()
-	}
-	return filepath.Join(tmpdir, stageDirName(id))
 }
 
 // makeStageDir creates the stage directory of the build id under tmpdir.

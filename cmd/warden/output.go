@@ -69,3 +69,16 @@ func setColorMode(mode string) {
 
 // bugURL is where a bug of warden is filed.
 const bugURL = "https://github.com/buildwarden/buildwarden/issues/new"
+
+// exitStatusError ends warden with that exit code, the outcome already
+// reported.
+type exitStatusError int
+
+func (e exitStatusError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+
+// Exit codes for build outcomes the user caused rather than warden: a
+// --timeout expiring (as timeout(1) reports it) and an interrupt (128+SIGINT).
+const (
+	exitTimedOut    = 124
+	exitInterrupted = 130
+)

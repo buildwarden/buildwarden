@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
 	"github.com/buildwarden/buildwarden/driver/registry"
@@ -23,56 +21,6 @@ import (
 // warden driver install and uninstall: drivers from a registry, one file for
 // each name in the folder of driverdir.go. The folder is the only record of
 // what is installed; a driver says its version itself.
-
-var driverInstallCmd = &cobra.Command{
-	Use:   "install <name>[@<version>]...",
-	Args:  cobra.MinimumNArgs(1),
-	Short: "Install drivers from a registry",
-	Long: `Install each named driver from the first registry that has it: the newest
-version for this machine, or the one given. The registries are BuildWarden's own
-(https://buildwarden.github.io/buildwarden-registry), or those WARDEN_REGISTRIES
-names in its place.
-
-A build, a shell, warden setup and warden image prepare install the driver they
-need by themselves, unless [drivers] install or WARDEN_DRIVER_INSTALL is "never".
-
-A driver that is installed already is left as it is. A version given by number
-replaces it, and so does warden driver upgrade; neither does while a build of
-yours uses the driver, or while warden clean still needs it. The builds of other
-users, root's included, are not checked: in a folder that several users share,
-see first that nobody's build needs the driver.
-
-The driver's file is compared with the digest its registry lists, when it lists
-one, and is then run once, to compare what it says of itself with what the
-registry says. A file that differs is removed and is not installed. Installing a
-driver is trusting its registry: a driver runs on this machine with your rights.
-
-A released warden installs a pre-release only when it is given by number.`,
-	Example: `  warden driver install qemu
-  warden driver install qemu@1.2.0 podman
-  WARDEN_REGISTRIES=https://example.com/drivers warden driver install qemu`,
-	RunE: runDriverInstall,
-}
-
-var driverUninstallCmd = &cobra.Command{
-	Use:   "uninstall <name>[@<version>]",
-	Args:  cobra.ExactArgs(1),
-	Short: "Remove an installed driver",
-	Long: `Remove a driver that warden driver install installed. With a version it is
-removed only if that version is the one installed.
-
-It is not removed while a build of yours uses it, or while warden clean still
-needs it. The builds of other users, root's included, are not checked: in a
-folder that several users share, see first that nobody's build needs the driver.
-
-It says what builds use for the name from then on. It does not remove a driver on
-PATH or beside warden.`,
-	RunE: runDriverUninstall,
-}
-
-func init() {
-	driverCmd.AddCommand(driverInstallCmd, driverUninstallCmd)
-}
 
 // driverManager is one run of a command that manages the installed drivers.
 type driverManager struct {
@@ -87,32 +35,6 @@ type driverManager struct {
 	// readFix is the fix of a registry that fails, where the command has a
 	// better one than registryError.
 	readFix string
-}
-
-// newDriverManager checks what the five commands have in common, before any of
-// them reads or changes a thing.
-func newDriverManager(ctx context.Context, command string) (*driverManager, error) {
-	cfg, err := announcedConfig()
-	if err != nil {
-		return nil, err
-	}
-	if flagDriver != "" {
-		return nil, driver.Fixable("give the driver's name as an argument",
-			"warden driver %s takes no --driver", command)
-	}
-	if err := checkDriverKeys(cfg); err != nil {
-		return nil, err
-	}
-	folder, err := hostDriverFolder()
-	if err != nil {
-		return nil, err
-	}
-	if folder.sudo {
-		return nil, driver.Fixable("run it without sudo: sudo warden finds your drivers; "+
-			"for a folder of the whole machine give sudo "+envDriverDir+"=<directory>",
-			"drivers are installed for one user, and this is sudo")
-	}
-	return folderManager(ctx, folder)
 }
 
 // folderManager manages the drivers in folder.
@@ -187,33 +109,6 @@ func parseDriverRequests(args []string) ([]driverRequest, error) {
 		out = append(out, driverRequest{name, version})
 	}
 	return out, nil
-}
-
-func runDriverInstall(cmd *cobra.Command, args []string) error {
-	ctx, stop := interruptible(cmd)
-	defer stop()
-	m, err := newDriverManager(ctx, "install")
-	if err != nil {
-		return err
-	}
-	reqs, err := parseDriverRequests(args)
-	if err != nil {
-		return err
-	}
-	for _, r := range reqs {
-		if err := refuseRetired(r.name, "install"); err != nil {
-			return err
-		}
-	}
-	if err := m.withRegistries(); err != nil {
-		return err
-	}
-	for _, r := range reqs {
-		if err := m.install(r); err != nil {
-			return m.ended(err)
-		}
-	}
-	return nil
 }
 
 // install installs what r asks for, unless it is installed already.
@@ -784,20 +679,6 @@ func removeScratch(dir string) {
 		_ = fileHeld(filepath.Join(dir, f.Name()))
 	}
 	_ = os.RemoveAll(dir)
-}
-
-func runDriverUninstall(cmd *cobra.Command, args []string) error {
-	ctx, stop := interruptible(cmd)
-	defer stop()
-	m, err := newDriverManager(ctx, "uninstall")
-	if err != nil {
-		return err
-	}
-	reqs, err := parseDriverRequests(args)
-	if err != nil {
-		return err
-	}
-	return m.ended(m.uninstall(reqs[0]))
 }
 
 // uninstall removes the installed driver r names. It runs the driver only to

@@ -23,14 +23,6 @@ import (
 // five levels, and the highest level that sets anything is used alone, so a
 // mistake there stops the build instead of reaching for a lower one.
 
-// InputCfg is a build's input as a table of the config file sets it: [build],
-// [build.guest.<os>] and [build.driver.<name>] each hold one.
-type InputCfg struct {
-	Dockerfile string `toml:"dockerfile"`
-	Script     string `toml:"script"`
-	Image      string `toml:"image"`
-}
-
 // inputNames is what sets each part of the input at a level: flags, variables
 // or keys.
 type inputNames struct{ dockerfile, script, image string }

@@ -2,13 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -88,73 +85,6 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// listedSelection is the driver that is named, nil when none is, and the lines on a
-// config file that cannot be read or has a key that is refused: the list is shown
-// all the same.
-func listedSelection() (*selection, []string) {
-	var notes []string
-	cfg, err := resolveConfig()
-	if err != nil {
-		notes = append(notes, "the config file was not read: "+err.Error())
-	}
-	if cfg != nil {
-		if err := checkDriverKeys(cfg); err != nil {
-			notes = append(notes, err.Error())
-		}
-	}
-	if err != nil {
-		if flagDriver != "" {
-			return &selection{value: flagDriver, source: sourceFlag}, notes
-		}
-		if v := os.Getenv(sourceEnv); v != "" {
-			return &selection{value: v, source: sourceEnv}, notes
-		}
-		return nil, notes
-	}
-	if s, ok := namedDriver(cfg); ok {
-		return &s, notes
-	}
-	return nil, notes
-}
-
-// selectedNote is the line on a selected name that is not installed, cannot be
-// used, or is not of the version asked for; "" when there is nothing to say.
-func selectedNote(sel selection, env lookupEnv, list []listedDriver) string {
-	_, err := findDriver(sel, env)
-	var none *notInstalledError
-	if errors.As(err, &none) {
-		return none.Error() + ": `warden driver which` shows what a build would do"
-	}
-	if err != nil {
-		return "the selected driver cannot be used: " + err.Error()
-	}
-	for _, d := range list {
-		if d.Name == sel.value && sel.version != "" && d.Version != sel.version {
-			return fmt.Sprintf("%s asks for %s@%s, and that is not the version found",
-				sel.source, sel.value, sel.version)
-		}
-	}
-	return ""
-}
-
-// askVersions gives each driver of list the version its file says, or why it
-// does not say one.
-func askVersions(list []listedDriver) {
-	for i := range list {
-		d := &list[i]
-		if d.Found == "" {
-			continue
-		}
-		at := &foundDriver{Name: d.Name, Path: d.Path}
-		bin, err := describeDriver(at, time.After)
-		if err != nil {
-			d.Error = firstLine(err)
-			continue
-		}
-		d.Version = bin.desc.Version
-	}
-}
-
 // folderNote is the line that names the folder dir.
 func folderNote(dir string) string {
 	if dir == "" {
@@ -228,76 +158,31 @@ func printDriverList(w io.Writer, list []listedDriver) {
 	_ = tw.Flush()
 }
 
-// extCommand reports whether args, warden's arguments, are the ext form
-// `warden <name> <args...>` (DRV-11, DRV-29): a first argument that is not a
-// flag and not a warden command, and names a driver warden can find, or is the
-// retired name, which runExt refuses. ok is false when the line is warden's own,
-// or the name finds no driver, which is then cobra's unknown-command error.
-func extCommand(args []string) (name string, rest []string, ok bool) {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return "", nil, false
+// listedSelection is the driver that is named, nil when none is, and the lines on a
+// config file that cannot be read or has a key that is refused: the list is shown
+// all the same.
+func listedSelection() (*selection, []string) {
+	var notes []string
+	cfg, err := resolveConfig()
+	if err != nil {
+		notes = append(notes, "the config file was not read: "+err.Error())
 	}
-	name = args[0]
-	for _, c := range rootCmd.Commands() {
-		if c.Name() == name || c.HasAlias(name) {
-			return "", nil, false
+	if cfg != nil {
+		if err := checkDriverKeys(cfg); err != nil {
+			notes = append(notes, err.Error())
 		}
 	}
-	if contains(wardenCommands, name) || strings.HasPrefix(name, "__") ||
-		checkDriverName(name) != nil {
-		return "", nil, false
-	}
-	env, err := hostLookupEnv()
-	if err != nil || name == oldContainer {
-		return name, args[1:], true // runExt reports it
-	}
-	fd, err := findByName(name, env)
-	if err != nil && fd != nil {
-		return "", nil, false
-	}
-	return name, args[1:], true
-}
-
-// runExt runs `warden <name> <args...>` as the driver's ext <args...>, with
-// the arguments as typed, and returns warden's exit code. Its config file is
-// the one WARDEN_CONFIG names, else ./warden.toml, named without being
-// parsed: no flag of warden's stands before <name>.
-func runExt(name string, rest []string) error {
-	if name == oldContainer {
-		e := &retiredDriverError{place: "the driver of this command"}
-		return driver.Fixable("name the runtime you have, as warden docker", "%s",
-			e.Error())
-	}
-	env, err := hostLookupEnv()
 	if err != nil {
-		return err
-	}
-	fd, err := findByName(name, env)
-	if err != nil {
-		return err
-	}
-	bin, err := describeDriver(fd, time.After)
-	if err != nil {
-		return err
-	}
-	if len(rest) == 1 && (rest[0] == "--help" || rest[0] == "-h") || len(rest) == 0 {
-		fmt.Printf("The commands of the driver %q (warden %s <command>):\n", name, name)
-		for _, e := range bin.desc.Ext {
-			fmt.Printf("  %-24s %s\n", strings.Join(e.Path, " "), e.Usage)
+		if flagDriver != "" {
+			return &selection{value: flagDriver, source: sourceFlag}, notes
 		}
-		if len(rest) == 0 && len(bin.desc.Ext) > 0 {
-			return exitStatusError(1)
+		if v := os.Getenv(sourceEnv); v != "" {
+			return &selection{value: v, source: sourceEnv}, notes
 		}
-		return nil
+		return nil, notes
 	}
-	if len(bin.desc.Ext) == 0 || !bin.desc.lists("ext") {
-		return driver.Fixable("", "the driver %q has no commands of its own", name)
+	if s, ok := namedDriver(cfg); ok {
+		return &s, notes
 	}
-	_, err = bin.call("ext", withConfig(map[string]any{"contract": bin.contract},
-		unparsedConfigFile()), callOpts{argv: rest})
-	var es exitStatusError
-	if errors.As(err, &es) {
-		return es
-	}
-	return err
+	return nil, notes
 }

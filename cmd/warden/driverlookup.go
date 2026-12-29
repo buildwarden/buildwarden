@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/registry"
@@ -35,9 +36,6 @@ const (
 	foundBeside    = "beside-warden"
 	// foundRegistry is a driver that is only listed: a build would download it.
 	foundRegistry = "registry"
-	sourceFlag    = "--driver"
-	sourceEnv     = "WARDEN_DRIVER"
-	sourceConfig  = "config"
 )
 
 // bundledDrivers are BuildWarden's own drivers, in the order driver list prints
@@ -529,4 +527,42 @@ func namesIn(dirs []string, windows bool) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// selectedNote is the line on a selected name that is not installed, cannot be
+// used, or is not of the version asked for; "" when there is nothing to say.
+func selectedNote(sel selection, env lookupEnv, list []listedDriver) string {
+	_, err := findDriver(sel, env)
+	var none *notInstalledError
+	if errors.As(err, &none) {
+		return none.Error() + ": `warden driver which` shows what a build would do"
+	}
+	if err != nil {
+		return "the selected driver cannot be used: " + err.Error()
+	}
+	for _, d := range list {
+		if d.Name == sel.value && sel.version != "" && d.Version != sel.version {
+			return fmt.Sprintf("%s asks for %s@%s, and that is not the version found",
+				sel.source, sel.value, sel.version)
+		}
+	}
+	return ""
+}
+
+// askVersions gives each driver of list the version its file says, or why it
+// does not say one.
+func askVersions(list []listedDriver) {
+	for i := range list {
+		d := &list[i]
+		if d.Found == "" {
+			continue
+		}
+		at := &foundDriver{Name: d.Name, Path: d.Path}
+		bin, err := describeDriver(at, time.After)
+		if err != nil {
+			d.Error = firstLine(err)
+			continue
+		}
+		d.Version = bin.desc.Version
+	}
 }

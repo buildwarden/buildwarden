@@ -261,3 +261,15 @@ func removeStageDir(rec buildRecord) error {
 	}
 	return os.RemoveAll(rec.StageDir)
 }
+
+// stageDirName is the base name of the stage directory of the build id.
+func stageDirName(id string) string { return "warden-stage-" + id }
+
+// stageDir is the stage directory of the build id under tmpdir, the system's
+// temporary directory when tmpdir is empty.
+func stageDir(tmpdir, id string) string {
+	if tmpdir == "" {
+		tmpdir = os.TempDir()
+	}
+	return filepath.Join(tmpdir, stageDirName(id))
+}

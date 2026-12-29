@@ -209,3 +209,12 @@ func reportBlockedCA(out io.Writer, what string, err error) bool {
 	}
 	return true
 }
+
+// resolveSystemCA defaults to trusting the host's CA certificates unless
+// config opts out.
+func resolveSystemCA(cfg *Config) bool {
+	if cfg.Relay.SystemCABundle != nil {
+		return *cfg.Relay.SystemCABundle
+	}
+	return true
+}

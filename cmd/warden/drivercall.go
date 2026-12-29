@@ -1120,3 +1120,28 @@ func resultInt(res map[string]json.RawMessage, field string) int {
 	_ = json.Unmarshal(res[field], &n)
 	return n
 }
+
+// eventKind is what a runEvent reports.
+type eventKind int
+
+// The events of a driver's run, its messages in the specification's terms.
+const (
+	evRelayStarted eventKind = iota // relay-started
+	evStarted                       // environment-started
+	evExited                        // exited
+	evEnd                           // stopped or failed: the driver tore down
+)
+
+// runEvent is one message from the driver's run.
+type runEvent struct {
+	kind  eventKind
+	relay driver.RelayStarted
+	// reply answers relay-started: nil once warden has claimed the relay
+	// (claimed), or why it was not.
+	reply  chan<- error
+	which  driver.ExitedPart
+	detail string
+	// kept and err end the run: err nil is stopped, else failed.
+	kept []string
+	err  error
+}
