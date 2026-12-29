@@ -157,7 +157,7 @@ jobs:
       - if: matrix.os == 'ubuntu-latest'
         run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
       - name: live tests of the host's CA certificates, the relay and the driver registry
-        run: go test ./driver/hostroots ./driver/relaysource ./cmd/warden -run '^TestLive' -count=1 -p 1 -v
+        run: go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
         env:
           WARDEN_LIVE_TESTS: '1'
           WARDEN_LIVE_ROOTS_OUT: ${{ runner.temp }}/host-roots.pem

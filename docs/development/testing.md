@@ -115,7 +115,7 @@ make build
 ./dist/warden --help
 make test
 make conformance TARGETS="collector-disk warden-client"
-WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./cmd/warden -run '^TestLive' -count=1 -p 1 -v
+WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
 ```
 
 ---
@@ -174,7 +174,7 @@ agent part judges whether a seam change added its cases to the suite.
 The driver contract carries a conformance suite that runs against a driver
 binary (`conformance/driver/`), so a driver written by anyone, in any
 language, has something to verify against. Its static tier runs in tier 0
-against every driver binary this repository builds; its lifecycle tier runs
+against the reference fake; its lifecycle tier runs
 real builds on a host that can run the driver (TEST-02).
 
 A run of both has two tiers of its own, named as the relay's are. The
