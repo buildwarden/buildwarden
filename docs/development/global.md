@@ -158,8 +158,8 @@ Pre-1.0 these seams may still move. Post-1.0 they are stable and change rarely a
 deliberately, with explicit interface versioning. The driver contract is
 supported but **unstable before 1.0**: it may change in any release with no
 deprecation window, and a change to it updates its specification and its suite
-in the same change. The orchestrator's other internals (`cmd/warden`, and the
-Go API of the kit under `driver/`) are **not** covered by this obligation.
+in the same change. The orchestrator's other internals (`cmd/warden/`,
+`internal/`, and the Go API of the kit under `driver/`) are **not** covered by this obligation.
 Opening the driver contract does not make the orchestrator composable the
 other way: a conforming driver starts BuildWarden's relay and delivers
 BuildWarden's executor, and substitutes neither. `warden` cannot verify that

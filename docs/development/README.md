@@ -46,7 +46,7 @@ This format is LINT-01's and is the same for every component.
 |------------|----------------------------------------------------|------|
 | `GLOBAL-`  | Cross-cutting principles                           | `global.md` |
 | `RELAY-`   | RELAY-05: the ledger's spec and schemas (`specs/`); the relay's other rules are in its repository | `relay.md` |
-| `ORCH-`    | Orchestrator (`cmd/warden/`)                       | `orchestrator.md` |
+| `ORCH-`    | Orchestrator (`cmd/warden/`, `internal/`)          | `orchestrator.md` |
 | `EXEC-`    | In-VM executor (`cmd/warden-io/`)                  | `in-vm-executor.md` |
 | `BOOT-`    | Build-environment bootstrap model (all drivers)    | `bootstrap.md` |
 | `UX-`      | UX / CLI / configuration                           | `ux-cli-config.md` |
@@ -88,8 +88,8 @@ one monolith (see GLOBAL-08):
   its single output path and input source, reached over a tunnel the host opens
   when it claims the relay (`relaycfg/`). The collector is part of the relay's
   public contract (GLOBAL-08, RELAY-07), not a fourth application.
-- **Orchestrator** — `cmd/warden/`: the host CLI, driver dispatch, config,
-  inspect, and image lifecycle.
+- **Orchestrator** — `cmd/warden/` and `internal/`: the host CLI, driver
+  dispatch, config, inspect, and image lifecycle.
 - **In-VM executor** — `cmd/warden-io/`: the build-environment guest agent
   (`initialize` / `fetch` / `post` / `trust`).
 

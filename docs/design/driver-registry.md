@@ -346,8 +346,7 @@ and empty, which is no registry.
 
 Lookup (DRV-6) has the managed directory after `PATH` and before
 `warden`'s own directory: what the user arranged on `PATH` still wins, and
-`warden driver list` shows a managed driver that a `PATH` one shadows. The
-old copies of the drivers that this repository still builds are not looked up. A
+`warden driver list` shows a managed driver that a `PATH` one shadows. A
 request for `name@version` that lookup answers with another version is an
 error that names the file found.
 
