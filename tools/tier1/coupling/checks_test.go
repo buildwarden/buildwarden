@@ -48,7 +48,7 @@ func TestCouplingChecks(t *testing.T) {
 }
 
 func TestSeverities(t *testing.T) {
-	c := checker(t, map[string]string{"cmd/warden-io/jks.go": pkg, "relay/x.go": pkg})
+	c := checker(t, map[string]string{"cmd/warden-io/baseline.go": pkg, "relay/x.go": pkg})
 	got := c.All()
 	if len(got) != 4 {
 		t.Errorf("%d findings, want BOOT-07, GLOBAL-08 and two GLOBAL-04: %+v",

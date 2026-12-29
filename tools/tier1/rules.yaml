@@ -63,7 +63,6 @@ bootstrap:
     - "cmd/warden-io/initialize*.go"
     - cmd/warden-io/baseline.go
     - "cmd/warden-io/trust_*.go"
-    - cmd/warden-io/jks.go
     - bootstrap/
     - relay/controlplane.go
     - "cmd/relay/dhcp*.go"
@@ -113,7 +112,7 @@ seams:
     contract: tools/conformance/relay-guest-api/go.mod
   - name: executor-initialize
     code: [cmd/warden-io/main.go, cmd/warden-io/initialize.go,
-           cmd/warden-io/baseline.go, cmd/warden-io/jks.go,
+           cmd/warden-io/baseline.go,
            cmd/warden-io/platform_darwin.go, cmd/warden-io/platform_linux.go,
            cmd/warden-io/platform_windows.go, cmd/warden-io/trust_linux.go]
     contract: tools/conformance/executor-initialize/go.mod

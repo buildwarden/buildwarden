@@ -148,9 +148,13 @@ build inputs in `cmd/warden-io/`.
 **Check:** agent-judgment
 
 `initialize` applies a fixed baseline (trust-store and build-system
-integrations, best-practice defaults) derived from the CA, plus the trust policy
+integrations, best-practice defaults) from the relay's CA, plus the trust policy
 the orchestrator sends as a declarative config over the relay (`GET /bootstrap`,
-package `bootstrap`). The orchestrator generates no setup material: no files, no
+package `bootstrap`). One part of the baseline, the Java trust store, is fetched
+from the relay (`GET /ca.jks`), which makes it from its CA; `initialize` saves it
+unchanged, makes none of its own, and fails the build when the relay does not
+serve it. It is data, a public certificate in the form Java reads, and no setup
+code. The orchestrator generates no setup material: no files, no
 scripts, no environment variables. The build script it translates from the
 user's build definition is a build input (BOOT-04), not setup. The guest runs no
 setup code it did not ship with.
@@ -212,7 +216,7 @@ design's `rules`.
 
 The automated part flags a diff that touches the bootstrap surface without
 touching this document. The bootstrap surface is the executor's setup
-(`cmd/warden-io/initialize*.go`, `baseline.go`, `trust_*.go`, `jks.go`), the
+(`cmd/warden-io/initialize*.go`, `baseline.go`, `trust_*.go`), the
 bootstrap config (`bootstrap/`), the relay's guest-facing endpoints
 (`relay/controlplane.go`, `cmd/relay/dhcp*.go`), the relay VM's init and
 build tools (`tools/relay-vm/`), and each driver's isolation, executor

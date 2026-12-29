@@ -204,7 +204,7 @@ The relay is the network gateway for the build environment. Core services:
 
 The sole agent inside the build environment. Subcommands:
 
-- `initialize` — configure DNS, wait for relay, install the CA per the bootstrap config, apply the [baseline](./baseline.md) (Java truststore, bazelrc, CA and default env), fetch the build script, run it, report exit
+- `initialize` — configure DNS, wait for relay, install the CA per the bootstrap config, apply the [baseline](./baseline.md) (the relay's Java truststore, bazelrc, CA and default env), fetch the build script, run it, report exit
 - `fetch` — download a file from the relay context endpoint
 - `post` — upload an artifact to the relay
 - `trust` — install the ephemeral CA into system trust stores
@@ -392,7 +392,7 @@ warden build
   |     |-- Configure network (point DNS at relay)
   |     |-- Wait for relay health check (http://<relay>:8300/health)
   |     |-- Fetch the CA and the bootstrap config; install the CA
-  |     |-- Apply the baseline (Java truststore, bazelrc, CA and default env)
+  |     |-- Apply the baseline (the relay's Java truststore, bazelrc, CA and default env)
   |     |-- Fetch the build script (http://artifacts/build-script)
   |     |-- Run build script with periodic heartbeats
   |     '-- Report exit code to the relay control plane

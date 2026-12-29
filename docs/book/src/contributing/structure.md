@@ -42,8 +42,7 @@ buildwarden/
 │   ├── warden-io/          # Build-environment agent binary
 │   │   ├── main.go            # Subcommands: initialize, fetch, post, trust
 │   │   ├── initialize.go      # Full init: network, CA + bootstrap config, baseline, script, heartbeats
-│   │   ├── baseline.go        # Always-on baseline: Java truststore, bazelrc, CA and default env
-│   │   ├── jks.go             # Minimal JKS writer (matches keytool byte for byte)
+│   │   ├── baseline.go        # Always-on baseline: the relay's Java truststore, bazelrc, CA and default env
 │   │   ├── trust_linux.go     # Exclusive system trust, OpenSSL subject hash
 │   │   ├── platform_darwin.go # macOS: keychain CA install, network config
 │   │   ├── platform_linux.go  # Linux: CA install, resolv.conf

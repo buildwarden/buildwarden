@@ -472,8 +472,10 @@ initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
                                      ca-certificates update hook keeps it so
         append                    -> add it to the existing roots
 
-    baseline, always (derived from the CA alone):
-        /etc/warden/certs.jks            Java truststore (JKS, matches keytool)
+    baseline, always (from the CA alone, in the forms the relay serves it):
+        /etc/warden/certs.jks            Java truststore, saved as served:
+                                         GET http://artifacts/ca.jks
+                                         (not 200, or cut short -> stop)
         /etc/bazel.bazelrc               points Bazel's JVM at it
         MAVEN_OPTS, GRADLE_OPTS          point Maven and Gradle at it
         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, NODE_EXTRA_CA_CERTS, PIP_CERT,
