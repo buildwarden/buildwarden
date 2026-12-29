@@ -12,10 +12,21 @@ import (
 	"time"
 )
 
-// publishedRelease is a published release of a relay, and the version
-// relay-release-forms is pinned at in tools/conformance.
-const publishedRelease = "https://github.com/buildwarden/buildwarden-relay/releases/download/" +
-	"v0.1.0-dev.2"
+// The published relay releases the live tests run. macRelay is the last one
+// with a program for macOS: newer relays run only on Linux, in the environment a
+// driver makes for them, so the tests that run a relay on a Mac stay on it.
+const (
+	publishedRelay = "1.0.0-dev.1"
+	macRelay       = "0.1.0-dev.2"
+)
+
+// hostRelay is the release and the entry whose program runs on this host.
+func hostRelay() (version, entry string) {
+	if runtime.GOOS == "darwin" {
+		return macRelay, "binary:darwin/native"
+	}
+	return publishedRelay, linuxNative
+}
 
 // needLive skips a test that uses the network unless WARDEN_LIVE_TESTS=1:
 // the ci workflow's live steps and, on macOS, the host macos-any
@@ -27,21 +38,26 @@ func needLive(t *testing.T) {
 	}
 }
 
-// getPublished gets the published relay's binary for entry, checked against
-// its manifest.
-func getPublished(t *testing.T, entry, arch, cache string) *Relay {
+// getPublished gets the binary for entry of the published relay version,
+// checked against its manifest.
+func getPublished(t *testing.T, version, entry, arch, cache string) *Relay {
 	t.Helper()
 	c, err := ParseCheck("manifest", "in the test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	r, err := Get(context.Background(), Request{Source: publishedRelease, Where: "in the test",
+	r, err := Get(context.Background(), Request{Where: "in the test",
+		Source: "https://github.com/buildwarden/buildwarden-relay/releases/download/v" +
+			version,
 		Shapes:     Preference{Entries: []string{entry}, Where: "in the test"},
 		Compatible: []string{entry}, Arch: arch, Check: c, Dir: t.TempDir(), CacheDir: cache,
 		Log: func(l string) { t.Log(l) }})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if r.Version != version || r.Files[RelayBinary].Want == "" {
+		t.Errorf("%+v", r)
 	}
 	t.Logf("%s %s in %v", r.Version, entry, time.Since(start).Round(time.Millisecond))
 	return r
@@ -54,13 +70,11 @@ func TestLivePublishedRelease(t *testing.T) {
 	needLive(t)
 	cache := t.TempDir()
 	for range 2 {
-		r := getPublished(t, linuxNative, "amd64", cache)
-		if r.Version != "0.1.0-dev.2" || r.Files[RelayBinary].Want == "" {
-			t.Errorf("%+v", r)
-		}
+		getPublished(t, publishedRelay, linuxNative, "amd64", cache)
 	}
 	if runtime.GOOS == "darwin" {
-		getPublished(t, "binary:darwin/native", runtime.GOARCH, cache)
+		version, entry := hostRelay()
+		getPublished(t, version, entry, runtime.GOARCH, cache)
 	}
 }
 

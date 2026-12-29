@@ -8,13 +8,11 @@ import (
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// The build dialogue as a driver's Go code sees it
-// (specs/driver-contract/v1.md, The build): warden sends Start, the driver
-// starts its relay and reports it with Host.ClaimRelay, starts the
-// environment once warden has claimed the relay and reports it with
-// Host.Started, and tears down when Host.Wait returns. A driver linked into
-// warden is given warden's Host; a driver binary built on the kit is given
-// one over its standard input and output.
+// The build dialogue as a driver's Go code sees it (specs/driver-contract/v1.md,
+// The build): warden sends Start, the driver starts its relay and reports it with
+// Host.ClaimRelay, starts the environment once warden has claimed the relay and
+// reports it with Host.Started, and tears down when Host.Wait returns. The kit
+// gives the driver a Host over its standard input and output.
 
 // Start is the start message: everything one build of a driver needs, and
 // nothing about the collector, which is warden's. Its fields are the

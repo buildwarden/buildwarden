@@ -3,10 +3,10 @@
 // any orchestrator), serves the build's inputs to it, lands every output in an
 // output directory, and exits with the build's result.
 //
-// It is the reusable counterpart to cmd/relay for third-party orchestrators
-// that want the ledger without adopting the rest of BuildWarden; warden's own
-// drivers run the same code in-process (driver.Session). Like every driver it
-// only ever connects TO the relay's claim port, so it needs no listener.
+// It is for third-party orchestrators that run a relay and want the ledger without
+// adopting the rest of BuildWarden; warden runs the same code
+// in-process (driver.Session). Like warden it only ever connects TO the
+// relay's claim port, so it needs no listener.
 //
 // The relay's claim token, if it was started with one, is read from
 // WARDEN_CLAIM_TOKEN (not a flag, so it does not appear in the process list).
@@ -240,9 +240,6 @@ func run(relayAddr string, req *driver.BuildRequest, link *relaycfg.BuildLink) e
 		ContextDir:  req.ContextDir,
 		BuildScript: req.Script,
 		OutputTee:   driver.ConsoleTee(req),
-		Warn: func(line string) {
-			fmt.Fprintf(os.Stderr, "collector: %s\n", line)
-		},
 	})
 	if err != nil {
 		return err

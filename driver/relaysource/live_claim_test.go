@@ -43,6 +43,7 @@ import (
 	"github.com/buildwarden/buildwarden/driver/buildlink"
 	"github.com/buildwarden/buildwarden/driver/hostroots"
 	"github.com/buildwarden/buildwarden/driver/internal/testcerts"
+	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
 // The published relay, which has no roots of its own, takes this host's CA
@@ -55,7 +56,7 @@ import (
 // file: the ones a Windows host sends, where this relay has no binary.
 func TestLiveClaimWithHostRoots(t *testing.T) {
 	needLive(t)
-	relay := getPublished(t, "binary:"+runtime.GOOS+"/native", runtime.GOARCH, t.TempDir())
+	relay := getHostRelay(t)
 	host := liveRoots(t)
 	unrelated := unrelatedCA(t)
 	for _, tc := range []struct {
@@ -68,7 +69,7 @@ func TestLiveClaimWithHostRoots(t *testing.T) {
 		{"none", driver.BuildRequest{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, guest := startPublished(t, relay.Files[RelayBinary].Path, &tc.req)
+			s, guest := startPublished(t, relay, &tc.req, nil)
 			for scheme, want := range map[string]bool{"https": tc.https, "http": true} {
 				// GitHub answers HTTPS with its page, and HTTP with a
 				// redirect to it; the relay's own answer to a site it does
@@ -82,19 +83,7 @@ func TestLiveClaimWithHostRoots(t *testing.T) {
 					t.Errorf("%s answered %d", scheme, status)
 				}
 			}
-			if status, err := guest.do(http.MethodPost, "http://artifacts/exit?code=0"); err != nil ||
-				status != http.StatusOK {
-				t.Fatalf("exit: %d, %v", status, err)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := s.session.Wait(ctx); err != nil {
-				t.Fatal(err)
-			}
-			led, err := os.ReadFile(filepath.Join(s.out, "ledger"))
-			if err != nil || len(led) == 0 {
-				t.Fatalf("no ledger: %v", err)
-			}
+			led := s.end(t, guest)
 			// The unrelated root is one no server sent the relay.
 			if block, _ := pem.Decode(unrelated); bytes.Contains(led, block.Bytes) ||
 				bytes.Contains(led, []byte("BuildWarden test's unrelated root")) {
@@ -110,14 +99,14 @@ func TestLiveClaimWithHostRoots(t *testing.T) {
 // certificates that Go does not read too.
 func TestLiveRelayRefusesMalformed(t *testing.T) {
 	needLive(t)
-	relay := getPublished(t, "binary:"+runtime.GOOS+"/native", runtime.GOARCH, t.TempDir())
+	relay := getHostRelay(t)
 	for _, tc := range testcerts.All(t) {
 		t.Run(tc.Name, func(t *testing.T) {
 			_, malformed, _ := hostroots.ParseRoot(tc.DER)
-			_, _, err := claimPublished(t, relay.Files[RelayBinary].Path,
+			_, _, err := claimPublished(t, relay,
 				&driver.BuildRequest{UpstreamSystemCA: true, HostRoots: &hostroots.Roots{
 					// Not parsed, so that one that Go does not read is sent too.
-					Sent: []hostroots.Root{{Cert: &x509.Certificate{Raw: tc.DER}}}}})
+					Sent: []hostroots.Root{{Cert: &x509.Certificate{Raw: tc.DER}}}}}, nil)
 			if err != nil && !strings.Contains(err.Error(),
 				"invalid claim: upstream_ca_certs[0]: ") {
 				t.Fatalf("not a refusal of the certificate: %v", err)
@@ -128,6 +117,13 @@ func TestLiveRelayRefusesMalformed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// getHostRelay is the published relay's program for this host.
+func getHostRelay(t *testing.T) string {
+	t.Helper()
+	version, entry := hostRelay()
+	return getPublished(t, version, entry, runtime.GOARCH, t.TempDir()).Files[RelayBinary].Path
 }
 
 func liveRoots(t *testing.T) *hostroots.Roots {
@@ -181,34 +177,49 @@ func unrelatedCA(t *testing.T) []byte {
 type liveSession struct {
 	session *driver.Session
 	out     string
+	id      relaycfg.Identity
+}
+
+// end reports the build's exit and waits for the relay to complete, and
+// returns the ledger that is then with the collector.
+func (s *liveSession) end(t *testing.T, guest *liveGuest) []byte {
+	t.Helper()
+	if status, err := guest.do(http.MethodPost, "http://artifacts/exit?code=0"); err != nil ||
+		status != http.StatusOK {
+		t.Fatalf("exit: %d, %v", status, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.session.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+	led, err := os.ReadFile(filepath.Join(s.out, "ledger"))
+	if err != nil || len(led) == 0 {
+		t.Fatalf("no ledger: %v", err)
+	}
+	return led
 }
 
 // startPublished is claimPublished for a claim that the relay takes.
-func startPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liveSession, *liveGuest) {
+func startPublished(t *testing.T, binary string, req *driver.BuildRequest,
+	env *relaycfg.Environment) (*liveSession, *liveGuest) {
 	t.Helper()
-	s, guest, err := claimPublished(t, binary, req)
+	s, guest, err := claimPublished(t, binary, req, env)
 	if err != nil {
 		t.Fatalf("the claim: %v", err)
 	}
 	return s, guest
 }
 
-// claimPublished runs the relay in host mode, claims it as a driver does,
-// and returns the session and a guest on the other end of its build link, or
-// the claim's error.
-func claimPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liveSession,
-	*liveGuest, error) {
+// claimPublished runs the relay on this host, claims it as a driver does, and
+// returns the session and a guest that reaches the relay, or the claim's error.
+func claimPublished(t *testing.T, binary string, req *driver.BuildRequest,
+	env *relaycfg.Environment) (*liveSession, *liveGuest, error) {
 	t.Helper()
-	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_DGRAM, 0)
-	if err != nil {
-		t.Fatal(err)
+	side := onLoopback()
+	if runtime.GOOS == "darwin" {
+		side = onFrames(t)
 	}
-	for _, fd := range fds {
-		_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_SNDBUF, 1<<20)
-		_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_RCVBUF, 4<<20)
-	}
-	unix.CloseOnExec(fds[0])
-	relayEnd := os.NewFile(uintptr(fds[1]), "relay-end")
 	port, err := driver.FreeLoopbackPort()
 	if err != nil {
 		t.Fatal(err)
@@ -219,14 +230,16 @@ func claimPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liv
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	var log bytes.Buffer
-	cmd := exec.Command(binary, "--mode=host", "--claim-addr="+addr, "--fd=3")
+	cmd := exec.Command(binary, append(side.args, "--claim-addr="+addr)...)
 	cmd.Env = []string{"WARDEN_CLAIM_TOKEN=" + token}
-	cmd.ExtraFiles = []*os.File{relayEnd}
+	if side.relayEnd != nil {
+		cmd.ExtraFiles = []*os.File{side.relayEnd}
+		defer side.relayEnd.Close()
+	}
 	cmd.Stdout, cmd.Stderr = &log, &log
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	relayEnd.Close()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
@@ -236,41 +249,84 @@ func claimPublished(t *testing.T, binary string, req *driver.BuildRequest) (*liv
 	})
 	out := t.TempDir()
 	s, err := driver.StartSession(driver.SessionConfig{OutputDir: out,
-		Warn: func(l string) { t.Error(l) }})
+		ContextDir: req.ContextDir, BuildScript: req.Script})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	link := buildlink.Default()
 	req.DNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("8.8.8.8")}
 	start := time.Now()
-	id, err := s.ClaimRelay(context.Background(), addr, token, req, nil, link.Claim(), "")
+	id, err := s.ClaimRelay(context.Background(), addr, token, req, env, side.link, "")
 	if err != nil {
 		return nil, nil, err
 	}
 	t.Logf("claimed in %v", time.Since(start).Round(time.Millisecond))
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(id.CACert)) {
+		t.Fatal("the relay gave no CA certificate")
+	}
+	return &liveSession{session: s, out: out, id: id}, &liveGuest{dial: side.dial, roots: roots}, nil
+}
+
+// buildSide is the relay's side that faces the build: how the relay is started
+// on it, and how the build reaches the relay.
+type buildSide struct {
+	args     []string
+	relayEnd *os.File            // the relay's file descriptor 3, or nil
+	link     *relaycfg.BuildLink // the claim's, nil where the relay has its address
+	dial     func(ctx context.Context, port uint16) (net.Conn, error)
+}
+
+// onLoopback is container mode with the loopback interface as the build's: the
+// relay serves the build on ports 53, 80 and 443 of 127.0.0.1. To listen on them
+// it needs root, or `sysctl net.ipv4.ip_unprivileged_port_start=0`, as a
+// container has it.
+func onLoopback() buildSide {
+	return buildSide{args: []string{"--mode=container", "--build-if=lo"},
+		dial: func(ctx context.Context, port uint16) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp",
+				net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
+		}}
+}
+
+// onFrames is host mode, which only the relays up to macRelay have: the relay
+// takes the build link's Ethernet frames from a socket, and the build has a
+// network stack of its own on the other end.
+func onFrames(t *testing.T) buildSide {
+	t.Helper()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_DGRAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range fds {
+		_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_SNDBUF, 1<<20)
+		_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_RCVBUF, 4<<20)
+	}
+	unix.CloseOnExec(fds[0])
 	if err := unix.SetNonblock(fds[0], true); err != nil {
 		t.Fatal(err)
 	}
-	g := newLiveGuest(t, os.NewFile(uintptr(fds[0]), "guest-end"), link)
-	g.roots = x509.NewCertPool()
-	if !g.roots.AppendCertsFromPEM([]byte(id.CACert)) {
-		t.Fatal("the relay gave no CA certificate")
-	}
-	return &liveSession{session: s, out: out}, g, nil
+	link := buildlink.Default()
+	return buildSide{args: []string{"--mode=host", "--fd=3"},
+		relayEnd: os.NewFile(uintptr(fds[1]), "relay-end"), link: link.Claim(),
+		dial: newLiveStack(t, os.NewFile(uintptr(fds[0]), "guest-end"), link)}
 }
 
-// liveGuest is a build environment's network: a stack of its own at the
-// guest's address of the build link.
+// liveGuest is the build: it reaches the relay, and trusts its CA alone.
 type liveGuest struct {
-	stack *stack.Stack
-	relay tcpip.Address
+	dial  func(ctx context.Context, port uint16) (net.Conn, error)
 	roots *x509.CertPool
 }
 
-// do makes a request as a build does, every name being the relay, and
-// returns the status.
+// do is fetch for its status alone.
 func (g *liveGuest) do(method, url string) (int, error) {
+	status, _, err := g.fetch(method, url, nil)
+	return status, err
+}
+
+// fetch makes a request as a build does, every name being the relay, and
+// returns the status and the body.
+func (g *liveGuest) fetch(method, url string, send []byte) (int, []byte, error) {
 	client := &http.Client{Timeout: time.Minute,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -278,6 +334,8 @@ func (g *liveGuest) do(method, url string) (int, error) {
 		Transport: &http.Transport{
 			TLSClientConfig:   &tls.Config{RootCAs: g.roots},
 			DisableKeepAlives: true,
+			// The body is what the relay sent, as its ledger records it.
+			DisableCompression: true,
 			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 				_, port, err := net.SplitHostPort(addr)
 				if err != nil {
@@ -287,26 +345,27 @@ func (g *liveGuest) do(method, url string) (int, error) {
 				if err != nil {
 					return nil, err
 				}
-				return gonet.DialContextTCP(ctx, g.stack, tcpip.FullAddress{NIC: 1,
-					Addr: g.relay, Port: uint16(n)}, ipv4.ProtocolNumber)
+				return g.dial(ctx, uint16(n))
 			},
 		}}
-	req, err := http.NewRequest(method, url, nil)
+	req, err := http.NewRequest(method, url, bytes.NewReader(send))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	_, err = io.Copy(io.Discard, resp.Body)
-	return resp.StatusCode, err
+	body, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, body, err
 }
 
-// newLiveGuest puts a network stack on the guest's end of the socket pair,
-// one Ethernet frame to a datagram.
-func newLiveGuest(t *testing.T, link *os.File, on buildlink.Link) *liveGuest {
+// newLiveStack puts a network stack at the guest's address of the build link on
+// the guest's end of the socket pair, one Ethernet frame to a datagram. It
+// returns how to connect to the relay's address from it.
+func newLiveStack(t *testing.T, link *os.File, on buildlink.Link) func(context.Context,
+	uint16) (net.Conn, error) {
 	t.Helper()
 	ep := channel.New(1024, 1500, tcpip.LinkAddress([]byte{0x02, 0, 0, 0, 0, 0x02}))
 	s := stack.New(stack.Options{
@@ -369,5 +428,8 @@ func newLiveGuest(t *testing.T, link *os.File, on buildlink.Link) *liveGuest {
 		<-done
 		s.Close()
 	})
-	return &liveGuest{stack: s, relay: relay}
+	return func(ctx context.Context, port uint16) (net.Conn, error) {
+		return gonet.DialContextTCP(ctx, s, tcpip.FullAddress{NIC: 1, Addr: relay, Port: port},
+			ipv4.ProtocolNumber)
+	}
 }

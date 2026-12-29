@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // lockedLines is what one goroutine logs and another waits for.
@@ -189,7 +192,7 @@ func TestDriverRegistriesInOrder(t *testing.T) {
 	if err := os.MkdirAll(first, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(envRegistries, first+","+b.reg)
+	t.Setenv("WARDEN_REGISTRIES", first+","+b.reg)
 	b.fakesListed("1.0.0") // only the second has it
 	if _, lines, err := b.run("install", "fake"); err != nil || lines[0] != "registry: "+b.reg {
 		t.Fatalf("install: %v\n%v", err, lines)
@@ -203,25 +206,25 @@ func TestDriverRegistriesInOrder(t *testing.T) {
 	// The first has it now, and nothing newer: the second is not asked.
 	b.list(first, "fake", b.entry(first, fakeDriver(t, "1.0.0"), nil))
 	b.says([]string{"refresh"}, "read fake: "+first)
-	if out := b.says([]string{"outdated"}); !strings.Contains(out, allNewest) {
+	if out := b.says([]string{"outdated"}); !strings.Contains(out, drivers.AllNewest) {
 		t.Errorf("outdated with the first owning the name:\n%s", out)
 	}
 
 	// The first fails: that is the outcome for the name, and the others are
 	// read. The copy that was there stays.
 	b.t.Setenv("WARDEN_TEST_GUESTS_aaa", "vm:linux/arm64")
-	b.put(b.installedFile("aaa"), testDriverPath)
-	b.put(b.installedFile("zzz"), testDriverPath)
-	write(t, filepath.Join(first, "drivers"), "fake.json", "{")
+	b.put(b.installedFile("aaa"), wardentest.DriverPath)
+	b.put(b.installedFile("zzz"), wardentest.DriverPath)
+	wardentest.Write(t, filepath.Join(first, "drivers"), "fake.json", "{")
 	_, lines, err := b.run("refresh")
-	if err != exitStatusError(1) || len(lines) != 3 ||
+	if err != console.ExitStatusError(1) || len(lines) != 3 ||
 		!strings.HasPrefix(lines[1], "ERROR: fake was not read: "+
 			filepath.Join(first, "drivers", "fake.json")+": is not JSON") {
 		t.Errorf("refresh with one that fails: %v\n%s", err, strings.Join(lines, "\n"))
 	}
 	if out := b.says([]string{"outdated"}, `aaa 0.1.0 is not compared: no registry has a `+
 		`driver "aaa" (read: `+first+", "+b.reg+")", `zzz 0.1.0 is not compared: no registry `+
-		`has a driver "zzz" (read: `+first+", "+b.reg+")"); !strings.Contains(out, allNewest) {
+		`has a driver "zzz" (read: `+first+", "+b.reg+")"); !strings.Contains(out, drivers.AllNewest) {
 		t.Errorf("outdated after a refresh that failed:\n%s", out)
 	}
 
@@ -230,7 +233,7 @@ func TestDriverRegistriesInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, lines, err = b.run("outdated")
-	if err != exitStatusError(1) || !strings.Contains(strings.Join(lines, "\n"),
+	if err != console.ExitStatusError(1) || !strings.Contains(strings.Join(lines, "\n"),
 		"ERROR: fake was not compared: ") {
 		t.Errorf("outdated with no copy: %v\n%v", err, lines)
 	}

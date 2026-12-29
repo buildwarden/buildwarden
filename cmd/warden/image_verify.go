@@ -1,19 +1,22 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var imageVerifyCmd = &cobra.Command{
 	Use:   "verify",
 	Args:  cobra.NoArgs,
 	Short: "Re-hash cached base-image layers and report drift",
-	Long: `Re-hash, in full, every base-image file a VM driver has recorded in its
+	Long: `Re-hash, in full, every base-image file a driver has recorded in its
 layer cache (the hashes builds put in the ledger's environment record).
 
 Builds reuse a cached hash while the file's size and modification time are
@@ -21,10 +24,10 @@ unchanged; verify reads every byte instead. A file whose contents changed is
 re-recorded as a local file (its download/prepare provenance no longer
 applies) and a missing file is dropped. Exits 1 if anything drifted.
 
-With --driver, only that driver's cache is checked; otherwise that of every VM
+With --driver, only that driver's cache is checked; otherwise that of every
 driver installed on this host.`,
 	Example: `  warden image verify
-  warden image verify --driver hyperv`,
+  warden image verify --driver <name>`,
 	RunE: runImageVerify,
 }
 
@@ -32,31 +35,28 @@ func init() {
 	imageCmd.AddCommand(imageVerifyCmd)
 }
 
-// runImageVerify asks the image-verify of each of BuildWarden's drivers that is
-// installed, in their order, or with --driver of that one alone.
+// runImageVerify asks every installed driver that keeps images to verify them, or
+// with --driver that one alone.
 func runImageVerify(_ *cobra.Command, _ []string) error {
-	bins, names, err := verifyBinaries()
-	if err != nil {
-		return err
+	if flagDriver != "" {
+		return verifyNamed()
 	}
 	drift, asked := 0, false
-	for _, name := range names {
-		bin := bins[name]
-		if bin == nil || !bin.desc.lists("image-verify") {
-			continue
-		}
-		asked = true
-		res, err := bin.call("image-verify", withConfig(map[string]any{
-			"contract": bin.contract}, unparsedConfigFile()), callOpts{})
-		if err != nil {
-			return err
-		}
-		drift += resultInt(res, "drift")
-	}
-	if !asked {
+	err := drivers.AskEveryDriver(
+		"image-verify",
+		unparsedConfigFile(),
+		func(res map[string]json.RawMessage) {
+			asked = true
+			drift += drivers.ResultInt(res, "drift")
+		},
+	)
+	if err == nil && !asked {
 		fmt.Println("Nothing to verify: no installed driver keeps base images.")
 	}
-	return finishVerify(drift)
+	if drift > 0 {
+		return finishVerify(drift)
+	}
+	return err
 }
 
 // finishVerify is image verify's exit: 1 when anything drifted.
@@ -67,41 +67,40 @@ func finishVerify(drift int) error {
 	return nil
 }
 
-// verifyBinaries are the drivers image verify asks, and their names in order: the
-// one --driver names, which has to keep images, or the bundled ones that are
-// installed.
-func verifyBinaries() (map[string]*execDriver, []string, error) {
-	if flagDriver == "" {
-		bins, err := bundledBinaries()
-		return bins, bundledDrivers, err
-	}
-	sel, err := selection{value: flagDriver, source: sourceFlag}.split()
+// verifyNamed is image verify of the driver that --driver names, which has to keep
+// images.
+func verifyNamed() error {
+	sel, err := drivers.Selection{Value: flagDriver, Source: config.SourceFlag}.Split()
 	if err != nil {
-		var retired *retiredDriverError
+		var retired *drivers.RetiredError
 		if errors.As(err, &retired) { // the command takes no --guest
-			err = retired.fixable(sourceGuestEnv)
+			err = retired.Fixable(config.SourceGuestEnv)
 		}
-		return nil, nil, err
+		return err
 	}
-	env, err := hostLookupEnv()
+	env, err := drivers.HostLookupEnv()
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	fd, err := findDriver(sel, env)
+	fd, err := drivers.Find(sel, env)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	sd, err := describeFound(fd)
+	sd, err := drivers.DescribeFound(fd)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	if sel.version != "" && sd.bin.desc.Version != sel.version {
-		return nil, nil, otherVersion(sel, sd)
+	bin := sd.Bin
+	if sel.Version != "" && bin.Desc.Version != sel.Version {
+		return drivers.OtherVersion(sel, sd)
 	}
-	if !sd.bin.desc.lists("image-verify") {
-		return nil, nil, driver.Fixable("warden image verify --driver "+
-			"qemu|hyperv|vz|firecracker",
-			"driver %q has no base-image layer cache on this host", fd.Name)
+	if !bin.Desc.Lists("image-verify") {
+		return driver.Fixable("", "driver %q keeps no base images on this host", fd.Name)
 	}
-	return map[string]*execDriver{fd.Name: sd.bin}, []string{fd.Name}, nil
+	res, err := bin.Call("image-verify", drivers.WithConfig(map[string]any{
+		"contract": bin.Contract}, unparsedConfigFile()), drivers.CallOptions{})
+	if err != nil {
+		return err
+	}
+	return finishVerify(drivers.ResultInt(res, "drift"))
 }

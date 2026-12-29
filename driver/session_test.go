@@ -1,11 +1,13 @@
 package driver
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,68 +15,72 @@ import (
 	"testing"
 	"time"
 
-	"github.com/buildwarden/buildwarden/relay"
+	"github.com/buildwarden/buildwarden/internal/ledgertest"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// fakeRelay runs the real relay behind the real claim protocol, the way
-// cmd/relay does, with its guest listeners on loopback.
-func fakeRelay(t *testing.T, claimToken string) (claimAddr, guestHTTP string) {
+// fakeRelay is a relay made of the real claim protocol and the requests a relay
+// makes of the collector. It serves no guest: end is the build's exit. What a
+// real relay does is in the live tests of relaysource.
+func fakeRelay(t *testing.T, claimToken string) (claimAddr string, end func(code int)) {
 	t.Helper()
 	return fakeRelayWith(t, claimToken, nil)
 }
 
 // fakeRelayWith is fakeRelay with check run on each claim before the relay
-// starts, as a relay mode's start step runs; its error refuses the claim.
+// starts, as a relay's own checks do; its error refuses the claim.
 func fakeRelayWith(t *testing.T, claimToken string,
-	check func(relaycfg.Config) error) (claimAddr, guestHTTP string) {
+	check func(relaycfg.Config) error) (claimAddr string, end func(code int)) {
 	t.Helper()
-	claimLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	httpLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	httpsLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	ctrlLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	dns, _ := net.ListenPacket("udp", "127.0.0.1:0")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	led := ledgertest.New(t, nil)
+	id := relaycfg.Identity{CACert: string(newTestCert(t, "relay").pem),
+		LedgerPublicKey: hex.EncodeToString(led.PublicKey())}
+	claimed := make(chan func(method, path string, body []byte) error, 1)
 	go func() {
-		_ = relaycfg.Serve(claimLn, claimToken,
-			func(c relaycfg.Config, rt http.RoundTripper) (relaycfg.Identity, error) {
+		_ = relaycfg.Serve(ln, claimToken,
+			func(c relaycfg.Config, tunnel http.RoundTripper) (relaycfg.Identity, error) {
 				if check != nil {
 					if err := check(c); err != nil {
 						return relaycfg.Identity{}, err
 					}
 				}
-				r, err := relay.Start(relay.Config{
-					CollectorURL:       c.CollectorURL,
-					CollectorToken:     c.CollectorToken,
-					CollectorTransport: rt,
-					CaptureMode:        c.CaptureMode,
-					SelfIP:             net.ParseIP("127.0.0.1"),
-					UpstreamDNS: []netip.Addr{
-						netip.MustParseAddr("127.0.0.1"),
-					},
-					UpstreamDNSSource: relay.SourceClaim,
-					DNSPacketConn:     dns,
-					HTTPListener:      httpLn,
-					HTTPSListener:     httpsLn,
-					ControlListener:   ctrlLn,
-				})
-				if err != nil {
-					return relaycfg.Identity{}, err
+				do := func(method, path string, body []byte) error {
+					req, err := http.NewRequest(method, c.CollectorURL+path,
+						bytes.NewReader(body))
+					if err != nil {
+						return err
+					}
+					req.Header.Set("Authorization", "Bearer "+c.CollectorToken)
+					resp, err := tunnel.RoundTrip(req)
+					if err != nil {
+						return err
+					}
+					_ = resp.Body.Close()
+					if resp.StatusCode != http.StatusOK {
+						return fmt.Errorf("%s %s: HTTP %d", method, path, resp.StatusCode)
+					}
+					return nil
 				}
-				return relaycfg.Identity{
-					CACert:          string(r.CACert()),
-					LedgerPublicKey: r.LedgerPublicKeyHex(),
-				}, nil
+				claimed <- do
+				return id, do(http.MethodPost, "/v1/ready", nil)
 			})
 	}()
-	return claimLn.Addr().String(), httpLn.Addr().String()
-}
-
-func guestClient(addr string) *http.Client {
-	return &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
-		},
-	}}
+	return ln.Addr().String(), func(code int) {
+		t.Helper()
+		do := <-claimed
+		if err := do(http.MethodPut, "/v1/ledger", led.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		if err := do(http.MethodPost, "/v1/complete",
+			fmt.Appendf(nil, `{"exit_code": %d}`, code)); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // RandomToken makes the claim token DRV-85 requires of the orchestrator: 64
@@ -107,7 +113,7 @@ func TestSessionClaimAndWait(t *testing.T) {
 	}
 	defer s.Close()
 
-	claimAddr, guest := fakeRelay(t, "claim-secret")
+	claimAddr, end := fakeRelay(t, "claim-secret")
 	id, err := s.ClaimRelay(context.Background(), claimAddr, "claim-secret",
 		&BuildRequest{UpstreamSystemCA: true}, nil, nil, "")
 	if err != nil {
@@ -118,12 +124,7 @@ func TestSessionClaimAndWait(t *testing.T) {
 		t.Fatal("ca.cert.pem not written from the claim identity")
 	}
 
-	c := guestClient(guest)
-	resp, err := c.Get("http://artifacts/exit?code=7")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
+	end(7)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	err = s.Wait(ctx)

@@ -204,16 +204,13 @@ var oldNames = map[string]map[string]string{
 
 // envKeys are the two environment variables of version 1, each with the key of
 // a driver's own table it sets and the drivers it sets it for (v1.md, Old
-// names; DRV-C9). WARDEN_IMAGE is WARDEN_RELAY_IMAGE's old name, which the
-// frozen copy of the container driver declares and warden sets for it; no other
-// driver declares it.
+// names; DRV-C9).
 var envKeys = map[string]struct {
 	key     string
 	drivers []string
 }{
 	"WARDEN_CTR_CLI":     {"cli", []string{"container"}},
 	"WARDEN_RELAY_IMAGE": {"relay_image", []string{"finch", "podman", "docker", "container"}},
-	"WARDEN_IMAGE":       {"relay_image", []string{"container"}},
 }
 
 var (

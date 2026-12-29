@@ -1,4 +1,4 @@
-Prepare and list build-guest base images (VM drivers)
+Prepare and list build-guest base images
 
 Usage:
   warden image [command]

@@ -16,7 +16,7 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// The bundled drivers' declarations as the design's settings table gives
+// BuildWarden's drivers' declarations as the design's settings table gives
 // them, which the kit's configuration cases are written against.
 var (
 	containerSettings = []Setting{
@@ -25,7 +25,7 @@ var (
 			Commands: EveryCommand,
 			Usage:    "container runtime (finch, podman, docker)"},
 		{Name: "relay-image", Type: String, Key: "driver.container.relay_image",
-			Aliases: []string{"runtime.relay_image"}, Env: "WARDEN_IMAGE",
+			Aliases: []string{"runtime.relay_image"}, Env: "WARDEN_RELAY_IMAGE",
 			Commands: []string{CmdRun}, Usage: "relay image reference, or dev"},
 	}
 	ageSettings = func() []Setting {
@@ -121,7 +121,7 @@ func TestResolvePrecedenceContainer(t *testing.T) {
 				if tc.args != "" {
 					args = []string{tc.args}
 				}
-				env := []string{"WARDEN_IMAGE="}
+				env := []string{"WARDEN_RELAY_IMAGE="}
 				if tc.env != "" {
 					env = append(env, "WARDEN_CTR_CLI="+tc.env)
 				}
@@ -331,7 +331,7 @@ func TestResolveOldNames(t *testing.T) {
 			read := func(file string) (any, []string) {
 				s := mustResolve(t, tc.driverName, settings[tc.driverName], CmdRun,
 					nil, file,
-					[]string{"WARDEN_CTR_CLI=", "WARDEN_IMAGE="})
+					[]string{"WARDEN_CTR_CLI=", "WARDEN_RELAY_IMAGE="})
 				if v, ok := s.Age(tc.setting); ok {
 					return v, s.Warnings()
 				}
@@ -637,7 +637,7 @@ func TestCallWarnings(t *testing.T) {
 }
 
 // The same settings through runMain, through Call and through Resolve, so
-// that a linked driver and a driver binary read alike.
+// that a driver's test of its commands reads as the driver does.
 func TestResolveSameThroughEveryPath(t *testing.T) {
 	file := writeFile(t, "[driver]\nimage_refresh_after = \"3d\"\n")
 	env := []string{}
@@ -855,9 +855,9 @@ func TestResolveRefusesPlacesEqualFolded(t *testing.T) {
 	}
 }
 
-// DRV-C7, DRV-C12: the refusal is the same through Call, as a linked driver
-// runs, and through Main, as a driver binary runs: in the probe of run, and
-// first in a command that is not probed (doctor).
+// DRV-C7, DRV-C12: the refusal is the same through Call, as a driver's tests run
+// it, and through Main, as warden does: in the probe of run, and first in a command
+// that is not probed (doctor).
 func TestAnotherCaseThroughCallAndMain(t *testing.T) {
 	file := writeFile(t, "[Runtime]\nCLI = \"podman\"\n")
 	want := "[Runtime] CLI: keys are case-sensitive, and the container driver " +

@@ -47,9 +47,10 @@ in your Containerfile (or an `export` in your script) overrides them. If you set
 `MAVEN_OPTS` yourself, include the truststore flags or Maven will not trust the
 relay.
 
-The JKS file is written by `warden-io` directly; no `keytool` is needed in the
-image. Its bytes match what `keytool -importcert -storetype JKS` writes, and the
-same CA always produces the same file.
+The JKS file is the relay's: `warden-io` downloads it from
+`http://artifacts/ca.jks` and saves it unchanged, so no `keytool` is needed in the
+image. A relay that does not serve it stops the build before your script runs,
+with an error that says so: `warden-io` makes no truststore of its own.
 
 ## Package manager compatibility
 

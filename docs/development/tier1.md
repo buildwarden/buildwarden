@@ -47,10 +47,9 @@ that lets the docs double as the linter's ruleset.
 
 - **Tier 1, deterministic:** `golangci-lint` + `go test` + custom static checks for
   the `automated`-tagged rules. Examples: a new exported symbol without a doc
-  comment (GLOBAL-01); a cgo import under `cmd/warden-io` (EXEC-01); a ledger write
-  outside `loop()` (RELAY-01); a surface change with no docs diff (UX-01, ORCH-03);
-  a schema change with no doc change (RELAY-05); an input mutation not landing under
-  `inputs/` (ORCH-02).
+  comment (GLOBAL-01); a cgo import under `cmd/warden-io` (EXEC-01); a surface
+  change with no docs diff (UX-01, ORCH-03); a schema change with no doc change
+  (RELAY-05); an input mutation not landing under `inputs/` (ORCH-02).
 - **Tier 2, judgment:** a review evaluates the `agent-judgment` rules against
   what the change ships. The review step is the development loop's, in
   [`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow);

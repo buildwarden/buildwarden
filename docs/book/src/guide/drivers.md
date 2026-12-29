@@ -123,8 +123,8 @@ unasked ([warden driver upgrade](cli.md#warden-driver-upgrade)). `[drivers] inst
 downloads nothing: install the driver as yourself first. `warden driver install
 <name>` installs one at any time ([CLI](cli.md#warden-driver-install)).
 
-This repository still has the source of old copies of the drivers. warden does not
-run them ([Upgrading](../getting-started/installation.md#upgrading-drivers-are-downloaded)).
+No driver is compiled into warden or shipped with it. Earlier versions carried copies
+([Upgrading](../getting-started/installation.md#upgrading-drivers-are-downloaded)).
 
 A name is looked up once per command, and the first match wins:
 
@@ -296,7 +296,7 @@ macOS image, examples and its network architecture.
 `--driver hyperv` (Windows only)
 
 The Hyper-V driver runs builds inside a Hyper-V virtual machine. Like QEMU it
-uses a two-VM topology: an Alpine relay VM provides the network bridge, and a
+uses a two-VM topology: a relay VM provides the network bridge, and a
 Windows build VM connects only through it (Linux build guests are not yet
 supported on Hyper-V; use a container guest). The relay VM reaches
 upstream through an Internal NAT switch; the build VM sits on a Private build

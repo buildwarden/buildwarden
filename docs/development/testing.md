@@ -54,15 +54,16 @@ Where each tier runs today:
   `main.yml`'s `changes` job is that set's implementation. It runs on Linux
   and Windows; on macOS, on the host `macos-any` ([macOS](#macos)).
 - Tier 1: the `integration` workflow (`make integration-test` on a hosted
-  Ubuntu runner with Docker). It runs on PRs that reach `driver/container/`,
-  the `driver/` root, a shared package (`relay/`, `ledger/`, `collector/`),
-  `cmd/`, `test-integration.sh`, a `Dockerfile` or `go.mod`; weekly on
-  `main`; and on demand for a branch that has the workflow
+  Ubuntu runner with Docker), whose builds use a separate driver that its own
+  repository released. It runs on PRs that reach `cmd/`, `internal/`, the
+  `driver/` root, a package `warden` shares with the drivers (`ledger/`,
+  `collector/`, `relaycfg/`, `driver/relaysource/` and the like),
+  `test-integration.sh`, the `Dockerfile` or `go.mod`; weekly on `main`; and
+  on demand for a branch that has the workflow
   (`gh workflow run integration.yml --ref <branch>`). The `conformance`
   workflow (TEST-05) is tier 1 too: it runs the seams' suites on hosted
   runners, on PRs and on pushes to a branch other than `main` that change
-  a package the relay or the disk collector is built from, or one that makes
-  `warden` a client of driver registries, a file their builds
+  a package the disk collector or `warden` is built from, a file their builds
   read, the pins of the specification releases and the target files
   (`tools/conformance/`) or the workflow itself; weekly on `main`; and on
   demand.
@@ -78,8 +79,8 @@ Where each tier runs today:
   the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
 
 **Caveat, baked into the rule:** scoping tests to touched paths is where tiering can
-quietly fail. A change that looks container-only can break VZ through a shared
-package (`relay/`, `ledger/`, `driver/`). So the scoping must be conservative: a
+quietly fail. A change made for one driver can break another through a shared
+package (`relaycfg/`, `ledger/`, `driver/`). So the scoping must be conservative: a
 change to a shared package triggers all dependent tiers, and the release full-matrix
 is the backstop that catches whatever the per-PR scoping missed.
 
@@ -114,7 +115,7 @@ make build
 ./dist/warden --help
 make test
 make conformance TARGETS="collector-disk warden-client"
-WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./cmd/warden -run '^TestLive' -count=1 -p 1 -v
+WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
 ```
 
 ---
@@ -147,12 +148,6 @@ pins a tagged release of each specification in
 suites against the components it holds, in the `conformance` workflow
 (TEST-02):
 
-- against the Go relay in each of its modes (RELAY-04) and as its OCI
-  image: the suites of the claim protocol, of both specifications of the
-  collector protocol (its outputs, and its inputs and signals) as the
-  relay is their client, of the relay guest API, with the RELAY-02
-  byte-exact round-trip (sent equals recorded), and of the bootstrap
-  config as the relay carries it;
 - against the disk collector (`cmd/collector`): the suites of both
   specifications of the collector protocol, of the claim protocol as
   its claimant, and of the bootstrap config as it is produced;
@@ -160,11 +155,15 @@ suites against the components it holds, in the `conformance` workflow
   suite of `driver-registry`, which is no numbered seam and runs against
   nothing else here.
 
+The relay is held to its seams, with the same suites and the RELAY-02
+byte-exact round-trip (sent equals recorded), in its own repository.
+
 The contract tests of a seam specified there are added to the suite of
 its specification in the specs repository, not to this repository. Two
 contracts stay as tests
 here until a suite covers them: RELAY-05's signature round-trip and reader
-backward-compatibility (`relay/`, `ledger/`), and EXEC-04's protocol
+backward-compatibility (`ledger/`, and the live tests against the released
+relay), and EXEC-04's protocol
 conformance (`cmd/warden-io/`, `bootstrap/`), whose specifications
 (`executor-initialize`, and `bootstrap-config` as the executor reads it)
 have no cases yet.
@@ -175,7 +174,7 @@ agent part judges whether a seam change added its cases to the suite.
 The driver contract carries a conformance suite that runs against a driver
 binary (`conformance/driver/`), so a driver written by anyone, in any
 language, has something to verify against. Its static tier runs in tier 0
-against every driver binary this repository builds; its lifecycle tier runs
+against the reference fake; its lifecycle tier runs
 real builds on a host that can run the driver (TEST-02).
 
 A run of both has two tiers of its own, named as the relay's are. The

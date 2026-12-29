@@ -276,8 +276,7 @@ func hasExtension(cert *x509.Certificate, id asn1.ObjectIdentifier) bool {
 //   - name constraints, which the relay holds a chain to itself;
 //   - a path length, which the relay does not look at. Public roots have one,
 //     and it limits only how long a chain below the root's own signature is;
-//   - a weak key: the Rust relay's TLS refuses one, and the Go relay takes an
-//     RSA key of 1024 bits, as Go does. No verifier looks at a root's own
+//   - a weak key: the relay's TLS refuses one. No verifier looks at a root's own
 //     signature;
 //   - Microsoft's application policies (1.3.6.1.4.1.311.21.10), which Windows
 //     reads as it does extended key usages. No root is known that has them

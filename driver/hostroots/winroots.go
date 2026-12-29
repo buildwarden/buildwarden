@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
+	"github.com/buildwarden/buildwarden/internal/wholefile"
 )
 
 // Where a Windows certificate was read, as messages name it.

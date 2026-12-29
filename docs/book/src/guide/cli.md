@@ -125,8 +125,7 @@ it could have been:
   To fix: name ubuntu:22.04 or ubuntu:24.04
 ```
 
-The copies of the drivers that ship with `warden`, and a separate driver that lists no names, take a
-file only: prepare it with `warden image prepare` and name the file it
+A driver that lists no names takes a file only: prepare it with `warden image prepare` and name the file it
 prints.
 
 `--no-auto-prepare` and `--auto-update` do not go together, and each replaces its
@@ -367,8 +366,10 @@ warden image prepare --driver hyperv --source https://.../server2025.vhd
 warden image list
 ```
 
-List prepared base images for every driver. Every prepared vz image is
-listed, the active one (used by builds without `--image`) first and marked
+List the prepared base images of every driver found, BuildWarden's or not, in the
+order of `warden driver list`. A driver that cannot be asked is reported on
+standard error, `driver "<name>": ` and its error; the others are still listed, and
+the command exits 1. Every prepared vz image is listed, the active one (used by builds without `--image`) first and marked
 `active`, the others `older`, each with the IPSW it was restored from when
 that was recorded.
 
@@ -389,13 +390,14 @@ warden image list
 warden image verify [--driver <driver>]
 ```
 
-Re-hash, in full, every base-image file a VM driver has recorded in its layer
+Re-hash, in full, every base-image file a driver has recorded in its layer
 cache: the hashes builds write into the ledger's environment record. Fetch and
 prepare record each image's hash and provenance once; builds reuse it while the
 file's size and modification time are unchanged. `verify` reads every byte
 instead, re-records a changed file as local (its download/prepare provenance no
 longer applies), drops missing files, and exits 1 if anything drifted. Without
-`--driver` it checks every VM driver's cache on this host.
+`--driver` it asks every driver found, as `image list` does: one that cannot be
+asked is reported, the others are checked, and the command exits 1.
 
 ```sh
 warden image verify --driver hyperv
@@ -539,18 +541,6 @@ Other drivers print that no host setup is needed. Replaces the old
   `100.127.255.252/30`)
 - `--host-ip <ip>` — hyperv: the host's address in that prefix (default 192.168.240.1)
 - `--slots <n>` — firecracker: network slots to create, 1 to 256 (default 16)
-
-## warden hyperv service
-
-```
-warden hyperv service install|uninstall|run
-```
-
-Manages the network service of the old Hyper-V driver that `warden` once carried,
-`WardenHyperV`. No driver uses it now. If you installed it, `warden hyperv service
-uninstall`, from an elevated shell, removes it. The Hyper-V driver has a service of
-its own, `BuildWardenHyperVService`, and a program that installs it ([its
-page](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/service.md)).
 
 ## warden clean
 

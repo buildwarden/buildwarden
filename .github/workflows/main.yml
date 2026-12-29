@@ -153,8 +153,11 @@ jobs:
       # the published relay is downloaded and checked; and, where it has a
       # binary for the system, it is claimed with those certificates; and
       # warden's default driver registry answers with a valid file of qemu.
+      # The relay listens on the ports 53, 80 and 443 of the loopback interface.
+      - if: matrix.os == 'ubuntu-latest'
+        run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
       - name: live tests of the host's CA certificates, the relay and the driver registry
-        run: go test ./driver/hostroots ./driver/relaysource ./cmd/warden -run '^TestLive' -count=1 -p 1 -v
+        run: go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
         env:
           WARDEN_LIVE_TESTS: '1'
           WARDEN_LIVE_ROOTS_OUT: ${{ runner.temp }}/host-roots.pem
@@ -180,32 +183,14 @@ jobs:
         with:
           name: windows-host-roots
           path: ${{ runner.temp }}
+      # The relay listens on the ports 53, 80 and 443 of the loopback interface.
+      - run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
       - run: go test ./driver/relaysource -run '^TestLiveClaim' -count=1 -v
         env:
           WARDEN_LIVE_TESTS: '1'
           WARDEN_LIVE_ROOTS: ${{ runner.temp }}/host-roots.pem
 
   # What one platform is enough for runs on Linux, a job each.
-
-  # The keytool byte comparison, with a JDK. make test skips it where keytool
-  # cannot run. The keystore writer and keytool's output do not depend on the
-  # operating system.
-  keytool:
-    needs: changes
-    if: needs.changes.outputs.gotests == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: go test ./cmd/warden-io -run Keytool -count=1 -v
-        env:
-          WARDEN_REQUIRE_KEYTOOL: '1'
 
   tidy:
     needs: changes
@@ -268,7 +253,7 @@ jobs:
   # track the filters or matrix names. It lists changes because a job skipped
   # after a failed need reports skipped, which would otherwise hide the failure.
   ci-ok:
-    needs: [changes, lint, tier1, test, windows-roots, keytool, tidy, release, book]
+    needs: [changes, lint, tier1, test, windows-roots, tidy, release, book]
     if: always()
     runs-on: ubuntu-latest
     steps:

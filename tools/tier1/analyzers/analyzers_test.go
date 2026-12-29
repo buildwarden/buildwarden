@@ -13,14 +13,6 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
-func TestLedgerSingleWriter(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), LedgerSingleWriter, "relay")
-}
-
-func TestRelayDiskless(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), RelayDiskless, "diskless")
-}
-
 // TestExecutorNoCgo builds the pass by hand: with CGO_ENABLED=0 the cgo file
 // is an ignored file, where analysistest reads no expectations.
 func TestExecutorNoCgo(t *testing.T) {

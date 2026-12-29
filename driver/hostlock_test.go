@@ -67,18 +67,18 @@ func TestTryHostLock(t *testing.T) {
 	u()
 }
 
-// LockFile and TryLockFile are the same lock on a file by its path, which stays.
-func TestLockFile(t *testing.T) {
+// TryLockFile locks a file by its path, which stays.
+func TestTryLockFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".lock")
-	unlock, err := LockFile(path)
-	if err != nil {
-		t.Fatal(err)
+	unlock, ok, err := TryLockFile(path)
+	if err != nil || !ok {
+		t.Fatalf("free: ok=%v err=%v", ok, err)
 	}
 	if _, ok, err := TryLockFile(path); ok || err != nil {
 		t.Fatalf("while it is held: ok=%v err=%v, want false, nil", ok, err)
 	}
 	unlock()
-	unlock, ok, err := TryLockFile(path)
+	unlock, ok, err = TryLockFile(path)
 	if err != nil || !ok {
 		t.Fatalf("after its release: ok=%v err=%v", ok, err)
 	}

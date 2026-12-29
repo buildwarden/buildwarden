@@ -46,7 +46,7 @@ type Config struct {
 	SchemaDoc SchemaDoc `yaml:"schema_doc"`
 	Seams     []Seam    `yaml:"seams"`
 	Surface   struct {
-		Dir  string   `yaml:"dir"`
+		Dirs []string `yaml:"dirs"`
 		Docs []string `yaml:"docs"`
 	} `yaml:"surface"`
 }
@@ -66,7 +66,7 @@ func ParseConfig(data []byte) (*Config, error) {
 // Checks are the tier-1 check IDs a rules.yaml check entry may name.
 var Checks = []string{
 	"rule-index", "bootstrap-surface", "schema-doc", "seam-contract",
-	"surface-docs", "surface-removed", "ledger-single-writer", "relay-diskless",
+	"surface-docs", "surface-removed",
 	"executor-no-cgo", "large-literal", "exported-doc", "gofmt-touched",
 	"error-wrap", "tests-with-change",
 }

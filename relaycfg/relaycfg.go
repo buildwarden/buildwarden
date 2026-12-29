@@ -32,18 +32,8 @@
 // private segment between the relay and the build environment. It is optional
 // on the wire and validated the same way for every mode (BuildLink.Parse); a
 // claim that fails validation is refused with 400 and does not consume the
-// relay. What each mode does with it:
-//
-//	mode       with build_link                         without
-//	vm         flushes the build interface's IPv4      keeps the address already on
-//	           addresses, adds relay/len, serves the   the build interface as its
-//	           guest's DHCP lease on that interface,   self address and blocked
-//	           and blocks upstream dials into prefix   prefix; refuses the claim if
-//	                                                   the interface has none
-//	host       builds its netstack, ARP, DHCP and      falls back to --subnet
-//	           listeners on relay/guest/prefix, and
-//	           blocks upstream dials into prefix
-//	container  refuses the claim                       as before
+// relay. What a relay does with it is the claim specification's, relay-claim in
+// buildwarden/buildwarden-specs, under "Modes".
 //
 // A start callback refuses a claim it cannot apply by returning an error that
 // wraps ErrRefused: Serve answers 400 and stays claimable.
@@ -147,13 +137,9 @@ type Config struct {
 	// CaptureMode is "", "none", "headers", "bodies" or "all".
 	CaptureMode string `json:"capture_mode,omitempty"`
 	// UpstreamCACerts are the PEM bundles trusted for upstream TLS. The
-	// field is always in a claim: nil is null, which tells a relay with no
-	// roots of its own to open no upstream TLS connection, and which the Go
-	// relay reads as absent.
+	// field is always in a claim: nil is null, which tells a relay to open no
+	// upstream TLS connection, as it has no roots of its own.
 	UpstreamCACerts []string `json:"upstream_ca_certs"`
-	// UpstreamSystemCA, when false, excludes the Go relay's own system
-	// roots (only honored together with UpstreamCACerts).
-	UpstreamSystemCA *bool `json:"upstream_system_ca,omitempty"`
 	// Environment, when set, is recorded as the ledger's first entry.
 	Environment *Environment `json:"environment,omitempty"`
 	// BuildLink, when set, is the segment the relay serves the build on

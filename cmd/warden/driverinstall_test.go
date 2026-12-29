@@ -19,8 +19,9 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The tests install the contract's fake, built at several versions: a driver's
@@ -39,8 +40,8 @@ func fakeDriver(t *testing.T, version string) string {
 	if f := fakes.files[version]; f != "" {
 		return f
 	}
-	file := filepath.Join(testBinDir, "fakes", version, driverFileName("fake", isWindows))
-	cmd := exec.Command(goCommand(), "build", "-ldflags", "-X main.version="+version, "-o",
+	file := filepath.Join(wardentest.BinDir, "fakes", version, drivers.FileName("fake", drivers.IsWindows))
+	cmd := exec.Command(wardentest.GoCommand(), "build", "-ldflags", "-X main.version="+version, "-o",
 		file, "github.com/buildwarden/buildwarden/conformance/driver/fake")
 	cmd.Dir = filepath.Dir(filepath.Dir(goldenDir)) // cmd/warden: a test may have left it
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -68,19 +69,19 @@ func newInstallBox(t *testing.T) *installBox {
 	root := t.TempDir()
 	b := &installBox{t: t, reg: filepath.Join(root, "registry"),
 		folder: filepath.Join(root, "drivers"), onPATH: inDriverDir(t, ""),
-		log: captureLog(t)}
+		log: wardentest.CaptureLog(t)}
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(root, "cache"))
-	t.Setenv(envDriverDir, b.folder)
-	t.Setenv(envRegistries, b.reg)
+	t.Setenv(drivers.EnvDir, b.folder)
+	t.Setenv("WARDEN_REGISTRIES", b.reg)
 	return b
 }
 
 // as makes warden the version v for the test.
 func (b *installBox) as(v string) {
-	was := version
-	version = v
-	b.t.Cleanup(func() { version = was })
+	was := driver.WardenVersion
+	driver.WardenVersion = v
+	b.t.Cleanup(func() { driver.WardenVersion = was })
 }
 
 // entry puts file in the registry reg and returns its entry, which is what the
@@ -102,7 +103,7 @@ func (b *installBox) entry(reg, file string, change map[string]any) map[string]a
 			e[m] = v
 		}
 	}
-	digest, err := fileSHA256(file)
+	digest, err := drivers.FileSHA256(file)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func (b *installBox) put(to, file string) string {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		b.t.Fatal(err)
 	}
-	if err := copyFile(file, to, 0o755); err != nil {
+	if err := wardentest.CopyFile(file, to, 0o755); err != nil {
 		b.t.Fatal(err)
 	}
 	return to
@@ -142,7 +143,7 @@ func (b *installBox) list(reg, name string, entries ...map[string]any) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		b.t.Fatal(err)
 	}
-	write(b.t, dir, name+".json", string(data))
+	wardentest.Write(b.t, dir, name+".json", string(data))
 }
 
 // fakesListed lists the fake at each of versions.
@@ -185,7 +186,7 @@ func (b *installBox) says(args []string, want ...string) string {
 }
 
 func (b *installBox) installedFile(name string) string {
-	return filepath.Join(b.folder, driverFileName(name, isWindows))
+	return filepath.Join(b.folder, drivers.FileName(name, drivers.IsWindows))
 }
 
 // holds checks that the folder has these files, by the version of each, and
@@ -198,17 +199,17 @@ func (b *installBox) holds(files map[string]string) {
 	}
 	got := map[string]string{}
 	for _, e := range entries {
-		if e.Name() == lockName {
+		if e.Name() == ".lock" {
 			continue
 		}
-		name := strings.TrimSuffix(strings.TrimPrefix(e.Name(), driverPrefix), ".exe")
-		bin, err := describeDriver(&foundDriver{Name: name,
+		name := strings.TrimSuffix(strings.TrimPrefix(e.Name(), "warden-driver-"), ".exe")
+		bin, err := drivers.Describe(&drivers.Found{Name: name,
 			Path: filepath.Join(b.folder, e.Name())}, time.After)
 		if err != nil {
 			got[e.Name()] = err.Error()
 			continue
 		}
-		got[name] = bin.desc.Version
+		got[name] = bin.Desc.Version
 	}
 	if fmt.Sprint(got) != fmt.Sprint(files) {
 		b.t.Errorf("the folder has %v, want %v", got, files)
@@ -242,7 +243,7 @@ func TestDriverInstallFromDirectory(t *testing.T) {
 	b.holds(map[string]string{"fake": "1.1.0"})
 
 	_, _, err := b.run("uninstall", "fake@1.0.0")
-	wantFixable(t, err, "fake 1.1.0 is installed, not 1.0.0",
+	wardentest.WantFixable(t, err, "fake 1.1.0 is installed, not 1.0.0",
 		"warden driver uninstall fake removes it")
 	b.says([]string{"uninstall", "fake@1.1.0"}, "removed fake 1.1.0", "no driver fake is left")
 	b.holds(map[string]string{})
@@ -250,7 +251,7 @@ func TestDriverInstallFromDirectory(t *testing.T) {
 		"installed fake 1.1.0: "+file)
 	b.says([]string{"uninstall", "fake"}, "removed fake: "+file, "no driver fake is left")
 	_, _, err = b.run("uninstall", "fake")
-	wantFixable(t, err, "fake is not installed in "+b.folder, "")
+	wardentest.WantFixable(t, err, "fake is not installed in "+b.folder, "")
 }
 
 // Over https: the address is said, and no password of the base is, in any
@@ -267,7 +268,7 @@ func TestDriverInstallOverHTTPS(t *testing.T) {
 	}))
 	defer s.Close()
 	trustServer(t, s)
-	t.Setenv(envRegistries, strings.Replace(s.URL, "https://", "https://ana:hidden@", 1)+"/")
+	t.Setenv("WARDEN_REGISTRIES", strings.Replace(s.URL, "https://", "https://ana:hidden@", 1)+"/")
 	b.says([]string{"install", "fake"}, "registry: "+s.URL, "downloading fake 1.0.0 for "+
 		thisPlatform+" from "+s.URL+"/files/fake-1.0.0",
 		"installed fake 1.0.0: "+b.installedFile("fake"))
@@ -292,8 +293,8 @@ func TestDriverInstallSaysWhatBuildsUse(t *testing.T) {
 	b := newInstallBox(t)
 	// The test binary, which takes its name from its file.
 	b.t.Setenv("WARDEN_TEST_GUESTS_qemu", "vm:linux/"+runtime.GOARCH)
-	src := b.put(filepath.Join(t.TempDir(), driverFileName("qemu", isWindows)),
-		testDriverPath)
+	src := b.put(filepath.Join(t.TempDir(), drivers.FileName("qemu", drivers.IsWindows)),
+		wardentest.DriverPath)
 	b.list(b.reg, "qemu", b.entry(b.reg, src, nil))
 	file := b.installedFile("qemu")
 	copying := "copying qemu 0.1.0 for " + thisPlatform + " from " +
@@ -305,67 +306,21 @@ func TestDriverInstallSaysWhatBuildsUse(t *testing.T) {
 	wantIn(t, "driver list", out, "0.1.0", file+"  installed",
 		"warden driver install puts drivers in "+b.folder)
 
-	// Removed, nothing takes its place: warden has an old copy of qemu compiled
-	// into it, which it neither uses nor names.
+	// Removed, nothing takes its place.
 	b.says([]string{"uninstall", "qemu"}, "removed qemu: "+file, "no driver qemu is left")
 	_, _, err := b.run("uninstall", "qemu")
-	wantFixable(t, err, "qemu is not installed in "+b.folder, "")
+	wardentest.WantFixable(t, err, "qemu is not installed in "+b.folder, "")
 	_, _, err = b.run("upgrade", "qemu")
-	wantFixable(t, err, "qemu is not installed in "+b.folder, "warden driver install qemu")
+	wardentest.WantFixable(t, err, "qemu is not installed in "+b.folder, "warden driver install qemu")
 
-	first := b.put(filepath.Join(b.onPATH, driverFileName("qemu", isWindows)), src)
+	first := b.put(filepath.Join(b.onPATH, drivers.FileName("qemu", drivers.IsWindows)), src)
 	b.says([]string{"install", "qemu"}, "registry: "+b.reg, copying,
 		"installed qemu 0.1.0: "+file, "builds still use "+first+", which is on PATH")
 	b.says([]string{"uninstall", "qemu"}, "removed qemu: "+file,
 		"builds still use "+first+", which is on PATH")
 	_, _, err = b.run("uninstall", "qemu")
-	wantFixable(t, err, "qemu is not installed in "+b.folder+"; builds use "+first+
+	wardentest.WantFixable(t, err, "qemu is not installed in "+b.folder+"; builds use "+first+
 		", which is on PATH, and `warden driver` does not manage that", "")
-}
-
-// A copy that is not in the folder is named by its path and where it is.
-func TestUsedCopy(t *testing.T) {
-	for _, tc := range []struct{ found, want string }{
-		{foundBeside, "/w/f, which is beside warden"},
-		{foundPATH, "/w/f, which is on PATH"},
-	} {
-		if got := usedCopy(driverCopy{"/w/f", tc.found}); got != tc.want {
-			t.Errorf("%v is %q", tc, got)
-		}
-	}
-}
-
-// What the driver needs and this machine lacks is said last, with the page.
-func TestInstallSaysWhatIsMissing(t *testing.T) {
-	log := captureLog(t)
-	m := &driverManager{host: hostFacts{onPath: func(p string) bool { return p == "there" },
-		registered: func(s string) (bool, error) {
-			if s == "ask" {
-				return false, errors.New("no service manager")
-			}
-			return false, nil
-		}}}
-	for _, tc := range []struct {
-		external *drivercmd.External
-		want     string
-	}{
-		{nil, ""},
-		{&drivercmd.External{Executables: []string{"there"}}, ""},
-		{&drivercmd.External{Executables: []string{"there", "qemu-img"},
-			Instructions: "https://a.example/get"},
-			"qemu-img is not on PATH, and qemu needs it: see https://a.example/get"},
-		{&drivercmd.External{Executables: []string{"a"}, Services: []string{"vmms"}},
-			"a is not on PATH, the Windows service vmms is not registered; qemu needs them"},
-		{&drivercmd.External{Services: []string{"ask"}}, "cannot tell whether this machine " +
-			"has what qemu needs: looking up the Windows service ask: no service manager"},
-	} {
-		log.Reset()
-		m.sayLacks(registry.Entry{Statement: drivercmd.Statement{Name: "qemu",
-			External: tc.external}})
-		if got := strings.TrimPrefix(strings.TrimSpace(log.String()), "[warden] "); got != tc.want {
-			t.Errorf("%+v: %q, want %q", tc.external, got, tc.want)
-		}
-	}
 }
 
 // Each failure leaves the folder as it was, with the driver it had, and names
@@ -381,7 +336,7 @@ func TestDriverInstallFails(t *testing.T) {
 	place := filepath.Join(b.reg, "drivers", "fake.json")
 	location := filepath.Join(b.reg, "files", "fake-1.1.0")
 	entry := "fake 1.1.0 for " + thisPlatform
-	digest, err := fileSHA256(v11)
+	digest, err := drivers.FileSHA256(v11)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +373,7 @@ func TestDriverInstallFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b.list(b.reg, "fake", b.entry(b.reg, v11, tc.change))
 			_, _, err := b.run("install", "fake@1.1.0")
-			wantFixable(t, err, tc.msg, tc.fix)
+			wardentest.WantFixable(t, err, tc.msg, tc.fix)
 			b.holds(map[string]string{"fake": "1.0.0"})
 		})
 	}
@@ -432,7 +387,7 @@ func TestDriverInstallFails(t *testing.T) {
 		t.Errorf("another version: %v", err)
 	}
 	// A file that is not a driver.
-	write(t, filepath.Join(b.reg, "files"), "text", "no program")
+	wardentest.Write(t, filepath.Join(b.reg, "files"), "text", "no program")
 	b.list(b.reg, "fake", b.entry(b.reg, v11, map[string]any{"location": "../files/text"}))
 	_, _, err = b.run("install", "fake@1.1.0")
 	if err == nil || !strings.Contains(err.Error(), "is not a driver this warden can use") {
@@ -455,7 +410,7 @@ func TestDriverCommandsHidePasswords(t *testing.T) {
 		"https://ana:hidden%40reg.invalid/x",
 		b.reg + ",https://ana:hidden?x@reg.invalid/x",
 	} {
-		t.Setenv(envRegistries, list)
+		t.Setenv("WARDEN_REGISTRIES", list)
 		for _, c := range [][]string{{"install", "fake"}, {"refresh"}, {"outdated"},
 			{"upgrade"}} {
 			out, lines, err := b.run(c...)
@@ -503,7 +458,7 @@ func TestDriverCommandsHideMistypedAddresses(t *testing.T) {
 		"https://hidden%2540reg.invalid/x",
 		"https://hidden%252540reg.invalid/x",
 	} {
-		t.Setenv(envRegistries, list)
+		t.Setenv("WARDEN_REGISTRIES", list)
 		for _, c := range [][]string{{"install", "fake@1.1.0"}, {"refresh"}, {"outdated"},
 			{"outdated", "--json"}, {"upgrade"}} {
 			out, lines, err := b.run(c...)
@@ -546,7 +501,7 @@ func TestDriverRegistryWithAnAt(t *testing.T) {
 		"https://example.com/gh/acme/registry%401.2.0/",
 		"https://ana:secret@example.com/gh/acme/registry@1.2.0",
 	} {
-		t.Setenv(envRegistries, empty+","+base)
+		t.Setenv("WARDEN_REGISTRIES", empty+","+base)
 		b.fakesListed("1.0.0")
 		asked = nil
 		from := func(v string) string {
@@ -579,10 +534,10 @@ func TestDriverRegistryWithAnAt(t *testing.T) {
 			t.Errorf("%s: upgrade again: %v\n%v", base, err, lines)
 		}
 		_, _, err = b.run("install", "nomad")
-		wantFixable(t, err, `no registry has a driver "nomad" (read: `+empty+", registry 2)",
+		wardentest.WantFixable(t, err, `no registry has a driver "nomad" (read: `+empty+", registry 2)",
 			"check the name, and WARDEN_REGISTRIES")
 		_, _, err = b.run("install", "fake@3.0.0")
-		wantFixable(t, err, "registry 2 has no fake 3.0.0 for "+thisPlatform+
+		wardentest.WantFixable(t, err, "registry 2 has no fake 3.0.0 for "+thisPlatform+
 			"; it has 1.1.0, 1.0.0", "name one of them")
 		b.list(b.reg, "fake", b.entry(b.reg, fakeDriver(t, "1.0.0"),
 			map[string]any{"location": "../files/fake-1.0.0#sha256:" + strings.Repeat("0", 64)}))
@@ -606,7 +561,7 @@ func TestDriverInstallRefuses(t *testing.T) {
 	refuses := func(args []string, msg, fix string) {
 		t.Helper()
 		_, _, err := b.run(args...)
-		wantFixable(t, err, msg, fix)
+		wardentest.WantFixable(t, err, msg, fix)
 		b.holds(map[string]string{})
 	}
 	refuses([]string{"install", "fake@1"}, `"1" is not a version`,
@@ -626,20 +581,20 @@ func TestDriverInstallRefuses(t *testing.T) {
 	const other = "plan9/mips"
 	fake := fakeDriver(t, "1.0.0")
 	for _, c := range [][]string{{"install", "fake"}, {"refresh"}, {"outdated"}, {"upgrade"}} {
-		t.Setenv(envRegistries, "")
+		t.Setenv("WARDEN_REGISTRIES", "")
 		refuses(c, "no driver registry is configured", "set WARDEN_REGISTRIES to a registry's "+
 			"https address or directory, such as WARDEN_REGISTRIES=/srv/warden-registry; "+
 			"separate several by commas; or "+
 			"unset it to use BuildWarden's")
 		// With an @ in the list, the refused registry is named by its place.
-		t.Setenv(envRegistries, "http://ana:hidden@a.example/x")
+		t.Setenv("WARDEN_REGISTRIES", "http://ana:hidden@a.example/x")
 		refuses(c, "WARDEN_REGISTRIES: registry 1 (not shown, as the list has an @ in it) "+
 			"is not an https address or an "+
 			"absolute directory; in a user or a password, write / ? # @ , and % as "+
 			"%2F %3F %23 %40 %2C and %25", "give each registry's https address, or its directory as an "+
 			"absolute path, once, separated by commas")
 	}
-	t.Setenv(envRegistries, b.reg)
+	t.Setenv("WARDEN_REGISTRIES", b.reg)
 
 	b.list(b.reg, "fake", b.entry(b.reg, fake, map[string]any{"host": other}))
 	refuses([]string{"install", "fake"}, b.reg+" has no fake that this warden can install on "+
@@ -689,23 +644,23 @@ func TestDriverInstallPreReleases(t *testing.T) {
 // Under sudo the commands leave nothing in the user's folder; with
 // WARDEN_DRIVER_DIR given to sudo they work.
 func TestDriverCommandsUnderSudo(t *testing.T) {
-	if isWindows {
+	if drivers.IsWindows {
 		t.Skip("Windows has no sudo that sets SUDO_USER")
 	}
 	b := newInstallBox(t)
 	b.fakesListed("1.0.0")
 	home := t.TempDir()
-	was := thisFolderHost
-	t.Cleanup(func() { thisFolderHost = was })
+	was := drivers.ThisFolderHost
+	t.Cleanup(func() { drivers.ThisFolderHost = was })
 	dir := ""
-	thisFolderHost = func() folderHost {
+	drivers.ThisFolderHost = func() drivers.FolderHost {
 		return folderFor(runtime.GOOS, home, 0, map[string]string{"HOME": t.TempDir(),
-			"SUDO_USER": "ana", envDriverDir: dir})
+			"SUDO_USER": "ana", drivers.EnvDir: dir})
 	}
 	for _, c := range [][]string{{"install", "fake"}, {"uninstall", "fake"}, {"refresh"},
 		{"outdated"}, {"upgrade"}} {
 		_, _, err := b.run(c...)
-		wantFixable(t, err, "drivers are installed for one user, and this is sudo",
+		wardentest.WantFixable(t, err, "drivers are installed for one user, and this is sudo",
 			"run it without sudo: sudo warden finds your drivers; for a folder of the whole "+
 				"machine give sudo WARDEN_DRIVER_DIR=<directory>")
 	}
@@ -713,11 +668,11 @@ func TestDriverCommandsUnderSudo(t *testing.T) {
 		t.Errorf("the user's home has %v", left)
 	}
 	// Lookup has the user's folder all the same.
-	f, err := hostDriverFolder()
+	f, err := drivers.HostFolder()
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := b.put(filepath.Join(f.dir, driverFileName("fake", isWindows)),
+	file := b.put(filepath.Join(f.Dir, drivers.FileName("fake", drivers.IsWindows)),
 		fakeDriver(t, "1.0.0"))
 	if out := b.says([]string{"list"}); !strings.Contains(out, file+"  installed") {
 		t.Errorf("driver list under sudo:\n%s", out)
@@ -728,15 +683,15 @@ func TestDriverCommandsUnderSudo(t *testing.T) {
 	}
 	b.holds(map[string]string{"fake": "1.0.0"})
 
-	thisFolderHost = func() folderHost { return folderFor(runtime.GOOS, "", 1000, nil) }
+	drivers.ThisFolderHost = func() drivers.FolderHost { return folderFor(runtime.GOOS, "", 1000, nil) }
 	_, _, err = b.run("install", "fake")
-	wantFixable(t, err, "this system names no directory for a user's programs, so there is no "+
+	wardentest.WantFixable(t, err, "this system names no directory for a user's programs, so there is no "+
 		"folder to keep drivers in", "set WARDEN_DRIVER_DIR to an absolute directory")
 }
 
 // A build that needs the installed file stops each command that would replace
 // or remove it: a live build, and one that ended early. A record of another
-// file, or of a linked driver, does not.
+// file, or of an old copy once linked into warden, does not.
 func TestDriverInUse(t *testing.T) {
 	b := newInstallBox(t)
 	b.fakesListed("1.0.0")
@@ -758,33 +713,33 @@ func TestDriverInUse(t *testing.T) {
 		t.Helper()
 		for _, c := range commands {
 			_, _, err := b.run(c.args...)
-			wantFixable(t, err, msg+c.what, fix)
+			wardentest.WantFixable(t, err, msg+c.what, fix)
 			b.holds(map[string]string{"fake": "1.0.0"})
 		}
 	}
-	live, err := startBuildRecord(buildRecord{Driver: "fake", ID: "k3v9x2ab", Path: file})
+	live, err := drivers.StartRecord(drivers.Record{Driver: "fake", ID: "k3v9x2ab", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
 	stopped("build k3v9x2ab is running with ", "wait for the build, or stop it")
-	live.keep()
+	live.Keep()
 	stopped("build k3v9x2ab, which ended early or was kept, still needs ",
 		"warden clean --driver fake")
-	lock, _, err := driver.TryBuildLock(live.lock.Path())
+	lock, _, err := driver.TryBuildLock(live.Lock.Path())
 	if err != nil || lock == nil {
 		t.Fatalf("the ended build's lock was not released: %v", err)
 	}
-	if err := removeBuildFiles(buildFiles("fake", "k3v9x2ab"), lock); err != nil {
+	if err := drivers.RemoveBuildFiles(drivers.BuildFiles("fake", "k3v9x2ab"), lock); err != nil {
 		t.Fatal(err)
 	}
-	for id, rec := range map[string]buildRecord{"aaaaaaaa": {Path: file, Linked: true},
+	for id, rec := range map[string]drivers.Record{"aaaaaaaa": {Path: file, Linked: true},
 		"bbbbbbbb": {Path: fakeDriver(t, "1.0.0")}} {
 		rec.Driver, rec.ID = "fake", id
-		l, err := startBuildRecord(rec)
+		l, err := drivers.StartRecord(rec)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = l.end() }()
+		defer func() { _ = l.End() }()
 	}
 	if _, _, err := b.run("upgrade"); err != nil {
 		t.Error(err)
@@ -800,14 +755,14 @@ func TestDriverInstallWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	// What a killed warden leaves goes with the next install.
-	left := filepath.Join(b.folder, scratchPrefix+"1")
+	left := filepath.Join(b.folder, ".install-"+"1")
 	if err := os.Mkdir(left, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m := func() *driverManager {
+	m := func() *drivers.Manager {
 		m, err := newDriverManager(context.Background(), "install")
 		if err == nil {
-			err = m.withRegistries()
+			err = m.WithRegistries()
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -815,7 +770,7 @@ func TestDriverInstallWaits(t *testing.T) {
 		return m
 	}
 	first, second := m(), m()
-	unlock, err := first.lockFolder()
+	unlock, err := first.LockFolder()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -823,9 +778,9 @@ func TestDriverInstallWaits(t *testing.T) {
 		t.Errorf("the scratch directory is still there: %v", err)
 	}
 	waiting := &lockedLines{}
-	log.out = waiting
+	console.Log.Out = waiting
 	done := make(chan error, 1)
-	go func() { done <- second.install(driverRequest{name: "fake"}) }()
+	go func() { done <- second.Install(drivers.Request{Name: "fake"}) }()
 	waiting.waitFor(t, "another warden is changing "+b.folder+": waiting for it")
 	b.put(b.installedFile("fake"), fakeDriver(t, "1.0.0")) // the first's install
 	unlock()
@@ -843,7 +798,7 @@ func TestBrokenInstalledDriver(t *testing.T) {
 	b.fakesListed("1.0.0")
 	broken := func() {
 		t.Helper()
-		b.put(b.installedFile("fake"), write(t, t.TempDir(), "text", "no program"))
+		b.put(b.installedFile("fake"), wardentest.Write(t, t.TempDir(), "text", "no program"))
 	}
 	broken()
 	const fix = "warden driver uninstall fake, then install it again"
@@ -882,7 +837,7 @@ func TestBrokenInstalledDriver(t *testing.T) {
 func TestCleanCacheKeepsDrivers(t *testing.T) {
 	b := newInstallBox(t)
 	b.folder = filepath.Join(driver.CacheDir(), "drivers")
-	t.Setenv(envDriverDir, b.folder)
+	t.Setenv(drivers.EnvDir, b.folder)
 	b.fakesListed("1.0.0")
 	if _, _, err := b.run("install", "fake"); err != nil {
 		t.Fatal(err)

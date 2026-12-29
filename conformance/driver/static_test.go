@@ -17,9 +17,8 @@ import (
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// bin holds warden-driver-fake, stubrelay, warden-driver-container and
-// warden-driver-vz, built once for the package's tests with the toolchain
-// that runs them (TEST-01).
+// bin holds warden-driver-fake and stubrelay, built once for the package's
+// tests with the toolchain that runs them (TEST-01).
 var bin string
 
 func exe(name string) string {
@@ -56,8 +55,6 @@ func build(dir string) int {
 	for _, b := range []struct{ out, pkg string }{
 		{exe("warden-driver-fake"), "./fake"},
 		{exe("stubrelay"), "./stubrelay"},
-		{exe("warden-driver-container"), "../../cmd/warden-driver-container"},
-		{exe("warden-driver-vz"), "../../cmd/warden-driver-vz"},
 	} {
 		cmd := exec.Command(goTool(), "build", "-o", filepath.Join(dir, b.out), b.pkg)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -102,84 +99,6 @@ func TestStaticFake(t *testing.T) {
 			t.Errorf("%s names no requirement", r.Check)
 		}
 	}
-}
-
-// The static tier passes against the container driver, with a container
-// runtime and without one (TEST-05). The runtime is a fake that answers at
-// once, never the host's: a real engine's answer can be slow on one probe
-// and not the next, and the check compares probes (TEST-04).
-func TestStaticContainer(t *testing.T) {
-	t.Parallel()
-	for name, withRuntime := range map[string]bool{
-		"a runtime that answers": true, "no runtime": false} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s, err := New(filepath.Join(bin, exe("warden-driver-container")))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = s.Close() }()
-			s.env = []string{"PATH=" + runtimePath(t, withRuntime)}
-			for _, r := range s.Static() {
-				if r.Failure != "" {
-					t.Errorf("%s (%s): %s", r.Check,
-						strings.Join(r.Requirements, ", "), r.Failure)
-				}
-			}
-		})
-	}
-}
-
-// The static tier passes against the vz driver built for the host (TEST-05):
-// off an Apple Silicon Mac that is the build with the stand-ins for its
-// bindings, and on one a build that is not signed, so every probe of a
-// command that checks the platform is a fixable error, and nothing is
-// created.
-func TestStaticVZ(t *testing.T) {
-	t.Parallel()
-	s, err := New(filepath.Join(bin, exe("warden-driver-vz")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
-	for _, r := range s.Static() {
-		if r.Failure != "" {
-			t.Errorf("%s (%s): %s", r.Check, strings.Join(r.Requirements, ", "),
-				r.Failure)
-		}
-	}
-}
-
-// runtimePath is a PATH that holds a fake docker when withRuntime is set,
-// and no other runtime the driver can use. The fake prints a server version
-// to its version query and nothing to any other call, so listings are
-// empty and nothing is created. On Windows a PATH with the fake adds the
-// directory a batch file's interpreter is run from, System32, which can
-// hold the host's own docker.exe, as the GitHub Windows runner's does: the
-// fakes are first on PATH, which Windows searches a directory at a time,
-// and finch and podman, which detection would ask before docker or after
-// it, are fakes that fail, so no real runtime is reached. Without a
-// runtime, nothing is run and the PATH is the empty directory alone, on
-// any host (TEST-04).
-func runtimePath(t *testing.T, withRuntime bool) string {
-	t.Helper()
-	dir := t.TempDir()
-	if !withRuntime {
-		return dir
-	}
-	file, script := filepath.Join(dir, "docker"),
-		"#!/bin/sh\n[ \"$1\" = version ] && echo 27.3.1\nexit 0\n"
-	if runtime.GOOS != "windows" {
-		writeFake(t, file, script)
-		return dir
-	}
-	writeFake(t, file+".cmd",
-		"@echo off\r\nif \"%~1\"==\"version\" echo 27.3.1\r\nexit 0\r\n")
-	for _, name := range []string{"finch", "podman"} {
-		writeFake(t, filepath.Join(dir, name+".cmd"), "@echo off\r\nexit 1\r\n")
-	}
-	return dir + string(os.PathListSeparator) +
-		filepath.Join(os.Getenv("SystemRoot"), "System32")
 }
 
 // writeFake writes an executable fake runtime.
@@ -238,7 +157,7 @@ func TestSelfTest(t *testing.T) {
 
 // DRV-C4: the declarations check refuses two places equal when ASCII letters
 // are folded, whether two keys, a key and a common key's override, or a key
-// and an old name; and passes the bundled drivers' shapes.
+// and an old name; and passes the shapes BuildWarden's drivers have.
 func TestPlacesFolded(t *testing.T) {
 	for _, tc := range []struct {
 		name string

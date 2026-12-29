@@ -1,7 +1,7 @@
 # Orchestrator Standards
 
-Standards for the orchestrator: `cmd/warden/`. The orchestrator is the host CLI,
-driver dispatch, config, inspect, and image lifecycle. It is the
+Standards for the orchestrator: `cmd/warden/` and `internal/`. The orchestrator
+is the host CLI, driver dispatch, config, inspect, and image lifecycle. It is the
 opinionated integrator (GLOBAL-08): it enforces strong security boundaries by
 default and treats the relay and executor as fixed, non-substitutable dependencies.
 
@@ -28,7 +28,7 @@ live under `driver/`; such a driver re-implements one only where its platform
 genuinely differs, and the design says why.
 
 The claim is the list of drivers the change's design names. The automated part
-runs the driver suite against each driver binary this repository builds
+runs the driver suite against the reference fake and a released driver
 (TEST-05); the agent part judges whether the diff reaches a `driver/*` tree
 the claim lacks, and whether shared code was altered in a driver-specific way.
 
@@ -88,8 +88,8 @@ names as common to drivers live in `[driver]`; a driver's overrides of
 those, and its own keys, live in `[driver.<name>]`, which is read before
 `[driver]`.
 
-The automated part is a config-key diff against a docs diff, over `cmd/warden`
-and the drivers this repository builds.
+The automated part is a config-key diff against a docs diff, over `cmd/warden/`
+and `internal/`.
 
 ---
 

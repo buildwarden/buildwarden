@@ -86,7 +86,7 @@ func TestCheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := Check(d, "cmd/warden/", []string{"docs/book/src/guide/cli.md"}, sev)
+		got, err := Check(d, []string{"cmd/warden/", "internal/"}, []string{"docs/book/src/guide/cli.md"}, sev)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,6 +103,30 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// The surface is every directory's together: a key that moves from one to a
+// package of another is no change, and one dropped on the way is removed.
+func TestCheckAcrossDirectories(t *testing.T) {
+	const from, to = "cmd/warden/main.go", "internal/config/config.go"
+	for name, tc := range map[string]struct {
+		head string
+		want int
+	}{
+		"moved":   {base, 0},
+		"dropped": {strings.Replace(base, `toml:"runtime"`, `toml:"-"`, 1), 2},
+	} {
+		r := gittest.New(t, map[string]string{from: base})
+		r.Commit("change", map[string]string{from: "package main\n", to: tc.head})
+		d, err := diff.Load(r.Dir, "origin/main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Check(d, []string{"cmd/warden/", "internal/"}, nil, sev)
+		if err != nil || len(got) != tc.want {
+			t.Errorf("%s: %+v, %v; want %d findings", name, got, err, tc.want)
+		}
+	}
+}
+
 // The flags and keys of drivercmd.Setting literals, elided ones in a
 // []drivercmd.Setting included, and nothing else from a driver directory.
 func TestExtractSettings(t *testing.T) {
@@ -110,7 +134,7 @@ func TestExtractSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := extract(map[string]string{"driver/container/settings.go": string(src)}, false)
+	s, err := extract(map[string]string{"driver/drivercmd/settings.go": string(src)}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,14 +229,14 @@ func TestCheckDrivers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		files := map[string]string{"cmd/warden/main.go": tc.baseCmd,
-			"driver/container/settings.go": tc.baseDrv}
+			"driver/drivercmd/settings.go": tc.baseDrv}
 		r := gittest.New(t, files)
 		inTest := strings.Replace(drvAdded, "extra", "in-test", 1)
 		deep := strings.Replace(drvAdded, "extra", "deep", 1)
 		change := map[string]string{"cmd/warden/main.go": tc.headCmd,
-			"driver/container/settings.go":      tc.headDrv,
-			"driver/container/settings_test.go": inTest,
-			"driver/container/deep/x.go":        deep}
+			"driver/drivercmd/settings.go":      tc.headDrv,
+			"driver/drivercmd/settings_test.go": inTest,
+			"driver/drivercmd/deep/x.go":        deep}
 		if tc.docs {
 			change["docs/book/src/guide/cli.md"] = "cli\n"
 		}
@@ -221,7 +245,7 @@ func TestCheckDrivers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := Check(d, "cmd/warden/", []string{"docs/book/src/guide/cli.md"}, sev)
+		got, err := Check(d, []string{"cmd/warden/", "internal/"}, []string{"docs/book/src/guide/cli.md"}, sev)
 		if err != nil {
 			t.Fatal(err)
 		}

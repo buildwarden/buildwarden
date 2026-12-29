@@ -9,13 +9,9 @@ require (
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/Microsoft/go-winio v0.6.2
 	github.com/fatih/color v1.19.0
 	github.com/fxamacker/cbor/v2 v2.9.3
 	github.com/klauspost/compress v1.20.2
-	github.com/lesiw/ctrctl v0.5.0
-	github.com/miekg/dns v1.1.73
-	github.com/pavlo-v-chernykh/keystore-go/v4 v4.5.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
 	golang.org/x/crypto v0.56.0
 	golang.org/x/mod v0.38.0

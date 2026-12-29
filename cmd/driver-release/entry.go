@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
 )
 
 const (

@@ -30,7 +30,7 @@ type initArgs struct {
 // build (docs/development/bootstrap.md):
 //  1. Configure the network (platform-specific DNS/IP) and wait for the relay
 //  2. Fetch the CA and the bootstrap config; install the CA per its trust mode
-//  3. Apply the baseline (Java truststore, bazelrc, CA and default env)
+//  3. Apply the baseline (the relay's Java truststore, bazelrc, CA and default env)
 //  4. Enter the workdir; with --hold, stop here
 //  5. Fetch the build script, run it with heartbeats, report its exit
 func runInitialize(args []string) int {
@@ -96,7 +96,7 @@ func setUp(workdir string) (map[string]string, error) {
 	}
 
 	logStep("applying baseline (trust " + cfg.TrustMode() + ")")
-	env, err := applyBaseline(ca, findCABundle())
+	env, err := applyBaseline(findCABundle())
 	if err != nil {
 		return nil, fmt.Errorf("baseline: %w", err)
 	}

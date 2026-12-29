@@ -60,8 +60,8 @@ curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/instal
 ```
 
 This detects your OS and architecture, downloads the latest release, and installs
-`warden` and `warden-io` to `~/.local/bin`, or to the directory `INSTALL_DIR`
-names. It installs no driver.
+`warden` to `~/.local/bin`, or to the directory `INSTALL_DIR` names. It installs no
+driver.
 
 ## From Releases
 
@@ -70,14 +70,14 @@ Download the appropriate binary from [GitHub Releases](https://github.com/buildw
 ```sh
 # macOS (Apple Silicon)
 tar xzf buildwarden_*_darwin_arm64.tar.gz
-mv warden warden-io /usr/local/bin/
+mv warden /usr/local/bin/
 
 # Linux (x86_64)
 tar xzf buildwarden_*_linux_amd64.tar.gz
-mv warden warden-io /usr/local/bin/
+mv warden /usr/local/bin/
 ```
 
-These are the same binaries the one-liner installs.
+This is the same binary the one-liner installs.
 
 ## From Source
 
@@ -87,19 +87,17 @@ cd buildwarden
 make build
 ```
 
-Requires Go 1.26+ (managed via [mise](https://mise.jdx.dev/) if present). On
-an Apple Silicon Mac it also needs the Xcode Command Line Tools, for the old copy
-of the vz driver.
+Requires Go 1.26+ (managed via [mise](https://mise.jdx.dev/) if present).
 
 The build produces the following binaries in `dist/`:
 
 | Binary | Description |
 |--------|-------------|
 | `dist/warden` | Host binary |
-| `dist/old/` | The old copies of the container driver and, on an Apple Silicon Mac, the vz driver. Only this repository's own tests run them: warden does not look there |
-| `dist/warden-relay-linux-arm64` | Relay binary for VM/container use |
-| `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
-| `dist/warden-io-darwin-arm64` | Agent binary for macOS VZ builds |
+| `dist/warden-io-linux-amd64`, `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
+| `dist/warden-io-darwin-arm64` | Agent binary for macOS build environments |
+
+A driver has the agent inside it, so `warden` needs none of the agent files.
 
 ## Drivers from a Registry
 
@@ -170,11 +168,15 @@ someone who configured nothing:
 - `--driver container`, and the name anywhere else, stops with an error: it is now
   three drivers ([below](#upgrading-the-container-drivers)). A
   `warden-driver-container` that an earlier install left beside `warden` is not
-  used, and you can delete it.
+  used, and you can delete it, as you can a `warden-io` or `warden-relay` there: a
+  release archive now holds `warden` alone, and a driver carries its own.
 - On Windows the Hyper-V driver now needs its own service,
   `BuildWardenHyperVService`, installed once from an elevated shell ([Hyper-V
-  driver](#hyper-v-driver)). The old one, `WardenHyperV`, is not used: `warden
-  hyperv service uninstall`, elevated, removes it.
+  driver](#hyper-v-driver)). **If you installed the old one, `WardenHyperV`, remove
+  it.** Best before you upgrade, from an elevated shell: `warden hyperv service
+  uninstall`. This `warden` has no such command, so afterwards, from an elevated
+  shell: `sc.exe stop WardenHyperV`, then `sc.exe delete WardenHyperV`. Left in
+  place it no longer starts, because the command it runs is gone.
 - On Windows for Arm no driver runs a VM.
 - `warden clean --driver <name>` with the new driver also cleans up what builds of
   the old copy left; for `container` that is the driver of the runtime it used.

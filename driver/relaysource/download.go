@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
+	"github.com/buildwarden/buildwarden/internal/wholefile"
 )
 
 // attempts is how often a download is tried: the first and two more, after a

@@ -27,8 +27,6 @@ type Check struct {
 
 // Checks are the source checks tier 1 runs.
 var Checks = []Check{
-	{LedgerSingleWriter, "RELAY-01", "ledger-single-writer", "relay/"},
-	{RelayDiskless, "RELAY-07", "relay-diskless", "relay/"},
 	{ExecutorNoCgo, "EXEC-01", "executor-no-cgo", "cmd/warden-io/"},
 	{LargeLiteral, "EXEC-05", "large-literal", "cmd/warden-io/"},
 }

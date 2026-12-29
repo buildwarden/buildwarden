@@ -328,7 +328,7 @@ func TestE2EDriverInUse(t *testing.T) {
 // that a build began, which has then no output directory either.
 func TestE2EInstallInterrupted(t *testing.T) {
 	e, env, folder := alone(t)
-	reg := strings.TrimPrefix(env[0], envRegistries+"=")
+	reg := strings.TrimPrefix(env[0], "WARDEN_REGISTRIES"+"=")
 	// A driver's file that never ends, as a server that is slow.
 	file := filepath.Join(reg, "files", "fake-1.1.0")
 	if err := os.Remove(file); err != nil {
@@ -350,7 +350,7 @@ func TestE2EInstallInterrupted(t *testing.T) {
 			t.Errorf("%q: exit code %d:\n%s", args, code, r.output.String())
 		}
 		left, err := os.ReadDir(folder)
-		if err != nil || len(left) != 2 || left[0].Name() != lockName ||
+		if err != nil || len(left) != 2 || left[0].Name() != ".lock" ||
 			left[1].Name() != "stubrelay" { // which alone put there
 			t.Errorf("%q: the folder has %v, %v", args, left, err)
 		}

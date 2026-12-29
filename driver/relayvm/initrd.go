@@ -1,3 +1,5 @@
+// Package relayvm appends a file to an initramfs: what the drivers that boot the
+// relay's VM directly (qemu, firecracker) put in it for one build.
 package relayvm
 
 import (
@@ -5,27 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-
-	"github.com/buildwarden/buildwarden/driver"
 )
-
-// RelayInitrd writes <workDir>/relay-initrd: the base relay initramfs with the
-// current relay binary for linux/goarch appended at /sbin/relay as a second
-// cpio archive. The kernel unpacks concatenated archives in order, so the base
-// image never has to be rebuilt when the relay changes, and the VM needs no
-// shared disk to find its binary.
-func RelayInitrd(base, workDir, goarch string) (string, error) {
-	relayBin, err := driver.GuestBinary("relay", "linux", goarch)
-	if err != nil {
-		return "", err
-	}
-	initrd := filepath.Join(workDir, "relay-initrd")
-	if err := AppendFileCPIO(base, initrd, relayBin, "sbin/relay"); err != nil {
-		return "", fmt.Errorf("composing relay initrd: %w", err)
-	}
-	return initrd, nil
-}
 
 // AppendFileCPIO writes base followed by a gzip'd newc cpio archive holding
 // src at path (mode 0755).

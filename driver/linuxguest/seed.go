@@ -20,12 +20,11 @@ const (
 	Reboot   = "reboot -f"
 )
 
-// Seed is SeedFrom with the warden-io for linux/goarch that
-// driver.GuestBinary finds or builds.
+// Seed is SeedFrom with the warden-io for linux/goarch that driver.GuestBinary
+// finds or builds.
 //
-// It serves the frozen copies of the drivers in this repository and goes with
-// them. It is not for a driver in its own repository, which embeds warden-io
-// and calls SeedFrom.
+// It is not for a released driver, which embeds warden-io and calls SeedFrom:
+// the drivers' own tests check that.
 func Seed(workDir, goarch, last string, link buildlink.Link) (string, error) {
 	path, err := driver.GuestBinary("warden-io", "linux", goarch)
 	if err != nil {

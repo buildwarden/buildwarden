@@ -1,69 +1,37 @@
-.PHONY: build test release-build integration-test driver-conformance lint tier1 fmt tidy cover clean sign relay-vm deadcode pin-specs conformance
+.PHONY: build test release-build integration-test driver-conformance lint tier1 fmt tidy cover clean deadcode pin-specs conformance
 
-UNAME_S := $(shell uname -s)
-UNAME_M := $(shell uname -m)
-# EXE is ".exe" when the target OS is Windows, where warden finds a driver only
-# by its .exe name; go env GOEXE follows GOOS, so a cross-build gets none.
-EXE := $(shell go env GOEXE)
-
-# The old copies of the container and vz drivers, which this repository still
-# builds for its own tests, go in dist/old/: warden runs a driver it finds beside
-# itself, and must not run these. One an earlier build left there is removed.
+# warden, and the agent it does not run itself: a driver's own build compiles
+# the agent through the kit, and these show that it does.
 build:
-	@mkdir -p dist/old
-	@rm -f dist/warden-driver-container$(EXE) dist/warden-driver-vz
 	CGO_ENABLED=0 go build -o dist/warden ./cmd/warden/
-	go build -o dist/old/warden-driver-container$(EXE) ./cmd/warden-driver-container/
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/warden-relay-linux-amd64 ./cmd/relay/
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-relay-linux-arm64 ./cmd/relay/
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/warden-io-linux-amd64 ./cmd/warden-io/
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-io-linux-arm64 ./cmd/warden-io/
-ifeq ($(UNAME_S),Darwin)
-ifeq ($(UNAME_M),arm64)
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-io-darwin-arm64 ./cmd/warden-io/
-	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/warden-relay-darwin-arm64 ./cmd/relay/
-	CGO_ENABLED=1 go build -o dist/old/warden-driver-vz ./cmd/warden-driver-vz/
-	@$(MAKE) sign
-endif
-endif
-
-# The old copy of the vz driver is the one binary that needs cgo and the virtualization
-# entitlement, so it is built on an Apple Silicon Mac only and signed there;
-# warden itself is built without cgo on every host and is not signed.
-# Use CODESIGN_IDENTITY=- for ad-hoc signing (contributors without a Developer ID).
-CODESIGN_IDENTITY ?= -
-
-sign:
-ifeq ($(UNAME_S),Darwin)
-	@if codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements entitlements.plist dist/old/warden-driver-vz 2>/dev/null; then \
-		echo "Signed warden-driver-vz with virtualization entitlement (identity: $(CODESIGN_IDENTITY))"; \
-	else \
-		echo "WARNING: codesign failed; VZ driver will not work without entitlement"; \
-	fi
-endif
 
 test:
 	go test ./...
 	cd tools/tier1 && go test ./...
 
-# What a release compiles (.goreleaser.yaml, its hook, release.yml): each
-# program, for each target, without cgo. Nothing is kept. A target or
-# program added there is added here.
+# What a release compiles (.goreleaser.yaml): warden, for each target, without
+# cgo. Nothing is kept. A target added there is added here.
 RELEASE_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 release-build:
 	@for t in $(RELEASE_TARGETS); do \
 		echo "== $$t"; \
 		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 \
-			go build ./cmd/warden ./cmd/warden-io ./cmd/relay || exit 1; \
+			go build ./cmd/warden || exit 1; \
 	done
 
+# The released separate driver the integration tests install, as
+# <name>@<version>, and run every build with. It is one of finch, podman and
+# docker, and the host needs that runtime.
+INTEGRATION_DRIVER ?= docker@1.0.0-dev.1
 integration-test:
-	./test-integration.sh
+	INTEGRATION_DRIVER='$(INTEGRATION_DRIVER)' ./test-integration.sh
 
 # The driver contract's conformance suite, both tiers, against the driver
-# binary DRIVER. The lifecycle tier runs real builds, so it needs a host the
-# driver runs on; by default it is the old copy of the container driver, which
-# this repository builds. DRIVER_CONFORMANCE_FLAGS are driver-conformance's flags for
+# binary DRIVER, which has no default. The lifecycle tier runs real builds, so it
+# needs a host the driver runs on. DRIVER_CONFORMANCE_FLAGS are driver-conformance's flags for
 # that host (--driver-arg, --config-file, --base-image, --skip,
 # --case-deadline, ...). With none it is the qualification tier: every case
 # for every guest OS the driver lists. --smoke runs the smoke tier, five
@@ -71,13 +39,10 @@ integration-test:
 # exits 1 for any failure of the command, so through make a guest not run
 # (the command's exit 3) and a failed check (1) are told apart by the verdict
 # lines only; a caller that needs the code builds the command and runs it.
-DRIVER ?= dist/old/warden-driver-container$(EXE)
 driver-conformance:
+	$(if $(DRIVER),,$(error give the driver to check: make driver-conformance DRIVER=<path of a warden-driver-<name>>))
 	go run ./conformance/driver/cmd/driver-conformance --driver $(DRIVER) \
 		$(DRIVER_CONFORMANCE_FLAGS)
-
-relay-vm:
-	./tools/relay-vm/build-initramfs.sh
 
 lint:
 	golangci-lint run
@@ -130,19 +95,17 @@ tidy:
 pin-specs:
 	SPECS='$(SPECS)' REF='$(REF)' sh tools/conformance/pin-specs.sh
 
-# The seam specifications' suites against the relay, the disk collector and
-# warden built from this checkout. Each suite's command is built from the release its
+# The seam specifications' suites against the disk collector and warden built
+# from this checkout. Each suite's command is built from the release its
 # own module tools/conformance/<directory>/ pins, with that release's harness,
 # and runs against each target in tools/conformance/targets/; one table is
 # printed per target. With TARGETS unset it runs every target whose file
 # declares this host's OS and prints each one it leaves out; a named target
 # that cannot run here is an error. SUITES names the specifications whose
-# suites run (all seven by default), SPECS_DIR=<checkout> builds the suites from
-# a checkout of the specs repository instead of the pins, and OCI_RUNTIME runs
-# relay-oci with that runtime. The relay targets need Linux and root or user
-# namespaces, and relay-oci root and its runtime.
+# suites run (all seven by default), and SPECS_DIR=<checkout> builds the suites
+# from a checkout of the specs repository instead of the pins.
 conformance:
-	@TARGETS='$(TARGETS)' SUITES='$(SUITES)' SPECS_DIR='$(SPECS_DIR)' OCI_RUNTIME='$(OCI_RUNTIME)' \
+	@TARGETS='$(TARGETS)' SUITES='$(SUITES)' SPECS_DIR='$(SPECS_DIR)' \
 		sh tools/conformance/conformance.sh
 
 cover:
@@ -150,4 +113,4 @@ cover:
 	go tool cover -func=coverage.out
 
 clean:
-	rm -rf dist/ vz-test coverage.out
+	rm -rf dist/ coverage.out

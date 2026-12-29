@@ -7,6 +7,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // installSandbox is an end-to-end sandbox in which the fake can only come from
@@ -25,7 +28,7 @@ func installSandbox(t *testing.T) (e *e2e, env []string, folder string) {
 	if err := os.RemoveAll(b.reg); err != nil {
 		t.Fatal(err)
 	}
-	env = []string{envRegistries + "=" + reg, "PATH=" + t.TempDir()}
+	env = []string{"WARDEN_REGISTRIES" + "=" + reg, "PATH=" + t.TempDir()}
 	// The default folder of each system, in the sandbox's own home.
 	folder = filepath.Join(e.root, "home", ".local", "share", "warden", "drivers")
 	switch runtime.GOOS {
@@ -44,8 +47,8 @@ func (e *e2e) installFake(env []string, folder, what string) {
 	e.t.Helper()
 	_, stderr, code := e.run("", env, "driver", "install", what)
 	wantExit(e.t, code, 0, stderr)
-	if err := copyFile(filepath.Join(e.bin, exeName("stubrelay")),
-		filepath.Join(folder, exeName("stubrelay")), 0o755); err != nil {
+	if err := wardentest.CopyFile(filepath.Join(e.bin, wardentest.ExeName("stubrelay")),
+		filepath.Join(folder, wardentest.ExeName("stubrelay")), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -55,14 +58,14 @@ func (e *e2e) installFake(env []string, folder, what string) {
 // was found and its digest. Once it is removed, the one beside warden is back.
 func TestE2EInstalledDriver(t *testing.T) {
 	e, env, folder := installSandbox(t)
-	file := filepath.Join(folder, driverFileName("fake", isWindows))
+	file := filepath.Join(folder, drivers.FileName("fake", drivers.IsWindows))
 	// warden resolves its own directory, and the temporary one is behind a link
 	// on macOS and under a short name on some Windows machines.
 	bin, err := filepath.EvalSymlinks(e.bin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	beside := filepath.Join(bin, driverFileName("fake", isWindows))
+	beside := filepath.Join(bin, drivers.FileName("fake", drivers.IsWindows))
 	built := func() (path, found, version, sum string) {
 		t.Helper()
 		_, stderr, code := e.run("", env, e.buildArgs()...)
@@ -71,14 +74,14 @@ func TestE2EInstalledDriver(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var dj driverJSON
+		var dj drivers.JSON
 		if err := json.Unmarshal(data, &dj); err != nil {
 			t.Fatal(err)
 		}
 		return dj.Path, dj.Found, dj.Version, dj.SHA256
 	}
 	e.installFake(env, folder, "fake@1.1.0")
-	want, err := fileSHA256(fakeDriver(t, "1.1.0"))
+	want, err := drivers.FileSHA256(fakeDriver(t, "1.1.0"))
 	if err != nil {
 		t.Fatal(err)
 	}

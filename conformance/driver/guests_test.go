@@ -431,31 +431,6 @@ func TestGuestSelfTest(t *testing.T) {
 	})
 }
 
-// The lifecycle against the vz driver built for the host, which cannot run
-// here (off an Apple Silicon Mac the stand-in for its bindings, on one a
-// build that is not signed): its one guest, darwin, is not run, and nothing
-// is created.
-func TestLifecycleVZNotRun(t *testing.T) {
-	hermetic(t)
-	s, err := New(filepath.Join(bin, exe("warden-driver-vz")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
-	results, verdicts := s.Lifecycle(LifecycleOptions{Teardown: 20 * time.Second,
-		CaseDeadline: 2 * time.Minute})
-	noFailure(t, results)
-	if len(verdicts) != 1 || verdicts[0].Guest != "darwin" ||
-		verdicts[0].Verdict != VerdictNotRun || verdicts[0].Detail == "" ||
-		ExitCode(results, verdicts) != ExitNotRun {
-		t.Errorf("verdicts %v, exit %d; want darwin not run, 3", verdicts,
-			ExitCode(results, verdicts))
-	}
-	if made := s.created(); made != "" {
-		t.Errorf("the run created %s", made)
-	}
-}
-
 // The Exited case's script: the one given, for any guest; else skipped under
 // stubrelay, the suite's own for linux and darwin, and for a windows guest a
 // failure that says what to give.

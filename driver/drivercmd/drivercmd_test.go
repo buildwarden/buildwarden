@@ -111,7 +111,7 @@ func kitDriver(t *testing.T) *Driver {
 			return 4, nil
 		},
 		Doctor: func(_ context.Context, req *DoctorRequest) (bool, error) {
-			fmt.Fprintln(req.stdout(), "ok")
+			fmt.Fprintln(req.Stdout, "ok")
 			return true, nil
 		},
 		Setup: func(context.Context, *SetupRequest) error { return errors.New("boom") },
@@ -143,7 +143,7 @@ func kitDriver(t *testing.T) *Driver {
 		Attach: func(context.Context, *AttachRequest) (int, error) { return 7, nil },
 		Ext: func(_ context.Context, req *ExtRequest, args []string) error {
 			v, _ := req.Settings.String("greeting")
-			fmt.Fprintln(req.stdout(), strings.Join(append([]string{v}, args...), " "))
+			fmt.Fprintln(req.Stdout, strings.Join(append([]string{v}, args...), " "))
 			return nil
 		},
 	}

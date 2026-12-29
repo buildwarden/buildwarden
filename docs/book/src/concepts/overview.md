@@ -25,7 +25,7 @@ Three rules hold for every driver (the full model is
 3. After starting it, the host does nothing inside it. Everything else (the CA,
    the build script, your files) comes through the relay, which records it.
 
-## warden build (orchestrator, `cmd/warden`)
+## warden build (orchestrator, `cmd/warden` and `internal/`)
 
 ```
 warden build [directory]:
@@ -232,8 +232,6 @@ ClaimRelay(addr, token, link, oldRelayFix):
     identity := POST addr/v1/claim {collector URL = the tunnel, token, capture mode,
                                     upstream_ca_certs = the host's and the
                                       configured CA certificates, or null,
-                                    upstream_system_ca = false when the host's
-                                      are not wanted (for the Go relay),
                                     environment record,
                                     build_link {prefix, relay, guest} when given,
                                     upstream_dns = req.DNS when given,
@@ -245,8 +243,6 @@ ClaimRelay(addr, token, link, oldRelayFix):
         claim without it
         a relay that refuses trailing_download_timeout_seconds as unknown (it
         waits for no download at the completion): the same, for its setting
-        a relay that refuses upstream_system_ca as unknown has no roots of its
-        own to leave out: claim once more without it
         a relay that refuses any other field as unknown (it predates build_link or
         upstream_dns): a fix naming oldRelayFix
     # the relay answers only once its build segment is configured
@@ -291,34 +287,25 @@ records its bytes.
 
 The flow of the container drivers, `finch`, `podman` and `docker`, as pseudocode, is in their own repository:
 [How it works](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/how-it-works.md), in buildwarden/buildwarden-driver-container, where the
-drivers are developed. The old copy in this repository (`driver/container`,
-`cmd/warden-driver-container`), one driver for the three runtimes, is frozen, and
-warden does not run it.
+drivers are developed.
 
-## VM drivers (`driver/qemu`, `driver/hyperv`, `driver/vz`, `driver/firecracker`)
+<!-- The vz driver's docs/how-it-works.md links this section by its former title. -->
+<a id="vm-drivers-driverqemu-driverhyperv-drivervz-driverfirecracker"></a>
+
+## VM drivers
 
 The VM drivers are developed in their own repositories, whose documents have
 their `run` and `reap`: [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/how-it-works.md),
 [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#a-build),
 [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md) and
-[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md).
-The steps below are those of the old copies whose source is still here, frozen,
-until it is removed; warden runs none of them.
-"The vz copy" is the one whose relay is a host process, where the driver from
-its own repository boots a relay VM; and the hyperv steps, its relay boot VHDX
-and slot switches among them, are the copy's alone.
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#how-it-works).
+These are the steps they share, most of them the kit's (`driver/`).
 
 ```
 before anything boots:
-    vz base image: --image, else the image cache's active image (the one
-    `image prepare` made active last; with no pointer, the newest prepared)
     refuse a build link that holds a host interface address
-    check the launcher's link-channel stamp: the qemu or firecracker direct-boot
-    initramfs, the hyperv relay boot VHDX, the vz prepared image; missing or old
-    -> a fix naming its one-time rebuild (vz: the active image -> `image
-    prepare` with no source; another cache image -> `image prepare <dir>`, or
-    omit --image; an --image disk outside the image cache, which cannot be
-    re-prepared in place -> omit --image)
+    check the link-channel stamp of a launcher that is not made for this build,
+    such as a prepared image's; missing or old -> a fix naming its rebuild
 
 the relay's resolvers (driver/resolvers), before any VM:
     [vm] dns set -> Check: every entry passes the driver's rule, in order,
@@ -326,7 +313,7 @@ the relay's resolvers (driver/resolvers), before any VM:
     unset        -> Select(the host's list, the driver's rule): the ones that
                     pass, in order; none -> a fix naming each excluded server,
                     an off-host DNS server and [vm] dns
-    req.DNS := that list; the claim carries it as upstream_dns
+    the claim carries that list as upstream_dns
         driver       host source                     excluded
         hyperv       the IPv4 DNS servers of the     loopback, link-local, host
                      lowest-metric default route's   addresses, the NAT prefix,
@@ -335,88 +322,14 @@ the relay's resolvers (driver/resolvers), before any VM:
                      upstreams behind its stub       addresses, the build link
         qemu         /etc/resolv.conf (macOS or      loopback, link-local,
                      Linux)                          10.0.2.0/24, the build link
-        vz           the Mac's /etc/resolv.conf      loopback, link-local (not
-                                                     the vz copy), the build link
+        vz           the Mac's /etc/resolv.conf      loopback, link-local, the
+                                                     build link
 
-start the relay VM (or, in the vz copy, a host relay process); claim it with the build
-link and the resolvers
-    firecracker: first take a free network slot made by `warden setup` (a host
-                 lock), kill VMMs a dead warden left on it, and claim the relay
-                 at the slot's upstream address
-    hyperv setup: refuse a --nat-prefix that overlaps the build link; make or
-                 adopt <network>-nat on --nat-prefix, refusing another NAT that
-                 owns the prefix or <network>-nat on another (making it leaves
-                 --host-ip the only IPv4 address on vEthernet (<network>-nat));
-                 make the
-                 durable strategy's slot switches <network>-0..N-1 (--slots,
-                 default 4), trim unattached extras, retire an unattached old
-                 <network> switch
-    hyperv build (Run):
-        hold the host lock "hyperv-build-<id>" from the build ID's creation
-            to Run's return
-        the network strategy: elevated -> a per-build network; else the
-            privileged service at this protocol -> a per-build network through
-            it; a service at another protocol (or failing its ping) -> a fix
-            naming its reinstall, never the durable network; else durable
-            (doctor reads the service manager when the pipe does not open:
-            installed but stopped -> Start-Service WardenHyperV, never
-            "not installed"; a read refused or failed -> "state could not
-            be read", naming Get-Service WardenHyperV; only "does not exist"
-            is not installed)
-        the relay boot VHDX's stamp must be 2, else a fix naming refresh-cache.sh
-        the NAT read back from the host: name, prefix, host IP (two host
-            addresses in the prefix -> refused as ambiguous)
-            durable:   <network>-nat and its slot switches; none -> warden setup
-            ephemeral: a per-build Private switch; the dev switch's NAT if
-                       present, else the one owning the default prefix, else new
-        a NAT prefix that overlaps the build link -> a fix naming that NAT
-            (config load checks no Hyper-V range; this is the one check),
-            run first on the NAT read back before the seed ISO and any
-            standup (none yet -> the default prefix, named), then on the NAT
-            the build took
-        the resolvers, as above; token := a fresh random claim token
-        under a host lock ("hyperv-network"):
-            relay address := the lowest free host in the NAT prefix (not the
-                             network, broadcast or host IP, nor any warden-relay-*
-                             VM's Notes); none free -> a fix naming the holders
-            durable: the lowest slot switch with no VM adapter attached;
-                     none -> a fix naming the holders and --slots
-            seed ISO (WARDENRELAY) := warden-relay.conf with warden.seed=1,
-                     warden.net=static, warden.nat_ip, warden.nat_prefix,
-                     warden.nat_gw, warden.claim_token  (pre-claim values only)
-            create the relay VM, off: the seed DVD, the build NIC on the slot,
-                     Notes "warden-relay-ip=<ip> warden-relay-switch=<switch>"
-        start the relay VM; claim it at <relay address>:8301 with the token
-        (Bearer on the claim and the tunnel)
-        every seed ISO (the build's, the relay's, a prepare's) is made under
-        a host lock ("hyperv-iso"), held only around IMAPI2
-        the build VM joins the relay's switch; before it starts, the slot's
-        adapters must be exactly the relay's build NIC and the build VM's,
-        else refuse; removing the relay VM frees its address and slot
-    hyperv clean (`warden clean --driver hyperv`): for each 8-character build
-        ID among warden-build-*, warden-relay-* VMs and warden-hyperv-* work
-        dirs whose "hyperv-build-<id>" lock it gets (not running): remove its
-        VMs, then its ephemeral warden-<id> switch, then its work dirs; the
-        NAT, the slot switches (<network>-<i>) and prepare VMs stay, so this
-        frees a slot a --keep-vms build or a killed warden held
-    hyperv host locks (driver.HostLock / TryHostLock, all "hyperv-<what>"):
-        "hyperv-build-<id>"  one build's whole run; clean skips a held one
-        "hyperv-network"     relay address and slot, through the relay VM's
-                             creation
-        "hyperv-iso"         IMAPI2 seed ISO creation
-        "hyperv-prepare"     image prepare; a build tries it to see whether a
-                             background refresh is already running; a
-                             refresh that does not start is reported, the
-                             build goes on
-    hyperv PowerShell (runPS): a failed script's error is its stderr, else
-        the exit status with the last 10 lines of stdout (psError); every
-        script that changes the host (setup's slots, EnsureNetwork,
-        TeardownNetwork, CreateVM, CreateRelayVM, RemoveVM, CreateDiffDisk,
-        the seed ISO) prints DONE last and runs through runPSDone, which
-        refuses output without it, naming that tail (psDoneCheck), since
-        powershell -Command exits with the success of the last statement,
-        which a suppressed lookup that finds nothing fails
-    the build VM boots only after the claim returns
+the relay (driver/relaysource): the entry of its shape in relay_source, copied
+    into the build's work directory and checked as relay_verify says
+    size := the relay VM's memory and CPUs, from the keys and the release
+    boot it with its claim token; warden claims it with the build link and the
+    resolvers
 
 isolate:   the build VM's only network interface leads to the relay
            (QEMU socket pair, Hyper-V private switch, VZ socketpair,
@@ -472,8 +385,10 @@ initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
                                      ca-certificates update hook keeps it so
         append                    -> add it to the existing roots
 
-    baseline, always (derived from the CA alone):
-        /etc/warden/certs.jks            Java truststore (JKS, matches keytool)
+    baseline, always (from the CA alone, in the forms the relay serves it):
+        /etc/warden/certs.jks            Java truststore, saved as served:
+                                         GET http://artifacts/ca.jks
+                                         (not 200, or cut short -> stop)
         /etc/bazel.bazelrc               points Bazel's JVM at it
         MAVEN_OPTS, GRADLE_OPTS          point Maven and Gradle at it
         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, NODE_EXTRA_CA_CERTS, PIP_CERT,
@@ -497,40 +412,32 @@ subcommands are what the script calls: `warden-io fetch <path> -o <dest>` (a
 context file from `http://cwd/<path>`) and `warden-io post <file>` (an artifact
 to `http://artifacts/<name>`).
 
-## Relay (`relay/`, `cmd/relay`)
+## Relay
+
+The relay is a program of its own repository,
+[buildwarden-relay](https://github.com/buildwarden/buildwarden-relay), whose
+[`docs/running.md`](https://github.com/buildwarden/buildwarden-relay/blob/main/docs/running.md)
+says how it is launched and what it answers. This is its part in a build.
 
 ```
-relay --mode=container|vm|host:
-    bind DNS (:53), HTTP (:80), HTTPS (:443), control plane (:8300):
-        container: on every address
-        vm:        at the relay's build-link address only, none on the
-                   upstream interface (GUEST-57)
-        host:      no kernel port; the netstack serves them on the frame link
+relay --mode=container|vm:
     accept ONE claim on :8301:
-        open the tunnel; take the config; invalid build_link -> 400, still
-        claimable
-        configure the build segment (the mode's start step):
+        open the tunnel; take the config; invalid -> 400, still claimable
+        configure the build segment:
             vm:        build_link -> refuse (400, still claimable) if another
                                      interface holds an address or route in it;
-                                     flush the build interface's IPv4, add
-                                     relay/len (netlink); serve DHCP bound to
-                                     that interface: one fixed lease (guest,
-                                     mask, relay as router and DNS, infinite)
-                       none       -> keep the interface's address; none there ->
-                                     400 "build_link is required"
-            host:      netstack, ARP, DHCP and listeners from build_link, else
-                       --subnet
-            container: build_link -> 400
-        resolvers (every mode), fixed for the build:
-            upstream_dns in the claim -> checked (non-empty IPv4, not
-                unspecified, multicast or broadcast, not in build_link; else
-                400, still claimable) and used exclusively
-            absent -> the usable nameservers of its own /etc/resolv.conf (not
-                its own address, 127.0.0.1 or the build link); none -> 400
-                naming upstream_dns
-            log "upstream resolvers: <list> (claim | resolv.conf)"
-        generate the per-build MITM CA and the ledger key; return both; sign the environment record as the first ledger
-        record; POST /v1/ready to the collector
+                                     give the build interface the relay's
+                                     address; serve DHCP on that interface: one
+                                     fixed lease (guest, mask, relay as router
+                                     and DNS, infinite)
+            container: its container's one address; build_link -> 400
+        serve DNS (:53), HTTP (:80), HTTPS (:443) and the control plane (:8300)
+            on the relay's build address only, none on an upstream interface
+            (GUEST-57)
+        the resolvers are the claim's upstream_dns, fixed for the build
+        generate the per-build MITM CA and the ledger key; return both; sign the
+        environment record as the first ledger record; POST /v1/ready to the
+        collector
     stop listening for claims
 
     for each guest request:
@@ -539,58 +446,24 @@ relay --mode=container|vm|host:
         http://artifacts/
             /ca.pem, /bootstrap, /build-script -> serve (pulled from the collector;
                                                   bootstrap and script recorded)
+            /ca.jks, /ca.p12 -> the CA as Java and PKCS #12 trust stores (not recorded)
             /ca.crl    -> the CA's empty CRL, which every leaf names (not recorded)
             /heartbeat -> forward to the collector
-            /exit      -> flush the ledger, POST /v1/complete (this relay waits
-                          for no download still running; one whose claim has
-                          trailing_download_timeout_seconds first does)
+            /exit      -> wait for downloads still running as the claim's
+                          trailing_download_timeout_seconds says (without it,
+                          not at all); flush the ledger; POST /v1/complete
             POST /<name> -> stream the artifact to the collector, recorded
         http://cwd/<path> -> the context file from the collector, recorded
         anything else -> proxy upstream (HTTPS through the MITM CA), recorded;
-                         captures streamed to the collector; a dial into the
-                         build link is refused (vm and host), as are host mode's
-                         SSRF blocks; its own lookups (upstream dials, a collector
-                         host name) go through the same in-order forwarder
+                         captures streamed to the collector. In vm mode an
+                         address in the build link is refused, and so is a
+                         private or local one that the claim's upstream_allow
+                         does not list
 
     the ledger is streamed to the collector as it is written, so even a relay
     that dies mid-build leaves a verifiable (truncated) ledger
 ```
 
-## Relay VM init (`tools/relay-vm/init`)
-
-The init of the relay VMs built from this repository: those of the old qemu,
-Hyper-V and Firecracker copies, which warden does not run. The VM drivers from their own
-repositories boot a relay release's image, which has its own. It carries
-only the relay's pre-claim values; the build link and the resolvers come in
-the claim.
-
-```
-read_keys(words):            # one reader for both sources; never evaluated
-    warden.net=dhcp|static, warden.nat_ip=<quad>, warden.nat_prefix=1..30,
-    warden.nat_gw=<quad>, warden.claim_token=<64 hex>, warden.seed=1
-    a malformed value, or warden.dns (retired for upstream_dns) -> stop
-qemu, Firecracker: read_keys(/proc/cmdline)
-Hyper-V: the seed alone: any warden.* word on /proc/cmdline -> stop, naming it
-         load the storage, CD-ROM and ISO 9660 modules; wait <= 10 s for the
-         WARDENRELAY CD; copy warden-relay.conf; unmount; read_keys(it)
-         no CD, no file or no warden.seed=1 -> stop
-bring the build link's interface up (the relay addresses it from the claim)
-upstream: static -> nat_ip/nat_prefix via nat_gw, all three required, else stop
-          dhcp   -> udhcpc (its script writes the lease's resolv.conf); no
-                    lease -> stop
-          then announce the address set on it: arping -U -c 3, in the
-          background, nothing waits on it (a host whose lookup of it failed
-          before it was set resolves it now, not after its own backoff)
-iptables: redirect 80/443/53 from the build link; masquerade upstream; drop
-          forwarding
-          upstream interface: accept established traffic and new TCP 8301
-          (the claim), drop every other inbound flow (GUEST-57)
-resolv.conf: not written by the init itself
-WARDEN_CLAIM_TOKEN=<token> relay --mode=vm --build-if=<build link interface>
-stop: a console line (COM1 on Hyper-V), no relay; the claim times out
-```
-
-## Namespace holder (`cmd/warden-pause`)
-
-The namespace holder, the container driver's, is in the driver's
-[How it works](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/how-it-works.md#namespace-holder-cmdwarden-pause).
+The VM drivers boot the relay's own VM image, whose init takes only the values a
+claim cannot bring: its upstream address and its claim token
+([The appliance](https://github.com/buildwarden/buildwarden-relay/blob/main/docs/running.md#the-appliance)).
