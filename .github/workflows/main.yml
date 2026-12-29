@@ -153,6 +153,9 @@ jobs:
       # the published relay is downloaded and checked; and, where it has a
       # binary for the system, it is claimed with those certificates; and
       # warden's default driver registry answers with a valid file of qemu.
+      # The relay listens on the ports 53, 80 and 443 of the loopback interface.
+      - if: matrix.os == 'ubuntu-latest'
+        run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
       - name: live tests of the host's CA certificates, the relay and the driver registry
         run: go test ./driver/hostroots ./driver/relaysource ./cmd/warden -run '^TestLive' -count=1 -p 1 -v
         env:
@@ -180,6 +183,8 @@ jobs:
         with:
           name: windows-host-roots
           path: ${{ runner.temp }}
+      # The relay listens on the ports 53, 80 and 443 of the loopback interface.
+      - run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
       - run: go test ./driver/relaysource -run '^TestLiveClaim' -count=1 -v
         env:
           WARDEN_LIVE_TESTS: '1'
