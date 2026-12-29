@@ -236,20 +236,6 @@ func PrepareImage(ref string) (string, error) {
 	return ResolveImage(ref)
 }
 
-// RequestImage returns req.Image, or when it is empty, the local cloud image
-// the Containerfile's FROM (req.BaseImage) resolves to: empty when there is
-// none or it does not resolve.
-func RequestImage(req *driver.BuildRequest) string {
-	if req.Image != "" || req.BaseImage == "" {
-		return req.Image
-	}
-	resolved, err := ResolveImage(req.BaseImage)
-	if err != nil || resolved == "" {
-		return ""
-	}
-	return resolved
-}
-
 // recordDownloadedImage records a freshly downloaded cloud image's hash and
 // URL, so builds describe it without re-hashing and with its provenance.
 func recordDownloadedImage(path, sha256Hex, url string) {

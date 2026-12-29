@@ -170,11 +170,15 @@ someone who configured nothing:
 - `--driver container`, and the name anywhere else, stops with an error: it is now
   three drivers ([below](#upgrading-the-container-drivers)). A
   `warden-driver-container` that an earlier install left beside `warden` is not
-  used, and you can delete it.
+  used, and you can delete it, as you can a `warden-io` or `warden-relay` there: a
+  release archive now holds `warden` alone, and a driver carries its own.
 - On Windows the Hyper-V driver now needs its own service,
   `BuildWardenHyperVService`, installed once from an elevated shell ([Hyper-V
-  driver](#hyper-v-driver)). The old one, `WardenHyperV`, is not used: `warden
-  hyperv service uninstall`, elevated, removes it.
+  driver](#hyper-v-driver)). **If you installed the old one, `WardenHyperV`, remove
+  it.** Best before you upgrade, from an elevated shell: `warden hyperv service
+  uninstall`. This `warden` has no such command, so afterwards, from an elevated
+  shell: `sc.exe stop WardenHyperV`, then `sc.exe delete WardenHyperV`. Left in
+  place it no longer starts, because the command it runs is gone.
 - On Windows for Arm no driver runs a VM.
 - `warden clean --driver <name>` with the new driver also cleans up what builds of
   the old copy left; for `container` that is the driver of the runtime it used.

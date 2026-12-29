@@ -25,18 +25,10 @@ var builtinPrefer = append([]string{"vz", "hyperv", "firecracker", "qemu"},
 
 // driverStatement is what a driver states of itself that selection reads.
 type driverStatement struct {
-	// host is its platform; a linked driver that does not run on warden's own
-	// has every one it runs on here, for the reason.
-	host     string
+	host     string // its platform, <os>/<arch>
 	guests   []string
 	versions []int
 	external drivercmd.External
-	// linked: it is the copy linked into warden, not the driver's own file. The
-	// two may run on different hosts, so its reason says which one it is.
-	linked bool
-	// install is what to install on this host when a linked driver does not fit
-	// it, where its external does not say; empty when nothing is known to help.
-	install string
 }
 
 // hostFacts is what selection reads of the host.
@@ -64,12 +56,8 @@ var thisHost = func() hostFacts {
 // when that is not known.
 type misfit struct{ reason, fix, install string }
 
-// nameAnother is the fix of a named driver that nothing makes fit here, and
-// orName ends the fix of one that another driver could stand in for.
-const (
-	nameAnother = "name another driver with --driver"
-	orName      = ", or " + nameAnother
-)
+// orName ends the fix of a named driver that another could stand in for.
+const orName = ", or name another driver with --driver"
 
 // fit checks a driver's statement against the guest asked for and the host.
 // It returns nil when the driver fits, else the first thing that does not
@@ -80,7 +68,8 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 	// in a form this one cannot read; they are then left out, and the version
 	// is the reason.
 	if s.host != "" && s.host != h.platform {
-		return s.otherHost(guest, h), nil
+		return &misfit{fmt.Sprintf("runs on %s, not %s", s.host, h.platform),
+			"install the driver's file for " + h.platform + orName, ""}, nil
 	}
 	if len(s.guests) > 0 && !slices.Contains(s.guests, guest.String()) {
 		return &misfit{fmt.Sprintf("runs %s, not %s", strings.Join(s.guests, ", "), guest),
@@ -97,10 +86,7 @@ func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
 	if len(missing) == 0 {
 		return nil, nil
 	}
-	what := s.install
-	if what == "" {
-		what = strings.Join(install, " and ")
-	}
+	what := strings.Join(install, " and ")
 	fix := "install " + what
 	if url := s.external.Instructions; url != "" {
 		url = driver.EscapeOutside(url)
@@ -130,21 +116,6 @@ func (h hostFacts) lacks(external drivercmd.External) (missing, install []string
 		}
 	}
 	return missing, install, nil
-}
-
-// otherHost is the misfit of a driver for another host than h.
-func (s driverStatement) otherHost(guest guestSpec, h hostFacts) *misfit {
-	reason := fmt.Sprintf("runs on %s, not %s", s.host, h.platform)
-	if !s.linked {
-		return &misfit{reason, "install the driver's file for " + h.platform + orName, ""}
-	}
-	reason = "the copy linked into warden " + reason
-	// Only a file known to run here is one to install, and it is no help for a
-	// guest the driver does not run.
-	if s.install == "" || !slices.Contains(s.guests, guest.String()) {
-		return &misfit{reason, nameAnother, ""}
-	}
-	return &misfit{reason, "install " + s.install + orName, s.install}
 }
 
 // otherVersions is the reason of a driver that speaks none of warden's contract

@@ -1,2 +1,0 @@
-bridge 10.4.0.0/24 
-warden-csxhr-sample 100.64.250.0/29 

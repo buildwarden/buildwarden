@@ -16,14 +16,13 @@ import (
 	"github.com/buildwarden/buildwarden/driver/registry"
 )
 
-// Finding a driver binary (specs/driver-contract/v1.md, Finding a driver;
-// the design's Discovery and trust). A selection is a name or a path. A path
-// is used as given. A name is looked up on PATH in order, then in the folder
-// warden installs drivers in, then in warden's own directory; the first match
-// wins. The old copies still compiled into warden are not looked up, so that
-// none runs in the place of a driver that is not installed. Nothing compares owners
-// or modes: what is on PATH is the user's to arrange. The one input that may
-// not be the user's, the config file, may name a driver but not a file.
+// Finding a driver binary (specs/driver-contract/v1.md, Finding a driver; the
+// design's Discovery and trust). A selection is a name or a path. A path is used as
+// given. A name is looked up on PATH in order, then in the folder warden installs
+// drivers in, then in warden's own directory; the first match wins, and nothing
+// runs in the place of a driver that is not installed. Nothing compares owners or
+// modes: what is on PATH is the user's to arrange. The one input that may not be
+// the user's, the config file, may name a driver but not a file.
 
 // driverPrefix is the start of a driver binary's file name (DRV-2).
 const driverPrefix = "warden-driver-"
@@ -47,10 +46,8 @@ var bundledDrivers = append(append([]string{}, runtimeDrivers...), "qemu", "vz",
 	"firecracker")
 
 // wardenCommands are warden's commands, the names no driver may take (DRV-1).
-// hyperv is also a driver: it is linked, and `warden hyperv service` stays
-// warden's command in K1.
 var wardenCommands = []string{"build", "shell", "doctor", "setup", "image", "clean",
-	"inspect", "driver", "help", "completion", "hyperv"}
+	"inspect", "driver", "help", "completion"}
 
 var driverNameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
 
@@ -166,7 +163,7 @@ func checkDriverName(name string) error {
 			"the drivers warden can find",
 			"%q is not a driver name", name)
 	}
-	if name != "hyperv" && contains(wardenCommands, name) {
+	if contains(wardenCommands, name) {
 		return driver.Fixable("choose a driver by another name",
 			"%q is a warden command, not a driver", name)
 	}

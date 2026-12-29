@@ -122,6 +122,31 @@ func (d *description) caps() capabilities {
 	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited}
 }
 
+// capabilities is what a driver's describe reports under capabilities, and
+// its guests (specs/driver-contract/v1.md, describe), as warden uses them.
+type capabilities struct {
+	// Guests are the guests it runs, <kind>:<os>/<arch>; the first is the
+	// default.
+	Guests []string
+	// Shell: run takes mode shell, and attach is implemented.
+	Shell bool
+	// Keep is what --keep-vms leaves: running, stopped or none.
+	Keep string
+	// Exited: it reports a relay or environment that stopped on its own.
+	Exited bool
+}
+
+// vm reports whether the driver boots a build machine, and so takes start.vm
+// and the VM flags: one of its guests is a vm:.
+func (c capabilities) vm() bool { return drivercmd.RunsVM(c.Guests) }
+
+// The values of capabilities.keep.
+const (
+	keepRunning = "running"
+	keepStopped = "stopped"
+	keepNone    = "none"
+)
+
 // statement is what selection reads of the description.
 func (d *description) statement() driverStatement {
 	return driverStatement{host: d.Host, guests: d.Guests, versions: d.SpecVersion,
@@ -201,23 +226,10 @@ func (d *execDriver) in() io.Reader {
 	return d.stdin
 }
 
-// driverEnviron is the environment every process of a driver is given:
-// warden's own, with the relay image's variable under its old name,
-// WARDEN_IMAGE, too. A container driver built before the variable was renamed
-// reads only that name, and would otherwise take the build's image for its
-// relay, or miss the new variable in silence. The user's own WARDEN_IMAGE is
-// the build's and reaches no driver: it is set last, so that it is the one
-// value of its name, and empty, which is not set (DRV-C8), when there is no
-// relay image. It ends with the old copies of the drivers (K3b).
-func driverEnviron() []string {
-	return append(os.Environ(), inputVars.image+"="+os.Getenv(envRelayImage))
-}
-
 // describeDriver runs describe on the driver fd names and checks what it
 // reports (DRV-36, DRV-38, DRV-69).
 func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
 	cmd := exec.Command(fd.Path, "describe")
-	cmd.Env = driverEnviron()
 	var stdout bytes.Buffer
 	tail := &tailWriter{max: stderrTail}
 	cmd.Stdout, cmd.Stderr = &stdout, tail
@@ -533,21 +545,21 @@ func (d *execDriver) command(command string, req any, argv []string,
 		return nil, nil, err
 	}
 	cmd := exec.Command(d.found.Path, append([]string{command}, argv...)...)
-	cmd.Env = driverEnviron()
 	tail := &tailWriter{max: stderrTail}
 	if command == "attach" || command == "ext" {
 		reqFile := filepath.Join(dir, "request.json")
 		if err := os.WriteFile(reqFile, data, 0o600); err != nil {
 			return nil, nil, err
 		}
-		cmd.Env = append(cmd.Env, envDriverRequest+"="+reqFile)
+		cmd.Env = append(cmd.Environ(), envDriverRequest+"="+reqFile)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = d.in(), d.out(), d.errOut()
 	} else {
 		cmd.Stdin = bytes.NewReader(data)
 		cmd.Stdout, cmd.Stderr = d.out(), io.MultiWriter(d.errOut(), tail)
 	}
 	if command != "ext" {
-		cmd.Env = append(cmd.Env, envDriverResult+"="+filepath.Join(dir, "result.json"))
+		cmd.Env = append(cmd.Environ(),
+			envDriverResult+"="+filepath.Join(dir, "result.json"))
 	}
 	return cmd, tail, nil
 }
@@ -739,7 +751,6 @@ func (d *execDriver) probeRun(start *driver.Start) error {
 		return err
 	}
 	cmd := exec.Command(d.found.Path, "run")
-	cmd.Env = driverEnviron()
 	cmd.Stdin = bytes.NewReader(append(line, '\n'))
 	var stdout bytes.Buffer
 	tail := &tailWriter{max: stderrTail}
@@ -878,7 +889,6 @@ func (p *execPeer) startRun() (*runPipes, error) {
 	r := &runPipes{cmd: exec.Command(d.found.Path, "run"), exited: make(chan struct{}),
 		lines: make(chan []byte), bad: make(chan string, 1),
 		tail: &tailWriter{max: stderrTail}}
-	r.cmd.Env = driverEnviron()
 	ownGroup(r.cmd)
 	var err error
 	if r.stdin, err = r.cmd.StdinPipe(); err != nil {

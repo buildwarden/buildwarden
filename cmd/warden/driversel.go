@@ -10,7 +10,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -19,13 +18,10 @@ import (
 )
 
 // selectedDriver is the driver an invocation runs: a binary reached through the
-// exec transport. Exactly one of linked, bin and offer is set.
+// exec transport, or one that can be installed: one of bin and offer is set.
 type selectedDriver struct {
 	found *foundDriver
-	// linked is an old copy compiled into warden. No lookup finds one: only its
-	// own tests set it, until the copies go.
-	linked *linkedDriver
-	bin    *execDriver
+	bin   *execDriver
 	// offer is a driver that is not installed and that a registry lists. It can
 	// be stated and installed (driverChoice.ready), and nothing else.
 	offer *driverOffer
@@ -41,31 +37,21 @@ func (s *selectedDriver) name() string { return s.found.Name }
 
 // lists reports whether the driver lists command.
 func (s *selectedDriver) lists(command string) bool {
-	if s.bin != nil {
-		return s.bin.desc.lists(command)
-	}
-	return slices.Contains(s.linked.Commands, command)
+	return s.bin.desc.lists(command)
 }
 
 // caps is what the driver's describe reports under capabilities, and its guests.
 func (s *selectedDriver) caps() capabilities {
-	if s.bin != nil {
-		return s.bin.desc.caps()
-	}
-	return s.linked.Capabilities
+	return s.bin.desc.caps()
 }
 
 // statement is what the driver states: its describe's, or for one that is only
-// listed its entry's, or for a linked driver its row's guests and warden's own
-// table of what it needs.
+// listed its entry's.
 func (s *selectedDriver) statement() driverStatement {
-	switch {
-	case s.bin != nil:
-		return s.bin.desc.statement()
-	case s.offer != nil:
+	if s.offer != nil {
 		return s.offer.statement()
 	}
-	return linkedStatement(s.name(), runtime.GOOS+"/"+runtime.GOARCH)
+	return s.bin.desc.statement()
 }
 
 // The guest's and the driver's sources, as the selection line and driver
@@ -242,9 +228,7 @@ func chooseDriver(cfg *Config, r reach) (*driverChoice, error) {
 		return c, errNoneFits
 	}
 	c.sd.guest, c.sd.guestSource = guest, src
-	if c.sd.bin != nil {
-		c.sd.bin.teardown = cfg.Build.teardown()
-	}
+	c.sd.bin.teardown = cfg.Build.teardown()
 	return c, nil
 }
 
@@ -604,15 +588,11 @@ type driverJSON struct {
 	InstalledFrom *installedFrom `json:"installed_from,omitempty"`
 }
 
-// newDriverJSON is the driver.json of a build of s; for a linked driver the
-// path and digest are warden's own.
+// newDriverJSON is the driver.json of a build of s.
 func newDriverJSON(s *selectedDriver) (*driverJSON, error) {
-	dj := &driverJSON{Name: s.name(), Version: version, Contract: contractVersion,
+	dj := &driverJSON{Name: s.name(), Version: s.bin.desc.Version, Contract: s.bin.contract,
 		Path: s.found.Path, Found: s.found.Found,
 		Shadowed: append([]driverCopy{}, s.found.Shadowed...), InstalledFrom: s.fetched}
-	if s.bin != nil {
-		dj.Version, dj.Contract = s.bin.desc.Version, s.bin.contract
-	}
 	sum, err := fileSHA256(s.found.Path)
 	if err != nil {
 		return nil, fmt.Errorf("the digest of driver %s: %w",

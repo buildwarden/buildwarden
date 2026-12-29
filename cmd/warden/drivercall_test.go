@@ -322,7 +322,6 @@ func TestExecTeardownWait(t *testing.T) {
 // (DRV-52).
 func TestExecSecondSignal(t *testing.T) {
 	e := newExecTest(t, "WARDEN_TEST_RUN", "no-stop", "WARDEN_TEST_REAP", "hang")
-	e.seq.stopSignals = func() {}
 	e.begin()
 	e.claimStarted(t)
 	e.signals <- os.Interrupt

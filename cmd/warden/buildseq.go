@@ -8,19 +8,16 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// The build sequence (specs/driver-contract/v1.md, The build): one piece of
-// code over either transport. warden sends start, claims the relay at the
-// endpoint the driver reports, sends claimed, waits for the build through
-// the collector, sends stop, and waits for the driver to tear down. The
-// driver's side is a runPeer: a linked driver's Run called in warden's
-// process, or a driver binary's run over its pipes.
+// The build sequence (specs/driver-contract/v1.md, The build). warden sends start,
+// claims the relay at the endpoint the driver reports, sends claimed, waits for the
+// build through the collector, sends stop, and waits for the driver to tear down.
+// The driver's side is a runPeer: the driver's run over its pipes.
 
 // buildExitGrace is how long a build whose environment exited is given to
 // deliver a completion already on its way, before it is failed (DRV-48), and a
@@ -118,10 +115,9 @@ type buildSequence struct {
 	session buildSession
 	// timeout is --timeout, counted from start; zero is none.
 	timeout time.Duration
-	// signals delivers SIGINT and SIGTERM. stopSignals is called on the
-	// first, so that a second one ends warden at once.
-	signals     <-chan os.Signal
-	stopSignals func()
+	// signals delivers SIGINT and SIGTERM. The first stops the build, and a
+	// second kills the driver.
+	signals <-chan os.Signal
 	// after is the clock of the grace and the timeout.
 	after func(time.Duration) <-chan time.Time
 	// attach, for a start in mode shell, enters the held environment once it
@@ -394,7 +390,6 @@ func (st *seqState) onSignal(sig os.Signal) {
 		}
 		return
 	}
-	st.stopSignals()
 	if sig == syscall.SIGTERM {
 		st.out.terminated = true
 		st.decide(errors.New("terminated (SIGTERM)"), driver.StopInterrupted)
@@ -430,15 +425,9 @@ func runSequence(p *prepared, mode string) (buildOutcome, error) {
 		upstreamAllowSource: p.cfg.VM.UpstreamAllowSource,
 		trailingSource:      p.cfg.Relay.TrailingSource}
 	seq := &buildSequence{start: start, session: sess, timeout: p.req.Timeout,
-		signals: sigs, stopSignals: func() { signal.Stop(sigs) }, after: time.After}
-	if p.sd.bin != nil {
-		start.Contract = p.sd.bin.contract
-		seq.peer = newExecPeer(p.sd.bin, p.live.record, p.live.statePath())
-		// warden keeps the signals: a second one kills the driver.
-		seq.stopSignals = func() {}
-	} else {
-		seq.peer = newLinkedPeer(p.sd.linked, p.sd.name(), p.cfg, p.req)
-	}
+		signals: sigs, after: time.After}
+	start.Contract = p.sd.bin.contract
+	seq.peer = newExecPeer(p.sd.bin, p.live.record, p.live.statePath())
 	if mode == driver.ModeShell {
 		seq.timeout = 0
 		seq.attach = func() (int, error) { return attach(p) }
@@ -452,12 +441,9 @@ func runSequence(p *prepared, mode string) (buildOutcome, error) {
 }
 
 // attach enters the held environment of the shell p prepared, and returns the
-// shell's exit code; an error is the attach's own failure (DRV-28). A driver
-// binary is sent the record's values (DRV-60).
+// shell's exit code; an error is the attach's own failure (DRV-28). The driver is
+// sent the record's values (DRV-60).
 func attach(p *prepared) (int, error) {
-	if p.sd.bin == nil {
-		return p.sd.linked.Attach(context.Background(), p.cfg, p.req, p.id)
-	}
 	rec := p.live.record
 	req := withConfig(map[string]any{"contract": p.sd.bin.contract, "build_id": rec.ID,
 		"args": nonNil(rec.Args), "state_file": p.live.statePath()}, rec.ConfigFile)
@@ -557,81 +543,6 @@ func newStart(cfg *Config, req *driver.BuildRequest, caps capabilities,
 		}
 	}
 	return st
-}
-
-// linkedPeer runs a linked driver's Run in warden's process, its messages as
-// the calls of the driver.Host it is given.
-type linkedPeer struct {
-	d    *linkedDriver
-	name string
-	cfg  *Config
-	req  *driver.BuildRequest
-	ev   chan runEvent
-
-	once   sync.Once
-	stopCh chan struct{}
-	reason string
-}
-
-func newLinkedPeer(d *linkedDriver, name string, cfg *Config,
-	req *driver.BuildRequest) *linkedPeer {
-	return &linkedPeer{d: d, name: name, cfg: cfg, req: req, ev: make(chan runEvent),
-		stopCh: make(chan struct{})}
-}
-
-func (p *linkedPeer) begin(start *driver.Start) {
-	go func() {
-		// The driver's context is not cancelled: stop is how it is told to
-		// tear down, and its teardown needs a live context.
-		kept, err := callLinkedRun(context.Background(), p.d, p.name, p.cfg, p.req,
-			start, linkedHost{p})
-		p.ev <- runEvent{kind: evEnd, kept: kept, err: err}
-	}()
-}
-
-func (p *linkedPeer) events() <-chan runEvent { return p.ev }
-
-func (p *linkedPeer) stop(reason, _ string) {
-	p.once.Do(func() {
-		p.reason = reason
-		close(p.stopCh)
-	})
-}
-
-// linkedHost is warden's driver.Host for a linked driver.
-type linkedHost struct{ p *linkedPeer }
-
-func (h linkedHost) ClaimRelay(ctx context.Context, r driver.RelayStarted) error {
-	reply := make(chan error, 1)
-	select {
-	case h.p.ev <- runEvent{kind: evRelayStarted, relay: r, reply: reply}:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	select {
-	case err := <-reply:
-		return err
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (h linkedHost) Started() error {
-	h.p.ev <- runEvent{kind: evStarted}
-	return nil
-}
-
-func (h linkedHost) Exited(which driver.ExitedPart, detail string) {
-	h.p.ev <- runEvent{kind: evExited, which: which, detail: detail}
-}
-
-func (h linkedHost) Wait(ctx context.Context) string {
-	select {
-	case <-h.p.stopCh:
-		return h.p.reason
-	case <-ctx.Done():
-		return driver.StopInterrupted
-	}
 }
 
 // collectorSession is the build's driver.Session: warden's collector, served

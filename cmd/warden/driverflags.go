@@ -306,10 +306,7 @@ func (st *driverFlagState) selectDriver(r reach) error {
 		st.err = st.choice.explain(st.choiceErr, guestBy)
 		return st.err
 	}
-	if st.flags, err = st.choice.sd.declaredFlags(); err != nil {
-		st.err = err
-		return err
-	}
+	st.flags = st.choice.sd.bin.desc.Flags
 	st.sel = st.choice.sd
 	return nil
 }
@@ -324,23 +321,6 @@ func (st *driverFlagState) outputAsTyped(cfg *Config) {
 		cfg.Output.Color = color
 	}
 	setColorMode(cfg.Output.Color)
-}
-
-// declaredFlags are the flags the driver's describe declares.
-func (s *selectedDriver) declaredFlags() ([]describedFlag, error) {
-	if s.bin != nil {
-		return s.bin.desc.Flags, nil
-	}
-	d, err := s.linked.description(s.name())
-	if err != nil {
-		return nil, err
-	}
-	var out []describedFlag
-	for _, f := range d.Flags {
-		out = append(out, describedFlag{Name: f.Name, Value: f.Value,
-			Commands: f.Commands, Usage: f.Usage})
-	}
-	return out, nil
 }
 
 // flaggedCommands are the contract commands that take flags.

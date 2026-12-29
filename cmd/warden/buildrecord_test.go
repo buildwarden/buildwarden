@@ -90,13 +90,14 @@ func TestBuildRecordHoldsNoSecret(t *testing.T) {
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	want := []string{"args", "build_id", "config_file", "contract", "driver", "linked",
+	want := []string{"args", "build_id", "config_file", "contract", "driver",
 		"path", "sha256", "stage_dir", "tmpdir"}
 	if !slices.Equal(names, want) {
 		t.Errorf("record fields %v, want %v", names, want)
 	}
-	if got := reflect.TypeOf(buildRecord{}).NumField(); got != len(want) {
-		t.Errorf("buildRecord has %d fields, the record %d", got, len(want))
+	// linked is read alone: it is of the old copies once compiled into warden.
+	if got := reflect.TypeOf(buildRecord{}).NumField(); got != len(want)+1 {
+		t.Errorf("buildRecord has %d fields, the record %d and linked", got, len(want))
 	}
 }
 

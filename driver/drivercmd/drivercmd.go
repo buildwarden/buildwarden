@@ -125,9 +125,8 @@ type Describe struct {
 	Ext []ExtCommand
 	// Help is a paragraph of the driver's own per command.
 	Help map[string]string
-	// Commands, when not nil, are the commands describe lists, for a driver
-	// linked into warden whose other commands warden serves. Otherwise the
-	// kit lists the commands whose function is set.
+	// Commands, when not nil, are the commands describe lists, in place of those
+	// whose function is set.
 	Commands []string
 	// RelayChecks are the further relay_verify checks the driver offers
 	// beside seam 8's named ones, each named in the key's usage; the kit
@@ -184,13 +183,6 @@ func (s *Streams) stdin() io.Reader {
 		return os.Stdin
 	}
 	return s.Stdin
-}
-
-func (s *Streams) stdout() io.Writer {
-	if s.Stdout == nil {
-		return os.Stdout
-	}
-	return s.Stdout
 }
 
 func (s *Streams) stderr() io.Writer {
@@ -326,12 +318,11 @@ type Result struct {
 	Kept     []string
 }
 
-// Call runs one command of d with req, as Main does in a driver process;
-// warden's linked transport calls it for a driver linked into warden. It
-// resolves and checks the driver's settings with Resolve, prints their
-// old-name warnings where the contract says (DRV-C11), answers a probe, and
-// calls the command's function; host is run's, and nil for every other
-// command. Its error is the command's failure, for ErrorObject to map.
+// Call runs one command of d with req, as Main does in a driver process; a driver's
+// tests call it. It resolves and checks the driver's settings with Resolve, prints
+// their old-name warnings where the contract says (DRV-C11), answers a probe, and
+// calls the command's function; host is run's, and nil for every other command. Its
+// error is the command's failure, for ErrorObject to map.
 func Call(ctx context.Context, d *Driver, command string, req *Request,
 	host driver.Host) (*Result, error) {
 	probe, set, err := settingsFor(d, command, req)

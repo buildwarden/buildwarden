@@ -54,9 +54,8 @@ in every message that names the file:
 [warden] config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): defaults apply
 ```
 
-`warden inspect`, `image list`, `image verify`, `hyperv service`,
-`--version` and help read no configuration: they accept `--config` and open
-nothing.
+`warden inspect`, `image list`, `image verify`, `--version` and help read no
+configuration: they accept `--config` and open nothing.
 
 A message or a fix that says "in warden.toml" means the config file in use,
 whatever its name; the `config:` line gives its path.

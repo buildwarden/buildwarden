@@ -67,5 +67,5 @@ func setColorMode(mode string) {
 	}
 }
 
-// bugURL is where a bug of warden, or of a driver linked into it, is filed.
+// bugURL is where a bug of warden is filed.
 const bugURL = "https://github.com/buildwarden/buildwarden/issues/new"

@@ -14,8 +14,6 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
-	"github.com/buildwarden/buildwarden/driver/firecracker"
-	"github.com/buildwarden/buildwarden/driver/qemu"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -535,15 +533,15 @@ const exampleDNS = "10.20.0.53"
 // exampleBuildLink is the valid non-default value fixes suggest.
 const exampleBuildLink = "100.126.255.252/30"
 
-// linkRanges are the fixed ranges BuildWarden itself uses, read from the
-// packages that own them; a build link must be disjoint from all of them. The
+// linkRanges are the fixed ranges that BuildWarden's drivers use, each stated in
+// its driver's repository; a build link must be disjoint from all of them. The
 // Hyper-V NAT is not one: it is read back from the host, and the hyperv
 // driver checks the link against it at build start and in doctor.
 func linkRanges() []buildlink.Range {
 	return []buildlink.Range{
 		{Name: "the container driver's network", CIDR: driver.ContainerBaseCIDR},
-		{Name: "the firecracker driver's upstream range", CIDR: firecracker.UpstreamCIDR},
-		{Name: "qemu's user-mode network", CIDR: qemu.UserNetCIDR},
+		{Name: "the firecracker driver's upstream range", CIDR: "100.64.88.0/22"},
+		{Name: "qemu's user-mode network", CIDR: "10.0.2.0/24"},
 	}
 }
 
@@ -570,15 +568,6 @@ func validateCapture(c string) error {
 	}
 }
 
-// isVMDriver reports whether d is a VM driver, which takes the VM flags.
-func isVMDriver(d string) bool {
-	switch d {
-	case "qemu", "vz", "hyperv", "firecracker":
-		return true
-	}
-	return false
-}
-
 func validateFlagsForDriver(isVM bool) error {
 	for _, f := range []struct {
 		set  bool
@@ -593,8 +582,7 @@ func validateFlagsForDriver(isVM bool) error {
 	} {
 		if f.set && !isVM {
 			return driver.Fixable("",
-				"%s requires a VM driver (--driver qemu, vz, hyperv or "+
-					"firecracker)", f.name)
+				"%s requires a driver that runs virtual machines", f.name)
 		}
 	}
 	return nil

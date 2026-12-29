@@ -25,11 +25,13 @@ const contractVersion = 1
 type buildRecord struct {
 	Driver string `json:"driver"`
 	ID     string `json:"build_id"`
-	// Path and SHA256 are the driver binary's; a linked driver is Linked, with
-	// warden's own path and no digest.
-	Path     string `json:"path"`
-	SHA256   string `json:"sha256,omitempty"`
-	Linked   bool   `json:"linked"`
+	// Path and SHA256 are the driver binary's.
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256,omitempty"`
+	// Linked is read alone: a warden that had old driver copies compiled in wrote
+	// it for a build of one, with its own path. Nothing reaps such a build but the
+	// driver's clean.
+	Linked   bool   `json:"linked,omitempty"`
 	Contract int    `json:"contract"`
 	TempDir  string `json:"tmpdir"`
 	StageDir string `json:"stage_dir"`
@@ -170,13 +172,12 @@ func heldBuildIDs() ([]string, error) {
 }
 
 // cleanDeadBuilds cleans up after every build of the driver whose lock nobody
-// holds. It runs reap, when the driver has one, with the record's values;
-// then it removes the build's stage directory, which is warden's own, a
-// linked driver's included; and when reap succeeded, or there is none, it
-// removes the state file, the record and the lock. A lock with no record is a
-// build that died before it created anything, and its file is removed. A
-// failed reap keeps the three files for the next clean, and its error is
-// returned at the end, after every other build was cleaned. It reports how
+// holds. It runs reap, when the driver has one, with the record's values; then it
+// removes the build's stage directory, which is warden's own; and when reap
+// succeeded, or there is none, it removes the state file, the record and the lock.
+// A lock with no record is a build that died before it created anything, and its
+// file is removed. A failed reap keeps the three files for the next clean, and its
+// error is returned at the end, after every other build was cleaned. It reports how
 // many builds it cleaned up after.
 func cleanDeadBuilds(driverName string, reap reapFunc, log io.Writer) (int, error) {
 	locks, err := buildLocks(driverName)

@@ -649,15 +649,14 @@ var (
 // scanCAFile finds the certificates to send in one file's bytes and accounts
 // for every other PEM block in it.
 //
-// A block starts at each line that begins with "-----BEGIN " and runs to the
-// next such line or the end of the file. The definition does not lean on
-// encoding/pem's decoder, which passes over a damaged block without a word
-// and returns the next whole one: every BEGIN line is accounted for. A block
-// is whole when that decoder decodes it, and is sent when it is a
-// CERTIFICATE without PEM headers that Go parses, which are the conditions of
-// the Go relay's trust pool (x509.CertPool.AppendCertsFromPEM), and is not
-// malformed, or malformed says to send it all the same. One that is well formed
-// and that Go does not parse is skipped whatever malformed says.
+// A block starts at each line that begins with "-----BEGIN " and runs to the next
+// such line or the end of the file. The definition does not lean on encoding/pem's
+// decoder, which passes over a damaged block without a word and returns the next
+// whole one: every BEGIN line is accounted for. A block is whole when that decoder
+// decodes it, and is sent when it is a CERTIFICATE without PEM headers that Go
+// parses, as x509.CertPool.AppendCertsFromPEM takes one, and is not malformed, or
+// malformed says to send it all the same. One that is well formed and that Go does
+// not parse is skipped whatever malformed says.
 func scanCAFile(data []byte, malformed hostroots.Malformed) caFile {
 	var f caFile
 	for _, segment := range pemSegments(data) {

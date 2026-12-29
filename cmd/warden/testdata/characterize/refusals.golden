@@ -1,7 +1,7 @@
 warden build --driver fake --cpus 2
-  error: --cpus requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: --cpus requires a driver that runs virtual machines
 warden build --driver fake --memory 512
-  error: --memory requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: --memory requires a driver that runs virtual machines
 warden build --driver fake --script x.sh
   error: the script x.sh (--script) does not exist: $CTX/x.sh
   fix:   correct the path: a relative one is taken from the directory warden runs in
@@ -27,9 +27,9 @@ warden build --driver fake --dockerfile Dockerfile  (a VM driver)
   error: Dockerfile (--dockerfile) is a Containerfile, which builds only in a container, and this build runs in vm:linux/$ARCH (the driver's first)
   fix:   use --guest container:linux and drop --driver, or name a script with --script or in [build.driver.fake] of warden.toml
 warden build --driver fake --keep-vms
-  error: --keep-vms requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: --keep-vms requires a driver that runs virtual machines
 warden build --driver fake --build-link 10.9.0.0/30
-  error: --build-link requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: --build-link requires a driver that runs virtual machines
 warden build --driver fake --network x
   error: unknown flag --network for driver "fake"
   fix:   see 'warden build --driver fake --help' for the flags this driver takes
@@ -89,7 +89,7 @@ warden build --driver fake  (warden.toml: "not toml [")
   error: parsing $CTX/warden.toml: toml: line 1: expected '.' or '=', but got 't' instead
   fix:   fix the TOML syntax in $CTX/warden.toml
 warden shell --driver fake --cpus 2
-  error: --cpus requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: --cpus requires a driver that runs virtual machines
 warden image prepare --driver fake --update
   error: unknown flag --update for driver "fake"
   fix:   see 'warden image prepare --driver fake --help' for the flags this driver takes

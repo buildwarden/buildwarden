@@ -12,8 +12,7 @@ import (
 // The container driver became three, one for each runtime it could run. The
 // name container is retired: warden refuses it wherever a driver is named by
 // name, and picks none of the three for the user, since which runtime to use is
-// theirs to say. The old copy of the driver, still built from this repository,
-// runs only when its file is named by path.
+// theirs to say.
 //
 // The three read none of its settings, and by the contract a driver ignores
 // every table but its own (DRV-C5), so that a setting of the old driver would be

@@ -25,7 +25,7 @@ var (
 			Commands: EveryCommand,
 			Usage:    "container runtime (finch, podman, docker)"},
 		{Name: "relay-image", Type: String, Key: "driver.container.relay_image",
-			Aliases: []string{"runtime.relay_image"}, Env: "WARDEN_IMAGE",
+			Aliases: []string{"runtime.relay_image"}, Env: "WARDEN_RELAY_IMAGE",
 			Commands: []string{CmdRun}, Usage: "relay image reference, or dev"},
 	}
 	ageSettings = func() []Setting {
@@ -121,7 +121,7 @@ func TestResolvePrecedenceContainer(t *testing.T) {
 				if tc.args != "" {
 					args = []string{tc.args}
 				}
-				env := []string{"WARDEN_IMAGE="}
+				env := []string{"WARDEN_RELAY_IMAGE="}
 				if tc.env != "" {
 					env = append(env, "WARDEN_CTR_CLI="+tc.env)
 				}
@@ -331,7 +331,7 @@ func TestResolveOldNames(t *testing.T) {
 			read := func(file string) (any, []string) {
 				s := mustResolve(t, tc.driverName, settings[tc.driverName], CmdRun,
 					nil, file,
-					[]string{"WARDEN_CTR_CLI=", "WARDEN_IMAGE="})
+					[]string{"WARDEN_CTR_CLI=", "WARDEN_RELAY_IMAGE="})
 				if v, ok := s.Age(tc.setting); ok {
 					return v, s.Warnings()
 				}

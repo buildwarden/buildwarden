@@ -136,11 +136,6 @@ var helpLines = [][]string{
 	{"driver", "refresh", "--help"},
 	{"driver", "outdated", "--help"},
 	{"driver", "upgrade", "--help"},
-	{"hyperv", "--help"},
-	{"hyperv", "service", "--help"},
-	{"hyperv", "service", "install", "--help"},
-	{"hyperv", "service", "uninstall", "--help"},
-	{"hyperv", "service", "run", "--help"},
 }
 
 func TestCharacterizeHelp(t *testing.T) {

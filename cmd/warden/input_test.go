@@ -2,13 +2,11 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
@@ -424,66 +422,6 @@ func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
 			t.Errorf("%s: image %q, base_image %q; want %q, %q", kind, st.Image, st.BaseImage,
 				want.image, want.baseImage)
 		}
-	}
-}
-
-// A driver reads the relay image under either name and never the build's image:
-// the user's WARDEN_IMAGE does not reach it. The test driver reports what it was
-// given, for each way warden starts one: describe, a command with its request on
-// standard input and one with it in a file, the probe of run, and run. A start
-// that passes warden's own environment on fails here.
-func TestDriverEnvironment(t *testing.T) {
-	for _, tc := range []struct{ name, image, relay, want string }{
-		{"neither", "", "", ""}, {"the build's image", "alpine:3.21", "", ""},
-		{"the relay's image", "", "r:1", "r:1"}, {"both", "alpine:3.21", "r:1", "r:1"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			seen := filepath.Join(t.TempDir(), "environment")
-			t.Setenv("WARDEN_TEST_ENVIRONMENT", seen)
-			for name, value := range map[string]string{inputVars.image: tc.image,
-				envRelayImage: tc.relay} {
-				t.Setenv(name, value) // which also restores it
-				if value == "" {
-					_ = os.Unsetenv(name)
-				}
-			}
-			given := func(command string, start func()) {
-				t.Helper()
-				_ = os.Remove(seen)
-				start()
-				got, _ := os.ReadFile(seen)
-				want := fmt.Sprintf("%s WARDEN_IMAGE=%q WARDEN_RELAY_IMAGE=%q\n",
-					command, tc.want, tc.relay)
-				if string(got) != want {
-					t.Errorf("the driver was given\n%swant\n%s", got, want)
-				}
-			}
-			useTestDriver(t)
-			var d *execDriver
-			given("describe", func() { d = describedTest(t, time.After) })
-			for _, command := range []string{"doctor", "attach"} {
-				given(command, func() {
-					if _, err := d.call(command, map[string]any{"contract": 1},
-						callOpts{}); err != nil {
-						t.Errorf("%s: %v", command, err)
-					}
-				})
-			}
-			given("run", func() {
-				if err := d.probeRun(&driver.Start{Contract: 1, Probe: true}); err != nil {
-					t.Errorf("the probe of run: %v", err)
-				}
-			})
-			e := newExecTest(t)
-			given("run", func() {
-				e.begin()
-				e.claimStarted(t)
-				e.sess.done <- nil
-				if out := e.end(t); out.err != nil {
-					t.Errorf("run: %v", out.err)
-				}
-			})
-		})
 	}
 }
 

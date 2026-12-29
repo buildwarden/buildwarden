@@ -1,29 +1,20 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
-	"os/signal"
 
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/buildlink"
-	"github.com/buildwarden/buildwarden/driver/firecracker"
-	"github.com/buildwarden/buildwarden/driver/hyperv"
-	"github.com/buildwarden/buildwarden/driver/qemu"
 )
 
 // Host commands, the same shape for every driver:
 //
 //	warden doctor --driver <d>   read-only preflight; non-zero exit when blocked
 //	warden setup  --driver <d>   one-time, idempotent host preparation
-//
-// The network service of the old Hyper-V driver stays under `warden hyperv`.
 
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
@@ -34,25 +25,14 @@ report's first line says which config file was read and how it was chosen
 (--config, WARDEN_CONFIG, or ./warden.toml found in the working directory).
 With no driver named, the next line says which driver was selected.
 
-  finch, podman, docker
-             the container runtime of that name is installed and running
-  qemu       qemu-system-* and qemu-img are on PATH
-  vz         Apple Silicon macOS; warden-driver-vz signed with the
-             virtualization entitlement
-  hyperv     hypervisor and management stack present; the driver's network
-             service
-  firecracker  /dev/kvm, the firecracker binary and boot assets, network slots
-             owned by this user and their sysctls, an off-host resolver,
-             reflink on the cache, orphaned VMMs; run as root it also checks
-             the bridge table, WARDEN-FC rules and FORWARD policy
+The driver checks what its builds need of the host.
 
-Every VM driver also reports its build link (the relay-to-build /30, from
---build-link, [vm] build_link or the default) and where it came from, and
-whether a host interface overlaps it. vz also reports its prepared image's
-link-channel stamp; a missing or stale one fails doctor. Each VM driver prints the
-relay's upstream resolvers and their source ([vm] dns, or the host's), or
-the refusal a build would get, which fails doctor. With [vm] upstream_allow
-set, it prints the private addresses builds may reach through the relay.
+A driver that runs virtual machines also reports its build link (the
+relay-to-build /30, from --build-link, [vm] build_link or the default) and
+where it came from, and whether a host interface overlaps it. It prints the
+relay's upstream resolvers and their source ([vm] dns, or the host's), or the
+refusal a build would get, which fails doctor. With [vm] upstream_allow set, it
+prints the private addresses builds may reach through the relay.
 With [relay] trailing_download_timeout_seconds set, every driver's doctor
 prints how long the relay waits at a build's completion for downloads.
 
@@ -65,13 +45,12 @@ one unless [relay] malformed_ca_certs is "skip" or "allow") is BLOCKED and
 fails doctor. It also reads the host's own CA certificates, which each build
 sends to its relay, and prints how many are sent, from where, and how many
 were left out; a host that has none to read, or one that is malformed, fails
-doctor.
-With finch, podman or docker, a relay image that is not shaped
-like an image reference fails doctor with the error a build would get, and so
-does a setting of the old container driver.
+doctor. So does a setting of the old container driver.
 
 Exits non-zero when a required capability is unmet, so it is usable as a CI
-or agent gate.`,
+or agent gate.
+
+See "warden doctor --driver <name> --help" for what a driver does and takes.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		cfg, err := resolveConfig()
@@ -91,13 +70,12 @@ or agent gate.`,
 		}
 		c.reportUnnamed(cfg.Output.Verbose, func(l string) { fmt.Fprintln(out, l) })
 		sd := c.sd
-		drv := sd.name()
-		if err := checkOldSettings(cfg, drv); err != nil {
+		if err := checkOldSettings(cfg, sd.name()); err != nil {
 			return err
 		}
 		if flagBuildLink != "" && !sd.caps().vm() {
-			return driver.Fixable("", "--build-link requires a VM driver "+
-				"(--driver qemu, vz, hyperv or firecracker)")
+			return driver.Fixable("", "--build-link requires a driver that "+
+				"runs virtual machines")
 		}
 		blocked, err := doctorUpstreamCAs(out, cfg)
 		if err != nil {
@@ -109,55 +87,11 @@ or agent gate.`,
 			}
 		}
 		doctorTrailing(out, cfg)
-		if sd.bin != nil {
-			failed, err := doctorBinary(out, cfg, sd, blocked)
-			if failed {
-				os.Exit(1)
-			}
-			return err
-		}
-		set, err := linkedSettings(cfg, sd, "doctor")
-		if err != nil {
-			return err
-		}
-		var link buildlink.Link
-		var vmDNS []netip.Addr
-		if isVMDriver(drv) {
-			var source string
-			if link, source, err = resolveBuildLink(cfg); err != nil {
-				return err
-			}
-			if driver.ReportBuildLink(out, link, source, launcherStamps(drv)) {
-				blocked = true
-			}
-			vmDNS = cfg.VM.DNSAddrs
-		}
-		switch drv {
-		case "hyperv":
-			detected := hyperv.Detect(hypervNetwork(set))
-			if hyperv.Doctor(out, detected, link, vmDNS) || blocked {
-				os.Exit(1)
-			}
-			return nil
-		case "firecracker":
-			if firecracker.Doctor(out, link, vmDNS) || blocked {
-				os.Exit(1)
-			}
-			return nil
-		case "qemu":
-			if err = qemu.Preflight(); err == nil &&
-				driver.ReportResolvers(out, qemu.Resolvers, link, vmDNS) {
-				blocked = true
-			}
-		}
-		if err != nil {
-			return err
-		}
-		if blocked {
+		failed, err := doctorBinary(out, cfg, sd, blocked)
+		if failed {
 			os.Exit(1)
 		}
-		fmt.Fprintln(out, "ok")
-		return nil
+		return err
 	},
 }
 
@@ -168,18 +102,10 @@ var setupCmd = &cobra.Command{
 named (--driver, WARDEN_DRIVER or the config file), else the one a build would
 use. A driver that is not installed is downloaded first, as a build does.
 
-  hyperv   make or adopt the durable network that --network names, from an
-           elevated terminal. A host that configures nothing needs none: each
-           build gets a network from the driver's service.
-  firecracker  as root (sudo), create --slots network slots (default 16, at
-           most 256) owned by the invoking user: a bridge and three TAPs
-           each, their sysctls, the warden_fc bridge table and the WARDEN-FC
-           iptables chains. Refuses, printing the fix, on a host whose filter
-           FORWARD policy is ACCEPT or whose firewalld or nftables would drop
-           the relays' traffic. Runtime state: re-run after every reboot.
+A driver that needs no host setup says so; base images are prepared with
+'warden image prepare'.
 
-Other drivers need no host setup; their base images are prepared with
-'warden image prepare'.`,
+See "warden setup --driver <name> --help" for what a driver does and takes.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		cfg, err := announcedConfig()
@@ -191,147 +117,15 @@ Other drivers need no host setup; their base images are prepared with
 			return err
 		}
 		c.reportUnnamed(cfg.Output.Verbose, log.Info)
-		sd := c.sd
-		if sd.bin != nil {
-			return setupBinary(cfg, sd)
-		}
-		var set driver.Settings
-		if sd.lists("setup") {
-			if set, err = linkedSettings(cfg, sd, "setup"); err != nil {
-				return err
-			}
-		}
-		slots, _ := settingInt(set, "slots")
-		if sd.name() == "firecracker" {
-			return firecracker.RunSetup(cmd.OutOrStdout(),
-				firecracker.SetupOptions{Slots: slots})
-		}
-		if sd.name() != "hyperv" {
-			fmt.Fprintf(cmd.OutOrStdout(),
-				"--driver %s needs no host setup; "+
-					"prepare a base image with 'warden image prepare'\n",
-				sd.name())
-			return nil
-		}
-		link, _, err := resolveBuildLink(cfg)
-		if err != nil {
-			return err
-		}
-		natPrefix, _ := set.String("nat-prefix")
-		hostIP, _ := set.String("host-ip")
-		return hyperv.RunSetup(cmd.Context(), cmd.OutOrStdout(), hyperv.SetupOptions{
-			BuildLink:  link,
-			SwitchName: hypervNetwork(set),
-			NATPrefix:  natPrefix,
-			HostIP:     hostIP,
-			Slots:      slots,
-			Verbose:    cfg.Output.Verbose,
-		})
+		return setupBinary(cfg, c.sd)
 	},
-}
-
-var hypervCmd = &cobra.Command{
-	Use:   "hyperv",
-	Short: "The network service of the old Hyper-V driver (Windows host)",
-}
-
-var hypervServiceCmd = &cobra.Command{
-	Use:   "service",
-	Short: "Manage the network service of the old Hyper-V driver (LocalSystem)",
-	Long: `WardenHyperV is the network service of the Hyper-V driver that warden once
-carried. No driver uses it now: 'uninstall', from an elevated shell, removes it.
-The Hyper-V driver that warden runs has a service of its own,
-BuildWardenHyperVService, which its own program installs:
-https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/service.md`,
 }
 
 func init() {
 	addBuildLinkFlag(doctorCmd)
 
-	hypervServiceCmd.AddCommand(&cobra.Command{
-		Use:   "install",
-		Short: "Install and start the privileged helper service (run once, elevated)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runServiceOp(cmd.OutOrStdout(), "install",
-				"privileged Hyper-V helper installed and started.",
-				hyperv.InstallService)
-		},
-	})
-	hypervServiceCmd.AddCommand(&cobra.Command{
-		Use:   "uninstall",
-		Short: "Stop and remove the privileged helper service (elevated)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runServiceOp(cmd.OutOrStdout(), "uninstall",
-				"privileged Hyper-V helper removed.",
-				hyperv.UninstallService)
-		},
-	})
-	hypervServiceCmd.AddCommand(&cobra.Command{
-		Use: "run",
-		Short: "Run the privileged helper " +
-			"(invoked by the SCM; or in a console to smoke-test)",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-			defer stop()
-			return runServiceOp(cmd.OutOrStdout(), "run", "",
-				func() error { return hyperv.RunService(ctx) })
-		},
-	})
-	hypervCmd.AddCommand(hypervServiceCmd)
-
 	rootCmd.AddCommand(doctorCmd)
 	rootCmd.AddCommand(setupCmd)
-	rootCmd.AddCommand(hypervCmd)
-}
-
-// launcherStamps lists the linked driver's launcher assets that carry a
-// link-channel stamp.
-func launcherStamps(drv string) []driver.LauncherStamp {
-	switch drv {
-	case "qemu":
-		return qemu.LauncherStamps()
-	case "firecracker":
-		return firecracker.LauncherStamps()
-	case "hyperv":
-		return hyperv.LauncherStamps()
-	}
-	return nil
-}
-
-// hypervNetwork is the durable switch a Hyper-V build reuses: hyperv's
-// network setting (--network, [driver.hyperv] network or its old name),
-// else the default.
-func hypervNetwork(set driver.Settings) string {
-	if v, _ := set.String("network"); v != "" {
-		return v
-	}
-	return hyperv.DefaultDevSwitch
-}
-
-// settingInt is an integer setting of set, which may be nil for a command
-// the driver does not list.
-func settingInt(set driver.Settings, name string) (int, bool) {
-	if set == nil {
-		return 0, false
-	}
-	return set.Int(name)
-}
-
-// runServiceOp runs a privileged-helper lifecycle operation and reports it. The
-// operation is taken as a func value, not called inline, so the always-failing
-// non-Windows stubs are not folded into an always-true error check
-// (staticcheck SA4023); the platform split stays in the hyperv package.
-func runServiceOp(out io.Writer, label, okMsg string, op func() error) error {
-	if err := op(); err != nil {
-		return fmt.Errorf("hyperv service %s: %w", label, err)
-	}
-	if okMsg != "" {
-		fmt.Fprintln(out, okMsg)
-	}
-	return nil
 }
 
 // hostRequest is the request of doctor and setup for a driver binary:

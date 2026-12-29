@@ -1,17 +1,5 @@
 version: 2
 project_name: buildwarden
-before:
-  # The guest-side binaries the archives carry beside warden. They go in
-  # build/, not dist/, which goreleaser owns and checks is empty after these
-  # hooks run. One build a hook, each a single-quoted sh -c: goreleaser splits a
-  # hook into words itself and runs no shell.
-  hooks:
-    - sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/warden-io-linux-amd64 ./cmd/warden-io'
-    - sh -c 'GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/warden-io-linux-arm64 ./cmd/warden-io'
-    - sh -c 'GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/warden-io-darwin-arm64 ./cmd/warden-io'
-    - sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/warden-relay-linux-amd64 ./cmd/relay'
-    - sh -c 'GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/warden-relay-linux-arm64 ./cmd/relay'
-    - sh -c 'GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/warden-relay-darwin-arm64 ./cmd/relay'
 builds:
   - id: warden
     main: ./cmd/warden
@@ -28,23 +16,6 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files:
-      - src: build/warden-io-linux-{{ .Arch }}
-        dst: warden-io
-        info:
-          mode: 0755
-      - src: build/warden-relay-linux-{{ .Arch }}
-        dst: warden-relay
-        info:
-          mode: 0755
-      - src: build/warden-io-darwin-arm64
-        dst: warden-io-darwin-arm64
-        info:
-          mode: 0755
-      - src: build/warden-relay-darwin-arm64
-        dst: warden-relay-darwin-arm64
-        info:
-          mode: 0755
 checksum:
   name_template: checksums.txt
   algorithm: sha256

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -15,8 +18,9 @@ func TestImagesAndSetupOfADriver(t *testing.T) {
 	_, err := runWarden(t, "image", "prepare", "--driver", "one")
 	wantFixable(t, err, `driver "one" prepares no images`, "")
 	_, err = runWarden(t, "image", "verify", "--driver", "one")
-	wantFixable(t, err, `driver "one" has no base-image layer cache on this host`,
-		"warden image verify --driver qemu|hyperv|vz|firecracker")
+	wantFixable(t, err, `driver "one" keeps no base images on this host`, "")
+	_, err = runWarden(t, "image", "prepare", "--driver", "two", "--os", "windows")
+	wantFixable(t, err, `driver "two" prepares no windows image (it prepares: linux)`, "")
 	t.Setenv("WARDEN_TEST_DESCRIBE_one", "bare")
 	for name, want := range map[string]string{
 		"one": "--driver one needs no host setup\n",
@@ -44,4 +48,70 @@ func TestImageVerifyDrift(t *testing.T) {
 		err.Error() != "2 cached layer(s) changed or missing" {
 		t.Errorf("drift: %v", err)
 	}
+}
+
+// image list and image verify ask every driver found, BuildWarden's or not, in
+// driver list's order. One that cannot be asked is reported, the rest are asked,
+// and warden exits 1.
+func TestImagesOfEveryDriver(t *testing.T) {
+	dir := inDriverDir(t, "")
+	for _, name := range []string{"qemu", "broken", "other"} {
+		putTestDriver(t, dir, name, "vm:linux/"+runtime.GOARCH)
+		t.Setenv("WARDEN_TEST_DESCRIBE_"+name, "images")
+	}
+	asked := filepath.Join(t.TempDir(), "asked")
+	t.Setenv("WARDEN_TEST_DESCRIBED", asked)
+	for _, tc := range []struct {
+		name, command, broken, calls string
+		// out is on standard output, reported in the log.
+		out, reported string
+		err           string
+	}{
+		{"a list", "list", "ok", "ok", "", "", ""},
+		{"a list, one broken", "list", "fixable", "ok", "", "broken", "exit status 1"},
+		{"no drift", "verify", "ok", "ok", "", "", ""},
+		{"drift in each", "verify", "ok", "drift", "", "", "4 cached layer(s) changed or missing"},
+		{"drift, one broken", "verify", "fixable", "drift", "", "broken",
+			"4 cached layer(s) changed or missing"},
+		{"one broken", "verify", "fixable", "ok", "", "broken", "exit status 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_ = os.Remove(asked)
+			t.Setenv("WARDEN_TEST_CALL", tc.calls)
+			t.Setenv("WARDEN_TEST_CALL_broken", tc.broken)
+			said := captureLog(t)
+			var err error
+			if out := captureStdout(t, func() { _, err = runWarden(t, "image", tc.command) }); out != tc.out {
+				t.Errorf("printed %q, want %q", out, tc.out)
+			}
+			if err == nil && tc.err != "" || err != nil && err.Error() != tc.err {
+				t.Errorf("error %v, want %q", err, tc.err)
+			}
+			if order, _ := os.ReadFile(asked); string(order) != "qemu\nbroken\nother\n" {
+				t.Errorf("asked, in order: %q", order)
+			}
+			if tc.reported == "" && said.Len() > 0 || tc.reported != "" &&
+				!strings.Contains(said.String(), `driver "broken": the test driver refused`) {
+				t.Errorf("reported %q", said)
+			}
+		})
+	}
+}
+
+// hyperv is no command of warden's: the word is a driver's, as any other.
+func TestHypervIsADriversName(t *testing.T) {
+	dir := inDriverDir(t, "")
+	if name, _, ok := extCommand([]string{"hyperv", "service"}); ok {
+		t.Errorf("not installed, warden runs it as the driver %q's", name)
+	}
+	_, err := runWarden(t, "hyperv", "service")
+	if err == nil || !strings.Contains(err.Error(), `unknown command "hyperv" for "warden"`) {
+		t.Errorf("not installed: %v", err)
+	}
+	putTestDriver(t, dir, "hyperv", "vm:windows/amd64")
+	if _, _, ok := extCommand([]string{"hyperv", "service"}); !ok {
+		t.Error("installed, warden does not give the line to the driver")
+	}
+	wantFixable(t, runExt("hyperv", []string{"service"}),
+		`the driver "hyperv" has no commands of its own`, "")
 }

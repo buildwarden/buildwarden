@@ -267,7 +267,7 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 		{"windows/amd64", "container:linux", nil, "finch"},
 		{"windows/amd64", "container:linux", []string{"finch", "podman"}, "docker"},
 		{"windows/amd64", "container:linux", []string{"finch", "podman", "docker"}, ""},
-		// Only the old qemu copy ran there, and no old copy runs.
+		// No driver runs there.
 		{"windows/arm64", "", nil, ""},
 		{"windows/arm64", "linux", nil, ""},
 		{"windows/arm64", "container:linux", nil, ""},

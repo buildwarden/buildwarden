@@ -171,6 +171,8 @@ type stubPeer struct {
 	ev      chan runEvent
 	once    sync.Once
 	stopped chan string // the reason of the one stop
+	// stopping is closed when the sequence asks for the stop.
+	stopping chan struct{}
 }
 
 func (p *stubPeer) begin(start *driver.Start) {
@@ -182,7 +184,9 @@ func (p *stubPeer) begin(start *driver.Start) {
 
 func (p *stubPeer) events() <-chan runEvent { return p.ev }
 
-func (p *stubPeer) stop(reason, _ string) { p.once.Do(func() { p.stopped <- reason }) }
+func (p *stubPeer) stop(reason, _ string) {
+	p.once.Do(func() { p.stopped <- reason; close(p.stopping) })
+}
 
 func (p *stubPeer) ClaimRelay(_ context.Context, r driver.RelayStarted) error {
 	reply := make(chan error, 1)
@@ -207,27 +211,23 @@ type sequenceTest struct {
 	sess    *fakeSession
 	clock   *fakeClock
 	signals chan os.Signal
-	stopped bool // stopSignals was called
-	// signalsStopped is closed when stopSignals is called: the sequence
-	// has taken a signal and is stopping the build.
-	signalsStopped chan struct{}
-	seq            *buildSequence
-	out            chan buildOutcome
+	peer    *stubPeer
+	seq     *buildSequence
+	out     chan buildOutcome
 }
 
 func newSequenceTest(run fakeRun, timeout time.Duration) *sequenceTest {
 	tr := &trace{}
 	st := &sequenceTest{tr: tr, sess: newFakeSession(tr), clock: newFakeClock(),
-		signals: make(chan os.Signal, 1), signalsStopped: make(chan struct{}),
-		out: make(chan buildOutcome, 1)}
+		signals: make(chan os.Signal, 1), out: make(chan buildOutcome, 1),
+		peer: &stubPeer{run: run, tr: tr, ev: make(chan runEvent),
+			stopped: make(chan string, 1), stopping: make(chan struct{})}}
 	st.seq = &buildSequence{
 		start: &driver.Start{Contract: 1, BuildID: "k3v9x2ab", Mode: driver.ModeBuild,
 			ClaimToken: "token", GuestOS: "linux"},
-		peer: &stubPeer{run: run, tr: tr, ev: make(chan runEvent),
-			stopped: make(chan string, 1)},
+		peer:    st.peer,
 		session: st.sess,
 		timeout: timeout, signals: st.signals, after: st.clock.after,
-		stopSignals: func() { st.stopped = true; close(st.signalsStopped) },
 	}
 	return st
 }
@@ -335,9 +335,6 @@ func TestBuildSequenceStop(t *testing.T) {
 			if !tc.check(out) {
 				t.Errorf("outcome %+v", out)
 			}
-			if signal := strings.HasPrefix(tc.name, "SIG"); signal != s.stopped {
-				t.Errorf("signals stopped: %v, want %v", s.stopped, signal)
-			}
 		})
 	}
 }
@@ -354,7 +351,7 @@ func TestBuildSequenceSignalBeforeTheRelay(t *testing.T) {
 	s.begin()
 	s.signals <- os.Interrupt
 	select {
-	case <-s.signalsStopped:
+	case <-s.peer.stopping:
 	case <-time.After(5 * time.Second):
 		t.Fatalf("the signal was not taken; trace %v", s.tr.get())
 	}

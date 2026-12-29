@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -111,10 +110,10 @@ func init() {
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, "+
-			"with @<version> for one version, or the name or path of another "+
-			"driver binary (default: the first installed one that fits the guest "+
-			"and this machine, else the first a build can download; see 'warden "+
+		"driver to run: "+driver.OrList(bundledDrivers)+", with @<version> for one "+
+			"version, or the name or path of another driver binary (default: the "+
+			"first installed one that fits the guest and this machine, else the "+
+			"first a build can download; see 'warden "+
 			"driver which')")
 	rootCmd.PersistentFlags().BoolVarP(&flagVerbose, "verbose", "v", false,
 		"verbose output")
@@ -513,12 +512,10 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 		return nil, err
 	}
 	p := &prepared{cfg: cfg, req: req, sd: sd}
-	if sd.bin != nil {
-		out, _ := filepath.Abs(req.OutputDir)
-		if err := checkUTF8Paths(map[string]string{"context": req.ContextDir,
-			"output": out, "temporary": req.TempDir}); err != nil {
-			return nil, err
-		}
+	out, _ := filepath.Abs(req.OutputDir)
+	if err := checkUTF8Paths(map[string]string{"context": req.ContextDir,
+		"output": out, "temporary": req.TempDir}); err != nil {
+		return nil, err
 	}
 	if err := readyImage(p, c, in); err != nil {
 		return nil, err
@@ -555,31 +552,20 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 func probeRun(p *prepared, imagePending bool) error {
 	probe := newStart(p.cfg, p.req, p.sd.caps(), "", "", "")
 	probe.Probe, probe.ImagePending = true, imagePending
-	if p.sd.bin != nil {
-		probe.Contract = p.sd.bin.contract
-		return p.sd.bin.probeRun(probe)
-	}
-	// The probe is given a copy, so that what it resolves (a VM driver's
-	// resolvers) is resolved again by the run.
-	probeReq := *p.req
-	_, err := callLinkedRun(context.Background(), p.sd.linked, p.sd.name(), p.cfg,
-		&probeReq, probe, nil)
-	return err
+	probe.Contract = p.sd.bin.contract
+	return p.sd.bin.probeRun(probe)
 }
 
-// newRecord is the record of the build p prepares (DRV-59): a driver binary's
-// path and digest, or for a linked driver warden's own path.
+// newRecord is the record of the build p prepares (DRV-59): the driver's
+// path and digest with it.
 func newRecord(p *prepared) buildRecord {
 	rec := buildRecord{
-		Driver: p.sd.name(), ID: p.id, Path: p.sd.found.Path, Linked: p.sd.linked != nil,
-		Contract: contractVersion, TempDir: p.req.TempDir,
+		Driver: p.sd.name(), ID: p.id, Path: p.sd.found.Path,
+		Contract: p.sd.bin.contract, TempDir: p.req.TempDir,
 		StageDir: stageDir(p.req.TempDir, p.id), ConfigFile: absConfigFile(p.cfg),
 		Args: driverFlags.argsFor("run"),
 	}
-	if p.sd.bin != nil {
-		rec.Contract = p.sd.bin.contract
-		rec.SHA256, _ = fileSHA256(p.sd.found.Path)
-	}
+	rec.SHA256, _ = fileSHA256(p.sd.found.Path)
 	return rec
 }
 

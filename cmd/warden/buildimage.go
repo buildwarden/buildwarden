@@ -93,11 +93,8 @@ type buildImage struct {
 	name string
 }
 
-// images are the driver's images for the guest. Only a driver binary lists any.
+// images are the driver's images for the guest.
 func (b *buildImage) images() []describedImage {
-	if b.p.sd.bin == nil {
-		return nil
-	}
 	return b.p.sd.bin.desc.imagesFor(b.guestImageOS())
 }
 
@@ -180,7 +177,7 @@ func (b *buildImage) refusal(list []describedImage) error {
 			"the image %q (%s) is not one the %s driver prepares, and there is no "+
 				"such file", b.value, b.source, name)
 	}
-	if b.p.sd.bin != nil && len(b.p.sd.bin.desc.Capabilities.Images) > 0 {
+	if len(b.p.sd.bin.desc.Capabilities.Images) > 0 {
 		fix := "name a file"
 		if slices.Contains(b.p.sd.bin.desc.Capabilities.ImageOS, b.guestImageOS()) {
 			fix += ", or leave the image out to use the one prepared with " +
@@ -190,16 +187,9 @@ func (b *buildImage) refusal(list []describedImage) error {
 			"for a %s guest, and there is no such file", b.value, b.source, name,
 			b.p.sd.guest.os)
 	}
-	who, old := driverCalled(b.p.sd)
-	fix := b.filesOnlyFix()
-	if old && name == "qemu" && b.p.sd.guest.os == "linux" {
-		// The one old copy whose separate driver takes names.
-		fix = "install the separate qemu driver, which takes names, with `warden " +
-			"driver install qemu` or from " +
-			"https://github.com/buildwarden/buildwarden-driver-qemu; or " + fix
-	}
-	return driver.Fixable(fix, "%s takes an image as a file only, and there is no file "+
-		"%s (%s)", who, driver.EscapeOutside(b.value), b.source)
+	return driver.Fixable(b.filesOnlyFix(), "the %s driver (%s) takes an image as a file "+
+		"only, and there is no file %s (%s)", name,
+		driver.EscapeOutside(b.p.sd.found.Path), driver.EscapeOutside(b.value), b.source)
 }
 
 // shellWord is a value that a fix's command can show as it is: it can be a
@@ -249,38 +239,20 @@ func (b *buildImage) filesOnlyFix() string {
 // own image, for the guest.
 func (b *buildImage) prepareCommand(source string) string {
 	sd := b.p.sd
-	named, usual := sd.name(), defaultImageOS(sd.name())
-	if sd.bin != nil {
-		usual = sd.bin.desc.Capabilities.DefaultImageOS
-	}
+	named := sd.name()
 	if sd.found.Found == foundPath {
 		if named = shellPath(sd.found.Path, isWindows); named == "" {
 			named = "<the driver's file>"
 		}
 	}
 	cmd := "warden image prepare --driver " + named
-	if b.guestImageOS() != usual {
+	if b.guestImageOS() != sd.bin.desc.Capabilities.DefaultImageOS {
 		cmd += " --os " + b.guestImageOS()
 	}
 	if source != "" {
 		cmd += " " + source
 	}
 	return cmd
-}
-
-// driverCalled is how an error names a driver that takes files only, and
-// whether it is an old copy: one built from this repository, whose driver now has
-// a repository of its own. Its describe files bugs here, wherever the file is.
-func driverCalled(sd *selectedDriver) (string, bool) {
-	switch {
-	case sd.linked != nil:
-		return "the " + sd.name() + " driver compiled into warden, an old copy,", true
-	case contains(bundledDrivers, sd.name()) && sd.bin.desc.BugURL == bugURL:
-		return fmt.Sprintf("the %s driver (%s), an old copy,", sd.name(),
-			driver.EscapeOutside(sd.found.Path)), true
-	}
-	return fmt.Sprintf("the %s driver (%s)", sd.name(),
-		driver.EscapeOutside(sd.found.Path)), false
 }
 
 // nothingToUpdate is the error of --auto-update for a build whose image is not

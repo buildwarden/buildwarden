@@ -305,8 +305,7 @@ func TestDriverInstallSaysWhatBuildsUse(t *testing.T) {
 	wantIn(t, "driver list", out, "0.1.0", file+"  installed",
 		"warden driver install puts drivers in "+b.folder)
 
-	// Removed, nothing takes its place: warden has an old copy of qemu compiled
-	// into it, which it neither uses nor names.
+	// Removed, nothing takes its place.
 	b.says([]string{"uninstall", "qemu"}, "removed qemu: "+file, "no driver qemu is left")
 	_, _, err := b.run("uninstall", "qemu")
 	wantFixable(t, err, "qemu is not installed in "+b.folder, "")
@@ -736,7 +735,7 @@ func TestDriverCommandsUnderSudo(t *testing.T) {
 
 // A build that needs the installed file stops each command that would replace
 // or remove it: a live build, and one that ended early. A record of another
-// file, or of a linked driver, does not.
+// file, or of an old copy once linked into warden, does not.
 func TestDriverInUse(t *testing.T) {
 	b := newInstallBox(t)
 	b.fakesListed("1.0.0")

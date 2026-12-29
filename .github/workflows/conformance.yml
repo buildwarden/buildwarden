@@ -2,13 +2,10 @@ name: conformance
 
 # Tier 1 (TEST-02): the seam specifications' suites, each built from the release
 # of buildwarden/buildwarden-specs that tools/conformance/<directory>/ pins,
-# against the relay, the disk collector and warden, a client of driver
-# registries, built from this repository. Its paths are every package the relay
-# and the disk collector are built from (go list -deps ./cmd/relay
-# ./cmd/collector), so a change to a shared package runs the suites (the TEST-02
-# caveat); warden's commands and every package driver/registry is built from
-# (what the client does; the old driver copies compiled into warden take no part in it); and
-# the pins, the target files and this file.
+# against the disk collector and warden, a client of driver registries, built
+# from this repository. Its paths are every package the two are built from (go
+# list -deps ./cmd/collector ./cmd/warden), so a change to a shared package runs
+# the suites (the TEST-02 caveat); and the pins, the target files and this file.
 #
 # It runs on pull requests and on pushes to any branch but main that reach
 # those paths, weekly on main, and on demand. The push trigger is how a branch
@@ -20,12 +17,10 @@ on:
     - cron: '0 7 * * 1'
   pull_request:
     paths:
-      - 'relay/**'
       - 'relaycfg/**'
       - 'collector/**'
       - 'bootstrap/**'
       - 'ledger/**'
-      - 'cmd/relay/**'
       - 'cmd/collector/**'
       - 'cmd/warden/**'
       - 'driver/*.go'
@@ -39,19 +34,16 @@ on:
       - 'driver/script/**'
       - 'go.mod'
       - 'go.sum'
-      - 'Dockerfile.relay'
       - 'Makefile'
       - 'tools/conformance/**'
       - '.github/workflows/conformance.yml'
   push:
     branches-ignore: [main]
     paths:
-      - 'relay/**'
       - 'relaycfg/**'
       - 'collector/**'
       - 'bootstrap/**'
       - 'ledger/**'
-      - 'cmd/relay/**'
       - 'cmd/collector/**'
       - 'cmd/warden/**'
       - 'driver/*.go'
@@ -65,7 +57,6 @@ on:
       - 'driver/script/**'
       - 'go.mod'
       - 'go.sum'
-      - 'Dockerfile.relay'
       - 'Makefile'
       - 'tools/conformance/**'
       - '.github/workflows/conformance.yml'
@@ -91,31 +82,6 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: sh tools/conformance/check-pins.sh
-
-  # The four relay targets run in the harness's Linux sandbox, which creates
-  # network and mount namespaces and virtual links, so make conformance runs as
-  # root; relay-oci's image is built and run by docker, which the runner has.
-  # The job names its targets, so a target the default would leave out can never
-  # make it green.
-  relay:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: docker version
-      - run: sudo env "PATH=$PATH" make conformance TARGETS="relay-host relay-vm relay-container relay-oci"
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: conformance-relay
-          path: dist/conformance/reports/
-          if-no-files-found: ignore
 
   # The disk collector's capture links differ on Windows, so its suites run
   # there and on Linux. On macOS they run on a maintainer's Mac

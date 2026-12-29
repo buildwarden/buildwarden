@@ -9,10 +9,7 @@
 // binary for each platform it supports, named by a binary entry
 // binary:<os>/<arch>, and may carry shapes, prebuilt environments for it,
 // each <name>/v<N> and specified by its own document. Get gets a relay from
-// such a release. No driver of this repository calls it yet: each adopts it
-// in its own M6 item, and until then finds its Go relay with Bundled, Path or
-// Image. The roles other than binary are those relays' own, provisional, and
-// may change with that adoption.
+// such a release. The roles other than binary are the drivers' own.
 //
 // Nothing here is a trust root. A digest a release states is information
 // about it; a file is checked only against a digest the operator's
@@ -21,14 +18,11 @@
 package relaysource
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -45,9 +39,8 @@ const (
 	// it (in a VM's initramfs at /sbin/relay, say).
 	RelayBinary RelayRole = "binary"
 	// RelayKernel, RelayInitramfs and RelayDisk are the VM drivers' roles
-	// for their existing relay VMs: a kernel and an initramfs, or one boot
-	// disk. They are provisional, the VM drivers' own and not seam 8's,
-	// until their M6 items write their recipes or adopt a shape's roles.
+	// for a relay VM: a kernel and an initramfs, or one boot disk. They are
+	// the VM drivers' own and not seam 8's.
 	RelayKernel    RelayRole = "kernel"
 	RelayInitramfs RelayRole = "initramfs"
 	RelayDisk      RelayRole = "disk"
@@ -55,9 +48,7 @@ const (
 
 // Relay is the relay one build runs, resolved to local files or an image.
 type Relay struct {
-	// Shape is the shape it runs, or a driver's provisional name for a
-	// relay that is no shape of seam 8 (the container driver's Go relay
-	// image). Empty for a binary entry, which Entry names.
+	// Shape is the shape it runs. Empty for a binary entry, which Entry names.
 	Shape Shape
 	// Entry is the entry of the preference list the relay was resolved
 	// from (relay_shapes), as it was listed, or empty when it was not
@@ -68,8 +59,7 @@ type Relay struct {
 	// Verify names; empty when no check was configured.
 	CheckedBy string
 	// Version is the release it comes from, as its manifest states it,
-	// "dev" for a source-tree build, or "" when unknown (an override, a
-	// single binary).
+	// or "" when unknown (an override, a single binary).
 	Version string
 	// ManifestDigest is the SHA-256 digest of the release's manifest, or
 	// empty for a relay with none. A driver that keeps something it built
@@ -79,8 +69,8 @@ type Relay struct {
 	// entry runs in (memory_mib), or 0 when it states none. Get sets it,
 	// and CheckVMSize sizes the relay's virtual machine by it.
 	MemoryMiB int
-	// Origin says where it came from, for messages: "bundled", "source
-	// tree", or the option or variable that named it.
+	// Origin says where it came from, for messages: the release's source, or
+	// the option or variable that named it.
 	Origin string
 	// Image is the reference to run, for a relay published as an image.
 	Image string
@@ -182,160 +172,4 @@ func fileSHA256(path string) (digest string, size int64, err error) {
 		return "", 0, err
 	}
 	return hex.EncodeToString(h.Sum(nil)), size, nil
-}
-
-// RelaySource resolves the relay for a build.
-type RelaySource interface {
-	Relay(ctx context.Context) (*Relay, error)
-}
-
-// ErrNotFound is what Bundled's Relay wraps when neither place has every
-// file; the driver adds its own fix.
-var ErrNotFound = errors.New("relay files not found")
-
-// GoBuild is a cmd/ package to find beside the running binary, or to build
-// from the source tree, for an OS and architecture (driver.GuestBinary).
-type GoBuild struct {
-	Package, GOOS, GOARCH string
-}
-
-// File is one bundled file: its release name beside the binary and its path
-// in the source tree (slash-separated, from the module root), or a cmd/
-// package to build.
-type File struct {
-	Role            RelayRole
-	Release, Source string
-	Build           *GoBuild
-}
-
-// Bundled finds a relay's files beside the running binary, else in the
-// source tree, all from one place, and builds or finds a Build file as
-// driver.GuestBinary does. Relay returns an error wrapping ErrNotFound when
-// neither place has every file.
-//
-// It serves the frozen copies of the drivers in this repository and goes with
-// them. It is not for a driver in its own repository, which embeds its guest
-// files and takes its relay with Get.
-func Bundled(shape Shape, files ...File) RelaySource {
-	return bundled{shape: shape, files: files}
-}
-
-type bundled struct {
-	shape Shape
-	files []File
-}
-
-// The two places Bundled looks in; tests replace them.
-var (
-	executable = os.Executable
-	moduleRoot = driver.ModuleRoot
-)
-
-// place is where Bundled looks for the files: beside the running binary, or
-// in the source tree.
-type place struct {
-	origin string
-	at     func(File) string
-}
-
-func (b bundled) Relay(context.Context) (*Relay, error) {
-	var places []place
-	if exe, err := executable(); err == nil {
-		dir := filepath.Dir(exe)
-		places = append(places, place{"bundled",
-			func(f File) string { return filepath.Join(dir, f.Release) }})
-	}
-	if root, err := moduleRoot(); err == nil {
-		places = append(places, place{"source tree", func(f File) string {
-			return filepath.Join(root, filepath.FromSlash(f.Source))
-		}})
-	}
-	for _, p := range places {
-		if r, ok := b.findIn(p); ok {
-			return r, b.build(r)
-		}
-	}
-	return nil, fmt.Errorf("%w: %s", ErrNotFound, b.names())
-}
-
-// findIn is the relay with every file that is not built found at p, or
-// false when one is missing there.
-func (b bundled) findIn(p place) (*Relay, bool) {
-	r := &Relay{Shape: b.shape, Origin: p.origin, Files: map[RelayRole]RelayFile{}}
-	if p.origin == "source tree" {
-		r.Version = "dev"
-	}
-	for _, f := range b.files {
-		if f.Build != nil {
-			continue
-		}
-		path := p.at(f)
-		if _, err := os.Stat(path); err != nil {
-			return nil, false
-		}
-		r.Files[f.Role] = RelayFile{Path: path}
-	}
-	return r, true
-}
-
-// build adds the files built from a cmd/ package.
-func (b bundled) build(r *Relay) error {
-	for _, f := range b.files {
-		if f.Build == nil {
-			continue
-		}
-		path, err := driver.GuestBinary(f.Build.Package, f.Build.GOOS, f.Build.GOARCH)
-		if err != nil {
-			return err
-		}
-		r.Files[f.Role] = RelayFile{Path: path}
-	}
-	return nil
-}
-
-func (b bundled) names() string {
-	var names []string
-	for _, f := range b.files {
-		if f.Build == nil {
-			names = append(names, f.Release)
-		}
-	}
-	return strings.Join(names, ", ")
-}
-
-// Path is a relay file the user named: used as given, never looked up
-// elsewhere. origin is the option or variable that named it.
-func Path(shape Shape, role RelayRole, path, origin string) RelaySource {
-	return pathSource{shape: shape, role: role, path: path, origin: origin}
-}
-
-type pathSource struct {
-	shape  Shape
-	role   RelayRole
-	path   string
-	origin string
-}
-
-func (p pathSource) Relay(context.Context) (*Relay, error) {
-	if _, err := os.Stat(p.path); err != nil {
-		return nil, driver.Fixable("name an existing file, or remove "+p.origin,
-			"the relay %s %s named by %s: %v", p.role, p.path, p.origin, err)
-	}
-	return &Relay{Shape: p.shape, Origin: p.origin,
-		Files: map[RelayRole]RelayFile{p.role: {Path: p.path}}}, nil
-}
-
-// Image is an OCI image reference the user named, of the shape given,
-// pulled as given.
-func Image(shape Shape, ref, origin string) RelaySource {
-	return imageSource{shape: shape, ref: ref, origin: origin}
-}
-
-type imageSource struct {
-	shape       Shape
-	ref, origin string
-}
-
-func (i imageSource) Relay(context.Context) (*Relay, error) {
-	return &Relay{Shape: i.shape, Origin: i.origin, Image: i.ref}, nil
 }

@@ -1,4 +1,4 @@
-Re-hash, in full, every base-image file a VM driver has recorded in its
+Re-hash, in full, every base-image file a driver has recorded in its
 layer cache (the hashes builds put in the ledger's environment record).
 
 Builds reuse a cached hash while the file's size and modification time are
@@ -6,7 +6,7 @@ unchanged; verify reads every byte instead. A file whose contents changed is
 re-recorded as a local file (its download/prepare provenance no longer
 applies) and a missing file is dropped. Exits 1 if anything drifted.
 
-With --driver, only that driver's cache is checked; otherwise that of every VM
+With --driver, only that driver's cache is checked; otherwise that of every
 driver installed on this host.
 
 Usage:
@@ -14,7 +14,7 @@ Usage:
 
 Examples:
   warden image verify
-  warden image verify --driver hyperv
+  warden image verify --driver <name>
 
 Flags:
   -h, --help   help for verify

@@ -28,13 +28,12 @@ import (
 //	WARDEN_TEST_RUN       ok, failed, noise, early, no-stop, probe-hang
 //	WARDEN_TEST_REAP      ok, fail, hang
 //	WARDEN_TEST_LOG       a file each request is appended to, as one line
-//	WARDEN_TEST_ENVIRONMENT  a file each command appends the image variables
-//	                      it was given to, as one line
 //
 // Copied under another name (putTestDriver), it describes itself by that
-// name, and four more apply:
+// name, and five more apply:
 //
 //	WARDEN_TEST_DESCRIBE_<name>  its variant, in place of WARDEN_TEST_DESCRIBE
+//	WARDEN_TEST_CALL_<name>      its variant, in place of WARDEN_TEST_CALL
 //	WARDEN_TEST_GUESTS_<name>    its guests, separated by commas
 //	WARDEN_TEST_NEEDS_<name>     the programs it needs, separated by commas
 //	WARDEN_TEST_DESCRIBED        a file its name is appended to by describe
@@ -187,7 +186,7 @@ func testDescription(variant string) map[string]any {
 		commands = []string{"run", "reap"}
 	}
 	if variant == "images" {
-		commands = []string{"run", "reap", "image-prepare", "image-verify"}
+		commands = []string{"run", "reap", "image-prepare", "image-list", "image-verify"}
 	}
 	flags := []map[string]any{{"name": "greeting", "value": true,
 		"commands": []string{"run"}, "usage": "a greeting"}}
@@ -209,6 +208,9 @@ func testDescription(variant string) map[string]any {
 	caps := map[string]any{"shell": true, "keep": "none", "exited": true}
 	if variant == "no-shell" {
 		caps["shell"] = false
+	}
+	if variant == "images" {
+		caps["image_os"], caps["default_image_os"] = []string{"linux"}, "linux"
 	}
 	d := map[string]any{"spec_version": versions, "name": name, "version": "0.1.0",
 		"vendor": "test", "bug_url": "https://example.com/tst/bugs",
@@ -261,15 +263,11 @@ func testDriver(args []string) int {
 	if len(args) == 0 {
 		return 2
 	}
-	if path := os.Getenv("WARDEN_TEST_ENVIRONMENT"); path != "" {
-		appendLine(path, fmt.Sprintf("%s WARDEN_IMAGE=%q WARDEN_RELAY_IMAGE=%q", args[0],
-			os.Getenv("WARDEN_IMAGE"), os.Getenv("WARDEN_RELAY_IMAGE")))
-	}
+	name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(os.Args[0]),
+		driverPrefix), ".exe")
 	switch args[0] {
 	case "describe":
 		v := os.Getenv("WARDEN_TEST_DESCRIBE")
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(os.Args[0]),
-			driverPrefix), ".exe")
 		if named := os.Getenv("WARDEN_TEST_DESCRIBE_" + name); named != "" {
 			v = named
 		}
@@ -293,7 +291,11 @@ func testDriver(args []string) int {
 		_ = os.WriteFile(os.Getenv(envDriverResult), []byte(`{}`), 0o600)
 		return 5
 	}
-	return testCall(os.Getenv("WARDEN_TEST_CALL"), `{"blocked": false, "removed": 0}`)
+	variant := os.Getenv("WARDEN_TEST_CALL")
+	if named := os.Getenv("WARDEN_TEST_CALL_" + name); named != "" {
+		variant = named
+	}
+	return testCall(variant, `{"blocked": false, "removed": 0, "count": 1}`)
 }
 
 func logRequest(command string, data []byte) {

@@ -50,9 +50,7 @@ func TestFindBuildImage(t *testing.T) {
 	byPath := listing("firecracker", foundPath, "linux", []string{"linux"})
 	noImages := listing("small", foundPATH, "linux", []string{"linux"})
 	noImages.bin.desc.Commands = []string{"run", "reap"}
-	vz := listing("vz", foundPath, "darwin", []string{"macos"})
-	vz.bin.desc.BugURL = bugURL
-	separateVZ := listing("vz", foundBeside, "darwin", []string{"macos"})
+	vz := listing("vz", foundBeside, "darwin", []string{"macos"})
 
 	for _, tc := range []struct {
 		name     string
@@ -113,11 +111,7 @@ func TestFindBuildImage(t *testing.T) {
 			err: "the firecracker driver (/opt/warden-driver-firecracker) takes an image " +
 				"as a file only, and there is no file x;reboot (--image)",
 			fix: "name a file"},
-		{name: "vz's old copy", sd: vz, value: "macos",
-			err: "the vz driver (/opt/warden-driver-vz), an old copy, takes an image as a file only, " +
-				"and there is no file macos (--image)",
-			fix: "name a file, or leave the image out to use the one the driver has prepared"},
-		{name: "a separate driver put beside warden", sd: separateVZ, value: "macos",
+		{name: "a driver of files alone, beside warden", sd: vz, value: "macos",
 			err: "the vz driver (/opt/warden-driver-vz) takes an image as a file only, " +
 				"and there is no file macos (--image)",
 			fix: "name a file, or leave the image out to use the one the driver has prepared"},
@@ -418,7 +412,8 @@ func TestE2EImageByName(t *testing.T) {
 		wantLines(t, stderr, `fake: probe: image="" image_pending=false`)
 		_, stderr, code = e.run("", env, e.buildArgs("--no-auto-prepare")...)
 		wantExit(t, code, 1, stderr)
-		wantIn(t, "stderr", stderr, "--no-auto-prepare requires a VM driver")
+		wantIn(t, "stderr", stderr, "--no-auto-prepare requires a driver that runs "+
+			"virtual machines")
 	})
 }
 

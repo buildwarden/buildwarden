@@ -10,8 +10,7 @@ Available Commands:
   doctor      Preflight the host for the selected driver
   driver      Install drivers, and show the ones warden can find
   help        Help about any command
-  hyperv      The network service of the old Hyper-V driver (Windows host)
-  image       Prepare and list build-guest base images (VM drivers)
+  image       Prepare and list build-guest base images
   inspect     Verify and display a build ledger
   setup       Prepare the host for the selected driver (one time, idempotent)
   shell       Open an interactive shell in the build environment

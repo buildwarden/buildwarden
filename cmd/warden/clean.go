@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,8 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/firecracker"
-	"github.com/buildwarden/buildwarden/driver/hyperv"
 )
 
 var cleanCmd = &cobra.Command{
@@ -25,24 +22,19 @@ associated with a currently running warden process.
 
 What is removed is the selected driver's: the one named (--driver,
 WARDEN_DRIVER or the config file), else the installed one a build would use. Name
-the driver to clean up after its builds: --driver podman removes what container
-builds left in Podman. No driver is downloaded: with none installed that fits and
-none named, there is only --cache to do. finch, podman and docker also remove what
-warden kept of the builds of the old container driver. A build of yours that is
-still running is kept, whatever its driver.
-
-With --driver firecracker it needs no container runtime: it kills VMMs left
-on a network slot by a warden that did not exit cleanly (or by --keep-vms)
-and removes the work dirs and per-build rootfs copies of builds that are no
-longer running. With --driver hyperv it likewise needs no container runtime:
-it removes the build and relay VMs, ephemeral build switch and work dir of
-each build that is no longer running (including VMs kept with --keep-vms).
+a driver to clean up after its builds. No driver is downloaded: with none
+installed that fits and none named, there is only --cache to do. The driver of a
+container runtime also removes what warden kept of the builds of the old
+container driver. A build of yours that is still running is kept, whatever its
+driver.
 
 Nothing that a later build would reuse is removed: prepared and downloaded
 VM images and the support images stay. --cache also
 removes warden's whole cache directory, so the next VM build downloads and
 prepares its images again. The copies of what driver registries said go with it;
-the drivers that warden driver install installed stay.`,
+the drivers that warden driver install installed stay.
+
+See "warden clean --driver <name> --help" for what a driver does and takes.`,
 	RunE: runClean,
 }
 
@@ -82,46 +74,7 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if err := checkOldSettings(cfg, sd.name()); err != nil {
 		return err
 	}
-	if sd.bin != nil {
-		return cleanBinary(cfg, sd)
-	}
-	// The driver's settings are resolved, and refused, before anything is
-	// removed, where a driver binary's clean is probed.
-	if _, err := linkedSettings(cfg, sd, "clean"); err != nil {
-		return err
-	}
-	removed := cleanAfterLinkedBuilds(sd.name())
-	var clean func(io.Writer, string) int
-	switch sd.name() {
-	case "firecracker":
-		clean = firecracker.Clean
-	case "hyperv":
-		clean = hyperv.Clean
-	}
-	// qemu has no clean of its own beyond dead builds; the container
-	// runtime is not a linked driver's to clean (Decision 16).
-	if clean != nil {
-		tempDir, err := resolveTempDir(cfg)
-		if err != nil {
-			return err
-		}
-		removed += clean(os.Stderr, tempDir)
-	}
-	finishClean(removed)
-	return nil
-}
-
-// cleanAfterLinkedBuilds removes the stage directory, record and lock of each
-// dead build of the driver drv. The drivers are linked into warden and have
-// no reap: what a dead build's driver left is found by the driver's own
-// cleanup, which follows. A file that cannot be removed is reported and does
-// not stop the rest.
-func cleanAfterLinkedBuilds(drv string) int {
-	n, err := cleanDeadBuilds(drv, nil, os.Stderr)
-	if err != nil {
-		log.Error(fmt.Sprintf("cleaning up after dead builds: %v", err))
-	}
-	return n
+	return cleanBinary(cfg, sd)
 }
 
 // finishClean handles the cache (removed with --cache, else its size noted)
@@ -269,7 +222,7 @@ func cleanBinary(cfg *Config, sd *selectedDriver) error {
 		// What the old container driver's builds left in the runtime is in the
 		// clean of the driver that took its place, below. The files warden made
 		// for them go here, and nothing is reaped: the file such a record names
-		// can be the old copy, which warden runs no more.
+		// can be the old driver, which warden runs no more.
 		n, err := cleanDeadBuilds(oldContainer, nil, os.Stderr)
 		removed += n
 		reapErr = errors.Join(reapErr, err)

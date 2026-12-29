@@ -46,16 +46,11 @@ func hostLock(name string, wait bool) (func(), error) {
 	return lockAt(filepath.Join(dir, name+".lock"), name, wait)
 }
 
-// LockFile takes an exclusive lock on the file path, creating it when it is not
-// there, waits until it is free, and returns the function that releases it. It
-// is HostLock for a directory with a lock file of its own, which is meant to
-// stay: warden's folder of installed drivers.
-func LockFile(path string) (func(), error) {
-	return lockAt(path, path, true)
-}
-
-// TryLockFile is LockFile without waiting: ok is false (and err nil) when
-// another process holds the lock.
+// TryLockFile takes an exclusive lock on the file path, creating it when it is
+// not there, and returns the function that releases it; ok is false (and err
+// nil) when another process holds the lock. It is TryHostLock for a directory
+// with a lock file of its own, which is meant to stay: warden's folder of
+// installed drivers.
 func TryLockFile(path string) (unlock func(), ok bool, err error) {
 	unlock, err = lockAt(path, path, false)
 	if errors.Is(err, errLockHeld) {

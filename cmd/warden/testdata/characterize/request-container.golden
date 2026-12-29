@@ -39,7 +39,7 @@
   DNS               []
   Env               map[]
 == vm flags: warden build --driver fake --image base.qcow2 --cpus 8 --memory 16384 --keep-vms --build-link 10.9.0.0/30 --script build.sh $CTX
-  error: --cpus requires a VM driver (--driver qemu, vz, hyperv or firecracker)
+  error: --cpus requires a driver that runs virtual machines
 == config file: warden build --driver fake $CTX
 warden.toml:
     [build]
