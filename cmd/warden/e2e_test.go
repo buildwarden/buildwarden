@@ -391,8 +391,8 @@ func TestE2EOneShots(t *testing.T) {
 	}
 }
 
-// image list selects no driver and calls the bundled drivers' binaries; the
-// fake stands in for one here, run by rootCmd in this process (DRV-26).
+// image list selects no driver and calls the drivers it finds; the
+// fake is the one here, run by rootCmd in this process (DRV-26).
 func TestE2EImageList(t *testing.T) {
 	e := newE2E(t)
 	img := filepath.Join(e.tmp, "warden-fake", "images", "linux.img")

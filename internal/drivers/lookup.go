@@ -272,12 +272,12 @@ func findByName(name string, env LookupEnv) (*Found, error) {
 		return nil, err
 	}
 	installed := inDir(env.InstallDir, file, env, fd, &met)
-	bundled := inDir(env.SelfDir, file, env, fd, &met)
+	beside := inDir(env.SelfDir, file, env, fd, &met)
 	var copies []Copy
 	for i, p := range met.paths {
 		found := FoundOnPath
 		switch {
-		case bundled != nil && os.SameFile(met.infos[i], bundled):
+		case beside != nil && os.SameFile(met.infos[i], beside):
 			found = FoundBeside
 		case installed != nil && os.SameFile(met.infos[i], installed):
 			found = FoundInstalled
@@ -423,7 +423,7 @@ type Listed struct {
 	err error
 }
 
-// List is driver list's entries: the bundled names, every other
+// List is driver list's entries: BuildWarden's drivers, every other
 // warden-driver-* on PATH, installed or beside warden, by name. It reads
 // directories only and runs no driver. sel, when set, is the selected driver, marked; a
 // path selection is listed under its name with the file named. The error is
@@ -481,7 +481,7 @@ func newListed(name string, fd *Found, err error, selected bool) Listed {
 }
 
 // foundNames are the names of the warden-driver-* files on PATH's absolute
-// entries, installed and beside warden that are not bundled, sorted. A file of
+// entries, installed and beside warden that are not BuildWarden's own, sorted. A file of
 // the retired name container is not one of them, as no name reaches it.
 func foundNames(env LookupEnv) []string {
 	names := namesIn(append(filepath.SplitList(env.path), env.InstallDir, env.SelfDir),

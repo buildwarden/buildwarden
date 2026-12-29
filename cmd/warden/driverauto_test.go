@@ -760,7 +760,7 @@ func TestCleanAfterTheOldContainerDriver(t *testing.T) {
 	tmp := t.TempDir()
 	log := filepath.Join(t.TempDir(), "log")
 	t.Setenv("WARDEN_TEST_LOG", log)
-	dead := deadBuild(t, "container", "aaaaaaaa", tmp, false)
+	dead := deadBuild(t, "container", "aaaaaaaa", tmp)
 	live, err := drivers.StartRecord(drivers.Record{Driver: "container", ID: "bbbbbbbb",
 		Contract: drivers.ContractVersion})
 	if err != nil {

@@ -157,7 +157,7 @@ func TestSelfTest(t *testing.T) {
 
 // DRV-C4: the declarations check refuses two places equal when ASCII letters
 // are folded, whether two keys, a key and a common key's override, or a key
-// and an old name; and passes the bundled drivers' shapes.
+// and an old name; and passes the shapes BuildWarden's drivers have.
 func TestPlacesFolded(t *testing.T) {
 	for _, tc := range []struct {
 		name string

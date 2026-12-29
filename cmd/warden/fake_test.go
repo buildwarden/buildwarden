@@ -39,15 +39,12 @@ func requestFor(t *testing.T, cfg *config.Config, kind string) (*driver.BuildReq
 
 // deadBuild leaves the files of a build of drv whose warden died: a record,
 // a state file, a stage directory under tmp and a lock nobody holds.
-func deadBuild(t *testing.T, drv, id, tmp string, linked bool) drivers.Record {
+func deadBuild(t *testing.T, drv, id, tmp string) drivers.Record {
 	t.Helper()
 	rec := drivers.Record{Driver: drv, ID: id, Path: "/opt/warden-driver-" + drv,
-		Linked: linked, Contract: drivers.ContractVersion, TempDir: tmp,
+		SHA256: "9f2c", Contract: drivers.ContractVersion, TempDir: tmp,
 		StageDir:   drivers.StageDir(tmp, id),
 		ConfigFile: filepath.Join(tmp, "warden.toml"), Args: []string{"--runtime=podman"}}
-	if !linked {
-		rec.SHA256 = "9f2c"
-	}
 	live, err := drivers.StartRecord(rec)
 	if err != nil {
 		t.Fatal(err)

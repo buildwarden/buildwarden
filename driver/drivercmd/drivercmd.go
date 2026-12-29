@@ -274,8 +274,8 @@ type ExtRequest struct {
 }
 
 // Request is one command's request, the fields of every command's in one
-// value: Main decodes it from the request, and warden's linked transport
-// builds it in memory. Start is run's start message.
+// value: Main decodes it from the request, and a driver's test builds it in
+// memory for Call. Start is run's start message.
 type Request struct {
 	Contract   int             `json:"contract"`
 	Probe      bool            `json:"probe"`

@@ -23,7 +23,7 @@ func TestOldInputTable(t *testing.T) {
 			false},
 		{"under the variable", "podman", old, "df", false},
 		{"with a lower level alone", "podman", "[build]\ndockerfile = \"df\"\n", "", false},
-		{"for the old copy", "container", old, "", false},
+		{"for a driver called container", "container", old, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := wardentest.InConfigFiles(t, tc.conf)

@@ -14,7 +14,7 @@ import (
 )
 
 // The lookup's order: a path, PATH in order, warden's directory (DRV-6); the
-// bundled copy by identity, listed once (DRV-10).
+// copy there by identity, listed once (DRV-10).
 func TestDriverLookupOrder(t *testing.T) {
 	d := wardentest.NewLookupDirs(t)
 	inA, inB, inSelf := wardentest.Put(t, d.A, "nomad", 0o755), wardentest.Put(t, d.B, "nomad", 0o755),
@@ -29,7 +29,7 @@ func TestDriverLookupOrder(t *testing.T) {
 	}{
 		{"first PATH entry wins", Selection{Value: "nomad"}, lookupIn(d, d.A, d.B), inA,
 			FoundOnPath, []Copy{{inB, FoundOnPath}, {inSelf, FoundBeside}}},
-		{"a bundled name shadowed from an earlier entry", Selection{Value: "nomad"},
+		{"the copy beside warden shadowed from an earlier entry", Selection{Value: "nomad"},
 			lookupIn(d, d.A, d.Self), inA, FoundOnPath, []Copy{{inSelf, FoundBeside}}},
 		{"not shadowed from a later entry", Selection{Value: "nomad"},
 			lookupIn(d, d.Self, d.A), inSelf, FoundBeside, []Copy{{inA, FoundOnPath}}},
@@ -62,8 +62,8 @@ func TestDriverLookupOrder(t *testing.T) {
 	}
 }
 
-// warden's directory reached through a symbolic link is still the bundled
-// copy, and a path through a link is followed (DRV-7, DRV-10).
+// warden's directory reached through a symbolic link is still
+// warden's directory, and a path through a link is followed (DRV-7, DRV-10).
 func TestDriverLookupSymlinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symbolic links need privileges on Windows")
@@ -79,7 +79,7 @@ func TestDriverLookupSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fd.Found != FoundBeside || len(fd.Shadowed) != 0 {
-		t.Errorf("found %+v, want the bundled copy once", fd)
+		t.Errorf("found %+v, want the copy beside warden once", fd)
 	}
 	file := filepath.Join(d.A, FileName("nomad", false))
 	if err := os.Symlink(inSelf, file); err != nil {

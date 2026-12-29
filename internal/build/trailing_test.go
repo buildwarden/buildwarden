@@ -57,7 +57,7 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 	}
 }
 
-// The relay the bundled drivers run does not know the field: the claim fails
+// The relay a driver runs may not know the field: the claim fails
 // with the setting's own fix, not the driver's old-relay one.
 func TestRelayThatDoesNotTakeTrailingDownloadTimeout(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
