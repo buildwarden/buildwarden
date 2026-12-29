@@ -121,8 +121,9 @@ seams:
     contract: tools/conformance/bootstrap-config/go.mod
   - name: driver-contract
     code: [driver/drivercmd/, driver/host.go, internal/drivers/call.go,
-           internal/drivers/lookup.go, internal/build/sequence.go,
-           internal/drivers/record.go]
+           internal/drivers/describe.go, internal/drivers/peer.go,
+           internal/drivers/lookup.go, internal/drivers/record.go,
+           internal/build/sequence.go]
     contract: specs/driver-contract/v1.md
 
 # UX-01, ORCH-03, UX-03: the user-facing surface and its reference docs.

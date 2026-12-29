@@ -441,14 +441,14 @@ func TestDriverContractTablesChecks(t *testing.T) {
 		t.Fatalf("unedited: %v", err)
 	}
 	for _, tc := range []struct{ name, file, old, new string }{
-		{"a reserved flag", "internal/drivers/call.go", `"build-link"},`, `"link"},`},
+		{"a reserved flag", "internal/drivers/describe.go", `"build-link"},`, `"link"},`},
 		{"a flag command", "driver/drivercmd/drivercmd.go", `CmdImagePrepare, CmdClean}`,
 			`CmdImagePrepare}`},
 		{"a common key", "conformance/driver/contract.go",
 			`"relay_verify":        "string",`, ``},
 		{"a common key's type in a copy", "driver/drivercmd/settings.go",
 			`"relay_shapes":        "array",`, `"relay_shapes":        "string",`},
-		{"a common key in warden's list", "internal/drivers/call.go",
+		{"a common key in warden's list", "internal/drivers/describe.go",
 			`"relay_verify", "relay_memory_mb", "relay_cpus"}`,
 			`"relay_verify", "relay_memory_mb"}`},
 		{"an old name in warden's list", "internal/config/drivers.go", `"vm.network":`,
