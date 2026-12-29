@@ -37,5 +37,6 @@ Global Flags:
       --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output
 
-Flags of driver "container":
-      --runtime string   container runtime (finch, podman, docker)
+Flags of driver "fake":
+      --greeting string   the greeting to echo (default: [driver.fake] greeting, then hello)
+      --shout             echo the greeting in capitals

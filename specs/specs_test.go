@@ -1,11 +1,11 @@
-// Package specs_test ties the ledger producer, the specification documents
-// under specs/ and the book's mirror of them together (RELAY-05), the book's
+// Package specs_test ties the specification documents under specs/ and the
+// book's mirror of them together (RELAY-05), the book's
 // seams page to the pins of the seam specifications under tools/conformance/
 // (TEST-05), the driver contract's schema to its document's examples, and the
 // three Go copies of that contract's tables to its document. It holds no code
 // of its own: specs/ is a documentation tree, and this test only reads it,
-// through the exported relay and ledger APIs and, for the tables, the Go
-// source that holds them.
+// with, for the tables, the Go source that holds them. That a relay's
+// ledger names these schemas is a live test of driver/relaysource.
 package specs_test
 
 import (
@@ -22,9 +22,6 @@ import (
 	"testing/fstest"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-
-	"github.com/buildwarden/buildwarden/ledger"
-	"github.com/buildwarden/buildwarden/relay"
 )
 
 const draft202012 = "https://json-schema.org/draft/2020-12/schema"
@@ -92,20 +89,6 @@ func checkSchemas(fsys fs.FS) error {
 	return nil
 }
 
-// checkHeaderURIs fails unless each URI is the $id of exactly one schema file.
-func checkHeaderURIs(fsys fs.FS, uris []string) error {
-	ids, err := schemaIDs(fsys)
-	if err != nil {
-		return err
-	}
-	for _, u := range uris {
-		if n := len(ids[u]); n != 1 {
-			return fmt.Errorf("header schema %s is the $id of %d files, want 1", u, n)
-		}
-	}
-	return nil
-}
-
 // checkBookMirror fails unless every specs/ document has a mirror page under
 // docs/book/src/specs/ that includes it, listed in SUMMARY.md.
 func checkBookMirror(fsys fs.FS) error {
@@ -138,26 +121,6 @@ func checkBookMirror(fsys fs.FS) error {
 		}
 	}
 	return nil
-}
-
-// headerSchemas returns the schemas array of a ledger written by the relay
-// with its defaults.
-func headerSchemas(t *testing.T) []string {
-	t.Helper()
-	var buf bytes.Buffer
-	l, err := relay.NewLedger(relay.LedgerConfig{Writer: &buf})
-	if err != nil {
-		t.Fatalf("NewLedger: %v", err)
-	}
-	l.Finish()
-	h, _, err := ledger.ReadHeader(buf.Bytes())
-	if err != nil {
-		t.Fatalf("ReadHeader: %v", err)
-	}
-	if len(h.Meta.Schemas) == 0 {
-		t.Fatal("relay header lists no schemas")
-	}
-	return h.Meta.Schemas
 }
 
 // draftMark opens a working draft's status block (specs/README.md).
@@ -256,9 +219,6 @@ func TestRepoSpecs(t *testing.T) {
 	if err := checkDrafts(repo(), ciBase()); err != nil {
 		t.Error(err)
 	}
-	if err := checkHeaderURIs(repo(), headerSchemas(t)); err != nil {
-		t.Error(err)
-	}
 	if err := checkSchemas(repo()); err != nil {
 		t.Error(err)
 	}
@@ -301,11 +261,9 @@ func TestChecks(t *testing.T) {
 	tests := []struct {
 		name   string
 		edit   func(fstest.MapFS)
-		uris   []string
 		wantOK bool
 	}{
 		{name: "clean", wantOK: true},
-		{name: "header URI with no file", uris: []string{"urn:missing"}},
 		{
 			name: "duplicate $id",
 			edit: func(m fstest.MapFS) {
@@ -343,10 +301,9 @@ func TestChecks(t *testing.T) {
 			if tt.edit != nil {
 				tt.edit(m)
 			}
-			uris := append([]string{"urn:a"}, tt.uris...)
 			var errs []error
 			for _, err := range []error{
-				checkHeaderURIs(m, uris), checkSchemas(m), checkBookMirror(m),
+				checkSchemas(m), checkBookMirror(m),
 			} {
 				if err != nil {
 					errs = append(errs, err)

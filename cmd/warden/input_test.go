@@ -407,15 +407,12 @@ func TestInputOfADriverNamedByPath(t *testing.T) {
 }
 
 // The start message has one field for the image of each kind of guest, and a
-// build's image is in its guest's alone: a VM driver is never sent a FROM, so
-// the lookup the frozen copies of qemu and firecracker still have of one is
-// not reached (linuxguest.RequestImage).
+// build's image is in its guest's alone: a VM driver is never sent a FROM.
 func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
-	for d, want := range map[string]struct{ image, baseImage string }{
-		"qemu": {"i:1", ""}, "firecracker": {"i:1", ""}, "container": {"", "i:1"}} {
+	for kind, want := range map[string]struct{ image, baseImage string }{
+		kindVM: {"i:1", ""}, kindContainer: {"", "i:1"}} {
 		inConfigFiles(t, "")
-		cfg := &Config{Runtime: RuntimeConfig{Driver: d}}
-		sd := linkedSel(cfg)
+		cfg, sd := &Config{}, fakeSel(t, kind)
 		in := scriptIn(t.TempDir())
 		in.image = "i:1"
 		req, err := newRequest(cfg, sd, in)
@@ -424,7 +421,7 @@ func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
 		}
 		st := newStart(cfg, req, sd.caps(), "", "", "")
 		if st.Image != want.image || st.BaseImage != want.baseImage {
-			t.Errorf("%s: image %q, base_image %q; want %q, %q", d, st.Image, st.BaseImage,
+			t.Errorf("%s: image %q, base_image %q; want %q, %q", kind, st.Image, st.BaseImage,
 				want.image, want.baseImage)
 		}
 	}

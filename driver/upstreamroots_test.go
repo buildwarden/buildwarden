@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -50,7 +49,7 @@ func pemDERs(text []byte) [][]byte {
 func TestUpstreamRootsFile(t *testing.T) {
 	a, aPEM := hostRoot(t, "host a")
 	b, bPEM := hostRoot(t, "host b")
-	gone, goneCert := hostRoot(t, "host withdrawn\nroot")
+	gone, _ := hostRoot(t, "host withdrawn\nroot")
 	mine := newTestCert(t, "mine")
 	host := &hostroots.Roots{
 		Sent: []hostroots.Root{{Cert: a, From: "the bundle"}, {Cert: b, From: "the bundle"}},
@@ -78,7 +77,7 @@ func TestUpstreamRootsFile(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := make(chan relaycfg.Config, 1)
-			addr, guest := fakeRelayWith(t, "", func(c relaycfg.Config) error {
+			addr, end := fakeRelayWith(t, "", func(c relaycfg.Config) error {
 				got <- c
 				return nil
 			})
@@ -128,28 +127,11 @@ func TestUpstreamRootsFile(t *testing.T) {
 				}
 			}
 
-			resp, err := guestClient(guest).Get("http://artifacts/exit?code=0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp.Body.Close()
+			end(0)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			if err := s.Wait(ctx); err != nil {
 				t.Fatal(err)
-			}
-			led, err := os.ReadFile(filepath.Join(s.outputDir, "ledger"))
-			if err != nil || len(led) == 0 {
-				t.Fatalf("no ledger: %v", err)
-			}
-			for _, c := range []testCert{aPEM, bPEM, goneCert, mine} {
-				if bytes.Contains(led, c.der) ||
-					bytes.Contains(led, []byte(base64.StdEncoding.EncodeToString(c.der)[:64])) {
-					t.Error("a CA certificate is in the ledger")
-				}
-			}
-			if bytes.Contains(led, []byte(UpstreamRootsFile)) {
-				t.Error("the ledger names " + UpstreamRootsFile)
 			}
 		})
 	}

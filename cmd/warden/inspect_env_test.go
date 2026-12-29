@@ -12,8 +12,8 @@ import (
 
 	"github.com/buildwarden/buildwarden/collector"
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/ledgertest"
 	"github.com/buildwarden/buildwarden/ledger"
-	"github.com/buildwarden/buildwarden/relay"
 )
 
 // writeEnvLedger writes an output dir holding a ledger whose environment
@@ -24,22 +24,17 @@ func writeEnvLedger(
 ) string {
 	t.Helper()
 	dir := t.TempDir()
-	var buf bytes.Buffer
 	var headerEnv map[string]any
 	if label != "" {
 		headerEnv = map[string]any{"type": label}
 	}
-	l, err := relay.NewLedger(relay.LedgerConfig{Writer: &buf, Environment: headerEnv})
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := ledgertest.New(t, headerEnv)
 	if payload != nil {
-		open, _ := cbor.Marshal(map[string]any{"type": "environment"})
-		sig := l.Open(5, open)
-		l.Close(sig, -int64(len(payload)), l.ComputeHashBlock(payload), 5, meta)
+		sig := l.Open(ledgertest.Environment, map[string]any{"type": "environment"})
+		l.Record(ledger.RecordClose, sig, -len(payload), payload, ledgertest.Environment,
+			cbor.RawMessage(meta))
 	}
-	l.Finish()
-	if err := os.WriteFile(filepath.Join(dir, "ledger"), buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ledger"), l.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if landed && payload != nil {

@@ -1,4 +1,4 @@
-== defaults: warden build --driver container $CTX
+== defaults: warden build --driver fake $CTX
   Script            
   ContextDir        $CTX
   Image             
@@ -11,18 +11,14 @@
   Timeout           0s
   CPUs              0
   MemoryMB          0
-  Network           
   KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
   TempDir           
-  RelayImage        
   UpstreamCACerts   0 bytes
   UpstreamSystemCA  true
   BuildLink         invalid Prefix
   DNS               []
   Env               map[]
-== flags: warden build --driver container --capture headers --output out --no-compress --timeout 10m --tmpdir tmp --quiet $CTX
+== flags: warden build --driver fake --capture headers --output out --no-compress --timeout 10m --tmpdir tmp --quiet $CTX
   Script            
   ContextDir        $CTX
   Image             
@@ -35,20 +31,16 @@
   Timeout           10m0s
   CPUs              0
   MemoryMB          0
-  Network           
   KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
   TempDir           $CTX/tmp
-  RelayImage        
   UpstreamCACerts   0 bytes
   UpstreamSystemCA  true
   BuildLink         invalid Prefix
   DNS               []
   Env               map[]
-== vm flags: warden build --driver container --image base.qcow2 --cpus 8 --memory 16384 --keep-vms --build-link 10.9.0.0/30 --script build.sh $CTX
+== vm flags: warden build --driver fake --image base.qcow2 --cpus 8 --memory 16384 --keep-vms --build-link 10.9.0.0/30 --script build.sh $CTX
   error: --cpus requires a VM driver (--driver qemu, vz, hyperv or firecracker)
-== config file: warden build --driver container $CTX
+== config file: warden build --driver fake $CTX
 warden.toml:
     [build]
     capture = "bodies"
@@ -57,14 +49,9 @@ warden.toml:
     tmpdir = "t"
     [relay]
     system_ca_bundle = false
-    [runtime]
-    relay_image = "dev"
     [vm]
     cpus = 2
     memory_mb = 2048
-    network = "warden-ci"
-    image_refresh_after = "3d"
-    image_min_grace = "6h"
     build_link = "10.9.0.4/30"
     dns = ["10.20.0.53"]
   Script            
@@ -79,170 +66,13 @@ warden.toml:
   Timeout           0s
   CPUs              0
   MemoryMB          0
-  Network           
   KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
   TempDir           $CTX/t
-  RelayImage        dev
   UpstreamCACerts   0 bytes
   UpstreamSystemCA  false
   BuildLink         invalid Prefix
   DNS               []
   Env               map[]
-== network flag: warden build --driver container --network warden-x $CTX
-  error: unknown flag --network for driver "container"
-  fix:   see 'warden build --driver container --help' for the flags this driver takes
-== [Runtime] cli: warden build --driver container $CTX
-warden.toml:
-    [Runtime]
-    cli = "podman"
-  error: $CTX/warden.toml: [Runtime] cli: keys are case-sensitive, and the container driver reads [driver.container] cli (old name [runtime] cli)
-  fix:   write it as [driver.container] cli
-== [runtime] Relay_Image: warden build --driver container $CTX
-warden.toml:
-    [runtime]
-    Relay_Image = "dev"
-  error: $CTX/warden.toml: [runtime] Relay_Image: keys are case-sensitive, and the container driver reads [driver.container] relay_image (old name [runtime] relay_image)
-  fix:   write it as [driver.container] relay_image
-== [VM] image_refresh_after: warden build --driver container $CTX
-warden.toml:
-    [VM]
-    image_refresh_after = "3d"
-  Script            
-  ContextDir        $CTX
-  Image             
-  GuestOS           linux
-  Containerfile     $CTX/Dockerfile
-  OutputDir         warden-output
-  CaptureMode       
-  Compress          true
-  Quiet             false
-  Timeout           0s
-  CPUs              0
-  MemoryMB          0
-  Network           
-  KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
-  TempDir           
-  RelayImage        
-  UpstreamCACerts   0 bytes
-  UpstreamSystemCA  true
-  BuildLink         invalid Prefix
-  DNS               []
-  Env               map[]
-== [vm] Image_Min_Grace: warden build --driver container $CTX
-warden.toml:
-    [vm]
-    Image_Min_Grace = "6h"
-  Script            
-  ContextDir        $CTX
-  Image             
-  GuestOS           linux
-  Containerfile     $CTX/Dockerfile
-  OutputDir         warden-output
-  CaptureMode       
-  Compress          true
-  Quiet             false
-  Timeout           0s
-  CPUs              0
-  MemoryMB          0
-  Network           
-  KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
-  TempDir           
-  RelayImage        
-  UpstreamCACerts   0 bytes
-  UpstreamSystemCA  true
-  BuildLink         invalid Prefix
-  DNS               []
-  Env               map[]
-== [vm] Network: warden build --driver container $CTX
-warden.toml:
-    [vm]
-    Network = "warden-ci"
-  Script            
-  ContextDir        $CTX
-  Image             
-  GuestOS           linux
-  Containerfile     $CTX/Dockerfile
-  OutputDir         warden-output
-  CaptureMode       
-  Compress          true
-  Quiet             false
-  Timeout           0s
-  CPUs              0
-  MemoryMB          0
-  Network           
-  KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
-  TempDir           
-  RelayImage        
-  UpstreamCACerts   0 bytes
-  UpstreamSystemCA  true
-  BuildLink         invalid Prefix
-  DNS               []
-  Env               map[]
-== [Vm] windows_image: warden build --driver container $CTX
-warden.toml:
-    [Vm]
-    windows_image = "w.vhdx"
-  Script            
-  ContextDir        $CTX
-  Image             
-  GuestOS           linux
-  Containerfile     $CTX/Dockerfile
-  OutputDir         warden-output
-  CaptureMode       
-  Compress          true
-  Quiet             false
-  Timeout           0s
-  CPUs              0
-  MemoryMB          0
-  Network           
-  KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
-  TempDir           
-  RelayImage        
-  UpstreamCACerts   0 bytes
-  UpstreamSystemCA  true
-  BuildLink         invalid Prefix
-  DNS               []
-  Env               map[]
-== [vm] WINDOWS_IMAGE_UPDATE: warden build --driver container $CTX
-warden.toml:
-    [vm]
-    WINDOWS_IMAGE_UPDATE = "reuse"
-  Script            
-  ContextDir        $CTX
-  Image             
-  GuestOS           linux
-  Containerfile     $CTX/Dockerfile
-  OutputDir         warden-output
-  CaptureMode       
-  Compress          true
-  Quiet             false
-  Timeout           0s
-  CPUs              0
-  MemoryMB          0
-  Network           
-  KeepVMs           false
-  ImageRefreshAfter 0s
-  ImageMinGrace     0s
-  TempDir           
-  RelayImage        
-  UpstreamCACerts   0 bytes
-  UpstreamSystemCA  true
-  BuildLink         invalid Prefix
-  DNS               []
-  Env               map[]
-== windows guest: warden build --driver container --guest windows $CTX
-  error: driver "container": runs container:linux/$ARCH, not vm:windows/$ARCH
-  fix:   ask for a guest it runs with --guest, or name another driver with --driver
-== darwin guest: warden build --driver container --guest darwin/arm64 $CTX
-  error: driver "container": runs container:linux/$ARCH, not vm:darwin/arm64
+== windows guest: warden build --driver fake --guest windows $CTX
+  error: driver "fake": runs container:linux/$ARCH, not vm:windows/$ARCH
   fix:   ask for a guest it runs with --guest, or name another driver with --driver

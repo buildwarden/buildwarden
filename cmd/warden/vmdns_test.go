@@ -36,7 +36,7 @@ func inConfigFiles(t *testing.T, body string) string {
 	driverFlags = &driverFlagState{switches: map[string]bool{}}
 	t.Cleanup(func() {
 		driverFlags = &driverFlagState{switches: map[string]bool{}}
-		runtimeFlag, flagDriver, flagTempDir = "", "", ""
+		flagDriver, flagTempDir = "", ""
 		flagConfig = ""
 		rootCmd.PersistentFlags().Lookup("config").Changed = false
 	})
@@ -153,56 +153,30 @@ func TestBuildRequestDNSForVMDriversOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for d, want := range map[string][]netip.Addr{
-		"qemu":        addrList("10.20.0.53", "10.20.0.54"),
-		"vz":          addrList("10.20.0.53", "10.20.0.54"),
-		"hyperv":      addrList("10.20.0.53", "10.20.0.54"),
-		"firecracker": addrList("10.20.0.53", "10.20.0.54"),
-		"container":   nil,
-		"":            nil,
-	} {
-		cfg.Runtime.Driver = d
-		req, err := newRequest(cfg, linkedSel(cfg), scriptIn(proj))
+	for kind, want := range map[string][]netip.Addr{
+		kindVM: addrList("10.20.0.53", "10.20.0.54"), kindContainer: nil} {
+		req, err := newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 		if err != nil {
-			t.Fatalf("%q: %v", d, err)
+			t.Fatalf("%s: %v", kind, err)
 		}
 		if !slices.Equal(req.DNS, want) {
-			t.Errorf("%q: BuildRequest.DNS = %v, want %v", d, req.DNS, want)
+			t.Errorf("%s: BuildRequest.DNS = %v, want %v", kind, req.DNS, want)
 		}
 	}
 }
 
-func TestSetupSlots(t *testing.T) {
-	// Out-of-range counts are refused before any host work, so these run on
-	// every platform without touching it. --slots is the flag of hyperv and
-	// firecracker; another driver refuses it as one it does not take.
-	for _, c := range []struct {
-		driver, slots, want string
-	}{
-		{"hyperv", "65", "--slots 65 is out of range (1-64)"},
-		{"hyperv", "-1", "--slots -1 is out of range (1-64)"},
-		{"firecracker", "257", "--slots 257 is out of range (1-256)"},
-		{"qemu", "4", `unknown flag --slots for driver "qemu"`},
-		{"vz", "4", `unknown flag --slots for driver "vz"`},
-		{"container", "4", `unknown flag --slots for driver "container"`},
-	} {
-		inConfigFiles(t, "")
-		_, err := runOldCopy(t, "setup", "--driver", c.driver, "--slots="+c.slots)
-		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("--driver %s --slots %s: err = %v, want %q", c.driver, c.slots,
-				err, c.want)
-		}
+// A doctor request to a driver that runs VMs carries [vm] dns, so that its doctor
+// reports the resolvers a build would use.
+func TestHostRequestCarriesVMDNS(t *testing.T) {
+	inConfigFiles(t, "")
+	cfg := &Config{}
+	cfg.VM.DNSAddrs = addrList("10.20.0.53")
+	req, err := hostRequest(cfg, fakeSel(t, kindVM), "doctor")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for drv, want := range map[string]string{
-		"hyperv":      "build switches to create, 1-64 (default 4)",
-		"firecracker": "network slots to create, 1-256 (default 16)"} {
-		inConfigFiles(t, "")
-		if _, err := runOldCopy(t, "setup", "--driver", drv, "--help"); err != nil {
-			t.Fatal(err)
-		}
-		if f := setupCmd.Flags().Lookup("slots"); f == nil ||
-			!strings.Contains(f.Usage, want) {
-			t.Errorf("--driver %s: --slots help %v does not say %q", drv, f, want)
-		}
+	vm, _ := req["vm"].(map[string]any)
+	if dns, _ := vm["dns"].([]string); !slices.Equal(dns, []string{"10.20.0.53"}) {
+		t.Errorf("the doctor request's vm is %v, want dns 10.20.0.53", vm)
 	}
 }

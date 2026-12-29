@@ -80,15 +80,14 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 		if printed != "" {
 			printed = "[warden] " + printed
 		}
-		for _, d := range []string{"qemu", "vz", "hyperv", "firecracker", "container", ""} {
-			cfg.Runtime.Driver = d
+		for _, kind := range guestKinds {
 			stderr := captureLog(t)
-			req, err := newRequest(cfg, linkedSel(cfg), scriptIn(proj))
+			req, err := newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 			if err != nil {
-				t.Fatalf("%q: %v", d, err)
+				t.Fatalf("%s: %v", kind, err)
 			}
 			if req.TrailingDownloadTimeout != want.seconds || stderr.String() != printed {
-				t.Errorf("%s, %q: request %d, printed %q", value, d,
+				t.Errorf("%s, %s: request %d, printed %q", value, kind,
 					req.TrailingDownloadTimeout, stderr)
 			}
 		}

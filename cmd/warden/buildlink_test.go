@@ -113,23 +113,17 @@ func TestBuildLinkFlagNeedsAVMDriver(t *testing.T) {
 	defer func() { flagBuildLink, flagDriver = "", "" }()
 	inConfigFiles(t, "")
 	flagBuildLink = buildlink.DefaultCIDR
-	for _, d := range []string{"", "container"} {
-		if err := validateFlagsForDriver(isVMDriver(d)); err == nil ||
-			!strings.Contains(err.Error(), "--build-link") {
-			t.Errorf("build/shell with driver %q: err = %v", d, err)
-		}
-		// The empty name was the container driver, as the check above still has
-		// it. doctor is given the driver's old copy.
-		flagDriver = oldCopyPath("container")
-		if err := doctorCmd.RunE(doctorCmd, nil); err == nil ||
-			!strings.Contains(err.Error(), "--build-link") {
-			t.Errorf("doctor with driver %q: err = %v", d, err)
-		}
+	if err := validateFlagsForDriver(false); err == nil ||
+		!strings.Contains(err.Error(), "--build-link") {
+		t.Errorf("build/shell with a driver that runs containers: err = %v", err)
 	}
-	for _, d := range []string{"qemu", "vz", "hyperv", "firecracker"} {
-		if err := validateFlagsForDriver(isVMDriver(d)); err != nil {
-			t.Errorf("--build-link refused by %s: %v", d, err)
-		}
+	flagDriver = useFake(t, kindContainer)
+	if err := doctorCmd.RunE(doctorCmd, nil); err == nil ||
+		!strings.Contains(err.Error(), "--build-link") {
+		t.Errorf("doctor with a driver that runs containers: err = %v", err)
+	}
+	if err := validateFlagsForDriver(true); err != nil {
+		t.Errorf("--build-link refused by a driver that runs VMs: %v", err)
 	}
 }
 

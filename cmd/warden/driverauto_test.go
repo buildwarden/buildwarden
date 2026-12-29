@@ -1068,25 +1068,10 @@ func TestE2EFirstBuilds(t *testing.T) {
 	}
 }
 
-// No old copy stands in for a driver that is not installed: neither one compiled
-// into warden nor one make build leaves in old/ beside it.
-func TestE2ENoOldCopyRuns(t *testing.T) {
+// Nothing stands in for a driver that is not installed: each command that needs
+// one says how to install it.
+func TestE2ENothingStandsInForADriver(t *testing.T) {
 	e := newE2E(t)
-	bin := filepath.Join(e.root, "bin")
-	if err := os.CopyFS(filepath.Join(bin, "old"), os.DirFS(filepath.Join(e.bin, "old"))); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{exeName("warden"),
-		filepath.Join("old", driverFileName("vz", isWindows))} {
-		from := filepath.Join(e.bin, f)
-		if strings.HasPrefix(f, "old") {
-			from = filepath.Join(e.bin, driverFileName("vz", isWindows))
-		}
-		if err := copyFile(from, filepath.Join(bin, f), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	e.bin = bin
 	env := []string{"PATH=" + t.TempDir()}
 	for _, name := range []string{"qemu", "hyperv", "firecracker", "vz"} {
 		for _, command := range []string{"build", "doctor", "setup"} {

@@ -176,8 +176,7 @@ func TestConfigLineBeforeAnUnknownDriver(t *testing.T) {
 // doctor as the first line of its report, on stdout.
 func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 	// Each command is stopped soon after its configuration has loaded: build
-	// and shell are named no input, clean and doctor find no container
-	// runtime, image prepare has no image for the container driver.
+	// and shell are named no input, and the others are the fake's.
 	onStderr := map[string]func() error{
 		"build":         func() error { return runBuild(buildCmd, nil) },
 		"shell":         func() error { return runShell(shellCmd, nil) },
@@ -189,7 +188,7 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			inConfigFiles(t, "[output]\nverbose = false\n")
 			t.Setenv("PATH", t.TempDir())
-			t.Setenv(sourceEnv, oldCopyPath("container"))
+			t.Setenv(sourceEnv, useFake(t, kindContainer))
 			want := "[warden] config: " + configPath(t) +
 				" (found in the working directory)\n"
 			stderr := captureLog(t)
@@ -205,7 +204,7 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 	t.Run("doctor", func(t *testing.T) {
 		inConfigFiles(t, "[output]\nverbose = false\n")
 		t.Setenv("PATH", t.TempDir())
-		t.Setenv(sourceEnv, oldCopyPath("container"))
+		t.Setenv(sourceEnv, useFake(t, kindContainer))
 		want := "config: " + configPath(t) + " (found in the working directory)\n"
 		stderr := captureLog(t)
 		var report bytes.Buffer

@@ -15,9 +15,9 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// The build sequence against a fake driver: a linked driver whose Run plays
-// the driver's side of the dialogue through the driver.Host it is given, and
-// a fake collector session. Each test checks the order of the messages, the
+// The build sequence against a stub driver, a function that plays the driver's
+// side of the dialogue through the driver.Host it is given, and a fake collector
+// session. Each test checks the order of the messages, the
 // stop warden sends and how the build ends (DRV-45 to DRV-54).
 
 // trace records the messages of one build in the order they happened.
@@ -164,6 +164,43 @@ func wellBehaved(tr *trace, _ *driver.Start, h driver.Host) ([]string, error) {
 	return nil, nil
 }
 
+// stubPeer is a runPeer that runs a fakeRun, and the driver.Host of that run.
+type stubPeer struct {
+	run     fakeRun
+	tr      *trace
+	ev      chan runEvent
+	once    sync.Once
+	stopped chan string // the reason of the one stop
+}
+
+func (p *stubPeer) begin(start *driver.Start) {
+	go func() {
+		kept, err := p.run(p.tr, start, p)
+		p.ev <- runEvent{kind: evEnd, kept: kept, err: err}
+	}()
+}
+
+func (p *stubPeer) events() <-chan runEvent { return p.ev }
+
+func (p *stubPeer) stop(reason, _ string) { p.once.Do(func() { p.stopped <- reason }) }
+
+func (p *stubPeer) ClaimRelay(_ context.Context, r driver.RelayStarted) error {
+	reply := make(chan error, 1)
+	p.ev <- runEvent{kind: evRelayStarted, relay: r, reply: reply}
+	return <-reply
+}
+
+func (p *stubPeer) Started() error {
+	p.ev <- runEvent{kind: evStarted}
+	return nil
+}
+
+func (p *stubPeer) Exited(which driver.ExitedPart, detail string) {
+	p.ev <- runEvent{kind: evExited, which: which, detail: detail}
+}
+
+func (p *stubPeer) Wait(context.Context) string { return <-p.stopped }
+
 // sequenceTest is one build: its driver, session, clock and signals.
 type sequenceTest struct {
 	tr      *trace
@@ -183,16 +220,11 @@ func newSequenceTest(run fakeRun, timeout time.Duration) *sequenceTest {
 	st := &sequenceTest{tr: tr, sess: newFakeSession(tr), clock: newFakeClock(),
 		signals: make(chan os.Signal, 1), signalsStopped: make(chan struct{}),
 		out: make(chan buildOutcome, 1)}
-	d := &linkedDriver{Commands: []string{"run"},
-		Capabilities: capabilities{Guests: []string{"container:linux/amd64"}},
-		Run: func(_ context.Context, _ *Config, _ *driver.BuildRequest,
-			start *driver.Start, h driver.Host) ([]string, error) {
-			return run(tr, start, h)
-		}}
 	st.seq = &buildSequence{
 		start: &driver.Start{Contract: 1, BuildID: "k3v9x2ab", Mode: driver.ModeBuild,
 			ClaimToken: "token", GuestOS: "linux"},
-		peer:    newLinkedPeer(d, "fake", &Config{}, &driver.BuildRequest{}),
+		peer: &stubPeer{run: run, tr: tr, ev: make(chan runEvent),
+			stopped: make(chan string, 1)},
 		session: st.sess,
 		timeout: timeout, signals: st.signals, after: st.clock.after,
 		stopSignals: func() { st.stopped = true; close(st.signalsStopped) },
@@ -662,18 +694,18 @@ func TestNewStart(t *testing.T) {
 	cfg := &Config{}
 	req := &driver.BuildRequest{ContextDir: "/c", OutputDir: "out", CPUs: 8,
 		GuestOS: "linux", BuildScript: "/t/warden-stage-k3v9x2ab/build.sh", KeepVMs: true}
-	vm := newStart(cfg, req, linkedDrivers["qemu"].Capabilities, "k3v9x2ab", "tok", "/s")
+	vmCaps := capabilities{Guests: []string{"vm:linux/amd64"}, Keep: keepRunning, Exited: true}
+	vm := newStart(cfg, req, vmCaps, "k3v9x2ab", "tok", "/s")
 	if vm.VM == nil || vm.VM.CPUs != 8 || vm.GuestOS != "linux" || !vm.Keep ||
 		vm.DiagnosticsDir == "" || vm.ClaimToken != "tok" || vm.StateFile != "/s" {
-		t.Errorf("qemu's start %+v", vm)
+		t.Errorf("the VM driver's start %+v", vm)
 	}
 	ctr := newStart(cfg, req, capabilities{Guests: []string{"container:linux/amd64"},
 		Shell: true, Keep: keepNone, Exited: true}, "k3v9x2ab", "tok", "/s")
 	if ctr.VM != nil || ctr.Keep {
 		t.Errorf("the container driver's start %+v carries the VM settings or keep", ctr)
 	}
-	probe := newStart(cfg, &driver.BuildRequest{ContextDir: "/c"},
-		linkedDrivers["qemu"].Capabilities, "", "", "")
+	probe := newStart(cfg, &driver.BuildRequest{ContextDir: "/c"}, vmCaps, "", "", "")
 	if probe.BuildID != "" || probe.ClaimToken != "" || probe.BuildScript != "" ||
 		probe.DiagnosticsDir != "" || probe.StateFile != "" {
 		t.Errorf("a probe's start %+v", probe)

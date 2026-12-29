@@ -104,7 +104,6 @@ func TestBuildRecordHoldsNoSecret(t *testing.T) {
 // cannot be taken, no output directory and no stage directory exist
 // (DRV-56).
 func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
-	withoutProbe(t, "qemu")
 	dir := inConfigFiles(t, "")
 	write(t, dir, "build.sh", "true\n")
 	cache := filepath.Join(t.TempDir(), "not-a-directory")
@@ -115,8 +114,8 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 		t.Setenv("HOME", cache)
 	}
 	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
-	useHostFor(t, "qemu") // the lock is what is tested, with or without qemu here
-	args := parseBuildLine(t, "build", "--driver", "qemu", "--tmpdir", tmp,
+	path := useFake(t, kindVM)
+	args := parseBuildLine(t, "build", "--driver", "fake", "--tmpdir", tmp,
 		"--output", out, "--script", "build.sh", dir)
 	if _, err := prepare(buildCmd, args, driver.ModeBuild); err == nil {
 		t.Fatal("prepare went on without the build's lock")
@@ -131,7 +130,7 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	// With a lock directory, the lock is held and the record names the stage
 	// directory the script was staged in, until the build ends.
 	inLocks(t)
-	args = parseBuildLine(t, "build", "--driver", "qemu", "--tmpdir", tmp,
+	args = parseBuildLine(t, "build", "--driver", "fake", "--tmpdir", tmp,
 		"--output", out, "--script", "build.sh", dir)
 	p, err := prepare(buildCmd, args, driver.ModeBuild)
 	if err != nil {
@@ -142,11 +141,11 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("held builds %v, %v; want the one being prepared", ids, err)
 	}
-	rec, err := readRecord(buildFiles("qemu", ids[0])+".json", "qemu", ids[0])
+	rec, err := readRecord(buildFiles("fake", ids[0])+".json", "fake", ids[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.StageDir != filepath.Dir(req.BuildScript) || !rec.Linked ||
+	if rec.StageDir != filepath.Dir(req.BuildScript) || rec.Path != path ||
 		rec.TempDir != tmp || rec.Contract != contractVersion {
 		t.Errorf("record %+v for a build staged at %s", rec, req.BuildScript)
 	}
@@ -159,23 +158,12 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	}
 }
 
-// withoutProbe makes the linked driver d probe nothing for the test, so that
-// prepare gets past the probe on a host without d's tools.
-func withoutProbe(t *testing.T, d string) {
-	t.Helper()
-	orig := linkedDrivers[d]
-	ld := *orig
-	ld.Preflight = nil
-	linkedDrivers[d] = &ld
-	t.Cleanup(func() { linkedDrivers[d] = orig })
-}
-
 // parseBuildLine parses a command line's flags into warden's flag variables,
 // as rootCmd does, and returns its positional arguments.
 func parseBuildLine(t *testing.T, args ...string) []string {
 	t.Helper()
 	resetCommandFlags(t)
-	args = scanOldCopy(args)
+	prepareDriverFlags(args)
 	c, rest, err := rootCmd.Find(args)
 	if err != nil {
 		t.Fatal(err)
@@ -226,8 +214,8 @@ func TestCleanDeadBuildReap(t *testing.T) {
 	}
 }
 
-// A dead build of a linked driver has no reap; clean removes its stage
-// directory, record and lock all the same. A live build, another driver's
+// A dead build of an old copy, which an earlier warden had linked in, has no reap;
+// clean removes its stage directory, record and lock all the same. A live build, another driver's
 // build and a lock with no record are handled as each needs.
 func TestCleanDeadBuildsLinked(t *testing.T) {
 	inLocks(t)

@@ -44,6 +44,7 @@ func TestParseGuest(t *testing.T) {
 // names; an empty variable is not set, and an empty flag is an error.
 func TestMalformedGuestNamesItsPlace(t *testing.T) {
 	inConfigFiles(t, "[runtime]\nguest = \"Linux\"\n")
+	fake := useFake(t, kindContainer)
 	for _, tc := range []struct {
 		env, flag, want string
 	}{
@@ -52,7 +53,7 @@ func TestMalformedGuestNamesItsPlace(t *testing.T) {
 		{"LINUX", "--guest=", `--guest: "" is not a guest`},
 	} {
 		t.Setenv(sourceGuestEnv, tc.env)
-		for _, line := range [][]string{{"build"}, {"build", "--driver", oldCopyPath("container")},
+		for _, line := range [][]string{{"build"}, {"build", "--driver", fake},
 			{"shell"}, {"driver", "which"}} {
 			if tc.flag != "" {
 				line = append(line, tc.flag)
@@ -159,8 +160,8 @@ func TestFitReasons(t *testing.T) {
 func TestFitUnreadableServices(t *testing.T) {
 	h := facts("windows/amd64")
 	h.registered = func(string) (bool, error) { return false, errors.New("no answer") }
-	why, err := linkedStatement("hyperv", h.platform).fit(statedGuest("vm:windows/amd64"), h)
-	if why != nil || err == nil || !strings.Contains(err.Error(), "vmms: no answer") {
+	why, err := shipped(h.platform)["hyperv"].fit(statedGuest("vm:windows/amd64"), h)
+	if why != nil || err == nil || !strings.Contains(err.Error(), hypervService+": no answer") {
 		t.Errorf("got %v, %v; want the error", why, err)
 	}
 }
@@ -202,23 +203,6 @@ func shipped(platform string) map[string]driverStatement {
 
 // hypervService is the service the separate Hyper-V driver needs.
 const hypervService = "BuildWardenHyperVService"
-
-// linkedOn is what the old copy linked into warden as name states on a host of
-// platform, by its row and warden's table of needs.
-func linkedOn(name, platform string) driverStatement {
-	st := linkedStatement(name, platform)
-	if name != "hyperv" {
-		// The row's guests are of the architecture this test was built for.
-		var of []string
-		for _, g := range st.guests {
-			spec := statedGuest(g)
-			spec.arch = platformArch(platform)
-			of = append(of, spec.String())
-		}
-		st.guests = of
-	}
-	return st
-}
 
 // pickOf runs the rule over statements, and returns the selected name, or
 // "", the reasons, and the names that were looked up.
@@ -368,48 +352,6 @@ func TestNothingFitsSaysWhatToInstall(t *testing.T) {
 	}
 }
 
-// A linked copy named on a host it does not run on: the fix names the driver's
-// own file only where that file runs and takes the guest, and never sends a
-// user after one that does not exist or refuses the host.
-func TestNamedLinkedCopyOnAnotherHost(t *testing.T) {
-	const qemuFile = "install warden-driver-qemu " +
-		"(https://github.com/buildwarden/buildwarden-driver-qemu), or "
-	const qemuHosts = "darwin/arm64, linux/arm64, windows/arm64"
-	for _, tc := range []struct{ name, platform, guest, hosts, install string }{
-		{"qemu", "linux/amd64", "vm:linux/amd64", qemuHosts, qemuFile},
-		{"qemu", "linux/amd64", "vm:windows/amd64", qemuHosts, qemuFile},
-		{"qemu", "linux/amd64", "vm:darwin/amd64", qemuHosts, ""},
-		{"qemu", "windows/amd64", "vm:linux/amd64", qemuHosts, ""},
-		{"qemu", "darwin/amd64", "vm:linux/amd64", qemuHosts, ""},
-		{"firecracker", "darwin/arm64", "vm:linux/arm64", "linux/amd64", ""},
-		{"hyperv", "linux/amd64", "vm:windows/amd64", "windows/amd64", ""},
-	} {
-		t.Run(tc.name+" "+tc.platform+" "+tc.guest, func(t *testing.T) {
-			why, err := linkedOn(tc.name, tc.platform).fit(statedGuest(tc.guest),
-				facts(tc.platform))
-			if err != nil || why == nil {
-				t.Fatalf("got %v, %v; want a misfit", why, err)
-			}
-			reason := "the copy linked into warden runs on " + tc.hosts + ", not " + tc.platform
-			fix := tc.install + "name another driver with --driver"
-			if why.reason != reason || why.fix != fix {
-				t.Errorf("got  %q\nwant %q, %q", *why, reason, fix)
-			}
-		})
-	}
-}
-
-// The linked Hyper-V copy states Windows guests alone, so a Linux guest on
-// Windows passes it over for that.
-func TestLinkedHypervRunsWindowsAlone(t *testing.T) {
-	_, reasons, _ := pickOf(t, builtinPrefer, statedGuest("vm:linux/amd64"),
-		facts("windows/amd64"),
-		map[string]driverStatement{"hyperv": linkedOn("hyperv", "windows/amd64")})
-	if want := "runs vm:windows/amd64, not vm:linux/amd64"; reasons["hyperv"] != want {
-		t.Errorf("hyperv was passed over since %q, want %q", reasons["hyperv"], want)
-	}
-}
-
 // The list's three places, each replacing the one before it whole, and a
 // list for another system not read.
 func TestPreferenceList(t *testing.T) {
@@ -461,9 +403,10 @@ func TestPreferenceListRefused(t *testing.T) {
 			want = fmt.Sprintf(tc.want, "[drivers.guest.linux] prefer in "+configPath(t))
 			fix = `prefer = ["qemu", "podman"]`
 		}
+		fake := useFake(t, kindContainer)
 		_, err := runWarden(t, "driver", "which", "--guest", "linux")
 		wantFixable(t, err, want, "name drivers in the order to try them, as "+fix)
-		if _, err := runWarden(t, "driver", "which", "--driver", oldCopyPath("container")); err != nil {
+		if _, err := runWarden(t, "driver", "which", "--driver", fake); err != nil {
 			t.Errorf("%s with a driver named: %v", tc.list, err)
 		}
 	}
@@ -640,5 +583,51 @@ func TestOtherContractIsReadLoosely(t *testing.T) {
 			got != nil && fmt.Sprint(got.stated) != fmt.Sprint(*want) {
 			t.Errorf("%s: got %+v, want %+v", out, got, want)
 		}
+	}
+}
+
+// warden checks the guest of a named driver by one rule for every driver, the
+// guests it states: none asked for is its first, and one it does not state is
+// refused by name with its list, the fix a guest it runs or another driver.
+func TestNamedGuests(t *testing.T) {
+	arch := runtime.GOARCH
+	inConfigFiles(t, "")
+	for _, tc := range []struct {
+		kind, second, guest string
+		want                string // "" is a guest that is accepted
+	}{
+		{kindVM, "", "", ""},
+		{kindVM, "", "linux/" + arch, ""},
+		{kindVM, "windows", "windows", ""},
+		{kindVM, "", "windows", "runs vm:linux/" + arch + ", not vm:windows/" + arch},
+		{kindVM, "windows", "plan9", "runs vm:linux/" + arch + ", vm:windows/" + arch +
+			", not vm:plan9/" + arch},
+		{kindContainer, "", "container:linux", ""},
+		// A guest with no kind is a VM, which a container driver does not run.
+		{kindContainer, "", "linux", "runs container:linux/" + arch + ", not vm:linux/" + arch},
+		{kindContainer, "", "container:windows",
+			"runs container:linux/" + arch + ", not container:windows/" + arch},
+	} {
+		t.Run(tc.kind+" "+tc.second+" "+tc.guest, func(t *testing.T) {
+			t.Setenv("WARDEN_FAKE_SECOND_GUEST", tc.second)
+			c := namedChoice(fakeSel(t, tc.kind))
+			err := c.requireFit(&Config{Runtime: RuntimeConfig{Guest: tc.guest}}, thisHost())
+			if tc.want != "" {
+				wantFixable(t, err, `driver "fake": `+tc.want,
+					"ask for a guest it runs with --guest, or name another driver with --driver")
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			system := "linux"
+			if tc.guest == "windows" {
+				system = tc.guest
+			}
+			// The driver's start asks for the guest settled here.
+			if got := c.sd.guest.String(); got != tc.kind+":"+system+"/"+arch {
+				t.Errorf("the guest is %s", got)
+			}
+		})
 	}
 }

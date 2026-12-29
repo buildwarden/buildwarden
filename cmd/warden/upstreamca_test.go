@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -165,7 +164,7 @@ func TestUpstreamCAsBothSet(t *testing.T) {
 		inConfigFiles(t, caKeyFile("/etc/warden/corp.pem"))
 		t.Setenv(driver.CAFromEnv, "/etc/warden/other.pem")
 		t.Setenv("PATH", t.TempDir())
-		t.Setenv(sourceEnv, oldCopyPath("container"))
+		t.Setenv(sourceEnv, useFake(t, kindContainer))
 	}
 	for name, run := range map[string]func() error{
 		"build": func() error { return runBuild(buildCmd, buildLine(t)) },
@@ -232,7 +231,7 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				req, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
+				req, err = newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -267,13 +266,9 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 // doctor prints the same lines in its report, on stdout without the prefix,
 // after its config: line, and always the count of the host's certificates,
 // which it reads even when a configured path is refused; with a path a build refuses it prints BLOCKED and
-// exits 1. Run in a child process, since doctor ends the process itself;
-// the container driver finds a docker that answers. A blocked doctor prints
-// no ok line.
+// exits 1. Run in a child process, since doctor ends the process itself. A
+// blocked doctor prints no ok line.
 func TestUpstreamCALinesOfDoctor(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake docker is a shell script")
-	}
 	missing := filepath.Join(t.TempDir(), "roots.pem")
 	noCert := t.TempDir()
 	write(t, noCert, "site.pem", "not a certificate\n")
@@ -284,7 +279,7 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 	}{
 		{"a directory that gives certificates", "", func(dir string) []string {
 			return append(caLines(dir, false), testHostRootsLine,
-				"container runtime: docker", "ok")
+				"fake: hello", "ok")
 		}, 0},
 		{"a path that does not exist", missing, func(string) []string {
 			return []string{
@@ -293,7 +288,7 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 				"upstream CA: to fix: name an existing file or directory of PEM " +
 					"certificates, or remove the path",
 				testHostRootsLine,
-				"container runtime: docker",
+				"fake: hello",
 			}
 		}, 1},
 		{"a path that gives no certificate", noCert, func(string) []string {
@@ -306,7 +301,7 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 				"upstream CA: to fix: put at least one well-formed PEM " +
 					"certificate that warden can read in a .pem, .crt or .cer file there, or remove the path",
 				testHostRootsLine,
-				"container runtime: docker",
+				"fake: hello",
 			}
 		}, 1},
 	} {
@@ -316,15 +311,13 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 			if paths == "" {
 				paths, _ = caDirectory(t)
 			}
-			bin := t.TempDir()
-			writeScript(t, filepath.Join(bin, "docker"), "#!/bin/sh\necho 27.3.1\n")
 			self, err := os.Executable()
 			if err != nil {
 				t.Fatal(err)
 			}
 			child := exec.Command(self, "-test.run=^TestDoctorChild$")
-			child.Env = append(os.Environ(), doctorChildEnv+"="+oldCopyPath("container"),
-				driver.CAFromEnv+"="+paths, "PATH="+bin)
+			child.Env = append(os.Environ(), doctorChildEnv+"="+useFake(t, kindContainer),
+				driver.CAFromEnv+"="+paths)
 			var stdout, stderr bytes.Buffer
 			child.Stdout, child.Stderr = &stdout, &stderr
 			err = child.Run()
@@ -377,7 +370,7 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wd := inConfigFiles(t, "")
-			t.Setenv(sourceEnv, oldCopyPath("container"))
+			t.Setenv(sourceEnv, useFake(t, kindContainer))
 			t.Setenv(driver.CAFromEnv, tc.variable)
 			tmp := t.TempDir()
 			flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
@@ -408,7 +401,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := newRequest(cfg, linkedSel(cfg), buildProject(t))
+	req, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +417,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr.Reset()
-	req, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
+	req, err = newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +432,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 // warning is printed on each build.
 func TestHostRootsProblems(t *testing.T) {
 	inConfigFiles(t, "")
-	t.Setenv(sourceEnv, oldCopyPath("container"))
+	t.Setenv(sourceEnv, useFake(t, kindContainer))
 	t.Cleanup(func() { readHostRoots = testHostRoots })
 	readHostRoots = func(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
 		return nil, errors.New("no bundle")
@@ -473,7 +466,7 @@ func TestHostRootsProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newRequest(cfg, linkedSel(cfg), buildProject(t)); err != nil {
+	if _, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t)); err != nil {
 		t.Fatal(err)
 	}
 	if stderr.String() != "[warden] warning: only the installed ones\n" {
@@ -503,7 +496,7 @@ func TestSystemCAUnchecked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := newRequest(cfg, linkedSel(cfg), buildProject(t))
+		req, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 		if err != nil || req.HostRoots == nil || stderr.String() != "[warden] "+warning+"\n" {
 			t.Errorf("%q: %v, printed %q", conf, err, stderr)
 		}
@@ -537,7 +530,7 @@ func TestSystemCAUncheckedRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := newRequest(cfg, linkedSel(cfg), buildProject(t)); err != nil {
+		if _, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t)); err != nil {
 			t.Errorf("%q with system_ca_bundle = false: %v", value, err)
 		}
 	}
@@ -554,7 +547,7 @@ func refusedCASetting(t *testing.T, conf string, msg func(file string) string,
 		"shell": func(line []string) error { return runShell(shellCmd, line) },
 	} {
 		wd := inConfigFiles(t, conf)
-		t.Setenv(sourceEnv, oldCopyPath("container"))
+		t.Setenv(sourceEnv, useFake(t, kindContainer))
 		captureLog(t)
 		tmp := t.TempDir()
 		flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
@@ -632,7 +625,7 @@ func TestMalformedCACerts(t *testing.T) {
 
 	for _, key := range []string{"", "malformed_ca_certs = \"refuse\"\n"} {
 		inConfigFiles(t, caKeyFile(file)+key)
-		t.Setenv(sourceEnv, oldCopyPath("container"))
+		t.Setenv(sourceEnv, useFake(t, kindContainer))
 		captureLog(t)
 		tmp := t.TempDir()
 		flagTempDir = tmp
@@ -673,7 +666,7 @@ func TestMalformedCACerts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := newRequest(cfg, linkedSel(cfg), buildProject(t))
+		req, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -714,7 +707,7 @@ func TestMalformedCACertsRefused(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = newRequest(cfg, linkedSel(cfg), buildProject(t))
+			_, err = newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 			return err
 		}
 		const none = "system_ca_bundle = false\n"

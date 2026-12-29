@@ -189,21 +189,23 @@ func TestNamedDriverOfAnotherContract(t *testing.T) {
 // it do not: doctor is what explains a missing program, and clean has to work
 // once one is removed.
 func TestNamedDriverWithItsProgramAbsent(t *testing.T) {
-	inDriverDir(t, "")
+	dir := inDriverDir(t, "")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	hostFor(t, "qemu") // the linked copy is stated here, so that a program is what is absent
-	_, err := runOldCopy(t, "build", "--driver", "qemu")
-	if err == nil || !strings.HasPrefix(err.Error(), `driver "qemu": qemu-img is not on PATH`) {
+	putTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
+	t.Setenv("WARDEN_TEST_NEEDS_one", "one-tool")
+	_, err := runWarden(t, "build", "--driver", "one")
+	if err == nil || !strings.HasPrefix(err.Error(), `driver "one": one-tool is not on PATH`) {
 		t.Errorf("build: %v, want the program named", err)
 	}
-	out, err := runOldCopy(t, "doctor", "--driver", "qemu")
-	if err == nil || strings.HasPrefix(err.Error(), `driver "qemu":`) ||
-		!strings.Contains(out, "build link") {
-		t.Errorf("doctor: %v\n%s\nwant the driver's own report", err, out)
+	t.Setenv("WARDEN_TEST_CALL", "fixable")
+	if _, err := runWarden(t, "doctor", "--driver", "one"); err == nil ||
+		!strings.Contains(err.Error(), "the test driver refused") {
+		t.Errorf("doctor: %v, want the driver's own report", err)
 	}
+	t.Setenv("WARDEN_TEST_CALL", "ok")
 	stderr := captureLog(t)
-	if _, err := runOldCopy(t, "clean", "--driver", "qemu"); err != nil {
+	if _, err := runWarden(t, "clean", "--driver", "one"); err != nil {
 		t.Errorf("clean: %v", err)
 	}
 	if strings.Contains(stderr.String(), "driver:") {
@@ -278,10 +280,11 @@ func TestFormerGuestFlag(t *testing.T) {
 // command without --guest does not choose a guest.
 func TestGuestScanAndParseAgree(t *testing.T) {
 	inConfigFiles(t, "")
-	_, err := runOldCopy(t, "build", "--driver", "hyperv", "--network", "--guest", "linux")
-	wantFixable(t, err, "--guest was read as the value of --network",
-		"give --network its value, or write --network=<value>")
-	_, err = runOldCopy(t, "build", "--driver", "container", "--output", "--guest",
+	useFake(t, kindContainer)
+	_, err := runWarden(t, "build", "--driver", "fake", "--greeting", "--guest", "linux")
+	wantFixable(t, err, "--guest was read as the value of --greeting",
+		"give --greeting its value, or write --greeting=<value>")
+	_, err = runWarden(t, "build", "--driver", "fake", "--output", "--guest",
 		"container:linux")
 	wantFixable(t, err, "--guest was not read as warden's --guest", "write --guest=<value>")
 	// Behind a flag of the command's own the scan does not find the command,
@@ -307,12 +310,12 @@ func TestGuestScanAndParseAgree(t *testing.T) {
 			t.Errorf("%q did not select by --guest:\n%s%s", args, stderr, out)
 		}
 	}
-	scanOldCopy([]string{"clean", "--driver", "container", "--guest", "windows"})
+	prepareDriverFlags([]string{"clean", "--driver", "one", "--guest", "windows"})
 	if driverFlags.guestGiven {
 		t.Error("clean was given a guest")
 	}
 	var fe *driver.FixableError
-	if _, err = runOldCopy(t, "clean", "--driver", "container", "--guest", "windows"); !errors.As(err,
+	if _, err = runWarden(t, "clean", "--driver", "one", "--guest", "windows"); !errors.As(err,
 		&fe) || !strings.HasPrefix(fe.Msg, "unknown flag --guest") {
 		t.Errorf("clean --guest: %v, want an unknown flag", err)
 	}

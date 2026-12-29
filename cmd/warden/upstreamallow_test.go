@@ -91,21 +91,19 @@ func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 	}
 	const line = "[warden] Builds may reach 10.20.0.80, 192.168.7.0/24 through the " +
 		"relay ([vm] upstream_allow in warden.toml)\n"
-	for d, vm := range map[string]bool{"qemu": true, "vz": true, "hyperv": true,
-		"firecracker": true, "container": false, "": false} {
-		cfg.Runtime.Driver = d
+	for _, kind := range guestKinds {
 		stderr := captureLog(t)
-		req, err := newRequest(cfg, linkedSel(cfg), scriptIn(proj))
+		req, err := newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 		if err != nil {
-			t.Fatalf("%q: %v", d, err)
+			t.Fatalf("%s: %v", kind, err)
 		}
 		var want []string
 		printed := ""
-		if vm {
+		if kind == kindVM {
 			want, printed = cfg.VM.UpstreamAllow, line
 		}
 		if !slices.Equal(req.UpstreamAllow, want) || stderr.String() != printed {
-			t.Errorf("%q: request %v, printed %q", d, req.UpstreamAllow, stderr)
+			t.Errorf("%s: request %v, printed %q", kind, req.UpstreamAllow, stderr)
 		}
 	}
 }
@@ -119,18 +117,16 @@ func TestUpstreamAllowInsideTheLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Runtime.Driver = "qemu"
 	flagBuildLink = "10.9.0.0/30"
 	stderr := captureLog(t)
-	_, err = newRequest(cfg, linkedSel(cfg), scriptIn(proj))
+	_, err = newRequest(cfg, fakeSel(t, kindVM), scriptIn(proj))
 	const reason = "is inside the build link 10.9.0.0/30"
 	wantUpstreamAllowError(t, err, "warden.toml", "10.9.0.1", reason)
 	if stderr.Len() != 0 {
 		t.Errorf("printed %q", stderr)
 	}
 
-	flagDriver = "qemu"
-	scanOldCopy([]string{"doctor", "--driver", flagDriver})
+	flagDriver = useFake(t, kindVM)
 	var out bytes.Buffer
 	doctorCmd.SetOut(&out)
 	defer doctorCmd.SetOut(nil)

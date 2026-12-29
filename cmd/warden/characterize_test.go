@@ -3,8 +3,8 @@ package main
 // Characterization tests (GLOBAL-04): what warden does today, written down
 // as goldens before the driver contract moves its code, so that each later
 // change is diffed against them. They hold the help of every command, the
-// command lines refused before any work, the request each driver is handed,
-// the inputs staged for each driver, and the output of image list and image verify. A golden is
+// command lines refused before any work, the request a driver of each kind of guest
+// is handed, and the output of image list and image verify. A golden is
 // rewritten with `go test ./cmd/warden -run Characterize -update`; a change
 // to one is a change of behaviour, and the design that makes it names it.
 
@@ -18,8 +18,6 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
-	"slices"
-	"sort"
 	"strings"
 	"testing"
 
@@ -28,11 +26,6 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
-	"github.com/buildwarden/buildwarden/driver/container"
-	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/firecracker"
-	"github.com/buildwarden/buildwarden/driver/qemu"
-	"github.com/buildwarden/buildwarden/ledger"
 )
 
 var update = flag.Bool("update", false, "rewrite the characterization goldens")
@@ -122,53 +115,6 @@ func runWarden(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// runOldCopy is runWarden for a line that names the old copy of a driver, as
-// --driver qemu: warden itself finds none, so the test gives it the one linked into
-// warden, or the path of the file. The copies have to keep working while their
-// code is here.
-func runOldCopy(t *testing.T, args ...string) (string, error) {
-	t.Helper()
-	resetCommandFlags(t)
-	var out bytes.Buffer
-	rootCmd.SetOut(&out)
-	rootCmd.SetErr(&out)
-	rootCmd.SetFlagErrorFunc(flagError)
-	fixableArgs(rootCmd)
-	if err := formerGuestFlag(args); err != nil {
-		return "", err
-	}
-	args = scanOldCopy(args)
-	rootCmd.SetArgs(args)
-	err := rootCmd.Execute()
-	return out.String(), err
-}
-
-// scanOldCopy is prepareDriverFlags for a line that names an old copy, which it
-// makes the scan's choice. It returns the line to parse.
-func scanOldCopy(args []string) []string {
-	args = slices.Clone(args)
-	for i, a := range args[:max(0, len(args)-1)] {
-		if v := args[i+1]; a == "--driver" && (v == "container" || v == "vz") {
-			args[i+1] = oldCopyPath(v)
-		}
-	}
-	prepareDriverFlags(args)
-	st := driverFlags
-	var none *notInstalledError
-	if !errors.As(st.err, &none) || linkedDrivers[none.name] == nil {
-		return args
-	}
-	sd := linkedSel(&Config{Runtime: RuntimeConfig{Driver: none.name}})
-	sd.guest = guestSpec{}
-	c := st.choice
-	c.sd, st.sel, st.err, st.choiceErr = sd, sd, nil, nil
-	c.candidates[0] = driverCandidate{Name: none.name, Found: foundLinked,
-		State: candidateSelected}
-	st.flags, st.err = sd.declaredFlags()
-	st.register()
-	return args
-}
-
 // helpLines are the command lines whose help is characterized: every command.
 var helpLines = [][]string{
 	{"--help"},
@@ -207,7 +153,7 @@ func TestCharacterizeHelp(t *testing.T) {
 			inConfigFiles(t, "")
 			// Named, so that the driver's own flags in the help are the same
 			// on every host.
-			t.Setenv(sourceEnv, oldCopyPath("container"))
+			t.Setenv(sourceEnv, useFake(t, kindContainer))
 			out, err := runWarden(t, line...)
 			if err != nil {
 				t.Fatalf("%v: %v", line, err)
@@ -217,70 +163,54 @@ func TestCharacterizeHelp(t *testing.T) {
 	}
 }
 
-var qemuBuild = []string{"build", "--driver", "qemu"}
-
 // refusals are command lines warden refuses before it creates, stages or
 // runs anything. A build's input is named in the environment, unless the case
-// has files, the directory's content, and names it or not itself.
+// has files, the directory's content, and names it or not itself. The fake runs a
+// Linux container, or with vm a virtual machine.
 var refusals = []struct {
 	args  []string
+	vm    bool
 	files map[string]string
 	conf  string
 }{
-	{args: []string{"build", "--driver", "container", "--cpus", "2"}},
-	{args: []string{"build", "--driver", "container", "--memory", "512"}},
-	{args: []string{"build", "--driver", "container", "--script", "x.sh"}},
-	{args: []string{"build", "--driver", "container", "--script", "build.sh"},
+	{args: []string{"build", "--driver", "fake", "--cpus", "2"}},
+	{args: []string{"build", "--driver", "fake", "--memory", "512"}},
+	{args: []string{"build", "--driver", "fake", "--script", "x.sh"}},
+	{args: []string{"build", "--driver", "fake", "--script", "build.sh"},
 		files: fourNames},
-	{args: []string{"build", "--driver", "container", "--image", "alpine:3.21"}},
-	{args: []string{"build", "--driver", "container", "--script="}},
-	{args: []string{"build", "--driver", "container", "--dockerfile", "Dockerfile",
+	{args: []string{"build", "--driver", "fake", "--image", "alpine:3.21"}},
+	{args: []string{"build", "--driver", "fake", "--script="}},
+	{args: []string{"build", "--driver", "fake", "--dockerfile", "Dockerfile",
 		"--script", "build.sh"}, files: fourNames},
-	{args: []string{"build", "--driver", "container", "Dockerfile"}, files: fourNames},
-	{args: []string{"shell", "--driver", "container", "build.sh"}, files: fourNames},
-	{args: []string{"build", "--driver", "qemu", "--dockerfile", "Dockerfile"},
+	{args: []string{"build", "--driver", "fake", "Dockerfile"}, files: fourNames},
+	{args: []string{"shell", "--driver", "fake", "build.sh"}, files: fourNames},
+	{args: []string{"build", "--driver", "fake", "--dockerfile", "Dockerfile"}, vm: true,
 		files: fourNames},
-	{args: []string{"build", "--driver", "container", "--keep-vms"}},
-	{args: []string{"build", "--driver", "container", "--build-link", "10.9.0.0/30"}},
-	{args: []string{"build", "--driver", "container", "--network", "x"}},
-	{args: []string{"build", "--driver", "qemu", "--network", "x"}},
-	{args: []string{"build", "--driver", "firecracker", "--network", "x"}},
-	{args: []string{"build", "--driver", "vz", "--guest", "windows"}},
-	{args: []string{"build", "--driver", "vz", "--guest", "linux"}},
-	{args: []string{"build", "--driver", "firecracker", "--guest", "windows"}},
-	{args: []string{"build", "--driver", "container", "--guest", "plan9"}},
-	{args: []string{"build", "--driver", "container", "--guest", "a guest"}},
-	{args: []string{"build", "--driver", "container", "--guest="}},
+	{args: []string{"build", "--driver", "fake", "--keep-vms"}},
+	{args: []string{"build", "--driver", "fake", "--build-link", "10.9.0.0/30"}},
+	{args: []string{"build", "--driver", "fake", "--network", "x"}},
+	{args: []string{"build", "--driver", "fake", "--guest", "windows"}, vm: true},
+	{args: []string{"build", "--driver", "fake", "--guest", "plan9"}},
+	{args: []string{"build", "--driver", "fake", "--guest", "a guest"}},
+	{args: []string{"build", "--driver", "fake", "--guest="}},
 	{args: []string{"build", "--guest-os", "windows"}},
 	{args: []string{"build", "--guest-os="}},
 	{args: []string{"build", "--driver", "nomad"}},
-	{args: []string{"build", "--driver", "container", "--timeout", "soon"}},
-	{args: []string{"build", "--driver", "container", "--capture", "everything"}},
-	{args: []string{"build", "--driver", "qemu", "--build-link", "10.9.0.0/24"}},
-	{args: []string{"build", "--driver", "container", "--regoin", "eu"}},
-	{args: []string{"build", "--driver", "container", "a", "b"}},
-	{args: []string{"build", "--driver", "container"}, files: fourNames},
-	{args: []string{"build", "--driver", "qemu"}, files: fourNames},
-	{args: []string{"build", "--driver", "hyperv", "--guest", "windows"},
-		files: fourNames},
+	{args: []string{"build", "--driver", "container"}},
+	{args: []string{"build", "--driver", "fake", "--timeout", "soon"}},
+	{args: []string{"build", "--driver", "fake", "--capture", "everything"}},
+	{args: []string{"build", "--driver", "fake", "--build-link", "10.9.0.0/24"}, vm: true},
+	{args: []string{"build", "--driver", "fake", "--regoin", "eu"}},
+	{args: []string{"build", "--driver", "fake", "a", "b"}},
+	{args: []string{"build", "--driver", "fake"}, files: fourNames},
+	{args: []string{"build", "--driver", "fake"}, vm: true, files: fourNames},
 	{args: []string{"build"}, conf: "[runtime]\ndriver = \"nomad\"\n"},
-	{args: []string{"build", "--driver", "container"}, conf: "[runtime]\nrelay_image = \"-x\"\n"},
-	{args: qemuBuild, conf: "[vm]\nimage_refresh_after = \"soon\"\n"},
-	{args: qemuBuild, conf: "[vm]\nimage_min_grace = \"soon\"\n"},
-	{args: qemuBuild, conf: "[vm]\nbuild_link = \"10.9.0.0/24\"\n"},
-	// Behaviour 19: a driver's key in another letter case, one for each
-	// driver that owns one of the seven keys.
-	{args: []string{"build", "--driver", "container"}, conf: "[Runtime]\nCLI = \"podman\"\n"},
-	{args: qemuBuild, conf: "[driver.Qemu]\nimage_refresh_after = \"3d\"\n"},
-	{args: []string{"build", "--driver", "hyperv"},
-		conf: "[vm]\nnetwork = \"a\"\nNetwork = \"b\"\n"},
-	{args: []string{"build", "--driver", "container"}, conf: "[build]\ncapture = \"everything\"\n"},
-	{args: []string{"build", "--driver", "container"}, conf: "not toml ["},
-	{args: []string{"shell", "--driver", "container", "--cpus", "2"}},
-	{args: []string{"image", "prepare", "--driver", "container"}},
-	{args: []string{"image", "prepare", "--driver", "qemu", "--os", "macos"}},
-	{args: []string{"image", "prepare", "--driver", "qemu", "--update"}},
-	{args: []string{"image", "verify", "--driver", "container"}},
+	{args: []string{"build", "--driver", "fake"}, vm: true,
+		conf: "[vm]\nbuild_link = \"10.9.0.0/24\"\n"},
+	{args: []string{"build", "--driver", "fake"}, conf: "[build]\ncapture = \"everything\"\n"},
+	{args: []string{"build", "--driver", "fake"}, conf: "not toml ["},
+	{args: []string{"shell", "--driver", "fake", "--cpus", "2"}},
+	{args: []string{"image", "prepare", "--driver", "fake", "--update"}},
 	{args: []string{"image", "list", "extra"}},
 	{args: []string{"frobnicate"}},
 }
@@ -289,42 +219,37 @@ func TestCharacterizeRefusals(t *testing.T) {
 	var b strings.Builder
 	for _, r := range refusals {
 		dir := inConfigFiles(t, r.conf)
-		// The driver has what it needs, so that what is refused is the line on
-		// every host.
-		d, _ := scanValue(r.args, "driver")
-		if !contains(bundledDrivers, d) {
-			d = "container"
+		kind := kindContainer
+		if r.vm {
+			kind = kindVM
 		}
-		useHostFor(t, d)
+		useFake(t, kind)
 		if r.files == nil {
-			nameInput(t, dir, d)
+			nameInput(t, dir, kind)
 		}
 		for name, body := range r.files {
 			write(t, dir, name, body)
 		}
-		_, err := runOldCopy(t, r.args...)
+		_, err := runWarden(t, r.args...)
 		fmt.Fprintf(&b, "warden %s", strings.Join(r.args, " "))
 		if r.conf != "" {
 			fmt.Fprintf(&b, "  (warden.toml: %q)", r.conf)
 		}
+		if r.vm {
+			b.WriteString("  (a VM driver)")
+		}
 		b.WriteString("\n")
-		b.WriteString(hostArch(d, describeErr(err, dir)))
+		b.WriteString(hostArch(describeErr(err, dir)))
 	}
 	golden(t, "refusals", b.String())
 }
 
 // hostGuest matches a guest whose architecture is the host's in the errors of
-// the cases here: they ask for darwin guests, which are vz's, in full.
+// the cases here.
 var hostGuest = regexp.MustCompile(`:(linux|windows|plan9)/(amd64|arm64)`)
 
-// hostArch shows the host's architecture in s, an error of the driver d, as
-// $ARCH. hyperv's one guest and its host are the same everywhere.
-func hostArch(d, s string) string {
-	if d == "hyperv" {
-		return s
-	}
-	return hostGuest.ReplaceAllString(s, ":$1/$$ARCH")
-}
+// hostArch shows the host's architecture in s, an error, as $ARCH.
+func hostArch(s string) string { return hostGuest.ReplaceAllString(s, ":$1/$$ARCH") }
 
 // describeErr writes an error as its message and its fix, with the build
 // context's directory shown as $CTX.
@@ -374,7 +299,7 @@ func placeholders(s, dir string) string {
 }
 
 // requestCases are the build configurations whose requests are
-// characterized, per driver.
+// characterized, for each kind of guest.
 var requestCases = []struct {
 	name string
 	args []string
@@ -388,39 +313,22 @@ var requestCases = []struct {
 		"--script", "build.sh"}},
 	{name: "config file", conf: "[build]\ncapture = \"bodies\"\noutput_dir = \"o\"\n" +
 		"compress = false\ntmpdir = \"t\"\n[relay]\nsystem_ca_bundle = false\n" +
-		"[runtime]\nrelay_image = \"dev\"\n" +
-		"[vm]\ncpus = 2\nmemory_mb = 2048\nnetwork = \"warden-ci\"\n" +
-		"image_refresh_after = \"3d\"\nimage_min_grace = \"6h\"\n" +
+		"[vm]\ncpus = 2\nmemory_mb = 2048\n" +
 		"build_link = \"10.9.0.4/30\"\ndns = [\"10.20.0.53\"]\n"},
-	{name: "network flag", args: []string{"--network", "warden-x"}},
-	// Behaviour 19: each of the seven keys in another letter case, refused by
-	// the driver that owns it and ignored by the others (Behaviour 13).
-	{name: "[Runtime] cli", conf: "[Runtime]\ncli = \"podman\"\n"},
-	{name: "[runtime] Relay_Image", conf: "[runtime]\nRelay_Image = \"dev\"\n"},
-	{name: "[VM] image_refresh_after", conf: "[VM]\nimage_refresh_after = \"3d\"\n"},
-	{name: "[vm] Image_Min_Grace", conf: "[vm]\nImage_Min_Grace = \"6h\"\n"},
-	{name: "[vm] Network", conf: "[vm]\nNetwork = \"warden-ci\"\n"},
-	{name: "[Vm] windows_image", conf: "[Vm]\nwindows_image = \"w.vhdx\"\n"},
-	{name: "[vm] WINDOWS_IMAGE_UPDATE",
-		conf: "[vm]\nWINDOWS_IMAGE_UPDATE = \"reuse\"\n"},
 	{name: "windows guest", args: []string{"--guest", "windows"}},
-	{name: "darwin guest", args: []string{"--guest", "darwin/arm64"}},
 }
-
-// requestDrivers are the drivers whose requests are characterized.
-var requestDrivers = []string{"container", "qemu", "vz", "hyperv", "firecracker"}
 
 // fourNames are the files a build's input was once looked for by.
 var fourNames = map[string]string{"Dockerfile": "FROM alpine\n",
 	"Containerfile": "FROM alpine\n", "build.sh": "true\n", "build.ps1": "exit 0\r\n"}
 
-// nameInput names, in the environment, a file in dir as the input of the builds
-// of the driver d until the next call: a Containerfile for the container
-// driver, else a script. A case that names its own input is not affected.
-func nameInput(t *testing.T, dir, d string) {
+// nameInput names, in the environment, a file in dir as the input of the builds of
+// a guest of kind until the next call: a Containerfile for a container, else a
+// script. A case that names its own input is not affected.
+func nameInput(t *testing.T, dir, kind string) {
 	t.Helper()
 	dockerfile, script := "", write(t, dir, "build.sh", "true\n")
-	if d == "container" {
+	if kind == kindContainer {
 		dockerfile, script = write(t, dir, "Dockerfile", "FROM alpine\n"), ""
 	}
 	t.Setenv(inputVars.dockerfile, dockerfile)
@@ -428,13 +336,14 @@ func nameInput(t *testing.T, dir, d string) {
 }
 
 func TestCharacterizeRequests(t *testing.T) {
-	for _, d := range requestDrivers {
-		t.Run(d, func(t *testing.T) {
+	for _, kind := range guestKinds {
+		t.Run(kind, func(t *testing.T) {
 			var b strings.Builder
 			for _, rc := range requestCases {
 				dir := inConfigFiles(t, rc.conf)
-				nameInput(t, dir, d)
-				args := append([]string{"build", "--driver", d}, rc.args...)
+				useFake(t, kind)
+				nameInput(t, dir, kind)
+				args := append([]string{"build", "--driver", "fake"}, rc.args...)
 				args = append(args, dir)
 				fmt.Fprintf(&b, "== %s: warden %s\n", rc.name,
 					placeholders(strings.Join(args, " "), dir))
@@ -443,24 +352,22 @@ func TestCharacterizeRequests(t *testing.T) {
 				}
 				req, err := parsedRequest(t, args...)
 				if err != nil {
-					b.WriteString(hostArch(d, describeErr(err, dir)))
+					b.WriteString(hostArch(describeErr(err, dir)))
 					continue
 				}
 				b.WriteString(requestTable(req, dir))
 			}
-			golden(t, "request-"+d, b.String())
+			golden(t, "request-"+kind, b.String())
 		})
 	}
 }
 
 // parsedRequest parses a build command line as warden does and returns the
-// request a driver is handed, without running the build: warden's
-// request, with the settings the driver resolves in its probe from the
-// line's driver flags and the config file put in it, as the kit does.
+// request it makes of it, without running the build.
 func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	t.Helper()
 	resetCommandFlags(t)
-	args = scanOldCopy(args)
+	prepareDriverFlags(args)
 	c, rest, err := rootCmd.Find(args)
 	if err != nil {
 		return nil, err
@@ -472,43 +379,15 @@ func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	sd := linkedSel(cfg)
-	named := &driverChoice{named: true, sd: sd,
-		candidates: []driverCandidate{{Name: sd.name(), State: candidateSelected}}}
-	if err := named.requireFit(cfg, hostFor(t, sd.name())); err != nil {
-		return nil, err
-	}
-	in, err := resolveInput(cfg, sd, c, c.Flags().Args())
+	choice, err := selectForBuild(cfg, reachInstalled)
 	if err != nil {
 		return nil, err
 	}
-	req, err := newRequest(cfg, sd, in)
+	in, err := resolveInput(cfg, choice.sd, c, c.Flags().Args())
 	if err != nil {
 		return nil, err
 	}
-	if sd.linked == nil && sd.name() != "container" {
-		// The vz driver's binary: its run reads no setting, and the request
-		// it builds from start holds nothing of its own (vz.run).
-		return req, nil
-	}
-	if sd.linked == nil {
-		// The container driver's binary: the request its run builds from
-		// start, with its relay image (container.run).
-		set, err := drivercmd.Resolve(sd.name(), container.Settings, drivercmd.CmdRun,
-			driverFlags.argsFor(drivercmd.CmdRun), absConfigFile(cfg), driverEnviron())
-		if err != nil {
-			return nil, err
-		}
-		req.RelayImage, _ = set.String("relay-image")
-		return req, nil
-	}
-	set, err := drivercmd.Resolve(sd.name(), sd.linked.Settings, drivercmd.CmdRun,
-		driverFlags.argsFor(drivercmd.CmdRun), absConfigFile(cfg), os.Environ())
-	if err != nil {
-		return nil, err
-	}
-	settingsToRequest(set, req)
-	return req, nil
+	return newRequest(cfg, choice.sd, in)
 }
 
 func indent(s string) string {
@@ -519,13 +398,11 @@ func indent(s string) string {
 	return b.String()
 }
 
-// requestFields are the fields of driver.BuildRequest that main hands a
-// driver, in their order there. A field added later is not shown, so that the
-// table stays what main sent.
+// requestFields are the fields of driver.BuildRequest that warden fills in, in
+// their order there. The others are the drivers' own.
 var requestFields = []string{"Script", "ContextDir", "Image", "GuestOS",
 	"Containerfile", "OutputDir", "CaptureMode", "Compress", "Quiet", "Timeout",
-	"CPUs", "MemoryMB", "Network", "KeepVMs", "ImageRefreshAfter", "ImageMinGrace",
-	"TempDir", "RelayImage", "UpstreamCACerts", "UpstreamSystemCA", "BuildLink",
+	"CPUs", "MemoryMB", "KeepVMs", "TempDir", "UpstreamCACerts", "UpstreamSystemCA", "BuildLink",
 	"DNS", "Env"}
 
 // requestTable prints a request's fields, one per line, with the context
@@ -544,109 +421,6 @@ func requestTable(req *driver.BuildRequest, dir string) string {
 	return b.String()
 }
 
-// stageCases are the build inputs whose staging is characterized. The last two
-// name nothing: what a context holds is not looked for.
-var stageCases = []struct {
-	name  string
-	args  []string
-	files map[string]string
-}{
-	{name: "a Containerfile", args: []string{"--dockerfile", "Dockerfile"},
-		files: map[string]string{"Dockerfile": "FROM alpine\nRUN echo hi\n"}},
-	{name: "a Containerfile by another name", args: []string{"--dockerfile", "prod.df"},
-		files: map[string]string{"prod.df": "FROM alpine\nRUN echo hi\n"}},
-	{name: "a script", args: []string{"--script", "own.sh"},
-		files: map[string]string{"own.sh": "echo own\n"}},
-	{name: "a script and an image, beside a Dockerfile",
-		args: []string{"--script", "own.sh", "--image", "alpine:3.21"},
-		files: map[string]string{"Dockerfile": "FROM alpine\nRUN echo hi\n",
-			"own.sh": "echo own\n"}},
-	{name: "a script for Windows", args: []string{"--guest", "windows", "--script", "w.ps1"},
-		files: map[string]string{"w.ps1": "Write-Output ps\r\n"}},
-	{name: "nothing named, the four names there", files: fourNames},
-	{name: "nothing named for Windows, the four names there",
-		args: []string{"--guest", "windows"}, files: fourNames},
-}
-
-func TestCharacterizeStagedInputs(t *testing.T) {
-	for _, d := range requestDrivers {
-		t.Run(d, func(t *testing.T) {
-			var b strings.Builder
-			for _, sc := range stageCases {
-				dir := inConfigFiles(t, "")
-				for name, body := range sc.files {
-					write(t, dir, name, body)
-				}
-				out := filepath.Join(t.TempDir(), "out")
-				args := append([]string{"build", "--driver", d, "--output", out},
-					sc.args...)
-				args = append(args, dir)
-				fmt.Fprintf(&b, "== %s\n", sc.name)
-				req, err := parsedRequest(t, args...)
-				if err == nil {
-					err = stageForCharacterization(t, req)
-				}
-				if err != nil {
-					b.WriteString(hostArch(d, describeErr(err, dir)))
-					continue
-				}
-				b.WriteString(listTree(t, out))
-			}
-			golden(t, "staged-"+d, b.String())
-		})
-	}
-}
-
-// stagedName is the directory of the output the staged script is copied to,
-// so that the golden shows it.
-const stagedName = "staged"
-
-// stageForCharacterization stages a build's script and records its inputs as
-// warden does before the driver starts anything, and copies the staged script
-// to <output>/staged/<its name>.
-func stageForCharacterization(t *testing.T, req *driver.BuildRequest) error {
-	t.Helper()
-	unstage, err := stageBuild(req, driver.RandAlphaNum(8), nil)
-	if err != nil {
-		return err
-	}
-	defer unstage()
-	dst := filepath.Join(req.OutputDir, stagedName, filepath.Base(req.BuildScript))
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	return driver.CopyFile(req.BuildScript, dst)
-}
-
-// listTree prints every file under root with its content, in path order.
-func listTree(t *testing.T, root string) string {
-	t.Helper()
-	var files []string
-	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			rel, _ := filepath.Rel(root, p)
-			files = append(files, filepath.ToSlash(rel))
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(files)
-	var b strings.Builder
-	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(f)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		fmt.Fprintf(&b, "  %s:\n%s", f, indent(string(data)))
-	}
-	return b.String()
-}
-
 // inCache points warden's cache at a new directory and returns warden's
 // cache root in it.
 func inCache(t *testing.T) string {
@@ -658,63 +432,18 @@ func inCache(t *testing.T) string {
 	return driver.CacheDir()
 }
 
-// cacheFile writes a file under warden's cache root.
-func cacheFile(t *testing.T, root, rel, body string) string {
-	t.Helper()
-	p := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// The output of image list and image verify with no driver installed, over an empty
-// cache and over one with images and layers of the old copies of qemu and firecracker,
-// which are not read. TestE2EImageVerifyInstalled has an installed driver's layers, and
-// the exit code when one changed or is missing. The cache's place differs by platform;
-// Linux's is characterized.
+// The output of image list and image verify with no driver installed.
 func TestCharacterizeImageCommands(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the cache's place is Linux's")
-	}
 	var b strings.Builder
-	show := func(title string, args ...string) {
+	inCache(t)
+	for _, args := range [][]string{{"image", "list"}, {"image", "verify"},
+		{"image", "verify", "--driver", "qemu"}} {
 		out := captureStdout(t, func() {
-			_, err := runWarden(t, args...)
-			if err != nil {
+			if _, err := runWarden(t, args...); err != nil {
 				fmt.Fprintf(os.Stdout, "error: %v\n", err)
 			}
 		})
-		fmt.Fprintf(&b, "== %s: warden %s\n%s", title, strings.Join(args, " "), out)
+		fmt.Fprintf(&b, "== warden %s\n%s", strings.Join(args, " "), out)
 	}
-	inCache(t)
-	show("empty cache", "image", "list")
-	show("empty cache", "image", "verify")
-
-	root := inCache(t)
-	linux := cacheFile(t, root, "images/alpine-3.21.qcow2", "linux image")
-	cacheFile(t, root, "images/windows-server-2025.qcow2", "windows image")
-	fc := cacheFile(t, root, "firecracker/images/alpine.raw", "fc image")
-	for _, c := range []struct {
-		lc   *driver.LayerCache
-		path string
-	}{{qemu.LayerCache(), linux}, {firecracker.LayerCache(), fc}} {
-		sum, err := driver.HashFileSHA256(c.path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := c.lc.Record(c.path, sum, "",
-			ledger.LayerSource{Kind: ledger.SourceLocal}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var listing strings.Builder
-	show("prepared images", "image", "list")
-	show("recorded layers", "image", "verify")
-	show("one driver", "image", "verify", "--driver", "qemu")
-	listing.WriteString(strings.ReplaceAll(b.String(), root, "$CACHE"))
-	golden(t, "image-commands", listing.String())
+	golden(t, "image-commands", b.String())
 }

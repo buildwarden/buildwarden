@@ -222,17 +222,10 @@ func TestDriverLookupPaths(t *testing.T) {
 	}
 }
 
-// No old copy linked into warden is found by its name, nor listed as one that is:
-// each of the three is not installed until its own file is there.
-func TestNoLinkedCopyIsLookedUp(t *testing.T) {
+// With no driver's file there, each of BuildWarden's drivers is listed as not found:
+// warden has none of its own.
+func TestDriverListWithNoneInstalled(t *testing.T) {
 	d := newLookupDirs(t)
-	for name := range linkedDrivers {
-		_, err := findDriver(selection{value: name}, d.env(d.a))
-		var none *notInstalledError
-		if !errors.As(err, &none) {
-			t.Errorf("%s: %v, want it not installed", name, err)
-		}
-	}
 	list, err := listDrivers(d.env(d.a), nil)
 	if err != nil {
 		t.Fatal(err)

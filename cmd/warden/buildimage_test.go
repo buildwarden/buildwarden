@@ -53,10 +53,6 @@ func TestFindBuildImage(t *testing.T) {
 	vz := listing("vz", foundPath, "darwin", []string{"macos"})
 	vz.bin.desc.BugURL = bugURL
 	separateVZ := listing("vz", foundBeside, "darwin", []string{"macos"})
-	linked := func(name, guest string) *selectedDriver {
-		return &selectedDriver{found: &foundDriver{Name: name, Found: foundLinked},
-			linked: linkedDrivers[name], guest: guestSpec{kind: "vm", os: guest}}
-	}
 
 	for _, tc := range []struct {
 		name     string
@@ -117,29 +113,6 @@ func TestFindBuildImage(t *testing.T) {
 			err: "the firecracker driver (/opt/warden-driver-firecracker) takes an image " +
 				"as a file only, and there is no file x;reboot (--image)",
 			fix: "name a file"},
-		{name: "qemu's old copy", sd: linked("qemu", "linux"), value: "ubuntu:20.04",
-			err: "the qemu driver compiled into warden, an old copy, takes an image as a " +
-				"file only, and there is no file ubuntu:20.04 (--image)",
-			fix: "install the separate qemu driver, which takes names, with `warden " +
-				"driver install qemu` or from " +
-				"https://github.com/buildwarden/buildwarden-driver-qemu; or run warden " +
-				"image prepare --driver qemu ubuntu:20.04, and name the file it prints; " +
-				"or correct the path"},
-		{name: "qemu's old copy, a windows guest", sd: linked("qemu", "windows"),
-			value: "windows:11",
-			err: "the qemu driver compiled into warden, an old copy, takes an image as a " +
-				"file only, and there is no file windows:11 (--image)",
-			fix: "name a file, or leave the image out to use the one the driver has prepared"},
-		{name: "firecracker's old copy", sd: linked("firecracker", "linux"),
-			value: "ubuntu:20.04",
-			err: "the firecracker driver compiled into warden, an old copy, takes an image " +
-				"as a file only, and there is no file ubuntu:20.04 (--image)",
-			fix: "run warden image prepare --driver firecracker ubuntu:20.04, and name " +
-				"the file it prints; or correct the path"},
-		{name: "hyperv's old copy", sd: linked("hyperv", "windows"), value: "server",
-			err: "the hyperv driver compiled into warden, an old copy, takes an image as " +
-				"a file only, and there is no file server (--image)",
-			fix: "name a file, or leave the image out to use the one the driver has prepared"},
 		{name: "vz's old copy", sd: vz, value: "macos",
 			err: "the vz driver (/opt/warden-driver-vz), an old copy, takes an image as a file only, " +
 				"and there is no file macos (--image)",

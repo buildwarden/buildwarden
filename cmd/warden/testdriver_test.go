@@ -22,9 +22,9 @@ import (
 // plays the variant the WARDEN_TEST_* variables name.
 //
 //	WARDEN_TEST_DESCRIBE  ok, hang, wrong-name, no-reap, clash, bad-key,
-//	                      contract-9, no-shell
+//	                      contract-9, no-shell, images, bare
 //	WARDEN_TEST_CALL      ok, blocked, fixable, busy, exit-2, exit-3, exit-4,
-//	                      exit-7, no-result, not-json, hang
+//	                      exit-7, no-result, not-json, hang, drift
 //	WARDEN_TEST_RUN       ok, failed, noise, early, no-stop, probe-hang
 //	WARDEN_TEST_REAP      ok, fail, hang
 //	WARDEN_TEST_LOG       a file each request is appended to, as one line
@@ -59,18 +59,18 @@ func TestMain(m *testing.M) {
 	if err := copyFile(os.Args[0], testDriverPath, 0o755); err != nil {
 		panic(err)
 	}
-	var builtDrivers []string
 	// No test downloads a driver unless it says so, and names its own registry.
 	if err := os.Setenv(envDriverInstall, installNever); err != nil {
 		panic(err)
 	}
-	for _, name := range []string{"container", "vz"} {
-		file, built, err := buildDriver(name)
-		if err != nil {
+	fakeDir = os.Getenv(envTestFakeDir) // a test's child process has its parent's
+	if fakeDir == "" {
+		fakeDir = filepath.Join(dir, "fake")
+		if err := buildFake(fakeDir); err != nil {
 			panic(err)
 		}
-		if built {
-			builtDrivers = append(builtDrivers, file)
+		if err := os.Setenv(envTestFakeDir, fakeDir); err != nil {
+			panic(err)
 		}
 	}
 	if err := isolateCache(filepath.Join(dir, "cache")); err != nil {
@@ -82,9 +82,6 @@ func TestMain(m *testing.M) {
 	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
-	for _, file := range builtDrivers {
-		_ = os.Remove(file)
-	}
 	os.Exit(code)
 }
 
@@ -98,34 +95,53 @@ func testHostRoots(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots
 // testHostRootsLine is what --verbose and doctor say of testHostRoots.
 const testHostRootsLine = "host CA certificates: 1 to send (1 from the test's host); 0 left out"
 
-// oldCopyPath is the file of the old copy of the driver name, container or vz, in
-// old/ beside the test binary, as make build puts them in dist/old: warden finds
-// neither by name, and a test that needs one names its file.
-func oldCopyPath(name string) string {
-	self, err := os.Executable()
-	if err != nil {
-		panic(err)
+// envTestFakeDir tells a test's child process where fakeDir is.
+const envTestFakeDir = "WARDEN_TEST_FAKE_DIR"
+
+// fakeDir holds the driver contract's reference fake (conformance/driver/fake), a
+// driver warden was not built with, and beside it stubrelay, its relay.
+var fakeDir string
+
+// buildFake builds the fake and its relay into dir.
+func buildFake(dir string) error {
+	for _, b := range []struct{ out, pkg string }{
+		{driverFileName("fake", isWindows), "../../conformance/driver/fake"},
+		{exeName("stubrelay"), "../../conformance/driver/stubrelay"},
+	} {
+		cmd := exec.Command(goCommand(), "build", "-o", filepath.Join(dir, b.out), b.pkg)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("building %s: %w\n%s", b.pkg, err, out)
+		}
 	}
-	return filepath.Join(filepath.Dir(self), "old", driverFileName(name, isWindows))
+	return nil
 }
 
-// buildDriver builds the old copy of the driver name, container or vz, at
-// oldCopyPath. The vz driver is built for the host: off
-// an Apple Silicon Mac, with the stand-ins for its bindings. It returns the
-// file's path, and whether it built it: a test's child process, the same
-// binary, finds the parent's.
-func buildDriver(name string) (string, bool, error) {
-	path := oldCopyPath(name)
-	if _, err := os.Stat(path); err == nil {
-		return path, false, nil
+// useFake puts the fake on PATH, so that the name fake is found, and makes its
+// guest a Linux container or virtual machine, by kind. It returns the fake's path.
+func useFake(t *testing.T, kind string) string {
+	t.Helper()
+	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	vm := ""
+	if kind == kindVM {
+		vm = "1"
 	}
-	cmd := exec.Command(goCommand(), "build", "-o", path, "../warden-driver-"+name)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", false, fmt.Errorf("building warden-driver-%s: %w\n%s", name, err,
-			out)
-	}
-	return path, true, nil
+	t.Setenv("WARDEN_FAKE_VM", vm)
+	return filepath.Join(fakeDir, driverFileName("fake", isWindows))
 }
+
+// fakeSel is the fake, selected for a build of its first guest, of kind.
+func fakeSel(t *testing.T, kind string) *selectedDriver {
+	t.Helper()
+	sd, err := findNamed(&Config{}, selection{value: useFake(t, kind), source: sourceFlag})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd.guest = statedGuest(sd.statement().guests[0])
+	return sd
+}
+
+// guestKinds are the two kinds of guest a driver's guests are of.
+var guestKinds = []string{kindContainer, kindVM}
 
 // testDriverPath is the test binary's copy as warden-driver-tst.
 var testDriverPath string
@@ -166,6 +182,12 @@ func testDescription(variant string) map[string]any {
 	commands := []string{"run", "reap", "doctor", "setup", "clean", "attach"}
 	if variant == "no-reap" {
 		commands = []string{"run"}
+	}
+	if variant == "bare" { // no command but the two that every driver has
+		commands = []string{"run", "reap"}
+	}
+	if variant == "images" {
+		commands = []string{"run", "reap", "image-prepare", "image-verify"}
 	}
 	flags := []map[string]any{{"name": "greeting", "value": true,
 		"commands": []string{"run"}, "usage": "a greeting"}}
@@ -320,6 +342,9 @@ func testCall(variant, ok string) int {
 	case "exit-7":
 		result(ok)
 		return 7
+	case "drift":
+		result(`{"checked": 3, "drift": 2}`)
+		return 0
 	case "no-result":
 		return 0
 	case "not-json":

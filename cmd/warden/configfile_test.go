@@ -404,7 +404,7 @@ func TestBuildContextConfigIsNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveConfig: %v", err)
 	}
-	req, err := newRequest(cfg, linkedSel(cfg), scriptIn(context))
+	req, err := newRequest(cfg, fakeSel(t, kindContainer), scriptIn(context))
 	if err != nil {
 		t.Fatalf("newRequest: %v", err)
 	}

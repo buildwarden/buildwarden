@@ -6,19 +6,17 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
-	"github.com/buildwarden/buildwarden/driver/firecracker"
-	"github.com/buildwarden/buildwarden/driver/hyperv"
-	"github.com/buildwarden/buildwarden/driver/qemu"
 )
 
-// TestDisjointFromOwnRanges reads the ranges from the packages that own them,
-// so a moved range cannot silently start overlapping the default.
+// The default link overlaps no range that BuildWarden's drivers use, and a link
+// that overlaps one is refused with that range's name. The virtual machines'
+// ranges belong to the separate drivers, so they are written here.
 func TestDisjointFromOwnRanges(t *testing.T) {
 	ranges := []buildlink.Range{
 		{Name: "the container network", CIDR: driver.ContainerBaseCIDR},
-		{Name: "the firecracker upstream", CIDR: firecracker.UpstreamCIDR},
-		{Name: "the hyperv NAT", CIDR: hyperv.DefaultNATPrefix},
-		{Name: "qemu user-mode", CIDR: qemu.UserNetCIDR},
+		{Name: "the firecracker upstream", CIDR: "100.64.88.0/22"},
+		{Name: "the hyperv NAT", CIDR: "192.168.240.0/20"},
+		{Name: "qemu user-mode", CIDR: "10.0.2.0/24"},
 	}
 	if err := buildlink.Default().Disjoint(ranges); err != nil {
 		t.Fatalf("default overlaps: %v", err)
