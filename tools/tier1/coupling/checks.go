@@ -5,7 +5,6 @@ import (
 	"go/token"
 	"path"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 
@@ -118,12 +117,11 @@ func (c *Checker) BootstrapSurface() []report.Finding {
 	return []report.Finding{f}
 }
 
-// SchemaDoc is RELAY-05's deterministic half over rules.yaml's schema_doc
-// root (specs/). A changed <dir>/v<N>.schema.json without its v<N>.md, or
-// the reverse, is a MUST in both directions: a paired document describes
-// only its schema, so a prose-only fix to one is rare and carries a
-// Tier1-Allow trailer. When the diff touches the root, HEAD's tree is
-// checked for the layout too (specsLayout).
+// SchemaDoc is GLOBAL-08's check of a specification's two files, over
+// rules.yaml's schema_doc root (specs/). A changed <dir>/v<N>.schema.json
+// without its v<N>.md, or the reverse, is a MUST in both directions; a fix to
+// the prose alone carries a Tier1-Allow trailer. When the diff touches the
+// root, HEAD's tree is checked for the layout too (specsLayout).
 func (c *Checker) SchemaDoc() []report.Finding {
 	s := c.Cfg.SchemaDoc
 	if s.Root == "" {
@@ -139,16 +137,16 @@ func (c *Checker) SchemaDoc() []report.Finding {
 		}
 		touched = true
 		dir, n, ext, ok := specFile(rel)
-		if !ok || slices.Contains(s.ProseOnly, dir) {
+		if !ok {
 			continue
 		}
 		if partner := specPartner(root, dir, n, ext); !c.Diff.Touched(partner) {
-			out = append(out, c.finding("RELAY-05", "schema-doc", p,
+			out = append(out, c.finding("GLOBAL-08", "schema-doc", p,
 				"%s changed without %s; they change together", p, partner))
 		}
 	}
 	if touched || c.WholeTree {
-		out = append(out, c.specsLayout(root, s.ProseOnly)...)
+		out = append(out, c.specsLayout(root)...)
 	}
 	return out
 }
@@ -177,11 +175,10 @@ func specPartner(root, dir, n, ext string) string {
 
 // specsLayout checks the specs tree at HEAD, listed with git so paths are
 // the same on every platform: each schema has its same-major document and
-// each document in a paired directory its schema, prose-only directories
-// hold no schema, and every file is a v<N>.md or v<N>.schema.json one level
-// down. At the root only README.md (the index) and Go test files (the
-// tier-0 conformance test) are allowed.
-func (c *Checker) specsLayout(root string, proseOnly []string) []report.Finding {
+// each document its schema, and every file is a v<N>.md or v<N>.schema.json
+// one level down. At the root only README.md (the index) and Go test files
+// (the tier-0 conformance test) are allowed.
+func (c *Checker) specsLayout(root string) []report.Finding {
 	var out []report.Finding
 	have := map[string]bool{}
 	files := c.Diff.List(c.Diff.Head, root)
@@ -195,22 +192,15 @@ func (c *Checker) specsLayout(root string, proseOnly []string) []report.Finding 
 			continue
 		}
 		dir, n, ext, ok := specFile(rel)
-		switch {
-		case !ok:
-			out = append(out, c.finding("RELAY-05", "schema-doc", p,
+		if !ok {
+			out = append(out, c.finding("GLOBAL-08", "schema-doc", p,
 				"%s is not a <dir>/v<N>.md or <dir>/v<N>.schema.json under %s",
 				p, root))
-		case slices.Contains(proseOnly, dir):
-			if ext == ".schema.json" {
-				out = append(out, c.finding("RELAY-05", "schema-doc", p,
-					"%s is in prose-only %s%s/, which holds no machine schema",
-					p, root, dir))
-			}
-		default:
-			if partner := specPartner(root, dir, n, ext); !have[partner] {
-				out = append(out, c.finding("RELAY-05", "schema-doc", p,
-					"%s has no %s beside it at HEAD", p, partner))
-			}
+			continue
+		}
+		if partner := specPartner(root, dir, n, ext); !have[partner] {
+			out = append(out, c.finding("GLOBAL-08", "schema-doc", p,
+				"%s has no %s beside it at HEAD", p, partner))
 		}
 	}
 	return out

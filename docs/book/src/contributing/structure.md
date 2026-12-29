@@ -106,20 +106,18 @@ buildwarden/
 │                              #   fake (warden-driver-fake) and stubrelay
 ├── ledger/                 # Shared library: wire format, reader, verifier
 │   └── ledger.go
-├── specs/                  # Ledger format specs, versioned (RELAY-05); published in the book
-│   ├── README.md             # Index: layout, $id -> file table, $id policy
-│   ├── build-ledger/v1.md    # Wire format (prose only)
+├── specs/                  # The driver contract's specification; published in the book
+│   ├── README.md             # Index, and where the other specifications are
 │   ├── driver-contract/      # The driver contract: v1.md beside v1.schema.json (GLOBAL-08)
-│   ├── metadata-<name>/      # A record metadata schema: v<N>.md beside v<N>.schema.json
-│   ├── environment-<type>/   # A signed environment payload: v<N>.md beside v<N>.schema.json
-│   └── specs_test.go         # Tier-0: a written header, schemas and book mirror agree; seams page refs match the pins
+│   └── specs_test.go         # Tier-0: the contract, its schema and its book page agree; seams page refs match the pins
 ├── tools/
 │   ├── conformance/          # Pins of the seam specifications (buildwarden/buildwarden-specs)
 │   │   ├── <directory>/          # One Go module per specification: go.mod pins it, a tool directive names its command
+│   │   ├── ledger/               # One Go module for the ledger format's ten directories: no command
 │   │   ├── targets/              # Target files: the disk collector, warden as a registry client
 │   │   ├── conformance.sh        # make conformance: every pinned suite against each target
 │   │   ├── pin-specs.sh          # make pin-specs: moves the pins and the seams page's refs together
-│   │   └── check-pins.sh         # The conformance workflow's pin job: release tags only, no replace line
+│   │   └── check-pins.sh         # The conformance workflow's pin job: which versions a pin may be at, no replace line
 │   └── tier1/                # Tier-1 static checks, run by make lint (own Go module; LINT-02)
 │       ├── cmd/tier1/            # Entry point: flags, stages, exit codes
 │       ├── diff/                 # Base, changed paths and lines, Tier1-Allow trailers
@@ -165,9 +163,9 @@ buildwarden/
 - **`conformance/driver/`** — The driver contract's conformance suite: its static tier runs under `make test`, its lifecycle tier with `make driver-conformance`, once per guest OS the driver lists (the qualification tier) or, with `--smoke`, five cases for the first; the reference fake and `stubrelay`.
 - **`specs/driver-contract/`** — The driver contract's specification and its machine schema.
 - **`ledger/`** — Shared wire format library. Binary ledger types, reader, verifier. Used by `warden inspect`, the drivers and the tests. The relay writes the format and shares no code with it.
-- **`specs/`** — The ledger format's documents, not code: one wire-format spec per ledger major version and each schema's document beside its machine schema (RELAY-05). `docs/book/src/specs/` mirrors it with one-line includes. Its only Go file is a test.
-- **`specs/specs_test.go`** — Besides the ledger documents, holds the seams page to the pins: a tier-0 test fails when a row of `docs/book/src/concepts/seams.md` links a specification at a ref other than the version its module in `tools/conformance/` pins.
-- **`tools/conformance/`** — Not part of any binary. Eight Go modules, one per seam specification kept in [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs), each pinning one version of that specification and naming its conformance command; the root module requires none of them. The pins are moved with `make pin-specs` and never with `go get`, and `make conformance` builds each pinned command from its own module and runs it against each target file in `tools/conformance/targets/`, which the `conformance` workflow does on every change to the disk collector, `warden` or a pin. See [Component seams](../concepts/seams.md).
+- **`specs/`** — Documents, not code: the driver contract's, above, and an index that says where every other specification is. `docs/book/src/specs/` mirrors it with one-line includes. Its only Go files are tests.
+- **`specs/specs_test.go`** — Besides the driver contract, holds the seams page to the pins: a tier-0 test fails when a row of `docs/book/src/concepts/seams.md` links a specification at a ref other than the version its module in `tools/conformance/` pins.
+- **`tools/conformance/`** — Not part of any binary. Eight Go modules, one per specification with a conformance command kept in [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs), each pinning one version of that specification and naming its conformance command, and a ninth, `ledger/`, that pins the ledger format's ten directories, which have none; the root module requires none of them. The pins are moved with `make pin-specs` and never with `go get`, and `make conformance` builds each pinned command from its own module and runs it against each target file in `tools/conformance/targets/`, which the `conformance` workflow does on every change to the disk collector, `warden` or a pin. See [Component seams](../concepts/seams.md).
 
 ## Key Patterns
 

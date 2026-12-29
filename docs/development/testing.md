@@ -161,7 +161,7 @@ byte-exact round-trip (sent equals recorded), in its own repository.
 The contract tests of a seam specified there are added to the suite of
 its specification in the specs repository, not to this repository. Two
 contracts stay as tests
-here until a suite covers them: RELAY-05's signature round-trip and reader
+here until a suite covers them: the ledger format's signature round-trip and reader
 backward-compatibility (`ledger/`, and the live tests against the released
 relay), and EXEC-04's protocol
 conformance (`cmd/warden-io/`, `bootstrap/`), whose specifications

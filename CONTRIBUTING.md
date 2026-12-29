@@ -107,7 +107,7 @@ config limited to the lines you changed.
 - **Output.** `dist/tier1 -json` prints the report in the form
   `tools/tier1/report.schema.json` declares, keyed by rule and `file:line`.
 - **Whole-tree audit.** `dist/tier1 -all` also runs the checks of invariants
-  that hold over the whole tree, today the `specs/` layout (RELAY-05), even
+  that hold over the whole tree, today the `specs/` layout (GLOBAL-08), even
   when the diff does not touch them.
 - **The rule index.** `dist/tier1 rules [-json]` prints every rule parsed from
   `docs/development/`. `tools/tier1/rules.yaml` maps each `automated`-tagged
@@ -131,11 +131,13 @@ checkouts, and name the file: `--driver <path of warden-driver-<name>>`.
 ### Seam specifications and conformance
 
 The specifications of the component seams (the claim, the collector, the
-relay's guest API, the executor's `initialize` and the bootstrap config), and of
-a driver registry, live in
+relay's guest API, the ledger format, the executor's `initialize` and the
+bootstrap config), and of a driver registry, live in
 [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs).
 This repository pins one version of each in a Go module of its own,
-`tools/conformance/<directory>/go.mod`, which the root module does not require;
+`tools/conformance/<directory>/go.mod`, which the root module does not require.
+The ledger format is ten directories there, with a version each and no suite;
+one module, `tools/conformance/ledger/go.mod`, pins the ten.
 [Component seams](docs/book/src/concepts/seams.md) shows each pin and links each
 specification at it.
 
@@ -145,8 +147,10 @@ make conformance TARGETS="collector-disk"          # Exactly those targets
 make conformance SUITES="collector-outputs"        # Exactly those specifications' suites
 make conformance SPECS_DIR=../buildwarden-specs    # Suites from a specs checkout, not the pins
 make pin-specs SPECS="relay-claim@v0.2.0"          # Move named pins to those releases
-make pin-specs SPECS=latest                        # Move all eight pins to their newest releases
-make pin-specs REF=<commit>                        # Pin all eight at one commit, on a branch only
+make pin-specs SPECS="ledger@v0.1.0"               # Move the ledger's ten pins to that release of each
+make pin-specs SPECS="ledger@<commit>"             # The same to one commit, for a program trunk only
+make pin-specs SPECS=latest                        # Move every pin to its newest release
+make pin-specs REF=<commit>                        # Pin every one at one commit, on a branch only
 ```
 
 - **`make conformance`** runs the seam specifications' suites against
@@ -177,7 +181,11 @@ make pin-specs REF=<commit>                        # Pin all eight at one commit
   to a program trunk (`program/componentization`) may also pin a
   pre-release, `vX.Y.Z-dev.N` or `-rc.N`, named in `SPECS`; `SPECS=newest`
   pins each specification at its highest version, pre-releases included, and
-  is refused on `main`.
+  is refused on `main`. `SPECS` also takes each of the ledger's ten directories
+  by its name, and `ledger` for all ten. To a program trunk these may be at a
+  commit too, named by its hash and one for all that are at a commit; a move of
+  other specifications leaves them there. `SPECS=latest` and `SPECS=newest`
+  change nothing while one of the ten has no tag, and name it.
 
 ## Pull requests
 

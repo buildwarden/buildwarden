@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -154,7 +153,14 @@ func verifyLive(t *testing.T, data []byte) *ledger.VerifyResult {
 	return res
 }
 
-// specSchema is the part of a specs/*/v*.schema.json file the check of a
+// ledgerSchemas are the directories of the specifications repository that hold a
+// schema of the ledger's format.
+var ledgerSchemas = []string{"metadata-artifact", "metadata-environment",
+	"metadata-environment-container", "metadata-http-body", "metadata-http-headers",
+	"metadata-http-open", "metadata-redacted", "environment-oci-image",
+	"environment-vm-disk-chain"}
+
+// specSchema is the part of a published schema the check of a
 // ledger's metadata needs: its top-level property names and whether others are
 // forbidden.
 type specSchema struct {
@@ -163,17 +169,23 @@ type specSchema struct {
 	closed     bool
 }
 
-// loadSpecSchemas maps each published schema's $id to its top-level shape.
+// loadSpecSchemas maps each published schema's $id to its top-level shape, of
+// the versions that tools/conformance/ledger/ pins. It fails when a pinned
+// directory holds no schema, so that the check never passes against nothing.
 func loadSpecSchemas(t *testing.T) map[string]specSchema {
 	t.Helper()
-	fsys := os.DirFS(filepath.Join("..", ".."))
-	files, err := fs.Glob(fsys, "specs/*/v*.schema.json")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("glob specs/*/v*.schema.json = %v, %v", files, err)
+	var files []string
+	for _, name := range ledgerSchemas {
+		dir := pinnedSpec(t, "ledger", name)
+		found, err := filepath.Glob(filepath.Join(dir, "v*.schema.json"))
+		if err != nil || len(found) == 0 {
+			t.Fatalf("the pin of %s holds no v*.schema.json: %v, %v", name, found, err)
+		}
+		files = append(files, found...)
 	}
 	schemas := map[string]specSchema{}
 	for _, f := range files {
-		data, err := fs.ReadFile(fsys, f)
+		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,8 +209,8 @@ func loadSpecSchemas(t *testing.T) map[string]specSchema {
 	return schemas
 }
 
-// checkLiveMetadata checks that every schema the header names is published in
-// specs/, and every record's metadata against the one it names, and returns the
+// checkLiveMetadata checks that every schema the header names is a published
+// one, and every record's metadata against the one it names, and returns the
 // metadata decoded, nil for a record with none. A schema that forbids other
 // properties sees no top-level key outside its own; the check is shallow on
 // purpose: it needs no JSON Schema validator and still catches a relay writing
@@ -212,7 +224,7 @@ func checkLiveMetadata(t *testing.T, res *ledger.VerifyResult) []map[string]any 
 	}
 	for _, id := range ids {
 		if _, ok := schemas[id]; !ok {
-			t.Errorf("the header names %s, which is no specs/*/v*.schema.json file", id)
+			t.Errorf("the header names %s, which no pinned schema is", id)
 		}
 	}
 	metas := make([]map[string]any, len(res.Records))

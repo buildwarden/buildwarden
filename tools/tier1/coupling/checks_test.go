@@ -99,7 +99,6 @@ func TestSeamContract(t *testing.T) {
 var specsBase = map[string]string{
 	"specs/README.md":                 "index\n",
 	"specs/specs_test.go":             "package specs_test\n",
-	"specs/build-ledger/v1.md":        "wire\n",
 	"specs/metadata-a/v1.md":          "a\n",
 	"specs/metadata-a/v1.schema.json": "{}\n",
 	"schemas/v1/b.json":               "{}\n",
@@ -128,8 +127,6 @@ func TestSchemaDoc(t *testing.T) {
 			[]string{md + " changed without " + schema}},
 		{"both changed", map[string]string{schema: `{"a":1}` + "\n", md: "a, fixed\n"},
 			nil},
-		{"ledger spec alone", map[string]string{"specs/build-ledger/v1.md": "wire 2\n"},
-			nil},
 		{"index and test alone", map[string]string{"specs/README.md": "index 2\n",
 			"specs/specs_test.go": "package specs_test\n\n// x\n"}, nil},
 		{"schema moved in with its document", map[string]string{"schemas/v1/b.json": "",
@@ -140,9 +137,6 @@ func TestSchemaDoc(t *testing.T) {
 			"specs/metadata-a/v2.schema.json": "{}\n"},
 			[]string{"changed without specs/metadata-a/v2.md",
 				"v2.schema.json has no specs/metadata-a/v2.md beside it"}},
-		{"schema in a prose-only directory", map[string]string{
-			"specs/build-ledger/v1.schema.json": "{}\n"},
-			[]string{"prose-only specs/build-ledger/"}},
 		{"stray names", map[string]string{"specs/metadata-a/notes.md": "n\n",
 			"specs/extra.md": "e\n", "specs/metadata-a/x/v1.md": "x\n"},
 			[]string{"specs/extra.md is not", "specs/metadata-a/notes.md is not",
@@ -156,9 +150,9 @@ func TestSchemaDoc(t *testing.T) {
 			continue
 		}
 		for i, w := range tc.want {
-			if !strings.Contains(got[i].Message, w) || got[i].Rule != "RELAY-05" ||
+			if !strings.Contains(got[i].Message, w) || got[i].Rule != "GLOBAL-08" ||
 				got[i].Severity != report.Must {
-				t.Errorf("%s: %+v, want a RELAY-05 MUST containing %q",
+				t.Errorf("%s: %+v, want a GLOBAL-08 MUST containing %q",
 					tc.name, got[i], w)
 			}
 		}
@@ -167,7 +161,7 @@ func TestSchemaDoc(t *testing.T) {
 
 func TestSchemaDocAllowed(t *testing.T) {
 	c := specsChecker(t, "fix a typo\n\n"+
-		"Tier1-Allow: RELAY-05 specs/metadata-a/*: prose-only typo fix",
+		"Tier1-Allow: GLOBAL-08 specs/metadata-a/*: prose-only typo fix",
 		map[string]string{"specs/metadata-a/v1.md": "a, fixed\n"})
 	r := &report.Report{}
 	r.Add(c.SchemaDoc()...)

@@ -1,11 +1,12 @@
 // Package specs_test ties the specification documents under specs/ and the
-// book's mirror of them together (RELAY-05), the book's
-// seams page to the pins of the seam specifications under tools/conformance/
-// (TEST-05), the driver contract's schema to its document's examples, and the
-// three Go copies of that contract's tables to its document. It holds no code
-// of its own: specs/ is a documentation tree, and this test only reads it,
-// with, for the tables, the Go source that holds them. That a relay's
-// ledger names these schemas is a live test of driver/relaysource.
+// book's mirror of them together, the book's seams page to the pins of the
+// specifications under tools/conformance/ (TEST-05), the driver contract's
+// schema to its document's examples, and the three Go copies of that
+// contract's tables to its document. It holds no code of its own: specs/ is a
+// documentation tree, and this test only reads it, with, for the tables, the
+// Go source that holds them. The ledger format's documents are in the
+// specifications repository, whose ledgercheck holds them; that a relay's
+// ledger names their schemas is a live test of driver/relaysource.
 package specs_test
 
 import (
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -123,102 +125,7 @@ func checkBookMirror(fsys fs.FS) error {
 	return nil
 }
 
-// draftMark opens a working draft's status block (specs/README.md).
-const draftMark = "> **Working draft, unreleased.**"
-
-// draftListed is how the index names a working draft.
-const draftListed = "(working draft, unreleased)"
-
-// checkDrafts fails a specs/ document that opens with a working draft's
-// status block when the index does not list it as unreleased, or when base,
-// the branch a pull request targets or a push is to, is main: a draft
-// reaches main only finalized, when the program lands (RELAY-05).
-func checkDrafts(fsys fs.FS, base string) error {
-	docs, err := fs.Glob(fsys, "specs/*/v*.md")
-	if err != nil {
-		return fmt.Errorf("glob documents: %w", err)
-	}
-	index, err := fs.ReadFile(fsys, "specs/README.md")
-	if err != nil {
-		return fmt.Errorf("read the index: %w", err)
-	}
-	for _, doc := range docs {
-		data, err := fs.ReadFile(fsys, doc)
-		if err != nil {
-			return fmt.Errorf("read %s: %w", doc, err)
-		}
-		if !bytes.Contains(data, []byte(draftMark)) {
-			continue
-		}
-		if base == "main" {
-			return fmt.Errorf("%s is a working draft: it reaches main only "+
-				"finalized, when the program lands", doc)
-		}
-		link := "(" + strings.TrimPrefix(doc, "specs/") + ")"
-		listed := false
-		for _, line := range strings.Split(string(index), "\n") {
-			if strings.Contains(line, link) && strings.Contains(line, draftListed) {
-				listed = true
-			}
-		}
-		if !listed {
-			return fmt.Errorf("specs/README.md does not list %s as %s", doc,
-				draftListed)
-		}
-	}
-	return nil
-}
-
-// ciBase is the branch CI checks against: a pull request's base, or the
-// branch a push is to; empty outside CI.
-func ciBase() string {
-	if b := os.Getenv("GITHUB_BASE_REF"); b != "" {
-		return b
-	}
-	return os.Getenv("GITHUB_REF_NAME")
-}
-
-// TestDrafts: a working draft is listed as unreleased and kept off main.
-func TestDrafts(t *testing.T) {
-	const draftDoc = "specs/build-ledger/v2.md"
-	draft := file("# Ledger wire format, v2\n\n" + draftMark + " Not a released version " +
-		"of the ledger format.\n")
-	listed := file("# index\n\n- [Ledger wire format, v2 (working draft, unreleased)]" +
-		"(build-ledger/v2.md)\n")
-	for _, tc := range []struct {
-		name, base string
-		index      *fstest.MapFile
-		ok         bool
-	}{
-		{"listed, to the program trunk", "program/componentization", listed, true},
-		{"listed, no CI", "", listed, true},
-		{"to main", "main", listed, false},
-		{"not listed", "program/componentization", file("# index\n"), false},
-	} {
-		m := fixture()
-		m[draftDoc], m["specs/README.md"] = draft, tc.index
-		if err := checkDrafts(m, tc.base); (err == nil) != tc.ok {
-			t.Errorf("%s: checkDrafts = %v, want ok %v", tc.name, err, tc.ok)
-		}
-	}
-	if err := checkDrafts(fixture(), "main"); err != nil {
-		t.Errorf("no draft, on main: %v", err)
-	}
-	t.Setenv("GITHUB_BASE_REF", "")
-	t.Setenv("GITHUB_REF_NAME", "main")
-	if got := ciBase(); got != "main" {
-		t.Errorf("a push to main: ciBase = %q", got)
-	}
-	t.Setenv("GITHUB_BASE_REF", "program/componentization")
-	if got := ciBase(); got != "program/componentization" {
-		t.Errorf("a pull request: ciBase = %q", got)
-	}
-}
-
 func TestRepoSpecs(t *testing.T) {
-	if err := checkDrafts(repo(), ciBase()); err != nil {
-		t.Error(err)
-	}
 	if err := checkSchemas(repo()); err != nil {
 		t.Error(err)
 	}
@@ -332,6 +239,24 @@ var seamSpecs = []string{
 	"relay-release-forms",
 }
 
+// ledgerSpecs are the ten directories of the ledger's format, each versioned by
+// itself. They have no command, so one module, tools/conformance/ledger/, pins
+// them all.
+var ledgerSpecs = []string{
+	"build-ledger", "metadata-artifact", "metadata-environment",
+	"metadata-environment-container", "metadata-http-body",
+	"metadata-http-headers", "metadata-http-open", "metadata-redacted",
+	"environment-oci-image", "environment-vm-disk-chain",
+}
+
+// pinModule is the go.mod that pins the specification of directory dir.
+func pinModule(dir string) string {
+	if slices.Contains(ledgerSpecs, dir) {
+		dir = "ledger"
+	}
+	return "tools/conformance/" + dir + "/go.mod"
+}
+
 var (
 	// pseudoRev captures the commit a pseudo-version names.
 	pseudoRev = regexp.MustCompile(`[0-9]{14}-([0-9a-f]{12})$`)
@@ -354,10 +279,10 @@ func seamRef(dir, version string) string {
 	return dir + "/" + version
 }
 
-// pinnedVersion returns the version tools/conformance/<dir>/go.mod requires
+// pinnedVersion returns the version the pin module of dir requires
 // the specification's module at, in the one-line or the block form.
 func pinnedVersion(fsys fs.FS, dir string) (string, error) {
-	file := "tools/conformance/" + dir + "/go.mod"
+	file := pinModule(dir)
 	data, err := fs.ReadFile(fsys, file)
 	if err != nil {
 		return "", fmt.Errorf("read pin module: %w", err)
@@ -384,7 +309,8 @@ func checkSeamRefs(fsys fs.FS) error {
 		return fmt.Errorf("read seams page: %w", err)
 	}
 	pins := map[string]string{}
-	for _, dir := range seamSpecs {
+	all := slices.Concat(seamSpecs, ledgerSpecs)
+	for _, dir := range all {
 		if pins[dir], err = pinnedVersion(fsys, dir); err != nil {
 			return err
 		}
@@ -424,7 +350,7 @@ func checkSeamRefs(fsys fs.FS) error {
 		}
 		linked[parts[len(parts)-1]+" "+dir] = true
 	}
-	for _, dir := range seamSpecs {
+	for _, dir := range all {
 		if !shown[dir] {
 			return fmt.Errorf("%s does not show the pin of %s", seamsPage, dir)
 		}
@@ -445,14 +371,15 @@ const (
 	specsURL   = "https://" + specsRepo
 	releasePin = "v0.1.0"
 	commitPin  = "v0.0.0-20261116000050-bc03f6fdc96e"
+	ledgerPins = "tools/conformance/ledger/go.mod"
 )
 
 // atTag and atCommit give the ref a fixture's page links a directory at.
 func atTag(dir string) string { return dir + "/v0.1.0" }
 func atCommit(string) string  { return "bc03f6fdc96e" }
 
-// seamFixture is a tree whose eight pin modules each pin version, in the block
-// form go mod tidy writes, and whose seams page shows each pin and links each
+// seamFixture is a tree whose pin modules each pin version, in the block
+// form go mod tidy writes, the ledger's one all ten, and whose seams page shows each pin and links each
 // specification at ref(directory).
 func seamFixture(version string, ref func(string) string) fstest.MapFS {
 	m := fstest.MapFS{}
@@ -463,6 +390,13 @@ func seamFixture(version string, ref func(string) string) fstest.MapFS {
 			"\n\ngo 1.26.3\n\nrequire (\n" +
 			"\t" + specsRepo + "/conformance v0.1.0 // indirect\n" +
 			"\t" + specsRepo + "/" + dir + " " + version + " // indirect\n)\n")
+	}
+	ten := "module x/ledger\n\ngo 1.26.3\n\nrequire (\n"
+	for _, dir := range ledgerSpecs {
+		ten += "\t" + specsRepo + "/" + dir + " " + version + " // indirect\n"
+	}
+	m[ledgerPins] = file(ten + ")\n")
+	for _, dir := range slices.Concat(seamSpecs, ledgerSpecs) {
 		fmt.Fprintf(&page,
 			"| [%s](%s/blob/%s/%s/v1.md) ([cases](%s/tree/%s/%s/cases)) | `%s@%s` |\n",
 			dir, specsURL, ref(dir), dir, specsURL, ref(dir), dir, dir, version)
@@ -523,7 +457,33 @@ func TestSeamRefChecks(t *testing.T) {
 			fsys: seamFixture(releasePin, atTag),
 			edit: func(m fstest.MapFS) {
 				m[seamsPage] = file(string(m[seamsPage].Data) +
-					"[x](" + specsURL + "/blob/x/v1/build-ledger/v1.md)\n")
+					"[x](" + specsURL + "/blob/x/v1/driver-contract/v1.md)\n")
+			},
+		},
+		// Each of the ledger's ten is held by itself: one of them moved alone,
+		// one missing from the module, and one with no row on the page.
+		{
+			name: "one of the ledger's ten moved without the page",
+			fsys: seamFixture(releasePin, atTag),
+			edit: func(m fstest.MapFS) {
+				m[ledgerPins] = file(strings.Replace(string(m[ledgerPins].Data),
+					"metadata-redacted v0.1.0", "metadata-redacted v0.2.0", 1))
+			},
+		},
+		{
+			name: "one of the ledger's ten not pinned",
+			fsys: seamFixture(releasePin, atTag),
+			edit: func(m fstest.MapFS) {
+				m[ledgerPins] = file(strings.Replace(string(m[ledgerPins].Data),
+					"metadata-redacted v0.1.0", "x v0.1.0", 1))
+			},
+		},
+		{
+			name: "one of the ledger's ten not on the page",
+			fsys: seamFixture(releasePin, atTag),
+			edit: func(m fstest.MapFS) {
+				m[seamsPage] = file(regexp.MustCompile(`(?m)^.*metadata-redacted@.*\n`).
+					ReplaceAllString(string(m[seamsPage].Data), ""))
 			},
 		},
 	}

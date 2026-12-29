@@ -11,15 +11,27 @@
 # vX.Y.Z-dev.N or -rc.N, of a specification and of the harness; one to main
 # may not.
 #
+# The ledger's format has one file for its ten directories,
+# tools/conformance/ledger/go.mod, held to the same, and to naming all ten. It
+# requires no harness. On a pull request to a program trunk, and nowhere else,
+# it may name a commit of the specifications too, one for all that are at a
+# commit: the ten move there before they are tagged.
+#
 #   tools/conformance/check-pins.sh     # from the repository root
 set -eu
 
 repo=github.com/buildwarden/buildwarden-specs
 harness=$repo/conformance
 dirs="bootstrap-config collector-inputs collector-outputs driver-registry executor-initialize relay-claim relay-guest-api relay-release-forms"
+ledger="build-ledger metadata-artifact metadata-environment metadata-environment-container metadata-http-body metadata-http-headers metadata-http-open metadata-redacted environment-oci-image environment-vm-disk-chain"
+pseudo_re='[0-9]{14}-[0-9a-f]{12}$'
+commits_allowed=""
 release_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 case "${GITHUB_BASE_REF:-}" in
-program/*) release_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$' ;;
+program/*)
+	release_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$'
+	commits_allowed=1
+	;;
 esac
 fail=0
 specs=""
@@ -63,13 +75,42 @@ for d in $dirs; do
 	fi
 	specs="$specs $d@$pin"
 done
+
+mod=tools/conformance/ledger/go.mod
+if [ ! -f "$mod" ]; then
+	bad "$mod is missing"
+else
+	json=$(go mod edit -json "$mod")
+	replaces=$(echo "$json" | jq -r '.Replace // [] | .[] | .Old.Path')
+	[ -z "$replaces" ] || bad "$mod carries a replace line for $replaces"
+	commit=""
+	for d in $ledger; do
+		pin=$(echo "$json" | jq -r --arg m "$repo/$d" '.Require // [] | .[] | select(.Path == $m) | .Version')
+		if [ -z "$pin" ]; then
+			bad "$mod does not require $repo/$d: it pins all ten of the ledger's directories"
+		elif is_release "$pin"; then
+			:
+		elif [ -z "$commits_allowed" ] || ! echo "$pin" | grep -Eq "$pseudo_re"; then
+			bad "$mod pins $d at $pin, not a release tag"
+		elif [ -n "$commit" ] && [ "$commit" != "${pin##*-}" ]; then
+			bad "$mod pins $d at commit ${pin##*-}, and another at $commit: those at a commit name one"
+		else
+			commit=${pin##*-}
+		fi
+		specs="$specs $d@$pin"
+	done
+	for p in $(echo "$json" | jq -r '.Require // [] | .[] | .Path'); do
+		case "$p" in "$repo"/*) ;; *) continue ;; esac
+		case " $ledger " in *" ${p#"$repo"/} "*) ;; *) bad "$mod requires $p, which is not of the ledger's format" ;; esac
+	done
+fi
 [ "$fail" = 0 ] || exit 1
 
-# What the eight modules, the page and the embedded schemas hold now, compared
+# What the pin modules, the page and the embedded schemas hold now, compared
 # with what make pin-specs writes for the same versions, whether or not it is committed.
 files="docs/book/src/concepts/seams.md
 	driver/relaysource/v1.manifest.schema.json internal/drivers/registry/v1.driver.schema.json"
-for d in $dirs; do files="$files tools/conformance/$d/go.mod tools/conformance/$d/go.sum"; done
+for d in $dirs ledger; do files="$files tools/conformance/$d/go.mod tools/conformance/$d/go.sum"; done
 before=$(mktemp -d)
 trap 'rm -rf "$before"' EXIT
 for f in $files; do
@@ -85,4 +126,4 @@ if [ "$changed" != 0 ]; then
 	echo "pin: make pin-specs SPECS=\"${specs# }\" changed what the modules name (above)" >&2
 	exit 1
 fi
-echo "pin: the eight modules name releases, as make pin-specs writes them"
+echo "pin: the modules name what they may, as make pin-specs writes them"

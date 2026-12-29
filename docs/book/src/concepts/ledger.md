@@ -63,5 +63,6 @@ By default, the ledger is compressed with zstd when written to the output direct
 
 ## Full Specification
 
-See the [Ledger Specification](../specs/build-ledger/v1.md) for the complete binary format, and the
-[Specifications](../specs/README.md) index for each metadata schema.
+The complete binary format and each metadata schema are specified in
+[buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs).
+[Component seams](./seams.md) links each document, at the version this repository implements.

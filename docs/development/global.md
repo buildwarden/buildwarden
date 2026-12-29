@@ -175,10 +175,16 @@ to one of those five seams changes its specification first: that
 specification is released, and the change here moves its pin,
 `tools/conformance/<specification>/go.mod`, to that release. For them
 those pin files are the contract documents the automated part checks.
-The ledger format stays in `specs/` (RELAY-05).
+The ledger format is specified there too (RELAY-05), in ten directories, each
+under its own version: a change to it is released there first in the same way,
+and `tools/conformance/ledger/go.mod` pins the ten. A pin on `main` is always a
+release. On a program trunk a pin may be a pre-release, and the ledger's ten may
+be at a commit of the specs repository until they are tagged.
 
 The automated part requires a change touching a versioned seam to also change that
-seam's contract document.
+seam's contract document. It also holds a specification that is here, the driver
+contract's, to its schema: `v<N>.md` and `v<N>.schema.json` are side by side and
+change together.
 
 ---
 
@@ -253,7 +259,8 @@ version. So:
 
 - **Trust in a ledger is its operator's.** A ledger is exactly as
   trustworthy as the orchestrator, the host and the infrastructure that
-  produced it ([What the record proves](../../specs/build-ledger/v1.md#what-the-record-proves)).
+  produced it ("What the record proves" in the ledger's specification, which
+  [Component seams](../book/src/concepts/seams.md) links).
   Nothing makes BuildWarden's project, releases or keys a root of that
   trust.
 - **The ledger records the build's inputs and its environment**,

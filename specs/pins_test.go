@@ -1,9 +1,15 @@
 package specs_test
 
 import (
+	"archive/zip"
+	"bytes"
+	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -15,8 +21,9 @@ var pinDirs = []string{"bootstrap-config", "collector-inputs", "collector-output
 	"relay-release-forms"}
 
 // pinTree is a checkout holding the eight go.mod files, each pinning its
-// specification and the harness at version, the seams page, the copies
-// of the embedded schemas, and a make that does nothing, so check-pins.sh reads only the pins.
+// specification and the harness at version, the ledger's one, pinning its ten
+// at version, the seams page, the copies of the embedded schemas, and a make
+// that does nothing, so check-pins.sh reads only the pins.
 func pinTree(t *testing.T, version string) (dir, path string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -34,7 +41,7 @@ func pinTree(t *testing.T, version string) (dir, path string) {
 		write(t, filepath.Join(dir, "tools", "conformance", d, "go.mod"), mod)
 		write(t, filepath.Join(dir, "tools", "conformance", d, "go.sum"), "")
 	}
-	write(t, filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md"), "# Seams\n")
+	pinLedger(t, dir, func(string) string { return version })
 	write(t, filepath.Join(dir, "driver", "relaysource", "v1.manifest.schema.json"), "{}\n")
 	write(t, filepath.Join(dir, "internal", "drivers", "registry", "v1.driver.schema.json"), "{}\n")
 	bin := filepath.Join(dir, "bin")
@@ -43,6 +50,26 @@ func pinTree(t *testing.T, version string) (dir, path string) {
 		t.Fatal(err)
 	}
 	return dir, bin + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
+// pinLedger writes dir's ledger pin module and its rows of the seams page, each
+// of the ten at the version of its directory, and none at an empty one.
+func pinLedger(t *testing.T, dir string, version func(string) string) {
+	t.Helper()
+	mod := "module github.com/buildwarden/buildwarden/tools/conformance/ledger\n\ngo 1.26\n\nrequire (\n"
+	page := "# Seams\n"
+	for _, d := range ledgerSpecs {
+		v := version(d)
+		if v == "" {
+			continue
+		}
+		mod += "\t" + specsRepo + "/" + d + " " + v + " // indirect\n"
+		page += fmt.Sprintf("| [x](%s/blob/%s/%s/v1.md) | `%s@%s` |\n", specsURL,
+			seamRef(d, v), d, d, v)
+	}
+	write(t, filepath.Join(dir, "tools", "conformance", "ledger", "go.mod"), mod+")\n")
+	write(t, filepath.Join(dir, "tools", "conformance", "ledger", "go.sum"), "")
+	write(t, filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md"), page)
 }
 
 func write(t *testing.T, p, text string) {
@@ -101,5 +128,255 @@ func TestPinSpecsNewestNotOnMain(t *testing.T) {
 	out, err := script(t, dir, "pin-specs.sh", "PATH="+path, "SPECS=newest")
 	if err == nil || !strings.Contains(out, "main never pins") {
 		t.Fatalf("SPECS=newest on main: %v\n%s", err, out)
+	}
+}
+
+// The ledger's ten may be at a commit to a program trunk alone, all ten are
+// there, and those at a commit are at one.
+func TestCheckPinsLedger(t *testing.T) {
+	const other = "v0.0.0-20261117000050-0123456789ab"
+	but := func(dir, version string) func(string) string {
+		return func(d string) string {
+			if d == dir {
+				return version
+			}
+			return commitPin
+		}
+	}
+	for _, tc := range []struct {
+		name, base string
+		version    func(string) string
+		want       string // in the refusal; empty when the pins pass
+	}{
+		{"a commit to a program trunk", "program/componentization",
+			but("", ""), ""},
+		{"a commit beside a release", "program/componentization",
+			but("metadata-artifact", "v0.1.0"), ""},
+		{"a commit to main", "main", but("", ""),
+			"pins build-ledger at " + commitPin + ", not a release tag"},
+		// The workflow's scheduled run has no base, and is on main.
+		{"a commit and no base", "", but("", ""), "not a release tag"},
+		{"one is missing", "program/componentization", but("metadata-artifact", ""),
+			"does not require " + specsRepo + "/metadata-artifact"},
+		{"two commits", "program/componentization", but("metadata-artifact", other),
+			"those at a commit name one"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, path := pinTree(t, "v1.2.0")
+			pinLedger(t, dir, tc.version)
+			out, err := script(t, dir, "check-pins.sh", "PATH="+path,
+				"GITHUB_BASE_REF="+tc.base)
+			if tc.want == "" && err != nil {
+				t.Fatalf("refused: %v\n%s", err, out)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(out, tc.want)) {
+				t.Fatalf("want a refusal with %q, got %v\n%s", tc.want, err, out)
+			}
+		})
+	}
+}
+
+// Another specification is held to a release or a pre-release still: only the
+// ledger's may be at a commit.
+func TestCheckPinsSuiteAtACommit(t *testing.T) {
+	dir, path := pinTree(t, commitPin)
+	out, err := script(t, dir, "check-pins.sh", "PATH="+path,
+		"GITHUB_BASE_REF=program/componentization")
+	if err == nil || !strings.Contains(out, "pins relay-claim at "+commitPin) ||
+		strings.Contains(out, "pins build-ledger") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// ledgerProxy is a Go module proxy on disk with the ten of the ledger, each at
+// v0.1.0 and at commitPin, but for untagged, which has no v0.1.0, and
+// metadata-artifact, which has v0.2.0 too. It returns the environment that
+// makes the go command use it and nothing else. GOPROXY is a list split at
+// commas, so no test that calls it has one in its name, which is in its path.
+func ledgerProxy(t *testing.T, untagged string) []string {
+	t.Helper()
+	proxy := t.TempDir()
+	for _, d := range ledgerSpecs {
+		mod := specsRepo + "/" + d
+		at := filepath.Join(proxy, filepath.FromSlash(mod), "@v")
+		tags := []string{"v0.1.0"}
+		switch d {
+		case untagged:
+			tags = nil
+		case "metadata-artifact":
+			tags = append(tags, "v0.2.0")
+		}
+		write(t, filepath.Join(at, "list"), strings.Join(tags, "\n")+"\n")
+		info := `{"Version": "%s", "Time": "2026-11-16T00:00:50Z"}`
+		write(t, filepath.Join(at, "bc03f6fdc96e.info"), fmt.Sprintf(info, commitPin))
+		for _, v := range append(tags, commitPin) {
+			gomod := "module " + mod + "\n\ngo 1.26\n"
+			write(t, filepath.Join(at, v+".info"), fmt.Sprintf(info, v))
+			write(t, filepath.Join(at, v+".mod"), gomod)
+			var buf bytes.Buffer
+			z := zip.NewWriter(&buf)
+			for name, text := range map[string]string{"go.mod": gomod,
+				"spec.go": "package spec\n"} {
+				w, err := z.Create(mod + "@" + v + "/" + name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := w.Write([]byte(text)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := z.Close(); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(at, v+".zip"), buf.String())
+		}
+	}
+	return []string{"GOPROXY=file://" + filepath.ToSlash(proxy), "GOSUMDB=off",
+		"GOPRIVATE=", "GONOPROXY=", "GOFLAGS=-modcacherw", "GOTOOLCHAIN=local",
+		"GOMODCACHE=" + t.TempDir()}
+}
+
+// readTree is every file under dir, by its path.
+func readTree(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := fs.WalkDir(os.DirFS(dir), ".", func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
+		files[p] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// make pin-specs moves the ledger's ten together or by name, the module and the
+// page at once, and changes nothing when it fails.
+func TestPinSpecsLedger(t *testing.T) {
+	all := func(v string) func(string) string { return func(string) string { return v } }
+	artifact := func(v, rest string) func(string) string {
+		return func(d string) string {
+			if d == "metadata-artifact" {
+				return v
+			}
+			return rest
+		}
+	}
+	for _, tc := range []struct {
+		name, specs, untagged string
+		start                 string
+		want                  func(string) string // nil when it fails
+		says                  string              // in the failure
+	}{
+		{"all ten to a release", "ledger@v0.1.0", "", commitPin, all("v0.1.0"), ""},
+		{"all ten to a commit", "ledger@bc03f6fdc96e", "", "v0.1.0", all(commitPin), ""},
+		{"one and the rest stay at a commit", "metadata-artifact@v0.2.0", "", commitPin,
+			artifact("v0.2.0", commitPin), ""},
+		{"one to a commit", "metadata-artifact@bc03f6fdc96e", "", "v0.1.0",
+			artifact(commitPin, "v0.1.0"), ""},
+		{"one has no such version", "ledger@v0.2.0", "", commitPin, nil,
+			"cannot resolve " + specsRepo + "/build-ledger@v0.2.0"},
+		{"to the latest when one has no tag", "latest", "metadata-redacted", commitPin, nil,
+			"have no tag yet: metadata-redacted\n"},
+		{"named twice", "ledger@v0.1.0 build-ledger@v0.1.0", "", commitPin, nil,
+			"build-ledger is named twice"},
+		{"neither a version nor a commit", "ledger@main", "", commitPin, nil,
+			"or a commit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, path := pinTree(t, "v0.1.0")
+			pinLedger(t, dir, func(string) string { return tc.start })
+			before := readTree(t, dir)
+			out, err := script(t, dir, "pin-specs.sh", append(ledgerProxy(t, tc.untagged),
+				"PATH="+path, "REF=", "SPECS="+tc.specs)...)
+			if tc.want == nil {
+				if err == nil || !strings.Contains(out, tc.says) {
+					t.Fatalf("want a failure with %q, got %v\n%s", tc.says, err, out)
+				}
+				if !maps.Equal(before, readTree(t, dir)) {
+					t.Error("it failed and changed a file")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			after := readTree(t, dir)
+			const module, page = "tools/conformance/ledger/go.mod", "docs/book/src/concepts/seams.md"
+			for _, d := range ledgerSpecs {
+				v := tc.want(d)
+				if !strings.Contains(after[module], specsRepo+"/"+d+" "+v+" // indirect\n") {
+					t.Errorf("the module does not pin %s at %s:\n%s", d, v, after[module])
+				}
+				row := fmt.Sprintf("/blob/%s/%s/v1.md) | `%s@%s` |\n", seamRef(d, v), d, d, v)
+				if !strings.Contains(after[page], row) {
+					t.Errorf("the page has no %q:\n%s", row, after[page])
+				}
+			}
+			// The other specifications' pins stay.
+			for p, text := range before {
+				if p != page && !strings.HasPrefix(p, "tools/conformance/ledger/") &&
+					after[p] != text {
+					t.Errorf("%s changed", p)
+				}
+			}
+		})
+	}
+}
+
+// check-pins.sh runs make pin-specs again, so one of the ten edited by hand, in
+// the module or on the page, does not pass.
+func TestCheckPinsLedgerEditedByHand(t *testing.T) {
+	dir, path := pinTree(t, "v0.1.0")
+	env := append(ledgerProxy(t, ""), "PATH="+path, "REF=")
+	if out, err := script(t, dir, "pin-specs.sh", append(env, "SPECS=ledger@v0.1.0")...); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	// A make that moves the ledger's pins as make pin-specs does, and leaves the
+	// suites', whose commands it would build.
+	self, err := filepath.Abs(filepath.Join("..", "tools", "conformance", "pin-specs.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "bin", "make"), `#!/bin/sh
+for a; do case "$a" in SPECS=*) all=${a#SPECS=} ;; esac; done
+SPECS=
+for s in $all; do
+	case "$s" in build-ledger@* | metadata-* | environment-*) SPECS="$SPECS $s" ;; esac
+done
+export SPECS
+exec sh '`+self+`'
+`)
+	check := func() (string, error) {
+		return script(t, dir, "check-pins.sh", append(env, "GITHUB_BASE_REF=main")...)
+	}
+	if out, err := check(); err != nil {
+		t.Fatalf("as written: %v\n%s", err, out)
+	}
+	for _, p := range []string{"tools/conformance/ledger/go.mod", "docs/book/src/concepts/seams.md"} {
+		file := filepath.Join(dir, filepath.FromSlash(p))
+		written, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := regexp.MustCompile("(metadata-artifact[ @])v0.1.0").
+			ReplaceAllString(string(written), "${1}v0.2.0")
+		if edited == string(written) {
+			t.Fatalf("%s does not pin metadata-artifact", p)
+		}
+		write(t, file, edited)
+		if out, err := check(); err == nil || !strings.Contains(out, "changed what the modules name") {
+			t.Errorf("%s edited: %v\n%s", p, err, out)
+		}
+		// The check has written both again for the edited version.
+		pinLedger(t, dir, func(string) string { return "v0.1.0" })
+		if out, err := script(t, dir, "pin-specs.sh",
+			append(env, "SPECS=ledger@v0.1.0")...); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
 	}
 }

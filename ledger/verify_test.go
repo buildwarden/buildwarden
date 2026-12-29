@@ -143,7 +143,7 @@ func TestVerifyFindsEveryChangedByte(t *testing.T) {
 		}
 		// The type, the last signature, the channel, the size, the hashes and
 		// the record's own signature. What follows is the metadata, which no
-		// signature covers (specs/build-ledger/v1.md).
+		// signature covers (build-ledger/v1.md in buildwarden-specs).
 		end := off + 1 + len(rec.PrevSig) + len(rec.OpenSig) + 8 + len(rec.HashBlock) +
 			len(rec.Signature)
 		for i := off; i < end; i++ {

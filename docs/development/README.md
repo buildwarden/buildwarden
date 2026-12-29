@@ -30,7 +30,7 @@ Each rule is a subsection headed by its ID and title, followed by two metadata
 lines and a body:
 
 ```markdown
-### RELAY-05 — Versioned, long-lived spec and schema docs
+### GLOBAL-08 — Component independence (asymmetric)
 
 **Severity:** MUST
 **Check:** automated + agent-judgment
@@ -45,7 +45,7 @@ This format is LINT-01's and is the same for every component.
 | Prefix     | Domain                                             | File |
 |------------|----------------------------------------------------|------|
 | `GLOBAL-`  | Cross-cutting principles                           | `global.md` |
-| `RELAY-`   | RELAY-05: the ledger's spec and schemas (`specs/`); the relay's other rules are in its repository | `relay.md` |
+| `RELAY-`   | The relay, in its repository, and RELAY-05, the ledger's specification, in buildwarden/buildwarden-specs | `relay.md` lists them |
 | `ORCH-`    | Orchestrator (`cmd/warden/`, `internal/`)          | `orchestrator.md` |
 | `EXEC-`    | In-VM executor (`cmd/warden-io/`)                  | `in-vm-executor.md` |
 | `BOOT-`    | Build-environment bootstrap model (all drivers)    | `bootstrap.md` |
@@ -99,8 +99,8 @@ one monolith (see GLOBAL-08):
    tests, reproducibility, security boundaries, cross-platform, component
    independence, defaults and overrides, the reference implementation);
    GLOBAL-09 to GLOBAL-11 cover the whole repository.
-2. [`relay.md`](./relay.md) — the versioned specs and schemas of the ledger
-   (RELAY-05), and where the relay's other rules are.
+2. [`relay.md`](./relay.md) — where the relay's rules are, and the one of the
+   ledger's specification (RELAY-05).
 3. [`orchestrator.md`](./orchestrator.md)
 4. [`in-vm-executor.md`](./in-vm-executor.md)
    - [`bootstrap.md`](./bootstrap.md) — the bootstrap model every driver shares:
