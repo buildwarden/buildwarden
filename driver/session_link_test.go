@@ -20,12 +20,11 @@ import (
 // oldRelayConfig is relaycfg.Config as a relay that predates build_link
 // decodes it.
 type oldRelayConfig struct {
-	CollectorURL     string                `json:"collector_url"`
-	CollectorToken   string                `json:"collector_token"`
-	CaptureMode      string                `json:"capture_mode,omitempty"`
-	UpstreamCACerts  []string              `json:"upstream_ca_certs,omitempty"`
-	UpstreamSystemCA *bool                 `json:"upstream_system_ca,omitempty"`
-	Environment      *relaycfg.Environment `json:"environment,omitempty"`
+	CollectorURL    string                `json:"collector_url"`
+	CollectorToken  string                `json:"collector_token"`
+	CaptureMode     string                `json:"capture_mode,omitempty"`
+	UpstreamCACerts []string              `json:"upstream_ca_certs,omitempty"`
+	Environment     *relaycfg.Environment `json:"environment,omitempty"`
 }
 
 // preDNSRelayConfig is relaycfg.Config as a relay that knows build_link but
@@ -280,4 +279,17 @@ func TestClaimRelayTrailingDownloadTimeout(t *testing.T) {
 			t.Errorf("%d: the claims %v, want one with %s %q", seconds, claims, field, want)
 		}
 	}
+}
+
+// rawClaim is a claim as its JSON members, for a relay that refuses some.
+type rawClaim struct {
+	take func(map[string]json.RawMessage) error
+}
+
+func (r *rawClaim) UnmarshalJSON(b []byte) error {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	return r.take(m)
 }

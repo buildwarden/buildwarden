@@ -691,8 +691,4 @@ func TestClaimRelaySendsTheRequestsCertificates(t *testing.T) {
 	if strings.Contains(strings.Join(c.UpstreamCACerts, ""), string(keyBytes)) {
 		t.Error("the key beside the certificate reached the claim")
 	}
-	if c.UpstreamSystemCA == nil || *c.UpstreamSystemCA {
-		t.Errorf("upstream_system_ca = %v, want false as the request "+
-			"says", c.UpstreamSystemCA)
-	}
 }

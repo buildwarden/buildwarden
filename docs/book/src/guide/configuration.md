@@ -696,9 +696,8 @@ there and cannot be read stops the build whatever the setting. With
 `system_ca_bundle = false` leaves the host's certificates out. The relay then
 trusts only those of `upstream_ca_certs`. With none listed either, the
 build asks for HTTP only: the relay has no root to trust an HTTPS server
-with. An older relay, named with `relay_source` or `relay_image`, may not be able to
-do that and keep the roots of its own image; each such build prints a warning that
-says so.
+with. A relay older than 1.0.0-dev.1, named with `relay_source` or `relay_image`,
+trusts the CA certificates of its own image too, whatever is set here.
 
 A host on which no CA certificate to send can be read stops the build, with an
 error that names the first few that were left out, if any: install the system's CA certificates (the `ca-certificates` package on most Linux

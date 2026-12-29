@@ -147,13 +147,9 @@ type Config struct {
 	// CaptureMode is "", "none", "headers", "bodies" or "all".
 	CaptureMode string `json:"capture_mode,omitempty"`
 	// UpstreamCACerts are the PEM bundles trusted for upstream TLS. The
-	// field is always in a claim: nil is null, which tells a relay with no
-	// roots of its own to open no upstream TLS connection, and which the Go
-	// relay reads as absent.
+	// field is always in a claim: nil is null, which tells a relay to open no
+	// upstream TLS connection, as it has no roots of its own.
 	UpstreamCACerts []string `json:"upstream_ca_certs"`
-	// UpstreamSystemCA, when false, excludes the Go relay's own system
-	// roots (only honored together with UpstreamCACerts).
-	UpstreamSystemCA *bool `json:"upstream_system_ca,omitempty"`
 	// Environment, when set, is recorded as the ledger's first entry.
 	Environment *Environment `json:"environment,omitempty"`
 	// BuildLink, when set, is the segment the relay serves the build on

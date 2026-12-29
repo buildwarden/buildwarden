@@ -240,9 +240,6 @@ func run(relayAddr string, req *driver.BuildRequest, link *relaycfg.BuildLink) e
 		ContextDir:  req.ContextDir,
 		BuildScript: req.Script,
 		OutputTee:   driver.ConsoleTee(req),
-		Warn: func(line string) {
-			fmt.Fprintf(os.Stderr, "collector: %s\n", line)
-		},
 	})
 	if err != nil {
 		return err

@@ -249,8 +249,7 @@ func claimPublished(t *testing.T, binary string, req *driver.BuildRequest,
 	})
 	out := t.TempDir()
 	s, err := driver.StartSession(driver.SessionConfig{OutputDir: out,
-		ContextDir: req.ContextDir, BuildScript: req.Script,
-		Warn: func(l string) { t.Error(l) }})
+		ContextDir: req.ContextDir, BuildScript: req.Script})
 	if err != nil {
 		t.Fatal(err)
 	}

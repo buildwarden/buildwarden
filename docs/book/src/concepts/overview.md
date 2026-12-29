@@ -232,8 +232,6 @@ ClaimRelay(addr, token, link, oldRelayFix):
     identity := POST addr/v1/claim {collector URL = the tunnel, token, capture mode,
                                     upstream_ca_certs = the host's and the
                                       configured CA certificates, or null,
-                                    upstream_system_ca = false when the host's
-                                      are not wanted (for the Go relay),
                                     environment record,
                                     build_link {prefix, relay, guest} when given,
                                     upstream_dns = req.DNS when given,
@@ -245,8 +243,6 @@ ClaimRelay(addr, token, link, oldRelayFix):
         claim without it
         a relay that refuses trailing_download_timeout_seconds as unknown (it
         waits for no download at the completion): the same, for its setting
-        a relay that refuses upstream_system_ca as unknown has no roots of its
-        own to leave out: claim once more without it
         a relay that refuses any other field as unknown (it predates build_link or
         upstream_dns): a fix naming oldRelayFix
     # the relay answers only once its build segment is configured

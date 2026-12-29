@@ -18,13 +18,6 @@ import (
 // certificates its relay was given.
 const UpstreamRootsFile = "upstream-roots.pem"
 
-// goRelayKeepsRoots is the warning of a build that asked for no CA
-// certificates at all and was claimed by a relay that has its own.
-//
-// TRANSITIONAL(go-relay)
-const goRelayKeepsRoots = "warning: this build trusts no CA certificates, which asks for HTTP " +
-	"only, but its relay cannot do that: it still trusts CA certificates of its own"
-
 // setUpstreamRoots puts the request's CA certificates into the claim: one
 // entry for the host's and one for the configured, or null for none.
 func setUpstreamRoots(cfg *relaycfg.Config, req *BuildRequest) {
@@ -32,10 +25,6 @@ func setUpstreamRoots(cfg *relaycfg.Config, req *BuildRequest) {
 		if len(bundle) > 0 {
 			cfg.UpstreamCACerts = append(cfg.UpstreamCACerts, string(bundle))
 		}
-	}
-	if !req.UpstreamSystemCA {
-		f := false
-		cfg.UpstreamSystemCA = &f
 	}
 }
 
@@ -49,10 +38,7 @@ func writeUpstreamRoots(outputDir string, req *BuildRequest) error {
 	b.WriteString("" +
 		"# The CA certificates this build's relay was told to trust for its HTTPS\n" +
 		"# connections, exactly as sent. Written by warden just before the build; not\n" +
-		"# signed, and not in the ledger.\n" +
-		// TRANSITIONAL(go-relay)
-		"# A relay that has CA certificates of its own (the Go relay) trusts those\n" +
-		"# too, unless system_ca_bundle = false is set together with upstream_ca_certs.\n")
+		"# signed, and not in the ledger.\n")
 	if req.HostRoots != nil {
 		for _, line := range req.HostRoots.Warnings {
 			fmt.Fprintf(&b, "#\n# %s\n", EscapeOutside(line))
