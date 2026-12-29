@@ -39,11 +39,6 @@ const (
 	FoundRegistry = "registry"
 )
 
-// Bundled are BuildWarden's own drivers, in the order driver list prints
-// them, before every other driver it finds.
-var Bundled = append(append([]string{}, RuntimeNames...), "qemu", "vz", "hyperv",
-	"firecracker")
-
 // wardenCommands are warden's commands, the names no driver may take (DRV-1).
 var wardenCommands = []string{"build", "shell", "doctor", "setup", "image", "clean",
 	"inspect", "driver", "help", "completion"}
@@ -450,7 +445,8 @@ func List(env LookupEnv, sel *Selection) ([]Listed, error) {
 		if selFound == nil || n != selFound.Name {
 			fd, err = findByName(n, env)
 		}
-		unlisted := !slices.Contains(Bundled, n) && (fd == nil || len(fd.Skipped) == 0)
+		unlisted := !slices.Contains(config.KnownDrivers, n) &&
+			(fd == nil || len(fd.Skipped) == 0)
 		if err != nil && unlisted {
 			continue
 		}
@@ -462,7 +458,7 @@ func List(env LookupEnv, sel *Selection) ([]Listed, error) {
 // listedNames are the names driver list shows, in order. byPath, when set, is the
 // driver a path selected, which may be in no directory that is searched.
 func listedNames(env LookupEnv, byPath *Found) []string {
-	names := append(slices.Clone(Bundled), foundNames(env)...)
+	names := append(slices.Clone(config.KnownDrivers), foundNames(env)...)
 	if byPath != nil && !slices.Contains(names, byPath.Name) {
 		names = append(names, byPath.Name)
 	}
@@ -491,7 +487,7 @@ func foundNames(env LookupEnv) []string {
 	names := namesIn(append(filepath.SplitList(env.path), env.InstallDir, env.SelfDir),
 		env.Windows)
 	return slices.DeleteFunc(names, func(n string) bool {
-		return n == OldContainer || slices.Contains(Bundled, n)
+		return n == OldContainer || slices.Contains(config.KnownDrivers, n)
 	})
 }
 

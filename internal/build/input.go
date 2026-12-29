@@ -273,7 +273,7 @@ func (b *inputFor) checkOldTable(levels []*inputLevel, used int) error {
 	own := slices.IndexFunc(levels, func(l *inputLevel) bool {
 		return l.table == b.driverTable()
 	})
-	if !slices.Contains(drivers.RuntimeNames, b.driver) || used >= 0 && used <= own ||
+	if !slices.Contains(config.RuntimeDrivers, b.driver) || used >= 0 && used <= own ||
 		b.cfg.Build.Driver[drivers.OldContainer] == (config.InputSettings{}) {
 		return nil
 	}
@@ -469,7 +469,7 @@ func checkInputTables(cfg *config.Config) error {
 	for _, name := range slices.Sorted(maps.Keys(cfg.Build.Driver)) {
 		if drivers.CheckName(name) != nil {
 			return driver.Fixable("name the table by a driver's name, as "+
-				"[build.driver.podman]",
+				"[build.driver."+config.ExampleRuntimeDriver+"]",
 				"[build.driver] in %s: %q is not a driver's name", file, name)
 		}
 	}

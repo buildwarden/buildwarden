@@ -18,12 +18,6 @@ import (
 // its tests cover every host from any host. It is applied once, before
 // anything is made, and no failure moves it on to another driver.
 
-// builtinPrefer is the preference list when none is configured. It is one
-// list for every host: what a driver states does the work a list per host
-// would.
-var builtinPrefer = append([]string{"vz", "hyperv", "firecracker", "qemu"},
-	RuntimeNames...)
-
 // driverStatement is what a driver states of itself that selection reads.
 type driverStatement struct {
 	host     string // its platform, <os>/<arch>

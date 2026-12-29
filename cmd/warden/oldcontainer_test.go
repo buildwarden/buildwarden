@@ -21,7 +21,7 @@ func inRuntimeDrivers(t *testing.T, conf string) string {
 	dir := inDriverDir(t, conf)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	for _, name := range drivers.RuntimeNames {
+	for _, name := range config.RuntimeDrivers {
 		wardentest.PutTestDriver(t, dir, name, "container:linux/"+runtime.GOARCH)
 	}
 	return dir

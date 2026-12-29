@@ -410,24 +410,6 @@ func (c *Choice) NotInstalledDoctor(cfg *config.Config) error {
 		name, would)
 }
 
-// installHints are BuildWarden's drivers by what they run where, for the one
-// message that names a driver to install without having read a registry. Nothing
-// is selected by it.
-var installHints = []struct {
-	name, host, guest string
-	needs             []string
-}{
-	{"vz", "darwin/arm64", "vm:darwin/arm64", nil},
-	{"hyperv", "windows/amd64", "vm:windows/amd64", nil},
-	{"firecracker", "linux/amd64", "vm:linux/amd64", []string{"firecracker"}},
-	{"qemu", "darwin/arm64", "vm:linux/arm64", []string{"qemu-system-aarch64"}},
-	{"qemu", "darwin/arm64", "vm:windows/arm64", []string{"qemu-system-aarch64"}},
-	{"qemu", "linux/arm64", "vm:linux/arm64", []string{"qemu-system-aarch64"}},
-	{"qemu", "linux/arm64", "vm:windows/arm64", []string{"qemu-system-aarch64"}},
-	{"qemu", "linux/amd64", "vm:linux/amd64", []string{"qemu-system-x86_64"}},
-	{"qemu", "linux/amd64", "vm:windows/amd64", []string{"qemu-system-x86_64"}},
-}
-
 // installHint is the driver to install for c's guest on h: the first of the list
 // that runs it and has what it needs here, or else the first that runs it; ""
 // when none of BuildWarden's does.
@@ -437,19 +419,19 @@ func (c *Choice) installHint(h hostFacts) string {
 		if k.Path != "" {
 			continue
 		}
-		if c.linuxContainer(h) && slices.Contains(RuntimeNames, k.Name) {
+		if c.linuxContainer(h) && slices.Contains(config.RuntimeDrivers, k.Name) {
 			first = cmp.Or(first, k.Name)
 			if h.onPath(k.Name) {
 				return k.Name
 			}
 		}
-		for _, t := range installHints {
-			if t.name != k.Name || t.host != h.Platform ||
-				t.guest != c.Guest.String() {
+		for _, t := range config.InstallHints {
+			if t.Driver != k.Name || t.Host != h.Platform ||
+				t.Guest != c.Guest.String() {
 				continue
 			}
 			first = cmp.Or(first, k.Name)
-			needs := drivercmd.External{Executables: t.needs}
+			needs := drivercmd.External{Executables: t.Needs}
 			if missing, _, err := h.lacks(needs); err == nil && len(missing) == 0 {
 				return k.Name
 			}

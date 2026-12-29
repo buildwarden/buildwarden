@@ -136,13 +136,15 @@ func preferenceList(cfg *config.Config, system string) ([]string, error) {
 		list, place = g.Prefer, "[drivers.guest."+system+"] prefer"
 	}
 	place += " in " + driver.EscapeOutside(cfg.File)
-	example := `prefer = ["qemu", "podman"]`
+	example := fmt.Sprintf("prefer = [%q, %q]", config.ExampleDriver,
+		config.ExampleRuntimeDriver)
 	if cfg.Drivers.EnvPrefer != "" {
 		list, place = strings.Split(cfg.Drivers.EnvPrefer, ","), config.EnvDriverPrefer
-		example = config.EnvDriverPrefer + "=qemu,podman"
+		example = config.EnvDriverPrefer + "=" + config.ExampleDriver + "," +
+			config.ExampleRuntimeDriver
 	}
 	if list == nil {
-		return builtinPrefer, nil
+		return config.DefaultPrefer, nil
 	}
 	fix := "name drivers in the order to try them, as " + example
 	if len(list) == 0 {
@@ -570,7 +572,7 @@ func (c *Choice) runtimeInstall() []string {
 	var files []string
 	for _, k := range c.Candidates {
 		if c.linuxContainer(ThisHost()) && k.Path == "" && k.install == "" &&
-			slices.Contains(RuntimeNames, k.Name) {
+			slices.Contains(config.RuntimeDrivers, k.Name) {
 			files = append(files, filePrefix+k.Name)
 		}
 	}
@@ -578,7 +580,7 @@ func (c *Choice) runtimeInstall() []string {
 		return nil
 	}
 	return []string{"the driver of the runtime you have: " + driver.OrList(files) + " (" +
-		runtimeDriversURL + ")"}
+		config.RuntimeDriversURL + ")"}
 }
 
 // Line is the selection line: the driver, the guest, and where each came

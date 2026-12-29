@@ -96,7 +96,7 @@ func init() {
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: "+driver.OrList(drivers.Bundled)+", with @<version> for one "+
+		"driver to run: "+driver.OrList(config.KnownDrivers)+", with @<version> for one "+
 			"version, or the name or path of another driver binary (default: the "+
 			"first installed one that fits the guest and this machine, else the "+
 			"first a build can download; see 'warden "+

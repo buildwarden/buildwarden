@@ -157,13 +157,13 @@ func TestBuiltinListOnEveryHost(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, reasons, asked := pickOf(t, builtinPrefer, guest,
+			got, reasons, asked := pickOf(t, config.DefaultPrefer, guest,
 				facts(tc.platform, tc.missing...), shipped(tc.platform))
 			if got != tc.want {
 				t.Errorf("selected %q, want %q: %v", got, tc.want, reasons)
 			}
-			if want := slices.Index(builtinPrefer, tc.want) + 1; want > 0 &&
-				!slices.Equal(asked, builtinPrefer[:want]) {
+			if want := slices.Index(config.DefaultPrefer, tc.want) + 1; want > 0 &&
+				!slices.Equal(asked, config.DefaultPrefer[:want]) {
 				t.Errorf("looked up %v, want none after %s", asked, tc.want)
 			}
 		})
@@ -200,7 +200,7 @@ func TestNothingFitsSaysWhatToInstall(t *testing.T) {
 			}
 			h, stated := facts(tc.platform, tc.missing...), shipped(tc.platform)
 			var err error
-			c.Driver, c.Candidates, err = pickDriver(builtinPrefer, c.Guest, h,
+			c.Driver, c.Candidates, err = pickDriver(config.DefaultPrefer, c.Guest, h,
 				func(n string) (*metDriver, error) {
 					st, ok := stated[n]
 					if !ok {
@@ -305,7 +305,7 @@ func shipped(platform string) map[string]driverStatement {
 	}
 	out := map[string]driverStatement{}
 	if platform != "windows/arm64" {
-		for _, name := range RuntimeNames {
+		for _, name := range config.RuntimeDrivers {
 			out[name] = state(needs(name), "container:linux/"+arch)
 		}
 	}

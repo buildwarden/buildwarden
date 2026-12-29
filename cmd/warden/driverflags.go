@@ -505,7 +505,7 @@ func flagError(c *cobra.Command, err error) error {
 	help := fmt.Sprintf("see '%s --help'", c.CommandPath())
 	if unknown && driverFlags.sel != nil {
 		d := driverFlags.sel.Name()
-		if name == drivers.OldRuntimeFlag && slices.Contains(drivers.RuntimeNames, d) {
+		if name == drivers.OldRuntimeFlag && slices.Contains(config.RuntimeDrivers, d) {
 			return driver.Fixable("name the runtime as the driver: --driver "+
 				drivers.RuntimeNamed(driverFlags.runtimeValue),
 				"unknown flag --%s for driver %q", name, d)

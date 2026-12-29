@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
 	"github.com/buildwarden/buildwarden/internal/console"
 	"github.com/buildwarden/buildwarden/internal/drivers"
 )
@@ -45,9 +46,11 @@ registry says. A file that differs is removed and is not installed. Installing a
 driver is trusting its registry: a driver runs on this machine with your rights.
 
 A released warden installs a pre-release only when it is given by number.`,
-	Example: `  warden driver install qemu
-  warden driver install qemu@1.2.0 podman
-  WARDEN_REGISTRIES=https://example.com/drivers warden driver install qemu`,
+	Example: "  warden driver install " + config.ExampleDriver +
+		"\n  warden driver install " + config.ExampleDriver + "@1.2.0 " +
+		config.ExampleRuntimeDriver +
+		"\n  WARDEN_REGISTRIES=https://example.com/drivers warden driver install " +
+		config.ExampleDriver,
 	RunE: runDriverInstall,
 }
 

@@ -22,8 +22,8 @@ func TestDriverListWithNoneInstalled(t *testing.T) {
 	}
 	var buf strings.Builder
 	printDriverList(&buf, list)
-	if n := strings.Count(buf.String(), "not found"); n != len(drivers.Bundled) {
-		t.Errorf("%d of %d are not found:\n%s", n, len(drivers.Bundled), buf.String())
+	if n := strings.Count(buf.String(), "not found"); n != len(config.KnownDrivers) {
+		t.Errorf("%d of %d are not found:\n%s", n, len(config.KnownDrivers), buf.String())
 	}
 }
 
@@ -107,7 +107,7 @@ func TestDriverListPathSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		at := slices.Index(drivers.Bundled, "docker")
+		at := slices.Index(config.KnownDrivers, "docker")
 		c := list[at]
 		if !c.Selected || c.Path != f.inSelf || c.Found != drivers.FoundByPath || c.Source != src ||
 			len(c.Shadowed) == 0 || c.Shadowed[0].Path != f.inA {

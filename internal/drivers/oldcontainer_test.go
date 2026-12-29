@@ -21,7 +21,7 @@ func TestNoContainerDriverFits(t *testing.T) {
 		"no driver fits container:linux/arm64 (--guest):\n  finch: not installed\n  "+
 			"podman: podman is not on PATH\n  docker: not installed",
 		"install the driver of the runtime you have: warden-driver-finch or "+
-			"warden-driver-docker ("+runtimeDriversURL+"), or podman (see "+
+			"warden-driver-docker ("+config.RuntimeDriversURL+"), or podman (see "+
 			"https://example.com/get), ask for another guest with --guest, or name a driver "+
 			"with --driver")
 }

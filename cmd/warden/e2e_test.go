@@ -406,9 +406,9 @@ func TestE2EImageList(t *testing.T) {
 	t.Setenv("TMPDIR", e.tmp)
 	t.Setenv("TMP", e.tmp)
 	t.Setenv("TEMP", e.tmp)
-	saved := drivers.Bundled
-	drivers.Bundled = []string{"fake"}
-	t.Cleanup(func() { drivers.Bundled = saved })
+	saved := config.KnownDrivers
+	config.KnownDrivers = []string{"fake"}
+	t.Cleanup(func() { config.KnownDrivers = saved })
 
 	r, w, err := os.Pipe()
 	if err != nil {

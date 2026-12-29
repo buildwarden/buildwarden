@@ -39,7 +39,8 @@ type driverTableCopy struct {
 }
 
 var driverTableCopies = []driverTableCopy{
-	{"internal/drivers", "reservedFlags", "", "commonKeys", "oldKeyNames"},
+	{"internal/drivers", "reservedFlags", "", "commonKeys", ""},
+	{"internal/config", "", "", "", "OldKeyNames"}, // the names of drivers are there
 	{"driver/drivercmd", "ReservedFlags", "flagCommands", "commonKeys", "oldNames"},
 	{"conformance/driver", "reservedFlags", "flagCommands", "commonKeys", "oldNames"},
 }
@@ -176,7 +177,7 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 		return nil, err
 	}
 	reserved, ok := v.(map[string]any)
-	if !ok {
+	if !ok && c.reserved != "" {
 		return nil, fmt.Errorf("%s.%s is not a map", c.dir, c.reserved)
 	}
 	t.reserved = map[string][]string{}
@@ -198,7 +199,7 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 		return nil, err
 	}
 	byName, ok := v.(map[string]any)
-	if !ok {
+	if !ok && c.oldNames != "" {
 		return nil, fmt.Errorf("%s.%s is not a map", c.dir, c.oldNames)
 	}
 	t.oldNames = map[string]map[string]string{}
@@ -367,7 +368,8 @@ func checkDriverTables(fsys fs.FS) error {
 		if err != nil {
 			return err
 		}
-		if !reflect.DeepEqual(norm(got.reserved), norm(want.reserved)) {
+		if c.reserved != "" &&
+			!reflect.DeepEqual(norm(got.reserved), norm(want.reserved)) {
 			errs = append(errs, fmt.Sprintf("%s.%s = %v, v1.md's Reserved flag "+
 				"names = %v", c.dir, c.reserved, got.reserved, want.reserved))
 		}
@@ -384,11 +386,11 @@ func checkDriverTables(fsys fs.FS) error {
 				wantKeys[k] = ""
 			}
 		}
-		if !reflect.DeepEqual(got.commonKeys, wantKeys) {
+		if c.commonKeys != "" && !reflect.DeepEqual(got.commonKeys, wantKeys) {
 			errs = append(errs, fmt.Sprintf("%s.%s = %v, v1.md's common keys = %v",
 				c.dir, c.commonKeys, got.commonKeys, want.commonKeys))
 		}
-		if !reflect.DeepEqual(got.oldNames, want.oldNames) {
+		if c.oldNames != "" && !reflect.DeepEqual(got.oldNames, want.oldNames) {
 			errs = append(errs, fmt.Sprintf("%s.%s = %v, v1.md's Old names = %v",
 				c.dir, c.oldNames, got.oldNames, want.oldNames))
 		}
@@ -449,6 +451,8 @@ func TestDriverContractTablesChecks(t *testing.T) {
 		{"a common key in warden's list", "internal/drivers/call.go",
 			`"relay_verify", "relay_memory_mb", "relay_cpus"}`,
 			`"relay_verify", "relay_memory_mb"}`},
+		{"an old name in warden's list", "internal/config/drivers.go", `"vm.network":`,
+			`"vm.net":`},
 		{"a whole number's type in a copy", "conformance/driver/contract.go",
 			`"relay_cpus":          "integer",`, `"relay_cpus":          "string",`},
 		{"an old name", "driver/drivercmd/settings.go", `"runtime.cli":`,

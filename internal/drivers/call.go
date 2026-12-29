@@ -440,19 +440,6 @@ func reservedFlag(command, name string) bool {
 var commonKeys = []string{"image_refresh_after", "image_min_grace",
 	"relay_shapes", "relay_source", "relay_verify", "relay_memory_mb", "relay_cpus"}
 
-// oldKeyNames are version 1's old names by driver name, each with its key.
-var oldKeyNames = map[string]map[string]string{
-	"container": {"runtime.cli": "driver.container.cli",
-		"runtime.relay_image": "driver.container.relay_image"},
-	"qemu": {"vm.image_refresh_after": "driver.image_refresh_after",
-		"vm.image_min_grace": "driver.image_min_grace"},
-	"hyperv": {"vm.image_refresh_after": "driver.image_refresh_after",
-		"vm.image_min_grace":      "driver.image_min_grace",
-		"vm.network":              "driver.hyperv.network",
-		"vm.windows_image":        "driver.hyperv.windows_image",
-		"vm.windows_image_update": "driver.hyperv.windows_image_update"},
-}
-
 // checkKeyPlace refuses a key outside the driver's place in the config file,
 // a driver.<key> that is not a common key, and an old name the specification
 // does not list for the driver's name (DRV-38, DRV-C4, DRV-C11).
@@ -473,7 +460,7 @@ func checkKeyPlace(name string, k describedKey) error {
 		return fmt.Errorf("%s is outside [driver] and [driver.%s]", k.Key, name)
 	}
 	for _, a := range k.Aliases {
-		if oldKeyNames[name][a] != k.Key {
+		if config.OldKeyNames[name][a] != k.Key {
 			return fmt.Errorf("%s is not an old name of %s for a driver named %q",
 				a, k.Key, name)
 		}

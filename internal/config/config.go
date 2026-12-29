@@ -526,18 +526,6 @@ const exampleDNS = "10.20.0.53"
 // exampleBuildLink is the valid non-default value fixes suggest.
 const exampleBuildLink = "100.126.255.252/30"
 
-// linkRanges are the fixed ranges that BuildWarden's drivers use, each stated in
-// its driver's repository; a build link must be disjoint from all of them. The
-// Hyper-V NAT is not one: it is read back from the host, and the hyperv
-// driver checks the link against it at build start and in doctor.
-func linkRanges() []buildlink.Range {
-	return []buildlink.Range{
-		{Name: "the container driver's network", CIDR: driver.ContainerBaseCIDR},
-		{Name: "the firecracker driver's upstream range", CIDR: "100.64.88.0/22"},
-		{Name: "qemu's user-mode network", CIDR: "10.0.2.0/24"},
-	}
-}
-
 // checkBuildLink parses a configured build link and checks it against
 // BuildWarden's own ranges.
 func checkBuildLink(s string) (buildlink.Link, error) {
@@ -545,7 +533,7 @@ func checkBuildLink(s string) (buildlink.Link, error) {
 	if err != nil {
 		return buildlink.Link{}, err
 	}
-	if err := link.Disjoint(linkRanges()); err != nil {
+	if err := link.Disjoint(linkRanges); err != nil {
 		return buildlink.Link{}, err
 	}
 	return link, nil

@@ -69,7 +69,7 @@ func TestInstallHint(t *testing.T) {
 		{"windows/arm64", "container:linux/arm64", "", nil},
 	} {
 		c := &Choice{Guest: config.StatedGuest(tc.guest)}
-		for _, n := range builtinPrefer {
+		for _, n := range config.DefaultPrefer {
 			c.Candidates = append(c.Candidates, Candidate{Name: n})
 		}
 		if got := c.installHint(facts(tc.platform, tc.missing...)); got != tc.want {
@@ -77,14 +77,14 @@ func TestInstallHint(t *testing.T) {
 		}
 	}
 	// What it says of a driver agrees with what the driver states.
-	for _, h := range installHints {
-		st, ok := shipped(h.host)[h.name]
-		if !ok || !slices.Contains(st.guests, h.guest) {
+	for _, h := range config.InstallHints {
+		st, ok := shipped(h.Host)[h.Driver]
+		if !ok || !slices.Contains(st.guests, h.Guest) {
 			t.Errorf("%+v: %+v", h, st)
 		}
-		for _, n := range h.needs {
+		for _, n := range h.Needs {
 			if !slices.Contains(st.external.Executables, n) {
-				t.Errorf("%s does not need %s", h.name, n)
+				t.Errorf("%s does not need %s", h.Driver, n)
 			}
 		}
 	}

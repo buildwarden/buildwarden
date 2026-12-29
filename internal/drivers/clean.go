@@ -52,7 +52,7 @@ func Clean(cfg *config.Config, sd *Selected, more map[string]any) (int, error) {
 	}
 	n, reapErr := cleanDeadBuilds(sd.Name(), reap, os.Stderr)
 	removed += n
-	if slices.Contains(RuntimeNames, sd.Name()) {
+	if slices.Contains(config.RuntimeDrivers, sd.Name()) {
 		// What the old container driver's builds left in the runtime is in the
 		// clean of the driver that took its place, below. The files warden made
 		// for them go here, and nothing is reaped: the file such a record names

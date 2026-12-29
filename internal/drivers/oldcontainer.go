@@ -70,13 +70,6 @@ func (e *RetiredError) Fixable(guestBy string) error {
 		"and ask for a Linux container with "+guest, "%s", e.Error())
 }
 
-// RuntimeNames are the drivers that took its place, each named for the
-// container runtime it runs, in the preference list's order.
-var RuntimeNames = []string{"finch", "podman", "docker"}
-
-// runtimeDriversURL is where they come from.
-const runtimeDriversURL = "https://github.com/buildwarden/buildwarden-driver-container"
-
 // The variable and the flag that named the old driver's runtime.
 const (
 	envOldRuntime  = "WARDEN_CTR_CLI"
@@ -88,7 +81,7 @@ const (
 // even where the new key is set too: one rule is easier to follow than which of
 // the two wins. An empty variable is not set, and a key that is written is.
 func CheckOldSettings(cfg *config.Config, name string) error {
-	if !slices.Contains(RuntimeNames, name) {
+	if !slices.Contains(config.RuntimeDrivers, name) {
 		return nil
 	}
 	var lines []string
@@ -138,8 +131,8 @@ func nameTheRuntime(v any) string {
 // RuntimeNamed is v when it is one of the three runtimes, and otherwise all of
 // them: no other value is repeated, as a repository's file may hold anything.
 func RuntimeNamed(v any) string {
-	if i := slices.IndexFunc(RuntimeNames, func(n string) bool { return v == n }); i >= 0 {
-		return RuntimeNames[i]
+	if name, ok := v.(string); ok && slices.Contains(config.RuntimeDrivers, name) {
+		return name
 	}
-	return driver.OrList(RuntimeNames)
+	return driver.OrList(config.RuntimeDrivers)
 }
