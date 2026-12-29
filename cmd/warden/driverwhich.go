@@ -43,7 +43,7 @@ func runDriverWhich(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := selectForBuild(cfg, reachRegistry)
+	c, err := driverFlags.selectForBuild(cfg, reachRegistry)
 	out := cmd.OutOrStdout()
 	switch {
 	case flagDriverWhichJSON:

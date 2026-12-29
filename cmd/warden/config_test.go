@@ -9,7 +9,7 @@ cli = "podman"
 [output]
 verbose = true
 `)
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -23,7 +23,7 @@ func TestLoadConfig_EnvOverrides(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("WARDEN_VERBOSE", "1")
 
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestLoadConfig_UpstreamCACertsToml(t *testing.T) {
 upstream_ca_certs = ["/my/corp-ca.pem"]
 system_ca_bundle = false
 `)
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}

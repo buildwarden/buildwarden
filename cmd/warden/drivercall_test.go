@@ -106,7 +106,7 @@ func TestGuestsDecideOSAndVM(t *testing.T) {
 			if err := c.requireFit(&Config{}, host); err != nil {
 				t.Fatal(err)
 			}
-			st := newStart(&Config{}, &driver.BuildRequest{GuestOS: c.sd.guest.os}, caps,
+			st := newStart(&Config{}, &flagBuild, &driver.BuildRequest{GuestOS: c.sd.guest.os}, caps,
 				"", "", "")
 			if st.GuestOS != tc.system || (st.VM != nil) != tc.vm || caps.vm() != tc.vm {
 				t.Errorf("start asks for %q with vm %+v; want %q, vm sent: %v",
@@ -175,8 +175,8 @@ func TestDoctorBinaryOk(t *testing.T) {
 					func(c string) bool { return c == "doctor" })
 			}
 			var out strings.Builder
-			failed, err := doctorBinary(&out, &Config{},
-				&selectedDriver{found: testFound(), bin: d}, tc.wardenBlocked)
+			failed, err := hostCall{cfg: &Config{},
+				sd: &selectedDriver{found: testFound(), bin: d}}.doctor(&out, tc.wardenBlocked)
 			want := "ok\n"
 			if tc.failed {
 				want = ""
@@ -408,7 +408,7 @@ func TestTeardownTimeout(t *testing.T) {
 		`"1h0m1s"`: "above the maximum",
 	} {
 		inConfigFiles(t, "[build]\nteardown_timeout = "+value+"\n")
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		switch {
 		case want == "" && err != nil:
 			t.Errorf("%s: %v", value, err)

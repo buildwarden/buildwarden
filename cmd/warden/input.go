@@ -12,8 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/spf13/cobra"
-
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/script"
 )
@@ -143,19 +141,19 @@ type inputFor struct {
 	contextDir string
 }
 
-// resolveInput is the input of a build that c, build or shell, runs with args
-// on sd.
-func resolveInput(cfg *Config, sd *selectedDriver, c *cobra.Command,
+// resolveInput is the input of a build that command, build or shell, runs with
+// args on sd.
+func (f *buildFlags) resolveInput(cfg *Config, sd *selectedDriver, command string,
 	args []string) (*buildInput, error) {
 	path := "."
 	if len(args) > 0 {
 		path = args[0]
 	}
-	contextDir, err := buildContext(c.CommandPath(), path)
+	contextDir, err := buildContext(command, path)
 	if err != nil {
 		return nil, err
 	}
-	flags, err := inputFlagsGiven(c)
+	flags, err := f.inputGiven()
 	if err != nil {
 		return nil, err
 	}
@@ -164,18 +162,21 @@ func resolveInput(cfg *Config, sd *selectedDriver, c *cobra.Command,
 	return b.resolve(flags, inputFromEnv())
 }
 
-// inputFlagsGiven is the command line's level of c. An empty flag is an error:
-// the caller meant to name something, and the next level is not what they meant.
-func inputFlagsGiven(c *cobra.Command) (InputCfg, error) {
-	in := InputCfg{Dockerfile: flagDockerfile, Script: flagScript, Image: flagImage}
-	for _, f := range []struct{ value, name, what string }{
+// inputGiven is the command line's level. An empty flag is an error: the caller
+// meant to name something, and the next level is not what they meant.
+func (f *buildFlags) inputGiven() (InputCfg, error) {
+	in := InputCfg{Dockerfile: f.dockerfile, Script: f.script, Image: f.image}
+	for _, part := range []struct{ value, name, what string }{
 		{in.Dockerfile, inputFlags.dockerfile, "a Containerfile"},
 		{in.Script, inputFlags.script, "a script"},
 		{in.Image, inputFlags.image, "an image"},
 	} {
-		if f.value == "" && c.Flags().Changed(strings.TrimPrefix(f.name, "--")) {
-			return in, driver.Fixable("name "+f.what+" with "+f.name+", or drop it",
-				"%s was given an empty value", f.name)
+		if part.value == "" && f.changed(strings.TrimPrefix(part.name, "--")) {
+			return in, driver.Fixable(
+				"name "+part.what+" with "+part.name+", or drop it",
+				"%s was given an empty value",
+				part.name,
+			)
 		}
 	}
 	return in, nil

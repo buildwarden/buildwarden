@@ -40,10 +40,14 @@ func runImageVerify(_ *cobra.Command, _ []string) error {
 		return verifyNamed()
 	}
 	drift, asked := 0, false
-	err := askEveryDriver("image-verify", func(res map[string]json.RawMessage) {
-		asked = true
-		drift += resultInt(res, "drift")
-	})
+	err := askEveryDriver(
+		"image-verify",
+		unparsedConfigFile(),
+		func(res map[string]json.RawMessage) {
+			asked = true
+			drift += resultInt(res, "drift")
+		},
+	)
 	if err == nil && !asked {
 		fmt.Println("Nothing to verify: no installed driver keeps base images.")
 	}

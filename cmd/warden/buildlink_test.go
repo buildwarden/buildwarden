@@ -17,7 +17,7 @@ func buildLinkFile(link string) string {
 }
 
 func TestResolveBuildLinkPrecedence(t *testing.T) {
-	defer func() { flagBuildLink = "" }()
+	defer func() { flagBuild.buildLink = "" }()
 	tests := []struct {
 		name, file, flag string
 		named            string // the file's name when --config names it elsewhere
@@ -41,12 +41,12 @@ func TestResolveBuildLinkPrecedence(t *testing.T) {
 				giveConfigFlag(t,
 					write(t, t.TempDir(), tt.named, buildLinkFile(tt.file)))
 			}
-			flagBuildLink = tt.flag
-			cfg, err := LoadConfig()
+			flagBuild.buildLink = tt.flag
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatal(err)
 			}
-			link, source, err := resolveBuildLink(cfg)
+			link, source, err := resolveBuildLink(cfg, flagBuild.buildLink)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -62,7 +62,7 @@ func TestBadBuildLinkFailsAtLoad(t *testing.T) {
 	for _, bad := range []string{"100.126.0.1/30", "100.126.0.0/29", "10.0.2.0/30",
 		"127.0.0.0/30", "nonsense"} {
 		inConfigFiles(t, buildLinkFile(bad))
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || !strings.Contains(fe.Msg,
 			"[vm] build_link in "+configPath(t)) ||
@@ -79,7 +79,7 @@ func TestBadBuildLinkFailsAtLoad(t *testing.T) {
 func TestBuildLinkInHyperVNATLoads(t *testing.T) {
 	for _, link := range []string{"192.168.250.4/30", "192.168.240.252/30"} {
 		inConfigFiles(t, buildLinkFile(link))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil || cfg.VM.BuildLink != link {
 			t.Errorf("%s: cfg %+v, err = %v", link, cfg.VM, err)
 		}
@@ -87,9 +87,9 @@ func TestBuildLinkInHyperVNATLoads(t *testing.T) {
 }
 
 func TestBuildLinkFlagChecked(t *testing.T) {
-	defer func() { flagBuildLink = "" }()
+	defer func() { flagBuild.buildLink = "" }()
 	inConfigFiles(t, "")
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,8 @@ func TestBuildLinkFlagChecked(t *testing.T) {
 		"10.0.2.0/30":    "qemu's user-mode network",
 		"100.126.0.2/30": "did you mean 100.126.0.0/30",
 	} {
-		flagBuildLink = flag
-		_, _, err := resolveBuildLink(cfg)
+		flagBuild.buildLink = flag
+		_, _, err := resolveBuildLink(cfg, flagBuild.buildLink)
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "--build-link") ||
 			!strings.Contains(fe.Msg, want) {
@@ -110,10 +110,10 @@ func TestBuildLinkFlagChecked(t *testing.T) {
 }
 
 func TestBuildLinkFlagNeedsAVMDriver(t *testing.T) {
-	defer func() { flagBuildLink, flagDriver = "", "" }()
+	defer func() { flagBuild.buildLink, flagDriver = "", "" }()
 	inConfigFiles(t, "")
-	flagBuildLink = buildlink.DefaultCIDR
-	if err := validateFlagsForDriver(false); err == nil ||
+	flagBuild.buildLink = buildlink.DefaultCIDR
+	if err := flagBuild.checkFor(false); err == nil ||
 		!strings.Contains(err.Error(), "--build-link") {
 		t.Errorf("build/shell with a driver that runs containers: err = %v", err)
 	}
@@ -122,7 +122,7 @@ func TestBuildLinkFlagNeedsAVMDriver(t *testing.T) {
 		!strings.Contains(err.Error(), "--build-link") {
 		t.Errorf("doctor with a driver that runs containers: err = %v", err)
 	}
-	if err := validateFlagsForDriver(true); err != nil {
+	if err := flagBuild.checkFor(true); err != nil {
 		t.Errorf("--build-link refused by a driver that runs VMs: %v", err)
 	}
 }

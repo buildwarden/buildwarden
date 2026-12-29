@@ -147,7 +147,7 @@ func TestInstallSetting(t *testing.T) {
 			}
 			return s
 		}
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}

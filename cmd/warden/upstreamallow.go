@@ -37,8 +37,8 @@ func resolveUpstreamAllow(cfg *Config, link buildlink.Link,
 
 // doctorUpstreamAllow is resolveUpstreamAllow in doctor's report: the same
 // line on out, without the prefix, or the error a build would stop with.
-func doctorUpstreamAllow(out io.Writer, cfg *Config) error {
-	link, _, err := resolveBuildLink(cfg)
+func doctorUpstreamAllow(out io.Writer, cfg *Config, buildLink string) error {
+	link, _, err := resolveBuildLink(cfg, buildLink)
 	if err != nil {
 		return err
 	}

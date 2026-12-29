@@ -8,6 +8,8 @@ import (
 	"runtime"
 
 	"github.com/fatih/color"
+
+	"github.com/buildwarden/buildwarden/driver"
 )
 
 type Logger struct {
@@ -45,7 +47,7 @@ func (l *Logger) ErrorWithIssueLink(err error) {
 		"## Environment\n- OS: %s/%s\n- Version: %s\n"+
 			"\n## Error\n```\n%s\n```\n"+
 			"\n## Steps to reproduce\n1. \n",
-		runtime.GOOS, runtime.GOARCH, version, err.Error(),
+		runtime.GOOS, runtime.GOARCH, driver.WardenVersion, err.Error(),
 	))
 	link := fmt.Sprintf(
 		bugURL+"?title=%s&body=%s", title, body)

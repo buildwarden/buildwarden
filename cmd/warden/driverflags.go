@@ -76,25 +76,18 @@ type driverFlagState struct {
 	command string
 	// typed are warden's own flags as the parse will read them.
 	typed typedFlags
-	// choice is the selection the scan made, choiceErr why it gave no driver,
-	// and key what it was made from; choice is nil when none was made. sel is
-	// the driver once its flags are read. err is why there is none, for help
-	// and for a flag error.
-	choice    *driverChoice
-	choiceErr error
-	key       string
-	sel       *selectedDriver
-	err       error
-	// reach is how far the scan went for a driver that is not installed.
-	reach reach
-	// announced: the config line is said, since ready said it before a download.
-	announced bool
-	// flags are the selected driver's flags, as its describe declares them.
-	flags []describedFlag
-	// args are the driver's flags as typed, one --name=value per occurrence
-	// of a flag with a value; switches are the switches' last values.
-	args     []string
-	switches map[string]bool
+	// chooser holds the selection the scan made. sel is the driver once its flags
+	// are read. err is why there is none, for help and for a flag error.
+	chooser
+	sel *selectedDriver
+	err error
+	// driverArgs are the selected driver's flags and what was typed of them.
+	driverArgs
+}
+
+// newScan is the state of a line that is not scanned yet.
+func newScan() *driverFlagState {
+	return &driverFlagState{driverArgs: driverArgs{switches: map[string]bool{}}}
 }
 
 // driverFlags is this invocation's state; execute makes it anew.
@@ -168,7 +161,7 @@ func scanWords(args []string, arity func(string) (bool, bool)) (words []string,
 // command reports it itself when it selects the driver.
 func prepareDriverFlags(args []string) {
 	dropDriverFlags(rootCmd)
-	st := &driverFlagState{switches: map[string]bool{}}
+	st := newScan()
 	driverFlags = st
 	st.driverValue, st.driverGiven = scanValue(args, "driver")
 	st.configValue, st.configGiven = scanValue(args, "config")
@@ -182,7 +175,7 @@ func prepareDriverFlags(args []string) {
 		// driver's; its arity is known once the driver is.
 		// What the command is, and so whether it installs a driver, is not known
 		// either: an installed driver is all that is looked for.
-		if st.selectDriver(reachInstalled) != nil {
+		if st.scanDriver(reachInstalled) != nil {
 			return
 		}
 		words, unknown = scanWords(args, func(name string) (bool, bool) {
@@ -215,7 +208,7 @@ func prepareDriverFlags(args []string) {
 		// The parse ends in help, the version or an error: no driver is put to work.
 		r = reachInstalled
 	}
-	if st.sel == nil && st.selectDriver(r) != nil {
+	if st.sel == nil && st.scanDriver(r) != nil {
 		return
 	}
 	st.register()
@@ -271,15 +264,11 @@ func parseTyped(args []string) (string, typedFlags) {
 	return contractCommand(strings.Fields(cmd.CommandPath())[1:]), typed
 }
 
-// selectDriver selects the driver the scanned line names, from the config
+// scanDriver selects the driver the scanned line names, from the config
 // file the scan found, installs it where the command does that, and reads its
 // declared flags.
-func (st *driverFlagState) selectDriver(r reach) error {
-	path, source, err := configFileFrom(st.configGiven, st.configValue)
-	var cfg *Config
-	if err == nil {
-		cfg, err = loadConfigFile(path, source)
-	}
+func (st *driverFlagState) scanDriver(r reach) error {
+	cfg, err := LoadConfig(st.configGiven, st.configValue)
 	if err != nil {
 		st.err = err
 		return err
@@ -290,20 +279,19 @@ func (st *driverFlagState) selectDriver(r reach) error {
 	if st.guestGiven {
 		cfg.Runtime.Guest, cfg.Runtime.GuestSource = st.guestValue, sourceGuestFlag
 	}
-	st.key, st.reach = choiceKey(cfg), r
-	st.choice, st.choiceErr = chooseDriver(cfg, r)
-	if st.choiceErr == nil && r == reachInstall {
+	err = st.scan(cfg, r)
+	if err == nil && r == reachInstall {
 		st.outputAsTyped(cfg)
-		st.choiceErr = st.choice.ready(cfg, st.command == "run")
-	} else if st.choiceErr == nil && st.choice.sd.offer != nil {
-		st.choiceErr = st.choice.notInstalledDoctor(cfg)
+		err = st.ready(cfg, st.command == "run")
+	} else if err == nil {
+		err = st.notInstalled(cfg)
 	}
-	if st.choiceErr != nil {
+	if err != nil {
 		guestBy := sourceGuestFlag
 		if st.command != "" && st.command != "run" {
 			guestBy = sourceGuestEnv
 		}
-		st.err = st.choice.explain(st.choiceErr, guestBy)
+		st.err = st.choice.explain(err, guestBy)
 		return st.err
 	}
 	st.flags = st.choice.sd.bin.desc.Flags
@@ -383,30 +371,6 @@ func (st *driverFlagState) add(fs *pflag.FlagSet, f describedFlag) {
 		fl.NoOptDefVal = "true"
 	}
 	_ = fs.SetAnnotation(f.Name, driverAnnotation, []string{st.sel.name()})
-}
-
-// argsFor are the driver's args for command: each occurrence of a flag with
-// a value in the order typed, then each switch that is on (DRV-62, DRV-63).
-func (st *driverFlagState) argsFor(command string) []string {
-	out := []string{}
-	for _, a := range st.args {
-		name, _, _ := strings.Cut(strings.TrimPrefix(a, "--"), "=")
-		if st.declares(command, name) {
-			out = append(out, a)
-		}
-	}
-	for _, f := range st.flags {
-		if !f.Value && st.switches[f.Name] && slices.Contains(f.Commands, command) {
-			out = append(out, "--"+f.Name)
-		}
-	}
-	return out
-}
-
-func (st *driverFlagState) declares(command, name string) bool {
-	return slices.ContainsFunc(st.flags, func(f describedFlag) bool {
-		return f.Name == name && slices.Contains(f.Commands, command)
-	})
 }
 
 // valueFlag is a driver's flag with a value: each Set is one occurrence.
@@ -562,8 +526,8 @@ func unknownFlagName(err error) (string, bool) {
 // execute runs one command line as main does: the ext form, else the scan,
 // then cobra.
 func execute(args []string) error {
-	if name, rest, ok := extCommand(args); ok {
-		return runExt(name, rest)
+	if name, rest, ok := extCommand(args, isCommand); ok {
+		return runExt(name, rest, unparsedConfigFile())
 	}
 	if err := formerGuestFlag(args); err != nil {
 		return err
@@ -575,6 +539,13 @@ func execute(args []string) error {
 	}
 	rootCmd.SetArgs(args)
 	return rootCmd.Execute()
+}
+
+// isCommand reports whether name is one of warden's commands.
+func isCommand(name string) bool {
+	return slices.ContainsFunc(rootCmd.Commands(), func(c *cobra.Command) bool {
+		return c.Name() == name || c.HasAlias(name)
+	})
 }
 
 // formerGuestFlag refuses --guest-os, which --guest replaced, with the

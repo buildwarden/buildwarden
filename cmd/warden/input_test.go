@@ -54,7 +54,7 @@ func (tc *inputCase) resolve(t *testing.T) (*buildInput, string, error) {
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestInputFixNamesTheConfigFileInUse(t *testing.T) {
 	inConfigFiles(t, "")
 	path := write(t, t.TempDir(), "ci.toml", "")
 	giveConfigFlag(t, path)
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,11 +413,11 @@ func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
 		cfg, sd := &Config{}, fakeSel(t, kind)
 		in := scriptIn(t.TempDir())
 		in.image = "i:1"
-		req, err := newRequest(cfg, sd, in)
+		req, err := flagBuild.newRequest(cfg, sd, in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		st := newStart(cfg, req, sd.caps(), "", "", "")
+		st := newStart(cfg, &flagBuild, req, sd.caps(), "", "", "")
 		if st.Image != want.image || st.BaseImage != want.baseImage {
 			t.Errorf("%s: image %q, base_image %q; want %q, %q", kind, st.Image, st.BaseImage,
 				want.image, want.baseImage)

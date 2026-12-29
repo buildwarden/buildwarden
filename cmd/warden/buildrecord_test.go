@@ -118,7 +118,7 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	path := useFake(t, kindVM)
 	args := parseBuildLine(t, "build", "--driver", "fake", "--tmpdir", tmp,
 		"--output", out, "--script", "build.sh", dir)
-	if _, err := prepare(buildCmd, args, driver.ModeBuild); err == nil {
+	if _, err := prepareLine(buildCmd, args, driver.ModeBuild); err == nil {
 		t.Fatal("prepare went on without the build's lock")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
@@ -133,7 +133,7 @@ func TestBuildLockTakenBeforeAnythingIsCreated(t *testing.T) {
 	inLocks(t)
 	args = parseBuildLine(t, "build", "--driver", "fake", "--tmpdir", tmp,
 		"--output", out, "--script", "build.sh", dir)
-	p, err := prepare(buildCmd, args, driver.ModeBuild)
+	p, err := prepareLine(buildCmd, args, driver.ModeBuild)
 	if err != nil {
 		t.Fatal(err)
 	}

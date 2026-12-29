@@ -12,7 +12,7 @@ import (
 func TestUpstreamCAPathsWindowsSeparator(t *testing.T) {
 	inConfigFiles(t, "")
 	t.Setenv(driver.CAFromEnv, `C:\certs\corp.pem;D:\roots`)
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -50,7 +50,7 @@ func folderManager(ctx context.Context, folder driverFolder) (*driverManager, er
 	}
 	return &driverManager{ctx: ctx, env: env, host: thisHost(),
 		copies: registry.Copies{Dir: filepath.Join(driver.CacheDir(), "registries")},
-		pre:    registry.CountsPreReleases(version)}, nil
+		pre:    registry.CountsPreReleases(driver.WardenVersion)}, nil
 }
 
 // withRegistries reads WARDEN_REGISTRIES, or the default when it is not set. One

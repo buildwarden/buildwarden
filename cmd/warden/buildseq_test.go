@@ -692,17 +692,17 @@ func TestNewStart(t *testing.T) {
 	req := &driver.BuildRequest{ContextDir: "/c", OutputDir: "out", CPUs: 8,
 		GuestOS: "linux", BuildScript: "/t/warden-stage-k3v9x2ab/build.sh", KeepVMs: true}
 	vmCaps := capabilities{Guests: []string{"vm:linux/amd64"}, Keep: keepRunning, Exited: true}
-	vm := newStart(cfg, req, vmCaps, "k3v9x2ab", "tok", "/s")
+	vm := newStart(cfg, &flagBuild, req, vmCaps, "k3v9x2ab", "tok", "/s")
 	if vm.VM == nil || vm.VM.CPUs != 8 || vm.GuestOS != "linux" || !vm.Keep ||
 		vm.DiagnosticsDir == "" || vm.ClaimToken != "tok" || vm.StateFile != "/s" {
 		t.Errorf("the VM driver's start %+v", vm)
 	}
-	ctr := newStart(cfg, req, capabilities{Guests: []string{"container:linux/amd64"},
+	ctr := newStart(cfg, &flagBuild, req, capabilities{Guests: []string{"container:linux/amd64"},
 		Shell: true, Keep: keepNone, Exited: true}, "k3v9x2ab", "tok", "/s")
 	if ctr.VM != nil || ctr.Keep {
 		t.Errorf("the container driver's start %+v carries the VM settings or keep", ctr)
 	}
-	probe := newStart(cfg, &driver.BuildRequest{ContextDir: "/c"}, vmCaps, "", "", "")
+	probe := newStart(cfg, &flagBuild, &driver.BuildRequest{ContextDir: "/c"}, vmCaps, "", "", "")
 	if probe.BuildID != "" || probe.ClaimToken != "" || probe.BuildScript != "" ||
 		probe.DiagnosticsDir != "" || probe.StateFile != "" {
 		t.Errorf("a probe's start %+v", probe)

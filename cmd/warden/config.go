@@ -232,13 +232,9 @@ type OutputConfig struct {
 // next source down can be the warden.toml of a repository the caller meant
 // not to use, and a working directory's warden.toml that cannot be examined
 // is an error, not "no file".
-func configFile() (path, source string, err error) {
-	return configFileFrom(rootFlagChanged("config"), flagConfig)
-}
-
-// configFileFrom is configFile with --config as given: given says whether it
-// was, and value is its path.
-func configFileFrom(given bool, value string) (path, source string, err error) {
+//
+// given says whether --config was given, and value is its path.
+func configFile(given bool, value string) (path, source string, err error) {
 	if given {
 		if value == "" {
 			return "", "", driver.Fixable("pass --config the path of a config "+
@@ -415,23 +411,17 @@ func configLine(cfg *Config) string {
 // LoadConfig reads the one config file (configFile) and applies the
 // environment variables over it. It reads no other file and merges none.
 // WARDEN_UPSTREAM_CA_CERTS is not applied here: it replaces [relay]
-// upstream_ca_certs, and upstreamCAPaths reads both.
-func LoadConfig() (*Config, error) {
-	path, source, err := configFile()
+// upstream_ca_certs, and upstreamCAPaths reads both. given and flag are
+// configFile's.
+func LoadConfig(given bool, flag string) (*Config, error) {
+	path, source, err := configFile(given, flag)
 	if err != nil {
 		return nil, err
 	}
-	return loadConfigFile(path, source)
-}
-
-// loadConfigFile is LoadConfig for the file configFile chose: path, empty for
-// none, and how it was chosen.
-func loadConfigFile(path, source string) (*Config, error) {
 	cfg := &Config{
 		Output: OutputConfig{Color: "auto"},
 	}
 	var data []byte
-	var err error
 	if path != "" {
 		if data, err = readConfigFile(path, source); err != nil {
 			return nil, err
@@ -579,9 +569,9 @@ type InputCfg struct {
 // resolveBuildLink returns the build link and where it came from: the flag,
 // then [vm] build_link (already checked at load), then the default. The flag
 // is checked here, before any driver work.
-func resolveBuildLink(cfg *Config) (buildlink.Link, string, error) {
-	if flagBuildLink != "" {
-		link, err := checkBuildLink(flagBuildLink)
+func resolveBuildLink(cfg *Config, flag string) (buildlink.Link, string, error) {
+	if flag != "" {
+		link, err := checkBuildLink(flag)
 		if err != nil {
 			return buildlink.Link{}, "", driver.Fixable(
 				fmt.Sprintf("pass --build-link a valid /30, e.g. --build-link %s",

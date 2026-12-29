@@ -300,8 +300,9 @@ func (a *asker) missing(e *notInstalledError) error {
 // ready installs the driver of a choice that is only listed, for a command that
 // runs it, and says each step. What the driver would be refused for afterwards
 // and is known before is refused first, so that nothing is downloaded for it. A
-// choice whose driver is installed is left as it is.
-func (c *driverChoice) ready(cfg *Config, build bool) error {
+// choice whose driver is installed is left as it is. announce says which config
+// file was read, before the first of the steps.
+func (c *driverChoice) ready(cfg *Config, build bool, announce func(*Config)) error {
 	if c.sd == nil || c.sd.offer == nil {
 		return nil
 	}
@@ -319,10 +320,7 @@ func (c *driverChoice) ready(cfg *Config, build bool) error {
 		return c.refuse(err)
 	}
 	defer a.stop()
-	if !driverFlags.announced {
-		log.Info(configLine(cfg))
-		driverFlags.announced = true
-	}
+	announce(cfg)
 	if build {
 		c.report(cfg.Output.Verbose, log.Info)
 	} else {

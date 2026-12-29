@@ -36,7 +36,7 @@ func TestTrailingDownloadTimeoutFromTheFile(t *testing.T) {
 	} {
 		t.Run(tt.value, func(t *testing.T) {
 			inConfigFiles(t, trailingFile(tt.value))
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if tt.reason == "" {
 				if err != nil || cfg.Relay.TrailingDownloadTimeout != tt.want {
 					t.Fatalf("got %+v, %v; want %d", cfg, err, tt.want)
@@ -68,7 +68,7 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 			"bounded only by --timeout " + source},
 	} {
 		proj := inConfigFiles(t, trailingFile(value))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 		}
 		for _, kind := range guestKinds {
 			stderr := captureLog(t)
-			req, err := newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
+			req, err := flagBuild.newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 			if err != nil {
 				t.Fatalf("%s: %v", kind, err)
 			}

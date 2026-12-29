@@ -78,9 +78,9 @@ func newInstallBox(t *testing.T) *installBox {
 
 // as makes warden the version v for the test.
 func (b *installBox) as(v string) {
-	was := version
-	version = v
-	b.t.Cleanup(func() { version = was })
+	was := driver.WardenVersion
+	driver.WardenVersion = v
+	b.t.Cleanup(func() { driver.WardenVersion = was })
 }
 
 // entry puts file in the registry reg and returns its entry, which is what the

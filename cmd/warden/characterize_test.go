@@ -374,15 +374,15 @@ func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	choice, err := selectForBuild(cfg, reachInstalled)
+	choice, err := driverFlags.selectForBuild(cfg, reachInstalled)
 	if err != nil {
 		return nil, err
 	}
-	in, err := resolveInput(cfg, choice.sd, c, c.Flags().Args())
+	in, err := lineFlags(c).resolveInput(cfg, choice.sd, c.CommandPath(), c.Flags().Args())
 	if err != nil {
 		return nil, err
 	}
-	return newRequest(cfg, choice.sd, in)
+	return flagBuild.newRequest(cfg, choice.sd, in)
 }
 
 func indent(s string) string {

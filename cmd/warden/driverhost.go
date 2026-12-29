@@ -6,17 +6,26 @@ import (
 	"io"
 )
 
-// hostRequest is the request of doctor and setup for a driver binary:
+// hostCall is a call of a driver's doctor or setup, as the command line gave it.
+type hostCall struct {
+	cfg  *Config
+	sd   *selectedDriver
+	args driverArgs
+	// buildLink is --build-link.
+	buildLink string
+}
+
+// request is the request of doctor and setup for a driver binary:
 // {contract, vm, config_file, args, verbose}. vm carries the build link and
 // [vm] dns, so that the driver's doctor reports the link and the resolvers a
 // build would use.
-func hostRequest(cfg *Config, sd *selectedDriver, command string) (map[string]any,
-	error) {
+func (h hostCall) request(command string) (map[string]any, error) {
+	cfg, sd := h.cfg, h.sd
 	req := withConfig(map[string]any{"contract": sd.bin.contract,
-		"args":    driverFlags.argsFor(command),
+		"args":    h.args.argsFor(command),
 		"verbose": cfg.Output.Verbose}, absConfigFile(cfg))
 	if sd.caps().vm() {
-		link, source, err := resolveBuildLink(cfg)
+		link, source, err := resolveBuildLink(cfg, h.buildLink)
 		if err != nil {
 			return nil, err
 		}
@@ -30,15 +39,15 @@ func hostRequest(cfg *Config, sd *selectedDriver, command string) (map[string]an
 	return req, nil
 }
 
-// doctorBinary runs a driver binary's doctor after warden's own part of the
-// report; blocked is whether warden's part blocks a build. It reports
-// whether doctor fails, which it does when either part blocks (UX-09), and
-// prints ok to out only when neither does: a blocked doctor ends with no
-// extra line. A driver that lists no doctor leaves warden's part to decide.
-func doctorBinary(out io.Writer, cfg *Config, sd *selectedDriver, blocked bool) (bool,
-	error) {
+// doctor runs the driver's doctor after warden's own part of the report; blocked is
+// whether warden's part blocks a build. It reports whether doctor fails, which it
+// does when either part blocks (UX-09), and prints ok to out only when neither
+// does: a blocked doctor ends with no extra line. A driver that lists no doctor
+// leaves warden's part to decide.
+func (h hostCall) doctor(out io.Writer, blocked bool) (bool, error) {
+	sd := h.sd
 	if sd.bin.desc.lists("doctor") {
-		req, err := hostRequest(cfg, sd, "doctor")
+		req, err := h.request("doctor")
 		if err != nil {
 			return false, err
 		}
@@ -56,9 +65,10 @@ func doctorBinary(out io.Writer, cfg *Config, sd *selectedDriver, blocked bool) 
 	return blocked, nil
 }
 
-// setupBinary runs a driver binary's setup. A driver that lists none needs
-// no host setup, and one that prepares images is pointed at image prepare.
-func setupBinary(cfg *Config, sd *selectedDriver) error {
+// setup runs the driver's setup. A driver that lists none needs no host setup, and
+// one that prepares images is pointed at image prepare.
+func (h hostCall) setup() error {
+	sd := h.sd
 	if !sd.bin.desc.lists("setup") {
 		line := fmt.Sprintf("--driver %s needs no host setup", sd.name())
 		if sd.bin.desc.lists("image-prepare") {
@@ -67,7 +77,7 @@ func setupBinary(cfg *Config, sd *selectedDriver) error {
 		fmt.Println(line)
 		return nil
 	}
-	req, err := hostRequest(cfg, sd, "setup")
+	req, err := h.request("setup")
 	if err != nil {
 		return err
 	}

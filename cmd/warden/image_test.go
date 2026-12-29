@@ -101,7 +101,7 @@ func TestImagesOfEveryDriver(t *testing.T) {
 // hyperv is no command of warden's: the word is a driver's, as any other.
 func TestHypervIsADriversName(t *testing.T) {
 	dir := inDriverDir(t, "")
-	if name, _, ok := extCommand([]string{"hyperv", "service"}); ok {
+	if name, _, ok := extCommand([]string{"hyperv", "service"}, isCommand); ok {
 		t.Errorf("not installed, warden runs it as the driver %q's", name)
 	}
 	_, err := runWarden(t, "hyperv", "service")
@@ -109,9 +109,9 @@ func TestHypervIsADriversName(t *testing.T) {
 		t.Errorf("not installed: %v", err)
 	}
 	putTestDriver(t, dir, "hyperv", "vm:windows/amd64")
-	if _, _, ok := extCommand([]string{"hyperv", "service"}); !ok {
+	if _, _, ok := extCommand([]string{"hyperv", "service"}, isCommand); !ok {
 		t.Error("installed, warden does not give the line to the driver")
 	}
-	wantFixable(t, runExt("hyperv", []string{"service"}),
+	wantFixable(t, runExt("hyperv", []string{"service"}, ""),
 		`the driver "hyperv" has no commands of its own`, "")
 }

@@ -31,10 +31,10 @@ func resetPrecedenceFlags(t *testing.T) {
 	}
 	noColor := color.NoColor
 	t.Cleanup(func() {
-		flagOutput, flagCapture, flagBuildLink = "", "", ""
+		flagBuild.output, flagBuild.capture, flagBuild.buildLink = "", "", ""
 		flagColor = ""
-		flagCPUs, flagMemoryMB = 0, 0
-		flagNoCompress, flagVerbose = false, false
+		flagBuild.cpus, flagBuild.memoryMB = 0, 0
+		flagBuild.noCompress, flagVerbose = false, false
 		color.NoColor = noColor
 	})
 }
@@ -129,22 +129,22 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 					want: "skip"},
 			}},
 		{"[build] output_dir", "warden-output",
-			func(_ *testing.T, c *Config) string { return resolveOutputDir(c) },
+			func(_ *testing.T, c *Config) string { return flagBuild.resolveOutputDir(c) },
 			[]precedenceLevel{
 				{name: "file", file: "[build]\noutput_dir = \"from-file\"\n",
 					want: "from-file"},
-				{name: "-o", set: setFlag(&flagOutput, "from-flag"),
+				{name: "-o", set: setFlag(&flagBuild.output, "from-flag"),
 					want: "from-flag"},
 			}},
-		{"[build] capture", "", resolved(resolveCapture),
+		{"[build] capture", "", resolved(flagBuild.resolveCapture),
 			[]precedenceLevel{
 				{name: "file", file: "[build]\ncapture = \"headers\"\n",
 					want: "headers"},
-				{name: "--capture", set: setFlag(&flagCapture, "bodies"),
+				{name: "--capture", set: setFlag(&flagBuild.capture, "bodies"),
 					want: "bodies"},
 			}},
 		{"[build] tmpdir", ".", func(t *testing.T, c *Config) string {
-			v, err := resolveTempDir(c)
+			v, err := resolveTempDir(c, flagBuild.tempDir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,23 +154,23 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 				file: "[build]\ntmpdir = " + str(filepath.Join("x", "file-tmp")) +
 					"\n", want: "file-tmp"},
 			{name: "--tmpdir",
-				set:  setFlag(&flagTempDir, filepath.Join("x", "flag-tmp")),
+				set:  setFlag(&flagBuild.tempDir, filepath.Join("x", "flag-tmp")),
 				want: "flag-tmp"},
 		}},
 		{"[vm] cpus", "0", func(_ *testing.T, c *Config) string {
-			return fmt.Sprint(vmFlagOr(flagCPUs, c.VM.CPUs, true))
+			return fmt.Sprint(vmFlagOr(flagBuild.cpus, c.VM.CPUs, true))
 		}, []precedenceLevel{
 			{name: "file", file: "[vm]\ncpus = 3\n", want: "3"},
-			{name: "--cpus", set: setIntFlag(&flagCPUs, 5), want: "5"},
+			{name: "--cpus", set: setIntFlag(&flagBuild.cpus, 5), want: "5"},
 		}},
 		{"[vm] memory_mb", "0", func(_ *testing.T, c *Config) string {
-			return fmt.Sprint(vmFlagOr(flagMemoryMB, c.VM.MemoryMB, true))
+			return fmt.Sprint(vmFlagOr(flagBuild.memoryMB, c.VM.MemoryMB, true))
 		}, []precedenceLevel{
 			{name: "file", file: "[vm]\nmemory_mb = 3072\n", want: "3072"},
-			{name: "--memory", set: setIntFlag(&flagMemoryMB, 5120), want: "5120"},
+			{name: "--memory", set: setIntFlag(&flagBuild.memoryMB, 5120), want: "5120"},
 		}},
 		{"[vm] build_link", "default", func(t *testing.T, c *Config) string {
-			_, source, err := resolveBuildLink(c)
+			_, source, err := resolveBuildLink(c, flagBuild.buildLink)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -178,7 +178,7 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 		}, []precedenceLevel{
 			{name: "file", file: "[vm]\nbuild_link = " + str(exampleBuildLink) + "\n",
 				want: projectConfig},
-			{name: "--build-link", set: setFlag(&flagBuildLink, exampleBuildLink),
+			{name: "--build-link", set: setFlag(&flagBuild.buildLink, exampleBuildLink),
 				want: "--build-link"},
 		}},
 		{"[vm] dns", "[]", func(_ *testing.T, c *Config) string {
@@ -246,10 +246,10 @@ func TestPrecedenceOneWayLevels(t *testing.T) {
 		get        func(*Config) bool
 		want       bool
 	}{
-		{"compress by default", "", nil, resolveCompress, true},
-		{"compress = false", "[build]\ncompress = false\n", nil, resolveCompress, false},
+		{"compress by default", "", nil, flagBuild.resolveCompress, true},
+		{"compress = false", "[build]\ncompress = false\n", nil, flagBuild.resolveCompress, false},
 		{"--no-compress over compress = true", "[build]\ncompress = true\n",
-			func(*testing.T) { flagNoCompress = true }, resolveCompress, false},
+			func(*testing.T) { flagBuild.noCompress = true }, flagBuild.resolveCompress, false},
 		{"verbose by default", "", nil, verbose, false},
 		{"verbose = true", "[output]\nverbose = true\n", nil, verbose, true},
 		{"WARDEN_VERBOSE over verbose = false", "[output]\nverbose = false\n",

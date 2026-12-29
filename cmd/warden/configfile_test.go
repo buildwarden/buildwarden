@@ -113,7 +113,7 @@ func TestConfigFileLookupOrder(t *testing.T) {
 				want = write(t, elsewhere, "flag.toml", outputDirFile("from-flag"))
 				giveConfigFlag(t, want)
 			}
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -144,7 +144,7 @@ func TestConfigLineNamesTheDirectoryAsEntered(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(link)
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestNamedConfigFileIsTheOnlyOneRead(t *testing.T) {
 		inConfigFiles(t, notTOML)
 		t.Setenv("WARDEN_CONFIG", write(t, t.TempDir(), "env.toml", notTOML))
 		giveConfigFlag(t, write(t, t.TempDir(), "ci.toml", outputDirFile("named")))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil || cfg.Build.OutputDir != "named" {
 			t.Fatalf("LoadConfig = %+v, %v; want the named file alone", cfg, err)
 		}
@@ -178,7 +178,7 @@ func TestNamedConfigFileIsTheOnlyOneRead(t *testing.T) {
 	t.Run("WARDEN_CONFIG, with ./warden.toml not TOML", func(t *testing.T) {
 		inConfigFiles(t, notTOML)
 		t.Setenv("WARDEN_CONFIG", write(t, t.TempDir(), "ci.toml", outputDirFile("named")))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil || cfg.Build.OutputDir != "named" {
 			t.Fatalf("LoadConfig = %+v, %v; want the named file alone", cfg, err)
 		}
@@ -187,7 +187,7 @@ func TestNamedConfigFileIsTheOnlyOneRead(t *testing.T) {
 		inConfigFiles(t, "")
 		t.Setenv("WARDEN_CONFIG", filepath.Join(t.TempDir(), "missing.toml"))
 		giveConfigFlag(t, write(t, t.TempDir(), "ci.toml", outputDirFile("named")))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil || cfg.Build.OutputDir != "named" {
 			t.Fatalf("LoadConfig = %+v, %v; want the named file alone", cfg, err)
 		}
@@ -240,7 +240,7 @@ func TestNamedConfigFileThatCannotBeRead(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "ci.toml")
 				tc.make(t, path)
 				src.give(t, path)
-				cfg, err := LoadConfig()
+				cfg, err := loadConfig()
 				if cfg != nil {
 					t.Errorf("LoadConfig returned a configuration with its "+
 						"error (output_dir %q)", cfg.Build.OutputDir)
@@ -263,7 +263,7 @@ func TestEmptyConfigFlagIsAnError(t *testing.T) {
 	inConfigFiles(t, outputDirFile("from-dir"))
 	t.Setenv("WARDEN_CONFIG", write(t, t.TempDir(), "env.toml", outputDirFile("from-env")))
 	giveConfigFlag(t, "")
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if cfg != nil {
 		t.Errorf("LoadConfig returned a configuration (output_dir %q) with its error",
 			cfg.Build.OutputDir)
@@ -294,7 +294,7 @@ func TestWorkingDirectoryConfigThatCannotBeRead(t *testing.T) {
 			inConfigFiles(t, "")
 			path := configPath(t)
 			tc.make(t, path)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if cfg != nil {
 				t.Error("LoadConfig returned the defaults with its error")
 			}
@@ -328,7 +328,7 @@ func TestNamedConfigFileThatIsADevice(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "warden.toml")
 			linkToDevice(t, path)
 			give(t, path)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -354,7 +354,7 @@ func TestEmptyConfigFileGivesTheDefaults(t *testing.T) {
 			inConfigFiles(t, outputDirFile("from-dir"))
 			named := path(t)
 			giveConfigFlag(t, named)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -380,7 +380,7 @@ func TestRelativeConfigFile(t *testing.T) {
 			}
 			write(t, filepath.Join(wd, "ci"), "warden.toml", outputDirFile("named"))
 			give(t, filepath.Join("ci", "warden.toml"))
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -404,7 +404,7 @@ func TestBuildContextConfigIsNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveConfig: %v", err)
 	}
-	req, err := newRequest(cfg, fakeSel(t, kindContainer), scriptIn(context))
+	req, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), scriptIn(context))
 	if err != nil {
 		t.Fatalf("newRequest: %v", err)
 	}
@@ -418,7 +418,7 @@ func TestBuildContextConfigIsNotRead(t *testing.T) {
 func TestConfigFileThatIsNotTOML(t *testing.T) {
 	inConfigFiles(t, notTOML)
 	path := configPath(t)
-	_, err := LoadConfig()
+	_, err := loadConfig()
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) || fe.Fix != "fix the TOML syntax in "+path {
 		t.Fatalf("LoadConfig = %v, want the syntax error naming %s", err, path)
@@ -533,7 +533,7 @@ func TestWorkingDirectoryConfigIsCapped(t *testing.T) {
 			inConfigFiles(t, "")
 			path := configPath(t)
 			tc.make(t, path)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if tc.reason == "" {
 				if err != nil {
 					t.Fatalf("LoadConfig: %v", err)
@@ -634,7 +634,7 @@ func TestNamedConfigFileIsNotCapped(t *testing.T) {
 			inConfigFiles(t, "")
 			path := write(t, t.TempDir(), "big.toml", sizedConfig(t, 2<<20))
 			give(t, path)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}

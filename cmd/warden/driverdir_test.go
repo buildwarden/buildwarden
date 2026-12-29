@@ -92,10 +92,10 @@ func TestRelativeDriverDir(t *testing.T) {
 		wantFixable(t, err, `WARDEN_DRIVER_DIR: "drivers" is not an absolute path`,
 			"give WARDEN_DRIVER_DIR an absolute path")
 	}
-	if name, _, ok := extCommand([]string{"nomad", "x"}); !ok || name != "nomad" {
+	if name, _, ok := extCommand([]string{"nomad", "x"}, isCommand); !ok || name != "nomad" {
 		t.Error("warden nomad x is not looked up")
 	} else {
-		wantFixable(t, runExt(name, nil), `WARDEN_DRIVER_DIR: "drivers" is not an absolute path`,
+		wantFixable(t, runExt(name, nil, ""), `WARDEN_DRIVER_DIR: "drivers" is not an absolute path`,
 			"give WARDEN_DRIVER_DIR an absolute path")
 	}
 }
@@ -128,7 +128,7 @@ func TestDriverConfigKeys(t *testing.T) {
 		if err != nil || !strings.Contains(out, msg) || !strings.Contains(out, "qemu") {
 			t.Errorf("driver list: %v\n%s", err, out)
 		}
-		if _, err := LoadConfig(); err != nil {
+		if _, err := loadConfig(); err != nil {
 			t.Errorf("the file cannot be read: %v", err)
 		}
 	}

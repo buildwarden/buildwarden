@@ -33,10 +33,10 @@ func inConfigFiles(t *testing.T, body string) string {
 		t.Setenv(name, "")
 	}
 	// No command line has been scanned: the driver's flags are none.
-	driverFlags = &driverFlagState{switches: map[string]bool{}}
+	driverFlags = newScan()
 	t.Cleanup(func() {
-		driverFlags = &driverFlagState{switches: map[string]bool{}}
-		flagDriver, flagTempDir = "", ""
+		driverFlags = newScan()
+		flagDriver, flagBuild.tempDir = "", ""
 		flagConfig = ""
 		rootCmd.PersistentFlags().Lookup("config").Changed = false
 	})
@@ -45,6 +45,11 @@ func inConfigFiles(t *testing.T, body string) string {
 	}
 	t.Chdir(dir)
 	return dir
+}
+
+// loadConfig reads the config file as the commands do.
+func loadConfig() (*Config, error) {
+	return LoadConfig(rootFlagChanged("config"), flagConfig)
 }
 
 // giveConfigFlag passes --config on the command line, as cobra records a
@@ -103,7 +108,7 @@ func TestVMDNSAtLoad(t *testing.T) {
 				inConfigFiles(t, "")
 				giveConfigFlag(t, write(t, t.TempDir(), tt.named, tt.file))
 			}
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +132,7 @@ func TestBadVMDNSFailsAtLoad(t *testing.T) {
 		``:                            "is empty",
 	} {
 		inConfigFiles(t, vmDNSFile(entries))
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) ||
 			!strings.Contains(fe.Msg, "[vm] dns in "+configPath(t)) ||
@@ -138,7 +143,7 @@ func TestBadVMDNSFailsAtLoad(t *testing.T) {
 	}
 	// The empty list's fix is the one way to get the default.
 	inConfigFiles(t, vmDNSFile(""))
-	_, err := LoadConfig()
+	_, err := loadConfig()
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) ||
 		!strings.Contains(fe.Fix, "to use the host's resolvers") {
@@ -149,13 +154,13 @@ func TestBadVMDNSFailsAtLoad(t *testing.T) {
 func TestBuildRequestDNSForVMDriversOnly(t *testing.T) {
 	defer func() { flagDriver = "" }()
 	proj := inConfigFiles(t, vmDNSFile(`"10.20.0.53", "10.20.0.54"`))
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for kind, want := range map[string][]netip.Addr{
 		kindVM: addrList("10.20.0.53", "10.20.0.54"), kindContainer: nil} {
-		req, err := newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
+		req, err := flagBuild.newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -171,7 +176,7 @@ func TestHostRequestCarriesVMDNS(t *testing.T) {
 	inConfigFiles(t, "")
 	cfg := &Config{}
 	cfg.VM.DNSAddrs = addrList("10.20.0.53")
-	req, err := hostRequest(cfg, fakeSel(t, kindVM), "doctor")
+	req, err := hostCall{cfg: cfg, sd: fakeSel(t, kindVM)}.request("doctor")
 	if err != nil {
 		t.Fatal(err)
 	}

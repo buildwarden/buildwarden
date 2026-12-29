@@ -36,7 +36,7 @@ func TestUpstreamAllowFromTheFile(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			inConfigFiles(t, tt.file)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -59,7 +59,7 @@ func TestBadUpstreamAllow(t *testing.T) {
 			"public addresses without it, and never loopback",
 	} {
 		inConfigFiles(t, upstreamAllowFile(`"10.20.0.80", "`+entry+`"`))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,7 @@ func wantUpstreamAllowError(t *testing.T, err error, file, entry, reason string)
 // container driver ignores it, as it does the rest of [vm].
 func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 	proj := inConfigFiles(t, upstreamAllowFile(`"10.20.0.80", "192.168.7.0/24"`))
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 		"relay ([vm] upstream_allow in warden.toml)\n"
 	for _, kind := range guestKinds {
 		stderr := captureLog(t)
-		req, err := newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
+		req, err := flagBuild.newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -111,15 +111,15 @@ func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
 // The link in effect, the flag's here, is checked before anything is made, by
 // a build and by doctor alike.
 func TestUpstreamAllowInsideTheLink(t *testing.T) {
-	defer func() { flagBuildLink = "" }()
+	defer func() { flagBuild.buildLink = "" }()
 	proj := inConfigFiles(t, upstreamAllowFile(`"10.9.0.1"`))
-	cfg, err := LoadConfig()
+	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	flagBuildLink = "10.9.0.0/30"
+	flagBuild.buildLink = "10.9.0.0/30"
 	stderr := captureLog(t)
-	_, err = newRequest(cfg, fakeSel(t, kindVM), scriptIn(proj))
+	_, err = flagBuild.newRequest(cfg, fakeSel(t, kindVM), scriptIn(proj))
 	const reason = "is inside the build link 10.9.0.0/30"
 	wantUpstreamAllowError(t, err, "warden.toml", "10.9.0.1", reason)
 	if stderr.Len() != 0 {
@@ -141,12 +141,12 @@ func TestDoctorUpstreamAllow(t *testing.T) {
 		"[vm]\ncpus = 2\n": "",
 	} {
 		inConfigFiles(t, file)
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		if err := doctorUpstreamAllow(&out, cfg); err != nil || out.String() != want {
+		if err := doctorUpstreamAllow(&out, cfg, flagBuild.buildLink); err != nil || out.String() != want {
 			t.Errorf("%q: printed %q, %v", file, out.String(), err)
 		}
 	}

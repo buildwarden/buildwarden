@@ -100,7 +100,7 @@ func TestFormerUserConfigMayBeNamed(t *testing.T) {
 			}
 			former := write(t, dir, "config.toml", outputDirFile("former"))
 			give(t, former)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil || cfg.Build.OutputDir != "former" || cfg.File != former {
 				t.Fatalf("LoadConfig = %+v, %v; want %s read as the config file",
 					cfg, err, former)
@@ -123,7 +123,7 @@ func TestFormerUserConfigMayBeNamed(t *testing.T) {
 			t.Fatal(err)
 		}
 		giveConfigFlag(t, link)
-		if _, err := LoadConfig(); err != nil {
+		if _, err := loadConfig(); err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 	})
@@ -135,13 +135,13 @@ func TestFormerUserConfigEdges(t *testing.T) {
 		formerFile(t)
 		t.Setenv("HOME", "")
 		t.Setenv("USERPROFILE", "")
-		if _, err := LoadConfig(); err != nil {
+		if _, err := loadConfig(); err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 	})
 	t.Run("no such file", func(t *testing.T) {
 		inConfigFiles(t, "")
-		if _, err := LoadConfig(); err != nil {
+		if _, err := loadConfig(); err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 	})
@@ -150,7 +150,7 @@ func TestFormerUserConfigEdges(t *testing.T) {
 		formerFile(t)
 		missing := filepath.Join(t.TempDir(), "missing.toml")
 		giveConfigFlag(t, missing)
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		wantFixable(t, err, "config file "+missing+" (from --config) does not exist",
 			"pass --config an existing file, or drop it to use WARDEN_CONFIG "+
 				"or ./warden.toml")
@@ -158,21 +158,21 @@ func TestFormerUserConfigEdges(t *testing.T) {
 	t.Run("it is reported before the config file's syntax", func(t *testing.T) {
 		inConfigFiles(t, notTOML)
 		former := formerFile(t)
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		wantFixable(t, err, former+formerMsg, formerFix)
 	})
 	t.Run("under sudo the fix says the variable is dropped", func(t *testing.T) {
 		inConfigFiles(t, "")
 		former := formerFile(t)
 		t.Setenv("SUDO_USER", "you")
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		wantFixable(t, err, former+formerMsg, formerSudoFix)
 	})
 	t.Run("without sudo it does not", func(t *testing.T) {
 		inConfigFiles(t, "")
 		former := formerFile(t)
 		t.Setenv("SUDO_USER", "")
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		wantFixable(t, err, former+formerMsg, formerFix)
 	})
 }

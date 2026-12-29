@@ -3,27 +3,28 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// cleanBinary is warden clean for a driver binary (the design's warden
-// clean): it probes the driver's clean with this invocation's flags and
-// config file, so a value the driver refuses stops it before anything is
-// removed; then it reaps every dead build from its record; then it runs the
-// driver's clean with every held build, of any driver, as keep_ids. A failed reap keeps that
-// build's files, and clean exits 1 at the end.
-func cleanBinary(cfg *Config, sd *selectedDriver) error {
+// cleanBuilds is warden clean for a driver (the design's warden clean): it probes
+// the driver's clean with this invocation's flags and config file, so a value the
+// driver refuses stops it before anything is removed; then it reaps every dead
+// build from its record; then it runs the driver's clean with every held build, of
+// any driver, as keep_ids. A failed reap keeps that build's files, and clean exits
+// 1 at the end.
+//
+// It returns how many resources went. A *deadBuildsError is of the reaping alone:
+// the rest was done. more is what the command line and the config file say of the
+// driver's clean, in its request's terms.
+func cleanBuilds(cfg *Config, sd *selectedDriver, more map[string]any) (int, error) {
 	bin := sd.bin
-	tempDir, err := resolveTempDir(cfg)
-	if err != nil {
-		return err
-	}
 	cleanReq := func(keep []string, probe bool) map[string]any {
 		req := withConfig(map[string]any{"contract": bin.contract,
-			"keep_ids": nonNil(keep), "cache": flagCleanCache, "tmpdir": tempDir,
-			"args": driverFlags.argsFor("clean")}, absConfigFile(cfg))
+			"keep_ids": nonNil(keep)}, absConfigFile(cfg))
+		maps.Copy(req, more)
 		if probe {
 			req["probe"] = true
 		}
@@ -32,7 +33,7 @@ func cleanBinary(cfg *Config, sd *selectedDriver) error {
 	if bin.desc.lists("clean") {
 		if _, err := bin.call("clean", cleanReq(nil, true),
 			callOpts{limit: probeLimit}); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	removed := 0
@@ -60,20 +61,27 @@ func cleanBinary(cfg *Config, sd *selectedDriver) error {
 	if bin.desc.lists("clean") {
 		keep, err := heldBuildIDs()
 		if err != nil {
-			return err
+			return removed, err
 		}
 		res, err := bin.call("clean", cleanReq(keep, false), callOpts{})
 		if err != nil {
-			return err
+			return removed, err
 		}
 		removed += resultInt(res, "removed")
 	}
-	finishClean(removed)
 	if reapErr != nil {
-		return fmt.Errorf("cleaning up after dead builds: %w", reapErr)
+		return removed, &deadBuildsError{reapErr}
 	}
-	return nil
+	return removed, nil
 }
+
+// deadBuildsError is why some dead builds are not cleaned up after.
+type deadBuildsError struct{ err error }
+
+func (e *deadBuildsError) Error() string {
+	return "cleaning up after dead builds: " + e.err.Error()
+}
+func (e *deadBuildsError) Unwrap() error { return e.err }
 
 // recordDriver is the driver binary that reaps the dead build rec: the file
 // its record names, or the one named with --driver for this clean. A file

@@ -14,17 +14,15 @@ import (
 // flag and not a warden command, and names a driver warden can find, or is the
 // retired name, which runExt refuses. ok is false when the line is warden's own,
 // or the name finds no driver, which is then cobra's unknown-command error.
-func extCommand(args []string) (name string, rest []string, ok bool) {
+func extCommand(
+	args []string,
+	isCommand func(name string) bool,
+) (name string, rest []string, ok bool) {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return "", nil, false
 	}
 	name = args[0]
-	for _, c := range rootCmd.Commands() {
-		if c.Name() == name || c.HasAlias(name) {
-			return "", nil, false
-		}
-	}
-	if contains(wardenCommands, name) || strings.HasPrefix(name, "__") ||
+	if isCommand(name) || contains(wardenCommands, name) || strings.HasPrefix(name, "__") ||
 		checkDriverName(name) != nil {
 		return "", nil, false
 	}
@@ -41,9 +39,8 @@ func extCommand(args []string) (name string, rest []string, ok bool) {
 
 // runExt runs `warden <name> <args...>` as the driver's ext <args...>, with
 // the arguments as typed, and returns warden's exit code. Its config file is
-// the one WARDEN_CONFIG names, else ./warden.toml, named without being
-// parsed: no flag of warden's stands before <name>.
-func runExt(name string, rest []string) error {
+// configFile, named without being parsed: no flag of warden's stands before <name>.
+func runExt(name string, rest []string, configFile string) error {
 	if name == oldContainer {
 		e := &retiredDriverError{place: "the driver of this command"}
 		return driver.Fixable("name the runtime you have, as warden docker", "%s",
@@ -75,7 +72,7 @@ func runExt(name string, rest []string) error {
 		return driver.Fixable("", "the driver %q has no commands of its own", name)
 	}
 	_, err = bin.call("ext", withConfig(map[string]any{"contract": bin.contract},
-		unparsedConfigFile()), callOpts{argv: rest})
+		configFile), callOpts{argv: rest})
 	var es exitStatusError
 	if errors.As(err, &es) {
 		return es

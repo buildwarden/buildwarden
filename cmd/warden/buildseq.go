@@ -391,7 +391,7 @@ func runSequence(p *prepared, mode string) (buildOutcome, error) {
 		return buildOutcome{}, err
 	}
 	caps := p.sd.caps()
-	start := newStart(p.cfg, p.req, caps, p.id, token, p.live.statePath())
+	start := newStart(p.cfg, p.flags, p.req, caps, p.id, token, p.live.statePath())
 	start.Mode = mode
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
@@ -491,7 +491,7 @@ func reportBuild(out buildOutcome, req *driver.BuildRequest) error {
 
 // newStart is the start message of a build of a driver with caps: the build
 // ID, claim token and state file are empty for a probe (DRV-32).
-func newStart(cfg *Config, req *driver.BuildRequest, caps capabilities,
+func newStart(cfg *Config, f *buildFlags, req *driver.BuildRequest, caps capabilities,
 	id, token, stateFile string) *driver.Start {
 	st := &driver.Start{
 		Contract: contractVersion, BuildID: id, Mode: driver.ModeBuild,
@@ -499,7 +499,7 @@ func newStart(cfg *Config, req *driver.BuildRequest, caps capabilities,
 		BaseImage: req.BaseImage, BuildScript: req.BuildScript,
 		ContextDir: req.ContextDir, TempDir: req.TempDir, StateFile: stateFile,
 		Keep: req.KeepVMs && caps.Keep != keepNone, Verbose: cfg.Output.Verbose,
-		ConfigFile: absConfigFile(cfg), Args: driverFlags.argsFor("run"),
+		ConfigFile: absConfigFile(cfg), Args: f.driverArgs.argsFor("run"),
 	}
 	if id != "" {
 		st.DiagnosticsDir, _ = filepath.Abs(req.OutputDir)
@@ -507,7 +507,7 @@ func newStart(cfg *Config, req *driver.BuildRequest, caps capabilities,
 	if caps.vm() {
 		st.VM = &driver.StartVM{CPUs: req.CPUs, MemoryMB: req.MemoryMB,
 			BuildLink: req.BuildLink.String(), DNS: []string{}}
-		if _, source, err := resolveBuildLink(cfg); err == nil {
+		if _, source, err := resolveBuildLink(cfg, f.buildLink); err == nil {
 			st.VM.BuildLinkSource = source
 		}
 		if req.BuildLink.IsZero() {

@@ -87,7 +87,7 @@ func TestOldSettings(t *testing.T) {
 			t.Run(name+" "+tc.place+tc.env, func(t *testing.T) {
 				inConfigFiles(t, as(tc.conf)+"\n")
 				t.Setenv(envOldRuntime, tc.env)
-				cfg, err := LoadConfig()
+				cfg, err := loadConfig()
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -175,7 +175,7 @@ func TestOldInputTable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := inConfigFiles(t, tc.conf)
 			write(t, dir, "df", "FROM alpine:3.21\n")
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatal(err)
 			}

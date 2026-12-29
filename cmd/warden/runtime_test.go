@@ -49,7 +49,7 @@ func TestUnusedRuntimeIsNotValidated(t *testing.T) {
 	inConfigFiles(t, cliFile(unused))
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	flagDriver, flagTempDir = useFake(t, kindVM), t.TempDir()
+	flagDriver, flagBuild.tempDir = useFake(t, kindVM), t.TempDir()
 	if _, err := resolveConfig(); err != nil {
 		t.Fatalf("resolveConfig: %v", err)
 	}

@@ -26,18 +26,18 @@ func scriptIn(dir string) *buildInput {
 // Every driver takes --timeout, and only one that runs virtual machines takes the
 // flags of one.
 func TestValidateFlagsForDriver(t *testing.T) {
-	defer func() { flagCPUs, flagKeepVMs, flagTimeout = 0, false, "" }()
+	defer func() { flagBuild.cpus, flagBuild.keepVMs, flagBuild.timeout = 0, false, "" }()
 
-	flagTimeout = "10m"
-	if err := validateFlagsForDriver(false); err != nil {
+	flagBuild.timeout = "10m"
+	if err := flagBuild.checkFor(false); err != nil {
 		t.Fatalf("--timeout must be accepted by every driver: %v", err)
 	}
-	flagCPUs, flagKeepVMs = 8, true
-	if err := validateFlagsForDriver(false); err == nil ||
+	flagBuild.cpus, flagBuild.keepVMs = 8, true
+	if err := flagBuild.checkFor(false); err == nil ||
 		!strings.Contains(err.Error(), "--cpus") {
 		t.Fatalf("--cpus with a driver that runs containers: %v", err)
 	}
-	if err := validateFlagsForDriver(true); err != nil {
+	if err := flagBuild.checkFor(true); err != nil {
 		t.Fatalf("--cpus and --keep-vms with a driver that runs VMs: %v", err)
 	}
 }

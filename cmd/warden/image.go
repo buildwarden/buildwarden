@@ -5,8 +5,6 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-
-	"github.com/buildwarden/buildwarden/driver"
 )
 
 // `warden image` prepares and lists build-guest base images. One verb,
@@ -69,32 +67,24 @@ func runImagePrepare(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := selectDriver(cfg, reachInstall)
+	c, err := driverFlags.selectDriver(cfg, reachInstall)
 	if err != nil {
 		return err
 	}
 	c.reportUnnamed(cfg.Output.Verbose, log.Info)
-	return prepareBinary(cfg, c.sd, args)
-}
-
-// imageSource resolves the image source from --source and the positional [source]
-// argument, rejecting a conflicting pair.
-func imageSource(args []string) (string, error) {
-	source := flagImgSource
-	if len(args) > 0 {
-		if source != "" && source != args[0] {
-			return "", driver.Fixable("", "give the source once: [source] or --source")
-		}
-		source = args[0]
-	}
-	return source, nil
+	return imageCall{cfg: cfg, sd: c.sd, os: flagImgOS, source: flagImgSource, named: args,
+		args: driverFlags.driverArgs}.prepare()
 }
 
 func runImageList(_ *cobra.Command, _ []string) error {
 	found := false
-	err := askEveryDriver("image-list", func(res map[string]json.RawMessage) {
-		found = found || resultInt(res, "count") > 0
-	})
+	err := askEveryDriver(
+		"image-list",
+		unparsedConfigFile(),
+		func(res map[string]json.RawMessage) {
+			found = found || resultInt(res, "count") > 0
+		},
+	)
 	if err == nil && !found {
 		fmt.Println("No prepared images. Run 'warden image prepare --driver <driver>'.")
 	}
@@ -104,7 +94,7 @@ func runImageList(_ *cobra.Command, _ []string) error {
 // unparsedConfigFile is the config file of an invocation that loads no
 // configuration, named without being parsed, or "" for none.
 func unparsedConfigFile() string {
-	path, _, err := configFile()
+	path, _, err := configFile(rootFlagChanged("config"), flagConfig)
 	if err != nil {
 		return ""
 	}

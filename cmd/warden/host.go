@@ -59,7 +59,7 @@ See "warden doctor --driver <name> --help" for what a driver does and takes.`,
 		if err != nil {
 			return err
 		}
-		c, err := selectDriver(cfg, reachRegistry)
+		c, err := driverFlags.selectDriver(cfg, reachRegistry)
 		if err != nil {
 			return err
 		}
@@ -71,7 +71,7 @@ See "warden doctor --driver <name> --help" for what a driver does and takes.`,
 		if err := checkOldSettings(cfg, sd.name()); err != nil {
 			return err
 		}
-		if flagBuildLink != "" && !sd.caps().vm() {
+		if flagBuild.buildLink != "" && !sd.caps().vm() {
 			return driver.Fixable("", "--build-link requires a driver that "+
 				"runs virtual machines")
 		}
@@ -80,12 +80,13 @@ See "warden doctor --driver <name> --help" for what a driver does and takes.`,
 			return err
 		}
 		if sd.caps().vm() {
-			if err := doctorUpstreamAllow(out, cfg); err != nil {
+			if err := doctorUpstreamAllow(out, cfg, flagBuild.buildLink); err != nil {
 				return err
 			}
 		}
 		doctorTrailing(out, cfg)
-		failed, err := doctorBinary(out, cfg, sd, blocked)
+		failed, err := hostCall{cfg: cfg, sd: sd, args: driverFlags.driverArgs,
+			buildLink: flagBuild.buildLink}.doctor(out, blocked)
 		if failed {
 			os.Exit(1)
 		}
@@ -110,12 +111,12 @@ See "warden setup --driver <name> --help" for what a driver does and takes.`,
 		if err != nil {
 			return err
 		}
-		c, err := selectDriver(cfg, reachInstall)
+		c, err := driverFlags.selectDriver(cfg, reachInstall)
 		if err != nil {
 			return err
 		}
 		c.reportUnnamed(cfg.Output.Verbose, log.Info)
-		return setupBinary(cfg, c.sd)
+		return hostCall{cfg: cfg, sd: c.sd, args: driverFlags.driverArgs}.setup()
 	},
 }
 

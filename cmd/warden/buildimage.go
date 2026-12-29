@@ -14,8 +14,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/spf13/cobra"
-
 	"github.com/buildwarden/buildwarden/driver"
 )
 
@@ -45,13 +43,13 @@ const (
 	flagNameUpdate    = "auto-update"
 )
 
-// resolveImageSettings is c's image settings, for a VM guest. A flag that was
+// resolveImageSettings are the image settings of a line with f, for a VM guest. A flag that was
 // given replaces its key, with =false too. Preparing nothing and looking for
 // newer media exclude each other: both at one level is an error, and otherwise
 // the command line's stands.
-func resolveImageSettings(cfg *Config, c *cobra.Command) (imageSettings, error) {
-	noPrepareGiven := c.Flags().Changed(flagNameNoPrepare)
-	updateGiven := c.Flags().Changed(flagNameUpdate)
+func (f *buildFlags) resolveImageSettings(cfg *Config) (imageSettings, error) {
+	noPrepareGiven := f.changed(flagNameNoPrepare)
+	updateGiven := f.changed(flagNameUpdate)
 	file := driver.EscapeOutside(cfg.File)
 	keyOff := cfg.VM.AutoPrepare != nil && !*cfg.VM.AutoPrepare
 	keyUpdate := cfg.VM.AutoUpdate != nil && *cfg.VM.AutoUpdate
@@ -60,11 +58,11 @@ func resolveImageSettings(cfg *Config, c *cobra.Command) (imageSettings, error) 
 		prepareFix:   "pass --no-auto-prepare=false",
 		updateSource: "[vm] auto_update"}
 	if noPrepareGiven {
-		s.prepare = !flagNoAutoPrepare
+		s.prepare = !f.noAutoPrepare
 		s.noPrepare, s.prepareFix = "--no-auto-prepare is set", "drop --no-auto-prepare"
 	}
 	if updateGiven {
-		s.update, s.updateFlag, s.updateSource = flagAutoUpdate, true, "--auto-update"
+		s.update, s.updateFlag, s.updateSource = f.autoUpdate, true, "--auto-update"
 	}
 	switch {
 	case s.prepare || !s.update:
@@ -110,11 +108,11 @@ func (b *buildImage) guestImageOS() string {
 // it, and prepares it when it is missing or an update is asked for. It sets the
 // request's image to the prepared file; a default stays unnamed, as the driver
 // has its own rules for the image it chose. A container's image is not touched.
-func readyImage(p *prepared, c *cobra.Command, in *buildInput) error {
+func readyImage(p *prepared, in *buildInput) error {
 	if p.sd.guest.kind == kindContainer {
 		return probeRun(p, false)
 	}
-	set, err := resolveImageSettings(p.cfg, c)
+	set, err := p.flags.resolveImageSettings(p.cfg)
 	if err != nil {
 		return err
 	}
@@ -336,7 +334,7 @@ func (b *buildImage) prepare(ctx context.Context, more map[string]any,
 	bin := b.p.sd.bin
 	req := withConfig(map[string]any{"contract": bin.contract, "os": b.guestImageOS(),
 		"source": b.name, "for_build": true,
-		"args":    driverFlags.argsFor("image-prepare"),
+		"args":    b.p.flags.driverArgs.argsFor("image-prepare"),
 		"verbose": b.p.cfg.Output.Verbose}, absConfigFile(b.p.cfg))
 	for k, v := range more {
 		req[k] = v

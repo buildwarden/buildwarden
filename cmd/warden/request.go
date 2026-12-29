@@ -7,32 +7,60 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
 )
 
+// buildFlags are a build's flags: one set, accepted by every driver; each driver
+// rejects only what it genuinely cannot use (checkFor).
+type buildFlags struct {
+	capture    string
+	output     string
+	noCompress bool
+	dockerfile string
+	script     string
+	image      string
+	timeout    string
+	quiet      bool
+	cpus       int
+	memoryMB   int
+	keepVMs    bool
+	tempDir    string
+	buildLink  string
+
+	noAutoPrepare bool
+	autoUpdate    bool
+
+	// changed reports whether the line gave the flag name, a zero value too.
+	changed func(name string) bool
+	// driverArgs are the driver's own flags.
+	driverArgs driverArgs
+}
+
 // newRequest resolves config and flags into the BuildRequest every driver
 // takes, for a build of in. Precedence everywhere: flag, then the environment
 // variable, then the config file, then the driver's default.
-func newRequest(cfg *Config, sd *selectedDriver, in *buildInput) (*driver.BuildRequest,
+func (f *buildFlags) newRequest(
+	cfg *Config,
+	sd *selectedDriver,
+	in *buildInput,
+) (*driver.BuildRequest,
 	error) {
 	isVM := sd.caps().vm()
 	// The driver's own flags it checks itself, in its probe.
-	if err := validateFlagsForDriver(isVM); err != nil {
+	if err := f.checkFor(isVM); err != nil {
 		return nil, err
 	}
 
-	capture, err := resolveCapture(cfg)
+	capture, err := f.resolveCapture(cfg)
 	if err != nil {
 		return nil, err
 	}
-	timeout, err := resolveTimeout()
+	timeout, err := f.resolveTimeout()
 	if err != nil {
 		return nil, err
 	}
-	tempDir, err := resolveTempDir(cfg)
+	tempDir, err := resolveTempDir(cfg, f.tempDir)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +69,7 @@ func newRequest(cfg *Config, sd *selectedDriver, in *buildInput) (*driver.BuildR
 	var dns []netip.Addr
 	var upstreamAllow []string
 	if isVM {
-		if link, _, err = resolveBuildLink(cfg); err != nil {
+		if link, _, err = resolveBuildLink(cfg, f.buildLink); err != nil {
 			return nil, err
 		}
 		dns = cfg.VM.DNSAddrs
@@ -71,14 +99,14 @@ func newRequest(cfg *Config, sd *selectedDriver, in *buildInput) (*driver.BuildR
 		BaseImage:     baseImage,
 		GuestOS:       sd.guest.os,
 		Containerfile: in.containerfile,
-		OutputDir:     resolveOutputDir(cfg),
+		OutputDir:     f.resolveOutputDir(cfg),
 		CaptureMode:   capture,
-		Compress:      resolveCompress(cfg),
-		Quiet:         flagQuiet,
+		Compress:      f.resolveCompress(cfg),
+		Quiet:         f.quiet,
 		Timeout:       timeout,
-		CPUs:          vmFlagOr(flagCPUs, cfg.VM.CPUs, isVM),
-		MemoryMB:      vmFlagOr(flagMemoryMB, cfg.VM.MemoryMB, isVM),
-		KeepVMs:       flagKeepVMs,
+		CPUs:          vmFlagOr(f.cpus, cfg.VM.CPUs, isVM),
+		MemoryMB:      vmFlagOr(f.memoryMB, cfg.VM.MemoryMB, isVM),
+		KeepVMs:       f.keepVMs,
 		BuildLink:     link,
 		DNS:           dns,
 		UpstreamAllow: upstreamAllow,
@@ -97,29 +125,31 @@ func newRequest(cfg *Config, sd *selectedDriver, in *buildInput) (*driver.BuildR
 	}, nil
 }
 
-func validateFlagsForDriver(isVM bool) error {
-	for _, f := range []struct {
+// checkFor refuses a flag that only a driver of virtual machines takes, for one
+// that is not (isVM).
+func (f *buildFlags) checkFor(isVM bool) error {
+	for _, vm := range []struct {
 		set  bool
 		name string
 	}{
-		{flagCPUs != 0, "--cpus"},
-		{flagMemoryMB != 0, "--memory"},
-		{flagKeepVMs, "--keep-vms"},
-		{flagBuildLink != "", "--build-link"},
-		{flagNoAutoPrepare, "--" + flagNameNoPrepare},
-		{flagAutoUpdate, "--" + flagNameUpdate},
+		{f.cpus != 0, "--cpus"},
+		{f.memoryMB != 0, "--memory"},
+		{f.keepVMs, "--keep-vms"},
+		{f.buildLink != "", "--build-link"},
+		{f.noAutoPrepare, "--" + flagNameNoPrepare},
+		{f.autoUpdate, "--" + flagNameUpdate},
 	} {
-		if f.set && !isVM {
+		if vm.set && !isVM {
 			return driver.Fixable("",
-				"%s requires a driver that runs virtual machines", f.name)
+				"%s requires a driver that runs virtual machines", vm.name)
 		}
 	}
 	return nil
 }
 
 // resolveCapture applies the flag, then warden.toml, then validates the mode.
-func resolveCapture(cfg *Config) (string, error) {
-	capture := flagCapture
+func (f *buildFlags) resolveCapture(cfg *Config) (string, error) {
+	capture := f.capture
 	if capture == "" {
 		capture = cfg.Build.Capture
 	}
@@ -130,9 +160,9 @@ func resolveCapture(cfg *Config) (string, error) {
 }
 
 // resolveOutputDir applies the flag, then warden.toml, then the default.
-func resolveOutputDir(cfg *Config) string {
-	if flagOutput != "" {
-		return flagOutput
+func (f *buildFlags) resolveOutputDir(cfg *Config) string {
+	if f.output != "" {
+		return f.output
 	}
 	if cfg.Build.OutputDir != "" {
 		return cfg.Build.OutputDir
@@ -142,19 +172,19 @@ func resolveOutputDir(cfg *Config) string {
 
 // resolveCompress is on by default; an explicit compress=false in config wins
 // over the (negated) --no-compress flag's default.
-func resolveCompress(cfg *Config) bool {
+func (f *buildFlags) resolveCompress(cfg *Config) bool {
 	if cfg.Build.Compress != nil && !*cfg.Build.Compress {
 		return false
 	}
-	return !flagNoCompress
+	return !f.noCompress
 }
 
 // resolveTimeout parses the --timeout flag; empty means no timeout.
-func resolveTimeout() (time.Duration, error) {
-	if flagTimeout == "" {
+func (f *buildFlags) resolveTimeout() (time.Duration, error) {
+	if f.timeout == "" {
 		return 0, nil
 	}
-	timeout, err := time.ParseDuration(flagTimeout)
+	timeout, err := time.ParseDuration(f.timeout)
 	if err != nil {
 		return 0, driver.Fixable(
 			"give a Go duration such as 30s, 10m or 1h",
@@ -164,8 +194,8 @@ func resolveTimeout() (time.Duration, error) {
 }
 
 // resolveTempDir applies the flag, then warden.toml, and makes it absolute.
-func resolveTempDir(cfg *Config) (string, error) {
-	tempDir := flagTempDir
+func resolveTempDir(cfg *Config, flag string) (string, error) {
+	tempDir := flag
 	if tempDir == "" {
 		tempDir = cfg.Build.TempDir
 	}
@@ -191,11 +221,12 @@ func vmFlagOr(flag, conf int, isVM bool) int {
 // prepared is a build or shell that prepare readied: its configuration and
 // request, its driver, and the build's ID and hold on its lock and record.
 type prepared struct {
-	cfg  *Config
-	req  *driver.BuildRequest
-	sd   *selectedDriver
-	id   string
-	live *liveBuild
+	cfg   *Config
+	flags *buildFlags
+	req   *driver.BuildRequest
+	sd    *selectedDriver
+	id    string
+	live  *liveBuild
 	// done removes the stage directory and then the build's lock and record,
 	// or, with keep, leaves the record and lock for warden clean.
 	done func(keep bool)
@@ -212,41 +243,46 @@ func checkUse(cfg *Config, sd *selectedDriver, mode string) error {
 	return checkOldSettings(cfg, sd.name())
 }
 
+// commandLine is the command that builds, as an error names it, its arguments,
+// and the mode of the build sequence it runs.
+type commandLine struct {
+	name string
+	args []string
+	mode string
+}
+
 // prepare resolves everything a build or shell needs, probes the driver's run
 // and has the build's image prepared, then makes the build ID, takes the
 // build's lock and writes its record, and creates the output directory with
 // driver.json and stages the build script, in that order (DRV-33, DRV-45,
 // DRV-56). A shell needs a driver with capabilities.shell.
-func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
-	cfg, err := announcedConfig()
-	if err != nil {
-		return nil, err
-	}
-	choice, err := selectForBuild(cfg, reachInstall)
+func prepare(cfg *Config, pick *chooser, f *buildFlags, line commandLine) (*prepared,
+	error) {
+	choice, err := pick.selectForBuild(cfg, reachInstall)
 	if err != nil {
 		return nil, err
 	}
 	choice.report(cfg.Output.Verbose, log.Info)
 	sd := choice.sd
-	if err := checkUse(cfg, sd, mode); err != nil {
+	if err := checkUse(cfg, sd, line.mode); err != nil {
 		return nil, err
 	}
-	in, err := resolveInput(cfg, sd, c, args)
+	in, err := f.resolveInput(cfg, sd, line.name, line.args)
 	if err != nil {
 		return nil, err
 	}
 	log.Info(in.line)
-	req, err := newRequest(cfg, sd, in)
+	req, err := f.newRequest(cfg, sd, in)
 	if err != nil {
 		return nil, err
 	}
-	p := &prepared{cfg: cfg, req: req, sd: sd}
+	p := &prepared{cfg: cfg, flags: f, req: req, sd: sd}
 	out, _ := filepath.Abs(req.OutputDir)
 	if err := checkUTF8Paths(map[string]string{"context": req.ContextDir,
 		"output": out, "temporary": req.TempDir}); err != nil {
 		return nil, err
 	}
-	if err := readyImage(p, c, in); err != nil {
+	if err := readyImage(p, in); err != nil {
 		return nil, err
 	}
 	dj, err := newDriverJSON(sd)
@@ -279,7 +315,7 @@ func prepare(c *cobra.Command, args []string, mode string) (*prepared, error) {
 // probeRun probes the driver's run before anything is created (DRV-33).
 // imagePending says that the image it will boot is still to be prepared.
 func probeRun(p *prepared, imagePending bool) error {
-	probe := newStart(p.cfg, p.req, p.sd.caps(), "", "", "")
+	probe := newStart(p.cfg, p.flags, p.req, p.sd.caps(), "", "", "")
 	probe.Probe, probe.ImagePending = true, imagePending
 	probe.Contract = p.sd.bin.contract
 	return p.sd.bin.probeRun(probe)
@@ -292,7 +328,7 @@ func newRecord(p *prepared) buildRecord {
 		Driver: p.sd.name(), ID: p.id, Path: p.sd.found.Path,
 		Contract: p.sd.bin.contract, TempDir: p.req.TempDir,
 		StageDir: stageDir(p.req.TempDir, p.id), ConfigFile: absConfigFile(p.cfg),
-		Args: driverFlags.argsFor("run"),
+		Args: p.flags.driverArgs.argsFor("run"),
 	}
 	rec.SHA256, _ = fileSHA256(p.sd.found.Path)
 	return rec

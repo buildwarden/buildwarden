@@ -85,7 +85,7 @@ func TestConfigLineForms(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want := tc.setup(t)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -131,7 +131,7 @@ func TestConfigLineEscapesThePath(t *testing.T) {
 	})
 	t.Run("an error", func(t *testing.T) {
 		path := setup(t, notTOML)
-		_, err := LoadConfig()
+		_, err := loadConfig()
 		if err == nil || !strings.Contains(err.Error(), "parsing "+path+":") {
 			t.Fatalf("got %v, want it to name %s", err, path)
 		}
@@ -152,7 +152,7 @@ func TestConfigLineBeforeAnUnknownDriver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("announcedConfig: %v", err)
 	}
-	if _, err := selectDriver(cfg, reachInstall); err == nil || !strings.Contains(err.Error(), msg) {
+	if _, err := driverFlags.selectDriver(cfg, reachInstall); err == nil || !strings.Contains(err.Error(), msg) {
 		t.Fatalf("selectDriver: %v, want %s", err, msg)
 	}
 	if got := stderr.String(); got != "[warden] "+want+"\n" {

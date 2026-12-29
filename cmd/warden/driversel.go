@@ -324,23 +324,66 @@ func describeFound(fd *foundDriver) (*selectedDriver, error) {
 	return &selectedDriver{found: fd, bin: bin}, nil
 }
 
+// chooser selects the driver of one invocation: for the scan of the command line,
+// which needs the driver's flags, and then for the command, which takes the scan's
+// choice when it was made from the same configuration.
+type chooser struct {
+	// choice is the selection the scan made, choiceErr why it gave no driver,
+	// and key what it was made from; choice is nil when none was made.
+	choice    *driverChoice
+	choiceErr error
+	key       string
+	// reach is how far the scan went for a driver that is not installed.
+	reach reach
+	// announced: the config line is said, before a download or by the command.
+	announced bool
+}
+
+// announce says which config file is read, once.
+func (s *chooser) announce(cfg *Config) {
+	if !s.announced {
+		log.Info(configLine(cfg))
+		s.announced = true
+	}
+}
+
+// scan makes the choice of the scan of the command line.
+func (s *chooser) scan(cfg *Config, r reach) error {
+	s.key, s.reach = choiceKey(cfg), r
+	s.choice, s.choiceErr = chooseDriver(cfg, r)
+	return s.choiceErr
+}
+
+// ready readies the scan's choice, of a build or of another command.
+func (s *chooser) ready(cfg *Config, build bool) error {
+	s.choiceErr = s.choice.ready(cfg, build, s.announce)
+	return s.choiceErr
+}
+
+// notInstalled refuses the scan's choice where its driver is only listed.
+func (s *chooser) notInstalled(cfg *Config) error {
+	if s.choice.sd.offer != nil {
+		s.choiceErr = s.choice.notInstalledDoctor(cfg)
+	}
+	return s.choiceErr
+}
+
 // selectDriver selects the driver for a command that is not a build, of reach r,
 // and installs it for one that installs.
-func selectDriver(cfg *Config, r reach) (*driverChoice, error) {
-	c, err := chosenDriver(cfg, r)
+func (s *chooser) selectDriver(cfg *Config, r reach) (*driverChoice, error) {
+	c, err := s.chosen(cfg, r)
 	if err == nil && r == reachInstall {
-		err = c.ready(cfg, false)
+		err = c.ready(cfg, false, s.announce)
 	}
 	return c, c.explain(err, sourceGuestEnv)
 }
 
-// chosenDriver is chooseDriver, or the choice the scan of the command line made,
-// when it was made from the same configuration. A failure of a scan of another
-// reach is not the command's: it may go further.
-func chosenDriver(cfg *Config, r reach) (*driverChoice, error) {
-	if st := driverFlags; st.choice != nil && st.key == choiceKey(cfg) &&
-		(st.choiceErr == nil || st.reach == r) {
-		return st.choice, st.choiceErr
+// chosen is chooseDriver, or the scan's choice, when it was made from the same
+// configuration. A failure of a scan of another reach is not the command's: it
+// may go further.
+func (s *chooser) chosen(cfg *Config, r reach) (*driverChoice, error) {
+	if s.choice != nil && s.key == choiceKey(cfg) && (s.choiceErr == nil || s.reach == r) {
+		return s.choice, s.choiceErr
 	}
 	return chooseDriver(cfg, r)
 }
@@ -353,10 +396,10 @@ func choiceKey(cfg *Config) string {
 
 // selectForBuild is selectDriver for a build or a shell, or for driver which,
 // which says what they would do: a named driver has to fit.
-func selectForBuild(cfg *Config, r reach) (*driverChoice, error) {
-	c, err := chosenDriver(cfg, r)
+func (s *chooser) selectForBuild(cfg *Config, r reach) (*driverChoice, error) {
+	c, err := s.chosen(cfg, r)
 	if err == nil && r == reachInstall {
-		err = c.ready(cfg, true)
+		err = c.ready(cfg, true, s.announce)
 	}
 	switch {
 	case err != nil && c.named:

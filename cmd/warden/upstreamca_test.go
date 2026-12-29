@@ -119,7 +119,7 @@ func TestUpstreamCAPaths(t *testing.T) {
 	t.Run("the variable alone", func(t *testing.T) {
 		inConfigFiles(t, "")
 		t.Setenv(driver.CAFromEnv, "/path/to/ca.pem"+sep+"/other/ca.crt")
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +135,7 @@ func TestUpstreamCAPaths(t *testing.T) {
 	})
 	t.Run("the key alone", func(t *testing.T) {
 		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, err := LoadConfig()
+		cfg, err := loadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestUpstreamCAPaths(t *testing.T) {
 	})
 	t.Run("an empty variable is not set", func(t *testing.T) {
 		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, _ := LoadConfig()
+		cfg, _ := loadConfig()
 		_, source, err := upstreamCAPaths(cfg)
 		if err != nil || source != driver.CAFromConfig {
 			t.Errorf("source %s, %v", source, err)
@@ -222,8 +222,8 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 			inConfigFiles(t, "")
 			dir, sent := caDirectory(t)
 			t.Setenv(driver.CAFromEnv, dir)
-			flagVerbose, flagQuiet = tc.verbose, tc.quiet
-			t.Cleanup(func() { flagVerbose, flagQuiet = false, false })
+			flagVerbose, flagBuild.quiet = tc.verbose, tc.quiet
+			t.Cleanup(func() { flagVerbose, flagBuild.quiet = false, false })
 			stderr := captureLog(t)
 			var req *driver.BuildRequest
 			stdout := captureStdout(t, func() {
@@ -231,7 +231,7 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				req, err = newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+				req, err = flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -373,15 +373,15 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 			t.Setenv(sourceEnv, useFake(t, kindContainer))
 			t.Setenv(driver.CAFromEnv, tc.variable)
 			tmp := t.TempDir()
-			flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
-			t.Cleanup(func() { flagOutput = "" })
+			flagBuild.tempDir, flagBuild.output = tmp, filepath.Join(wd, "out")
+			t.Cleanup(func() { flagBuild.output = "" })
 			captureLog(t)
 			err := runBuild(buildCmd, buildLine(t))
 			var fe *driver.FixableError
 			if !errors.As(err, &fe) || fe.Msg != tc.msg {
 				t.Fatalf("got %v, want %q", err, tc.msg)
 			}
-			if _, err := os.Stat(flagOutput); !os.IsNotExist(err) {
+			if _, err := os.Stat(flagBuild.output); !os.IsNotExist(err) {
 				t.Errorf("the output directory was made: %v", err)
 			}
 			if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
@@ -401,7 +401,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+	req, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestNoUpstreamCAPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr.Reset()
-	req, err = newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+	req, err = flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +439,7 @@ func TestHostRootsProblems(t *testing.T) {
 	}
 	captureLog(t)
 	tmp := t.TempDir()
-	flagTempDir = tmp
+	flagBuild.tempDir = tmp
 	err := runBuild(buildCmd, buildLine(t))
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) || fe.Msg != "the host's CA certificates: no bundle" ||
@@ -466,7 +466,7 @@ func TestHostRootsProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t)); err != nil {
+	if _, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t)); err != nil {
 		t.Fatal(err)
 	}
 	if stderr.String() != "[warden] warning: only the installed ones\n" {
@@ -496,7 +496,7 @@ func TestSystemCAUnchecked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+		req, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 		if err != nil || req.HostRoots == nil || stderr.String() != "[warden] "+warning+"\n" {
 			t.Errorf("%q: %v, printed %q", conf, err, stderr)
 		}
@@ -530,7 +530,7 @@ func TestSystemCAUncheckedRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t)); err != nil {
+		if _, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t)); err != nil {
 			t.Errorf("%q with system_ca_bundle = false: %v", value, err)
 		}
 	}
@@ -550,9 +550,9 @@ func refusedCASetting(t *testing.T, conf string, msg func(file string) string,
 		t.Setenv(sourceEnv, useFake(t, kindContainer))
 		captureLog(t)
 		tmp := t.TempDir()
-		flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
+		flagBuild.tempDir, flagBuild.output = tmp, filepath.Join(wd, "out")
 		err := run(buildLine(t))
-		flagOutput = ""
+		flagBuild.output = ""
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || fe.Msg != msg(configPath(t)) {
 			t.Fatalf("%s with %q: %v, want %q", name, conf, err, msg(configPath(t)))
@@ -628,7 +628,7 @@ func TestMalformedCACerts(t *testing.T) {
 		t.Setenv(sourceEnv, useFake(t, kindContainer))
 		captureLog(t)
 		tmp := t.TempDir()
-		flagTempDir = tmp
+		flagBuild.tempDir = tmp
 		for name, err := range map[string]error{
 			"build": runBuild(buildCmd, buildLine(t)),
 			"shell": runShell(shellCmd, buildLine(t)),
@@ -666,7 +666,7 @@ func TestMalformedCACerts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+		req, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -707,7 +707,7 @@ func TestMalformedCACertsRefused(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+			_, err = flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
 			return err
 		}
 		const none = "system_ca_bundle = false\n"

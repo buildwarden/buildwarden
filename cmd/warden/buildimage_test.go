@@ -226,11 +226,11 @@ func TestImageSettings(t *testing.T) {
 			if err := buildCmd.ParseFlags(tc.args); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err := resolveImageSettings(cfg, buildCmd)
+			s, err := lineFlags(buildCmd).resolveImageSettings(cfg)
 			if tc.err != "" {
 				if err == nil || !strings.HasPrefix(err.Error(), tc.err) {
 					t.Errorf("err = %v, want %q", err, tc.err)

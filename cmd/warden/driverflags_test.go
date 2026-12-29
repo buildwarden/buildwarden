@@ -13,7 +13,7 @@ import (
 func TestScanAndParseAgree(t *testing.T) {
 	t.Run("the ext form", func(t *testing.T) {
 		name, rest, ok := extCommand([]string{"nomad", "job", "run", "--driver",
-			"docker"})
+			"docker"}, isCommand)
 		if ok && (name != "nomad" || !slices.Equal(rest, []string{"job", "run",
 			"--driver", "docker"})) {
 			t.Errorf("ext form = %q %q", name, rest)

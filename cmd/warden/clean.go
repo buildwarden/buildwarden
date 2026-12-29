@@ -51,7 +51,7 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := chosenDriver(cfg, reachInstalled)
+	c, err := driverFlags.chosen(cfg, reachInstalled)
 	if errors.Is(err, errNoneFits) {
 		// No driver could have run a build here, or it was removed since: there
 		// is none to call, and the cache is warden's own.
@@ -74,7 +74,18 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if err := checkOldSettings(cfg, sd.name()); err != nil {
 		return err
 	}
-	return cleanBinary(cfg, sd)
+	tempDir, err := resolveTempDir(cfg, "")
+	if err != nil {
+		return err
+	}
+	removed, err := cleanBuilds(cfg, sd, map[string]any{"cache": flagCleanCache,
+		"tmpdir": tempDir, "args": driverFlags.argsFor("clean")})
+	var dead *deadBuildsError
+	if err != nil && !errors.As(err, &dead) {
+		return err
+	}
+	finishClean(removed)
+	return err
 }
 
 // finishClean handles the cache (removed with --cache, else its size noted)

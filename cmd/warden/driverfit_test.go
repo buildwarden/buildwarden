@@ -370,7 +370,7 @@ func TestPreferenceList(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			inConfigFiles(t, tc.conf)
 			t.Setenv(envDriverPrefer, tc.env)
-			cfg, err := LoadConfig()
+			cfg, err := loadConfig()
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -122,6 +122,40 @@ func (d *description) caps() capabilities {
 	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited}
 }
 
+// driverArgs are a driver's flags as its describe declares them, and what the
+// command line gave of them.
+type driverArgs struct {
+	flags []describedFlag
+	// args are the flags as typed, one --name=value per occurrence of a flag
+	// with a value; switches are the switches' last values.
+	args     []string
+	switches map[string]bool
+}
+
+// argsFor are the driver's args for command: each occurrence of a flag with
+// a value in the order typed, then each switch that is on (DRV-62, DRV-63).
+func (a *driverArgs) argsFor(command string) []string {
+	out := []string{}
+	for _, arg := range a.args {
+		name, _, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+		if a.declares(command, name) {
+			out = append(out, arg)
+		}
+	}
+	for _, f := range a.flags {
+		if !f.Value && a.switches[f.Name] && slices.Contains(f.Commands, command) {
+			out = append(out, "--"+f.Name)
+		}
+	}
+	return out
+}
+
+func (a *driverArgs) declares(command, name string) bool {
+	return slices.ContainsFunc(a.flags, func(f describedFlag) bool {
+		return f.Name == name && slices.Contains(f.Commands, command)
+	})
+}
+
 // capabilities is what a driver's describe reports under capabilities, and
 // its guests (specs/driver-contract/v1.md, describe), as warden uses them.
 type capabilities struct {
