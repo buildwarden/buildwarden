@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Integration test: validates warden builds produce correct ledgers.
 # Run: make integration-test
-# Requires: a working container runtime (finch/docker/podman)
+# Requires: a working container runtime and the network. The builds run with the
+# released separate driver of that runtime, which this script installs:
+# INTEGRATION_DRIVER names it with its version. The Makefile holds the default;
+# another is make integration-test INTEGRATION_DRIVER=finch@1.0.0-dev.1.
 set -euo pipefail
 
 WARDEN="${WARDEN:-./dist/warden}"   # make build writes dist/warden
-# The driver of these cases: this repository's old copy of the container driver,
-# named by its file, since warden runs none by the name container.
-OLD_CONTAINER_DRIVER="$PWD/dist/old/warden-driver-container"
-# No case downloads a driver.
-export WARDEN_DRIVER_INSTALL=never
+: "${INTEGRATION_DRIVER:?name the driver to build with, as docker@1.0.0-dev.1, or run make integration-test}"
+DRIVER="${INTEGRATION_DRIVER%@*}"   # finch, podman or docker
 PASS=0
 FAIL=0
 
@@ -53,12 +53,23 @@ make build
 WARDEN="$(cd "$(dirname "$WARDEN")" && pwd)/$(basename "$WARDEN")"
 REPO="$PWD"
 
-# ─── Test 0: an unsupported container runtime is refused, not run ───────────
+# The driver goes to a folder of this run's own, where warden then finds it by
+# its name: the drivers the caller has are neither replaced nor used. No case
+# downloads another.
+WARDEN_DRIVER_DIR=$(mktemp -d)
+trap 'rm -rf "$WARDEN_DRIVER_DIR"' EXIT
+export WARDEN_DRIVER_DIR
+bold "Installing the driver $INTEGRATION_DRIVER..."
+"$WARDEN" driver install "$INTEGRATION_DRIVER"
+export WARDEN_DRIVER_INSTALL=never
+
+# ─── Test 0: the old container driver's settings are refused, not run ───────
 
 bold ""
-bold "━━━ Test 0: [runtime] cli, WARDEN_CTR_CLI and --runtime name finch, podman or docker ━━━"
+bold "━━━ Test 0: [runtime] cli, WARDEN_CTR_CLI and --runtime are refused ━━━"
 
-# A project that ships a program and names it as the container runtime. The
+# The settings that named a runtime for the old container driver. A project that
+# ships a program and names it as the container runtime. The
 # program leaves a marker when it is run. A home of its own keeps the caller's
 # config file and cache out of these cases.
 RT_PROJECT=$(mktemp -d)
@@ -69,8 +80,8 @@ printf '#!/bin/sh\necho ran >> "%s"\n' "$RT_MARKER" > "$RT_PROJECT/rt"
 chmod +x "$RT_PROJECT/rt"
 
 # rt_warden [VAR=value ...] <warden arguments>: runs warden in the project;
-# its output is in RT_OUT and its exit code in RT_RC. The runtime is the
-# container driver's setting, so that driver is named: with none named, warden
+# its output is in RT_OUT and its exit code in RT_RC. Only a build of finch,
+# podman or docker refuses these settings, so one is named: with none named, warden
 # takes the first that fits this host. A case may name another with --driver,
 # or none with WARDEN_DRIVER= (empty counts as unset).
 rt_warden() {
@@ -80,7 +91,7 @@ rt_warden() {
         shift
     done
     RT_RC=0
-    RT_OUT=$(cd "$RT_PROJECT" && env -u WARDEN_CTR_CLI -u WARDEN_SCRIPT -u WARDEN_IMAGE WARDEN_DRIVER="$OLD_CONTAINER_DRIVER" \
+    RT_OUT=$(cd "$RT_PROJECT" && env -u WARDEN_CTR_CLI -u WARDEN_SCRIPT -u WARDEN_IMAGE WARDEN_DRIVER="$DRIVER" \
         HOME="$RT_HOME" USERPROFILE="$RT_HOME" WARDEN_DOCKERFILE=Dockerfile ${env[@]+"${env[@]}"} \
         "$WARDEN" "$@" 2>&1) || RT_RC=$?
 }
@@ -112,18 +123,8 @@ assert_runtime_refused() {
     rt_result "$desc" "$ok"
 }
 
-# The command exits 0, the file's unsupported value notwithstanding, and
-# its output matches the pattern when one is given.
-assert_runtime_unchecked() {
-    local desc="$1" pattern="${2:-}" ok=no
-    if [ "$RT_RC" -eq 0 ] && grep -qE "$pattern" <<<"$RT_OUT"; then
-        ok=yes
-    fi
-    rt_result "$desc" "$ok"
-}
-
-# The shipped program was not run and its key not read: the key is the
-# container driver's, and another driver is selected (Behaviour 13). That
+# The shipped program was not run and its key not read: the key was the
+# old container driver's, and another driver is selected (Behaviour 13). That
 # driver is not installed here, which is why the command exits 1 and all that
 # its error is about.
 assert_runtime_ignored() {
@@ -146,10 +147,6 @@ done
 rt_warden clean --driver qemu
 assert_runtime_ignored "warden clean --driver qemu does not read it and does not run it" qemu
 
-printf '[Runtime]\nCLI = "./rt"\n' > "$RT_PROJECT/warden.toml"
-rt_warden clean
-assert_runtime_refused "warden clean refuses [Runtime] CLI = \"./rt\" and does not run it"
-
 printf '[runtime]\ncli = "./rt"\ndriver = "qemu"\n' > "$RT_PROJECT/warden.toml"
 # Without the variable, which outranks the file's driver.
 rt_warden WARDEN_DRIVER= clean
@@ -162,27 +159,7 @@ assert_runtime_refused "warden doctor refuses the program's path in --runtime"
 rt_warden WARDEN_CTR_CLI="$RT_PROJECT/rt" doctor
 assert_runtime_refused "warden doctor refuses the program's path in WARDEN_CTR_CLI"
 
-bold "  The value in effect is the one checked:"
-# A docker that answers its version query at once, first on PATH: these
-# cases are about which value is checked, not about the host's engine,
-# whose answer can be slow (TEST-04). docker.cmd is the one Windows runs.
-RT_FAKE_BIN="$RT_HOME/fake-bin"
-mkdir -p "$RT_FAKE_BIN"
-printf '#!/bin/sh\n[ "$1" = version ] && echo 27.3.1\nexit 0\n' > "$RT_FAKE_BIN/docker"
-printf '@echo off\r\nif "%%~1"=="version" echo 27.3.1\r\nexit 0\r\n' \
-    > "$RT_FAKE_BIN/docker.cmd"
-chmod +x "$RT_FAKE_BIN/docker"
 printf '[runtime]\ncli = "./rt"\n' > "$RT_PROJECT/warden.toml"
-rt_warden PATH="$RT_FAKE_BIN:$PATH" doctor --runtime docker
-assert_runtime_unchecked "--runtime docker replaces the file's value" \
-    '^container runtime: docker$'
-rt_warden PATH="$RT_FAKE_BIN:$PATH" WARDEN_CTR_CLI=docker doctor
-assert_runtime_unchecked "WARDEN_CTR_CLI=docker replaces the file's value" \
-    '^container runtime: docker$'
-
-bold "  A run that does not use the container runtime does not check it:"
-rt_warden setup
-assert_runtime_unchecked "warden setup ignores the file's value"
 rt_warden clean --driver hyperv
 assert_runtime_ignored "warden clean --driver hyperv ignores the file's value" hyperv
 
@@ -204,7 +181,7 @@ printf '[build]\noutput_dir = "from-repo"\n' > "$CFG_PROJECT/warden.toml"
 
 # cfg_warden [VAR=value ...] <warden arguments>: its output is in CFG_OUT and
 # its exit code in CFG_RC. The variables name the project's Dockerfile as what to
-# build, and the container driver: without a name warden takes the first that fits this host.
+# build, and the driver under test: without a name warden takes the first that fits this host.
 cfg_warden() {
     local env=()
     while [ $# -gt 0 ] && [[ "$1" == *=* ]]; do
@@ -214,7 +191,7 @@ cfg_warden() {
     CFG_RC=0
     CFG_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_UPSTREAM_CA_CERTS \
         -u WARDEN_RELAY_IMAGE -u WARDEN_SCRIPT -u WARDEN_IMAGE \
-        WARDEN_DOCKERFILE=Dockerfile WARDEN_DRIVER="$OLD_CONTAINER_DRIVER" HOME="$CFG_HOME" USERPROFILE="$CFG_HOME" \
+        WARDEN_DOCKERFILE=Dockerfile WARDEN_DRIVER="$DRIVER" HOME="$CFG_HOME" USERPROFILE="$CFG_HOME" \
         ${env[@]+"${env[@]}"} "$WARDEN" "$@" 2>&1) || CFG_RC=$?
 }
 
@@ -276,7 +253,7 @@ cfg_expect "warden doctor passes with WARDEN_CONFIG naming it" 0 '^ok$'
 rm -rf "$CFG_HOME/.config"
 
 bold "  A relay image shaped like an option is refused:"
-printf '[runtime]\nrelay_image = "--help"\n' > "$CFG_ELSEWHERE/image.toml"
+printf '[driver.%s]\nrelay_image = "--help"\n' "$DRIVER" > "$CFG_ELSEWHERE/image.toml"
 cfg_warden build --config "$CFG_ELSEWHERE/image.toml"
 cfg_expect "warden build exits 1 before any container exists" 1 \
     'relay_image in .* is "--help": not an image reference'
@@ -314,19 +291,15 @@ bold "  F9: a warden outside any source tree runs no go:"
 F9_DIR=$(mktemp -d)
 F9_BIN=$(mktemp -d)
 cp "$WARDEN" "$F9_DIR/warden"
-# The driver is what would run go: a copy of it outside the tree too.
-cp "$OLD_CONTAINER_DRIVER" "$F9_DIR/"
 printf 'module github.com/buildwarden/buildwarden\n\ngo 1.26\n' > "$CFG_PROJECT/go.mod"
 printf '#!/bin/sh\necho ran >> "%s/go-ran"\nexit 1\n' "$F9_BIN" > "$F9_BIN/go"
 chmod +x "$F9_BIN/go"
 F9_RC=0
-F9_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_RELAY_IMAGE WARDEN_DRIVER="$F9_DIR/warden-driver-container" \
+F9_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_RELAY_IMAGE WARDEN_DRIVER="$DRIVER" \
     HOME="$CFG_HOME" PATH="$F9_BIN:$PATH" "$F9_DIR/warden" build --dockerfile Dockerfile \
     --config "$CFG_ELSEWHERE/named.toml" . 2>&1) || F9_RC=$?
-if [ "$F9_RC" -eq 1 ] && grep -q 'To fix:' <<<"$F9_OUT" &&
-    grep -q 'is not inside a buildwarden source tree' <<<"$F9_OUT" &&
-    [ ! -e "$F9_BIN/go-ran" ]; then
-    green "  ✓ exit 1 with To fix:, and the go first on PATH was not run"
+if [ "$F9_RC" -eq 0 ] && [ ! -e "$F9_BIN/go-ran" ]; then
+    green "  ✓ the build succeeds, and the go first on PATH was not run"
     PASS=$((PASS + 1))
 else
     red "  ✗ a warden outside its tree, in a repository that declares the module (exit $F9_RC)"
@@ -349,7 +322,7 @@ bold "━━━ Test 1: Self-build (COPY provenance + Go modules + artifact) ━
 # virtual machine wherever one fits.
 printf '[build]\noutput_dir = "/tmp/warden-integ-self"\n' > "$CFG_ELSEWHERE/self.toml"
 BUILD_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_UPSTREAM_CA_CERTS \
-    WARDEN_CONFIG="$CFG_ELSEWHERE/self.toml" "$WARDEN" build --driver "$OLD_CONTAINER_DRIVER" --dockerfile "$REPO/Dockerfile" "$REPO" 2>&1) || true  # a failed build is reported below
+    WARDEN_CONFIG="$CFG_ELSEWHERE/self.toml" "$WARDEN" build --driver "$DRIVER" --dockerfile "$REPO/Dockerfile" "$REPO" 2>&1) || true  # a failed build is reported below
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
     red "FATAL: self-build failed"
@@ -406,7 +379,7 @@ bold "━━━ Test 2: Simple demo (pip build + deterministic wheel artifact) �
 printf '[build]\noutput_dir = "/tmp/warden-integ-simple"\n[relay]\nupstream_ca_certs = ["%s"]\n' \
     "$CA_DIR" > "$CFG_ELSEWHERE/simple.toml"
 BUILD_OUT=$(cd "$CFG_PROJECT" && env -u WARDEN_CONFIG -u WARDEN_UPSTREAM_CA_CERTS \
-    "$WARDEN" build --driver "$OLD_CONTAINER_DRIVER" --config "$CFG_ELSEWHERE/simple.toml" --dockerfile "$REPO/examples/Dockerfile.simple" "$REPO/examples" 2>&1) || true  # a failed build is reported below
+    "$WARDEN" build --driver "$DRIVER" --config "$CFG_ELSEWHERE/simple.toml" --dockerfile "$REPO/examples/Dockerfile.simple" "$REPO/examples" 2>&1) || true  # a failed build is reported below
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
     red "FATAL: simple build failed"
@@ -490,19 +463,15 @@ green "  Output: $OUTPUT_DIR"
 # ─── Test 3: npm (different ecosystem) ─────────────────────────────────────
 
 bold ""
-bold "━━━ Test 3: npm install (Node ecosystem), the runtime named by a project's warden.toml ━━━"
+bold "━━━ Test 3: npm install (Node ecosystem), the driver named by a project's warden.toml ━━━"
 
-# A supported runtime named by a project's file is still built with: this
-# build runs from a directory whose warden.toml names the runtime that
-# detection finds on this host. The caller's WARDEN_CTR_CLI outranks the file,
-# and another driver would not read it, so both commands run without that
-# variable and name the container driver: otherwise the build could pass
-# without reading the file's value.
-NAMED_RUNTIME=$(env -u WARDEN_CTR_CLI "$WARDEN" doctor --driver "$OLD_CONTAINER_DRIVER" 2>/dev/null |
-    sed -n 's/^container runtime: //p') || true
+# A driver named by a project's file is built with: this build runs from a
+# directory whose warden.toml names it. The caller's WARDEN_DRIVER outranks the
+# file, so the build runs without that variable, and driver.json says which
+# driver built.
 NAMED_PROJECT=$(mktemp -d)
-printf '[runtime]\ncli = "%s"\n' "$NAMED_RUNTIME" > "$NAMED_PROJECT/warden.toml"
-BUILD_OUT=$(cd "$NAMED_PROJECT" && env -u WARDEN_CTR_CLI "$WARDEN" build --driver "$OLD_CONTAINER_DRIVER" -o /tmp/warden-integ-npm --dockerfile "$REPO/examples/Dockerfile.npm" "$REPO/examples" 2>&1) || true  # a failed build is reported below
+printf '[runtime]\ndriver = "%s"\n' "$DRIVER" > "$NAMED_PROJECT/warden.toml"
+BUILD_OUT=$(cd "$NAMED_PROJECT" && env -u WARDEN_DRIVER "$WARDEN" build -o /tmp/warden-integ-npm --dockerfile "$REPO/examples/Dockerfile.npm" "$REPO/examples" 2>&1) || true  # a failed build is reported below
 rm -rf "$NAMED_PROJECT"
 OUTPUT_DIR=$(echo "$BUILD_OUT" | extract_output_dir)
 if [ -z "$OUTPUT_DIR" ] || [ ! -d "$OUTPUT_DIR" ]; then
@@ -519,14 +488,9 @@ bold "  Ledger integrity:"
 assert_grep "All signatures valid" "All .* signatures valid" "$INSPECT_FILE"
 assert_grep "All channels closed" "All channels closed" "$INSPECT_FILE"
 
-bold "  The runtime the project's file named:"
-if [ -n "$NAMED_RUNTIME" ]; then
-    green "  ✓ built with cli = \"$NAMED_RUNTIME\" in the project's warden.toml"
-    PASS=$((PASS + 1))
-else
-    red "  ✗ warden doctor reported no container runtime to name in warden.toml"
-    FAIL=$((FAIL + 1))
-fi
+bold "  The driver the project's file named:"
+assert_grep "built with driver = \"$DRIVER\" in the project's warden.toml" \
+    "\"name\": *\"$DRIVER\"" "$OUTPUT_DIR/driver.json"
 
 bold "  Expected sources:"
 assert_grep "npm registry" "registry.npmjs.org" "$INSPECT_FILE"

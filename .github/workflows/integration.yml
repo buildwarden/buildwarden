@@ -2,8 +2,9 @@ name: integration
 
 # Tier 1 (TEST-02): the integration tests that need a container runtime. Runs
 # on demand (gh workflow run integration.yml --ref <branch>), weekly on main,
-# and on pull requests that reach the container driver or a shared package
-# (the TEST-02 caveat). The release full matrix is still the backstop.
+# and on pull requests that reach warden or a package it shares with the
+# drivers (the TEST-02 caveat). The builds run with a separate driver, released
+# from its own repository. The release full matrix is still the backstop.
 on:
   # No ref input: a dispatched branch runs in its own context, so its code
   # can never write a cache the default branch restores (CodeQL).
@@ -35,11 +36,10 @@ permissions:
   contents: read
 
 env:
-  # The old copy of the container driver, which make build writes away from
-  # warden so that it is never picked. This job names it by its file, and
-  # downloads no driver.
-  OLD_CONTAINER_DRIVER: ${{ github.workspace }}/dist/old/warden-driver-container
-  WARDEN_DRIVER_INSTALL: never
+  # The released separate driver this job builds with; make integration-test
+  # reads it too. warden's kit and the driver's are pinned apart: moving this
+  # version is a change like any other.
+  INTEGRATION_DRIVER: docker@1.0.0-dev.1
 
 jobs:
   tier1:
@@ -55,61 +55,29 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: docker version
-      # Refs older than the dist/warden fix in test-integration.sh call ./warden.
-      - run: ln -sf dist/warden warden
-      # The container driver builds its relay image FROM alpine:latest and
-      # drops the runtime's output when that fails. Build the same base here
-      # first, in each runtime the job builds with: the one make
-      # integration-test detects (podman on this runner, which detection
-      # prefers to docker), found as its named-runtime case finds it, and
-      # docker, which the driver-conformance steps name. A failure shows its
-      # own error in this log, and the driver's builds find both of their
-      # layers in that runtime's store: alpine:latest pulled from
-      # mirror.gcr.io, Google's cache of Docker Hub, and tagged with the name
-      # the short name resolves to, so that the job does not depend on Docker
-      # Hub for it; and the apk layer cached, its fetch from the Alpine
-      # mirror tried up to three times.
-      - name: build the relay image's base
-        run: |
-          make build
-          detected=$(env -u WARDEN_CTR_CLI dist/warden doctor --driver "$OLD_CONTAINER_DRIVER" 2>/dev/null |
-            sed -n 's/^container runtime: //p') || true
-          if [ -z "$detected" ]; then
-            echo "::error::warden doctor detected no container runtime: make integration-test would have none"
-            exit 1
-          fi
-          echo "make integration-test builds with $detected"
-          base=$(mktemp -d)
-          printf 'FROM alpine:latest\nRUN apk add --no-cache ca-certificates\n' > "$base/Containerfile"
-          for rt in $(printf '%s\n' "$detected" docker | sort -u); do
-            for attempt in 1 2 3; do
-              if "$rt" pull mirror.gcr.io/library/alpine:latest &&
-                "$rt" tag mirror.gcr.io/library/alpine:latest docker.io/library/alpine:latest &&
-                "$rt" image build -t warden-relay-base -f "$base/Containerfile" "$base"; then
-                continue 2
-              fi
-              echo "::warning::the relay image's base did not build with $rt (attempt $attempt of 3)"
-              sleep 15
-            done
-            echo "::error::the relay image's base did not build with $rt in 3 attempts: the error is above"
-            exit 1
-          done
       - run: make integration-test
-      # The old copy of the container driver is all this job has. It builds a
-      # container guest when it is named, and is never picked by itself: that a
-      # container guest picks one of the three drivers that replace it is
-      # tested where they are built, in buildwarden-driver-container's CI.
-      - name: a container guest with the old copy named, and with it alone
+      # The same driver for the steps below, in a folder that holds no other,
+      # and none is downloaded after it. DRIVER is its file, for
+      # driver-conformance.
+      - name: install the driver
+        run: |
+          dir=$(mktemp -d)
+          WARDEN_DRIVER_DIR=$dir dist/warden driver install "$INTEGRATION_DRIVER"
+          {
+            echo "WARDEN_DRIVER_DIR=$dir"
+            echo "WARDEN_DRIVER_INSTALL=never"
+            echo "DRIVER=$dir/warden-driver-${INTEGRATION_DRIVER%@*}"
+          } >> "$GITHUB_ENV"
+      # Which of several drivers a container guest picks is tested where they
+      # are built, in buildwarden-driver-container's CI.
+      - name: a container guest picks the driver that is installed
         run: |
           project=$(mktemp -d)
-          printf 'FROM alpine:latest\nRUN echo built > /built\n' > "$project/Dockerfile"
-          env -u WARDEN_DRIVER dist/warden build --driver "$OLD_CONTAINER_DRIVER" --guest container:linux \
+          printf 'FROM alpine:3.20\nRUN echo built > /built\n' > "$project/Dockerfile"
+          dist/warden build --guest container:linux \
             --dockerfile "$project/Dockerfile" -o /tmp/warden-integ-guest "$project"
-          jq -e '.name == "container"' /tmp/warden-integ-guest/driver.json
-          code=0
-          env -u WARDEN_DRIVER -u WARDEN_DRIVER_PREFER \
-            dist/warden driver which --guest container:linux || code=$?
-          test "$code" = 1
+          jq -e --arg name "${INTEGRATION_DRIVER%@*}" '.name == $name' \
+            /tmp/warden-integ-guest/driver.json
       # A build needs no Containerfile: a script runs in the image named with it.
       - name: a script in an image
         run: |
@@ -117,27 +85,26 @@ jobs:
           echo payload > "$project/input.txt"
           printf '#!/bin/sh\nset -e\ngrep -q ^3.20 /etc/alpine-release\nwget -qO- http://cwd/input.txt | grep -qx payload\n' \
             > "$project/build.sh"
-          env -u WARDEN_DRIVER dist/warden build --driver "$OLD_CONTAINER_DRIVER" --guest container:linux \
+          dist/warden build --guest container:linux \
             --script "$project/build.sh" --image alpine:3.20 \
             -o /tmp/warden-integ-script "$project" 2>&1 | tee /tmp/warden-script.log
           grep -F "input: script $project/build.sh in alpine:3.20 (--script, --image)" \
             /tmp/warden-script.log
           dist/warden inspect /tmp/warden-integ-script
           test ! -e /tmp/warden-integ-script/inputs
-      # The driver suite against the container driver binary make build
-      # left in dist/old: first its smoke tier, then both tiers in full, which
-      # is the container driver's qualification. attach needs a terminal,
-      # which a runner step has not, and a container's first process cannot
-      # be killed from inside it to make the environment exit: those two
-      # cases are natively validated (macos-finch, container-any).
+      # The driver suite against the released driver: first its smoke tier, then
+      # both tiers in full. attach needs a terminal, which a runner step has
+      # not, and a container's first process cannot be killed from inside it to
+      # make the environment exit: those two cases are natively validated in the
+      # driver's own repository.
       - run: >-
-          make driver-conformance DRIVER=dist/old/warden-driver-container
-          DRIVER_CONFORMANCE_FLAGS="--smoke --driver-arg=--runtime=docker
+          make driver-conformance DRIVER="$DRIVER"
+          DRIVER_CONFORMANCE_FLAGS="--smoke
           --base-image alpine:3.20 --skip shell --skip exited"
       - run: >-
-          make driver-conformance DRIVER=dist/old/warden-driver-container
-          DRIVER_CONFORMANCE_FLAGS="--driver-arg=--runtime=docker
-          --base-image alpine:3.20 --skip shell --skip exited"
+          make driver-conformance DRIVER="$DRIVER"
+          DRIVER_CONFORMANCE_FLAGS="--base-image alpine:3.20
+          --skip shell --skip exited"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

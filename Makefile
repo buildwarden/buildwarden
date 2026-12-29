@@ -57,8 +57,12 @@ release-build:
 			go build ./cmd/warden ./cmd/warden-io ./cmd/relay || exit 1; \
 	done
 
+# The released separate driver the integration tests install, as
+# <name>@<version>, and run every build with. It is one of finch, podman and
+# docker, and the host needs that runtime.
+INTEGRATION_DRIVER ?= docker@1.0.0-dev.1
 integration-test:
-	./test-integration.sh
+	INTEGRATION_DRIVER='$(INTEGRATION_DRIVER)' ./test-integration.sh
 
 # The driver contract's conformance suite, both tiers, against the driver
 # binary DRIVER. The lifecycle tier runs real builds, so it needs a host the
