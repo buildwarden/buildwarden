@@ -19,7 +19,7 @@ rules:
   GLOBAL-03: {check: [error-wrap]}
   GLOBAL-04: {check: [tests-with-change]}
   GLOBAL-07: {owner: "make test on the CI matrix"}
-  GLOBAL-08: {check: [seam-contract]}
+  GLOBAL-08: {check: [seam-contract, schema-doc]}
 
   EXEC-01: {check: [executor-no-cgo]}
   EXEC-03: {follow-up: "platform_*.go coverage for the trust path"}
@@ -30,8 +30,6 @@ rules:
   ORCH-02: {follow-up: "needs a model of which writes are input mutations"}
   ORCH-03: {check: [surface-docs]}
   ORCH-05: {owner: "the CI matrix"}
-
-  RELAY-05: {check: [schema-doc]}
 
   SEC-02: {owner: "the security suite (docs/development/security-suite.md)"}
   SEC-06: {owner: "the security suite (docs/development/security-suite.md)"}
@@ -62,11 +60,10 @@ bootstrap:
     - driver/linuxguest/
     - driver/winguest/
 
-# RELAY-05: under specs/, each <dir>/v<N>.schema.json has a v<N>.md beside
-# it, and the two change together. prose_only dirs hold documents only.
+# GLOBAL-08: under specs/, each <dir>/v<N>.schema.json has a v<N>.md beside
+# it, and the two change together. Today that is the driver contract.
 schema_doc:
   root: specs/
-  prose_only: [build-ledger]
 
 # GLOBAL-08, EXEC-04: versioned seams, each with the code that defines it
 # and the contract path a change to that code must also touch: for a seam

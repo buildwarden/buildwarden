@@ -50,7 +50,7 @@ jobs:
               docs/development/*) rules=true ;;
               # The book includes specs/ documents, and specs/specs_test.go
               # reads every schema and document there and their book mirror
-              # pages and SUMMARY.md entries (RELAY-05).
+              # pages and SUMMARY.md entries.
               specs/*|docs/book/src/specs/*|docs/book/src/SUMMARY.md) book=true specs=true ;;
               docs/book/*) book=true ;;
               docs/*) ;;

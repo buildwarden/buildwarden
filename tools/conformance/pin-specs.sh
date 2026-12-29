@@ -5,10 +5,18 @@
 # directive. Run it through make:
 #
 #   make pin-specs SPECS="relay-claim@v0.2.0 collector-outputs@v0.1.1"
-#   make pin-specs SPECS=latest     # all eight at their newest releases
-#   make pin-specs SPECS=newest     # all eight at their highest versions,
+#   make pin-specs SPECS="ledger@v0.1.0"   # the ten of the ledger's format
+#   make pin-specs SPECS="ledger@<commit>" # the same, for a program trunk
+#   make pin-specs SPECS=latest     # every one at its newest release
+#   make pin-specs SPECS=newest     # every one at its highest version,
 #                                   # pre-releases included; not on main
-#   make pin-specs REF=<commit>     # all eight at one commit, on a branch only
+#   make pin-specs REF=<commit>     # every one at one commit, on a branch only
+#
+# The ledger's format is ten directories there, each versioned by itself, with
+# no command. One file pins them, tools/conformance/ledger/go.mod, a tool line
+# and a requirement for each. SPECS takes each of the ten by its name too, at a
+# version or a commit, and leaves those it does not name as they are, at a
+# commit too. latest and newest move nothing while one of the ten has no tag.
 #
 # A version named in SPECS may be a pre-release, vX.Y.Z-dev.N or -rc.N, which
 # a program trunk may pin; main pins only releases without a
@@ -16,9 +24,9 @@
 #
 # It is given SPECS or REF, never both and never neither: it has no default.
 #
-# A module it moves is written from nothing (the module line, the go line of
-# the pinned specification's own go.mod, the tool directive and the one
-# requirement) and then tidied, because go get in place keeps the harness
+# A module of a suite that it moves is written from nothing (the module line,
+# the go line of the pinned specification's own go.mod, the tool directive and
+# the one requirement) and then tidied, because go get in place keeps the harness
 # version of the old pin. With REF, a specification's go.mod may name a
 # harness version that has no tag yet; the module then gets one replace line
 # pointing the harness at the same commit. Whether the version has its tag is
@@ -37,11 +45,13 @@ repo=github.com/buildwarden/buildwarden-specs
 harness=$repo/conformance
 kit=github.com/buildwarden/buildwarden/tools/conformance
 dirs="bootstrap-config collector-inputs collector-outputs driver-registry executor-initialize relay-claim relay-guest-api relay-release-forms"
+ledger="build-ledger metadata-artifact metadata-environment metadata-environment-container metadata-http-body metadata-http-headers metadata-http-open metadata-redacted environment-oci-image environment-vm-disk-chain"
 root=tools/conformance
 page=docs/book/src/concepts/seams.md
 # A release, or a program trunk's pre-release.
 version_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$'
 pseudo_re='[0-9]\{14\}-[0-9a-f]\{12\}$'
+commit_re='^[0-9a-f]\{7,40\}$'
 
 # A go.work above the checkout would give the eight modules one build list,
 # and so one harness for all eight.
@@ -69,6 +79,17 @@ trap 'rm -rf "$tmp"' EXIT
 is_dir() {
 	case " $dirs " in *" $1 "*) return 0 ;; esac
 	return 1
+}
+
+is_ledger() {
+	case " $ledger " in *" $1 "*) return 0 ;; esac
+	return 1
+}
+
+# plan_one adds "$1 $2", a directory and what to move it to, to the plan.
+plan_one() {
+	! grep -q "^$1 " "$plan" || die "$1 is named twice"
+	echo "$1 $2" >>"$plan"
 }
 
 # schema_of prints the schema of directory $1 that a package embeds, by the
@@ -124,34 +145,61 @@ ref_of() {
 # What to move: one "<directory> <query>" line for each module.
 plan="$tmp/plan"
 : >"$plan"
-if [ -n "$REF" ]; then
-	echo "$REF" | grep -q '^[0-9a-f]\{7,40\}$' ||
-		die "REF=$REF is not a commit; give its hexadecimal hash"
-	for d in $dirs; do echo "$d $REF" >>"$plan"; done
-elif [ "$SPECS" = latest ]; then
-	for d in $dirs; do echo "$d latest" >>"$plan"; done
-elif [ "$SPECS" = newest ]; then
+if [ "$SPECS" = newest ]; then
 	branch=$(git rev-parse --abbrev-ref HEAD)
 	[ "$branch" != main ] ||
 		die "SPECS=newest takes pre-releases, which main never pins"
-	for d in $dirs; do
+fi
+case "$SPECS" in
+latest | newest)
+	# Asked first, and of all ten, so that one run names every tag to push.
+	untagged=""
+	for d in $ledger; do
+		versions=$(cd "$tmp" && go list -m -versions "$repo/$d") ||
+			die "cannot ask for the versions of $repo/$d"
+		[ "$versions" != "$repo/$d" ] || untagged="$untagged $d"
+	done
+	[ -z "$untagged" ] || die "SPECS=$SPECS moves the ledger's format too, and these of it have no tag yet:$untagged"
+	;;
+esac
+if [ -n "$REF" ]; then
+	echo "$REF" | grep -q "$commit_re" ||
+		die "REF=$REF is not a commit; give its hexadecimal hash"
+	for d in $dirs $ledger; do plan_one "$d" "$REF"; done
+elif [ "$SPECS" = latest ]; then
+	for d in $dirs $ledger; do plan_one "$d" latest; done
+elif [ "$SPECS" = newest ]; then
+	for d in $dirs $ledger; do
 		v=$(cd "$tmp" && go list -m -versions "$repo/$d" | tr ' ' '\n' | tail -n 1)
 		echo "$v" | grep -Eq "$version_re" || die "$repo/$d has no version"
-		echo "$d $v" >>"$plan"
+		plan_one "$d" "$v"
 	done
 else
 	for s in $SPECS; do
 		d=${s%%@*}
 		v=${s#*@}
 		[ "$d@$v" = "$s" ] || die "$s is not <directory>@<version>"
-		is_dir "$d" || die "$d is not a specification; the eight are: $dirs"
+		if [ "$d" = ledger ] || is_ledger "$d"; then
+			# A commit is taken by its hash, or as the pseudo-version a go.mod
+			# names it by, which is what check-pins.sh gives.
+			echo "$v" | grep -Eq "$version_re" || echo "$v" | grep -q -e "$commit_re" -e "$pseudo_re" ||
+				die "$s: $v is not a release version vX.Y.Z, a pre-release vX.Y.Z-dev.N or -rc.N, or a commit"
+			if [ "$d" = ledger ]; then
+				for one in $ledger; do plan_one "$one" "$v"; done
+			else
+				plan_one "$d" "$v"
+			fi
+			continue
+		fi
+		is_dir "$d" ||
+			die "$d is not a specification; they are: $dirs; and of the ledger's format, together as ledger: $ledger"
 		echo "$v" | grep -Eq "$version_re" ||
 			die "$s: $v is not a release version vX.Y.Z or a pre-release vX.Y.Z-dev.N or -rc.N"
-		! grep -q "^$d " "$plan" || die "$d is named twice"
-		echo "$d $v" >>"$plan"
+		plan_one "$d" "$v"
 	done
-	# A module that is left as it is must already be on a release: after
-	# REF, the move back names all eight or is SPECS=latest.
+	# A suite's module that is left as it is must already be on a release:
+	# after REF, the move back names all eight or is SPECS=latest. The
+	# ledger's pins may stay at a commit.
 	for d in $dirs; do
 		grep -q "^$d " "$plan" && continue
 		mod="$root/$d/go.mod"
@@ -167,8 +215,9 @@ while read -r d q <&3; do
 	grep -q "\`$d@[^\`]*\`" "$page" || die "$page has no \`$d@<version>\` cell"
 done 3<"$plan"
 
-# Ask and write each module in the scratch directory.
+# Ask and write each module of a suite in the scratch directory.
 while read -r d q <&3; do
+	! is_ledger "$d" || continue
 	mod=$repo/$d
 	out=$(resolve "$mod" "$q")
 	v=$(echo "$out" | sed -n 1p)
@@ -210,6 +259,58 @@ while read -r d q <&3; do
 	echo "$(ref_of "$d" "$v") $v" >"$w/ref"
 done 3<"$plan"
 
+# The ledger's one module, when any of the ten moves: written from nothing too,
+# with those that do not move at the version they are pinned at.
+moves_ledger=""
+for d in $ledger; do
+	! grep -q "^$d " "$plan" || moves_ledger=1
+done
+if [ -n "$moves_ledger" ]; then
+	old="$root/ledger/go.mod"
+	w="$tmp/ledger"
+	mkdir -p "$w"
+	golines=""
+	: >"$w/tools"
+	: >"$w/requires"
+	for d in $ledger; do
+		mod=$repo/$d
+		q=$(sed -n "s/^$d //p" "$plan")
+		moved=$q
+		if [ -z "$q" ]; then
+			[ ! -f "$old" ] || q=$(require_version "$old" "$mod")
+			[ -n "$q" ] || die "$old does not pin $d; name it in SPECS too, or give ledger@<version>"
+		fi
+		out=$(resolve "$mod" "$q")
+		v=$(echo "$out" | sed -n 1p)
+		gomod=$(echo "$out" | sed -n 2p)
+		golines="$golines $(sed -n 's/^go[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/p' "$gomod")"
+		printf '\t%s\n' "$mod" >>"$w/tools"
+		printf '\t%s\n' "$mod $v" >>"$w/requires"
+		[ -z "$moved" ] || {
+			mkdir -p "$tmp/$d"
+			echo "$(ref_of "$d" "$v") $v" >"$tmp/$d/ref"
+			echo "pin-specs: $d at $v"
+		}
+	done
+	# The ten name one Go version unless one of them was released later.
+	goline=$(echo "$golines" | tr ' ' '\n' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+	[ -n "$goline" ] || die "the ledger's modules name no go version"
+	{
+		echo "module $kit/ledger"
+		echo
+		echo "go $goline"
+		echo
+		echo "tool ("
+		cat "$w/tools"
+		echo ")"
+		echo
+		echo "require ("
+		cat "$w/requires"
+		echo ")"
+	} >"$w/go.mod"
+	(cd "$w" && go mod tidy) || die "go mod tidy failed for the ledger's pins"
+fi
+
 # Every module builds: move them into place and rewrite the page.
 cp "$page" "$tmp/page"
 while read -r d q <&3; do
@@ -222,8 +323,13 @@ while read -r d q <&3; do
 	mv "$tmp/page.new" "$tmp/page"
 done 3<"$plan"
 while read -r d q <&3; do
+	! is_ledger "$d" || continue
 	mkdir -p "$root/$d"
 	cp "$tmp/$d/go.mod" "$tmp/$d/go.sum" "$root/$d/"
 	[ ! -f "$tmp/$d/schema" ] || cp "$tmp/$d/schema" "$(schema_of "$d")"
 done 3<"$plan"
+if [ -n "$moves_ledger" ]; then
+	mkdir -p "$root/ledger"
+	cp "$tmp/ledger/go.mod" "$tmp/ledger/go.sum" "$root/ledger/"
+fi
 cp "$tmp/page" "$page"

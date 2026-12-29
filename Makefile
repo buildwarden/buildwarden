@@ -89,8 +89,9 @@ tidy:
 	go mod tidy
 
 # Moves the pins of the seam specifications, the go.mod of each
-# tools/conformance/<directory>/. Give SPECS="<directory>@<version>
-# ...", SPECS=latest or REF=<commit>; it has no default. A pin is moved by this
+# tools/conformance/<directory>/, and of the ledger's format, ledger/ there.
+# Give SPECS="<directory>@<version> ...", SPECS="ledger@<version or commit>",
+# SPECS=latest or REF=<commit>; it has no default. A pin is moved by this
 # target and never by go get, which keeps the old pin's harness version.
 pin-specs:
 	SPECS='$(SPECS)' REF='$(REF)' sh tools/conformance/pin-specs.sh

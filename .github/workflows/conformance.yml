@@ -66,7 +66,8 @@ permissions:
 
 jobs:
   # On a pull request and on main every pin is a release with no replace
-  # line, as make pin-specs writes it (Decision 7). A branch push may pin an
+  # line, as make pin-specs writes it (Decision 7); to a program trunk the
+  # ledger's ten may be at a commit until they are tagged. A branch push may pin an
   # unreleased commit of the specifications, so this job does not run there.
   pin:
     if: github.event_name != 'push'

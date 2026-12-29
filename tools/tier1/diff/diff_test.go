@@ -17,7 +17,7 @@ func scratch(t *testing.T) *gittest.Repo {
 		"old/name.go": "package old\n\nfunc Moved() {}\n",
 	})
 	r.Commit("change\n\nTier1-Allow: UX-01 cmd/warden/*: docs follow in the guide item\n"+
-		"Tier1-Allow: RELAY-05 specs/\n", map[string]string{
+		"Tier1-Allow: GLOBAL-08 specs/\n", map[string]string{
 		"edit.go": "1\n2\nthree\n4\n5\n6\n", "gone.go": "", "add.go": "a\nb\n",
 	})
 	r.Commit("rename", map[string]string{"old/name.go": "",

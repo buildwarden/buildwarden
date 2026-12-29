@@ -78,15 +78,14 @@ func TestLivePublishedRelease(t *testing.T) {
 	}
 }
 
-// The embedded schema is the one of the release of relay-release-forms that
-// tools/conformance pins. The module is not one this repository's own needs,
-// so this downloads it; check-pins.sh holds the same.
-func TestLiveManifestSchemaIsThePinnedOne(t *testing.T) {
-	needLive(t)
-	const module = "github.com/buildwarden/buildwarden-specs/relay-release-forms"
+// pinnedSpec downloads the specification of directory dir at the version that
+// the module tools/conformance/<pins>/ pins, and returns where it is.
+func pinnedSpec(t *testing.T, pins, dir string) string {
+	t.Helper()
+	module := "github.com/buildwarden/buildwarden-specs/" + dir
 	run := func(args ...string) string {
 		cmd := exec.Command("go", args...)
-		cmd.Dir = filepath.Join("..", "..", "tools", "conformance", "relay-release-forms")
+		cmd.Dir = filepath.Join("..", "..", "tools", "conformance", pins)
 		cmd.Env = append(os.Environ(), "GOWORK=off")
 		cmd.Stderr = os.Stderr
 		out, err := cmd.Output()
@@ -96,8 +95,16 @@ func TestLiveManifestSchemaIsThePinnedOne(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	run("mod", "download", module)
-	pinned, err := os.ReadFile(filepath.Join(run("list", "-m", "-f", "{{.Dir}}", module),
-		"v1.manifest.schema.json"))
+	return run("list", "-m", "-f", "{{.Dir}}", module)
+}
+
+// The embedded schema is the one of the release of relay-release-forms that
+// tools/conformance pins. The module is not one this repository's own needs,
+// so this downloads it; check-pins.sh holds the same.
+func TestLiveManifestSchemaIsThePinnedOne(t *testing.T) {
+	needLive(t)
+	pinned, err := os.ReadFile(filepath.Join(pinnedSpec(t, "relay-release-forms",
+		"relay-release-forms"), "v1.manifest.schema.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // Package ledgertest writes build ledgers for tests: small ones, signed as
-// specs/build-ledger/v1.md says, without a relay. What a real relay writes is
+// build-ledger/v1.md in buildwarden-specs says, without a relay. What a real relay writes is
 // tested on the released relay, in the live tests of driver/relaysource.
 package ledgertest
 
@@ -19,7 +19,7 @@ import (
 var Hashes = []string{"blake2b_256", "sha256", "sha1", "md5"}
 
 // The schemas a ledger's header lists, by their index in its records. The ids
-// are the published ones (specs/*/v1.schema.json).
+// are the published ones (each v1.schema.json there).
 const (
 	HTTPOpen = iota
 	HTTPHeaders
