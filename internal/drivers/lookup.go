@@ -1,3 +1,6 @@
+// Package drivers finds, picks, installs and calls drivers: programs named
+// warden-driver-<name> that speak the driver contract
+// (specs/driver-contract/v1.md). No driver is compiled into warden.
 package drivers
 
 import (

@@ -9,9 +9,9 @@ import (
 
 const canned = `{"Issues":[
  {"FromLinter":"revive","Text":"exported: exported function Foo should have comment",
-  "Pos":{"Filename":"relay/a.go","Line":3,"Column":1}},
+  "Pos":{"Filename":"ledger/a.go","Line":3,"Column":1}},
  {"FromLinter":"gofmt","Text":"File is not properly formatted",
-  "Pos":{"Filename":"relay/b.go","Line":7}},
+  "Pos":{"Filename":"ledger/b.go","Line":7}},
  {"FromLinter":"errorlint","Text":"non-wrapping format verb for fmt.Errorf",
   "Pos":{"Filename":"driver/c.go","Line":9}},
  {"FromLinter":"forbidigo","Text":"use of panic forbidden",
@@ -30,8 +30,8 @@ func TestParse(t *testing.T) {
 		line              int
 		sev               report.Severity
 	}{
-		{"GLOBAL-01", "exported-doc", "relay/a.go", 3, report.Must},
-		{"GLOBAL-02", "gofmt-touched", "relay/b.go", 7, report.Should},
+		{"GLOBAL-01", "exported-doc", "ledger/a.go", 3, report.Must},
+		{"GLOBAL-02", "gofmt-touched", "ledger/b.go", 7, report.Should},
 		{"GLOBAL-03", "error-wrap", "driver/c.go", 9, report.Must},
 		{"GLOBAL-03", "error-wrap", "driver/d.go", 2, report.Must},
 	}

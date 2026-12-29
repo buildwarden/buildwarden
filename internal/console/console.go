@@ -1,3 +1,4 @@
+// Package console is what warden writes to the terminal, and its exit status.
 package console
 
 import (

@@ -123,8 +123,8 @@ unasked ([warden driver upgrade](cli.md#warden-driver-upgrade)). `[drivers] inst
 downloads nothing: install the driver as yourself first. `warden driver install
 <name>` installs one at any time ([CLI](cli.md#warden-driver-install)).
 
-This repository still has the source of old copies of the drivers. warden does not
-run them ([Upgrading](../getting-started/installation.md#upgrading-drivers-are-downloaded)).
+No driver is compiled into warden or shipped with it. Earlier versions carried copies
+([Upgrading](../getting-started/installation.md#upgrading-drivers-are-downloaded)).
 
 A name is looked up once per command, and the first match wins:
 

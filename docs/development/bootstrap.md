@@ -34,8 +34,9 @@ See [`README.md`](./README.md) for the rule format.
                                                  |-- GET  /health
                                                  |-- GET  /ca.pem         trust
                                                  |-- GET  /bootstrap      trust policy
-                                                 |-- baseline, derived from the CA
-                                                 |     by initialize itself
+                                                 |-- GET  /ca.jks         Java trust
+                                                 |-- the rest of the baseline, from
+                                                 |     the CA by initialize itself
                                                  |-- GET  /build-script
                                                  |-- run the script
                                                  |     '-- GET cwd/<path>  (each COPY)
@@ -102,8 +103,8 @@ This is a security boundary (GLOBAL-06).
 The host delivers exactly one thing to the build environment outside the relay:
 the executor (`warden-io`) and the minimal launcher that starts it. It is
 delivered per build by the driver and matches the version of the driver that
-delivers it; a driver linked into `warden` has `warden`'s version. The build
-script, context files, the CA and extension material never travel this way.
+delivers it. The build script, context files, the CA and extension material
+never travel this way.
 
 ---
 
@@ -215,16 +216,12 @@ are not model changes. They still name the invariants they rely on in their
 design's `rules`.
 
 The automated part flags a diff that touches the bootstrap surface without
-touching this document. The bootstrap surface is the executor's setup
+touching this document. The bootstrap surface here is the executor's setup
 (`cmd/warden-io/initialize*.go`, `baseline.go`, `trust_*.go`), the
-bootstrap config (`bootstrap/`), the relay's guest-facing endpoints
-(`relay/controlplane.go`, `cmd/relay/dhcp*.go`), the relay VM's init and
-build tools (`tools/relay-vm/`), and each driver's isolation, executor
-delivery and start code (`driver/container/container.go`,
-`driver/container/images*`, `cmd/warden-pause/`, `driver/linuxguest/`,
-`driver/winguest/`, `driver/hyperv/winseed*.go`,
-`driver/hyperv/relayseed*.go`, `driver/vz/image.go`, `tools/build-vm/`, and
-the firecracker isolation, delivery and start files
-(`driver/firecracker/slots*.go`, `setup.go`, `posture.go`, `vm*.go`,
-`deliver_linux.go`) and `tools/firecracker-vm/`). The agent part judges whether a
+bootstrap config (`bootstrap/`) and the executor delivery the kit gives a driver
+(`driver/linuxguest/`, `driver/winguest/`). The rest of it is in other
+repositories, whose changes are held to this rule by review: the relay's
+guest-facing endpoints and its VM's init and image in
+[buildwarden-relay](https://github.com/buildwarden/buildwarden-relay), and each
+driver's isolation, delivery and start code in the driver's own. The agent part judges whether a
 change counts as a model change.

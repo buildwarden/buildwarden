@@ -26,11 +26,11 @@ func TestCouplingChecks(t *testing.T) {
 			(*Checker).BootstrapSurface, nil},
 		{"bootstrap.md alone", map[string]string{
 			"docs/development/bootstrap.md": "m\n"}, (*Checker).BootstrapSurface, nil},
-		{"test changed with code", map[string]string{"relay/x.go": pkg,
-			"relay/x_test.go": pkg}, (*Checker).TestsWithChange, nil},
-		{"code without test", map[string]string{"relay/x.go": pkg, "relay/a/y.go": pkg,
-			"relay/a/testdata/z.go": pkg, "relay/a/y_test.go": pkg},
-			(*Checker).TestsWithChange, []string{"changed in relay/ and none"}},
+		{"test changed with code", map[string]string{"ledger/x.go": pkg,
+			"ledger/x_test.go": pkg}, (*Checker).TestsWithChange, nil},
+		{"code without test", map[string]string{"ledger/x.go": pkg, "ledger/a/y.go": pkg,
+			"ledger/a/testdata/z.go": pkg, "ledger/a/y_test.go": pkg},
+			(*Checker).TestsWithChange, []string{"changed in ledger/ and none"}},
 	}
 	for _, tc := range cases {
 		got := tc.check(checker(t, tc.change))
@@ -48,7 +48,7 @@ func TestCouplingChecks(t *testing.T) {
 }
 
 func TestSeverities(t *testing.T) {
-	c := checker(t, map[string]string{"cmd/warden-io/baseline.go": pkg, "relay/x.go": pkg})
+	c := checker(t, map[string]string{"cmd/warden-io/baseline.go": pkg, "ledger/x.go": pkg})
 	got := c.All()
 	if len(got) != 4 {
 		t.Errorf("%d findings, want BOOT-07, GLOBAL-08 and two GLOBAL-04: %+v",

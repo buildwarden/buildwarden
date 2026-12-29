@@ -11,11 +11,11 @@ import (
 func sample() *Report {
 	r := &Report{Base: "0123456789abcdef", Head: "fedcba9876543210"}
 	r.Add(
-		Finding{Rule: "RELAY-07", Severity: Must, File: "relay/x.go", Line: 9,
-			Check: "relay-diskless", Message: "os.Create in relay/"},
+		Finding{Rule: "EXEC-01", Severity: Must, File: "cmd/warden-io/x.go", Line: 9,
+			Check: "executor-no-cgo", Message: "import \"C\" in cmd/warden-io"},
 		Finding{Rule: "EXEC-05", Severity: Should, File: "cmd/warden-io/a.go", Line: 3,
 			Check: "large-literal", Message: "string literal of 5000 bytes"},
-		Finding{Rule: "GLOBAL-04", Severity: Hint, File: "relay",
+		Finding{Rule: "GLOBAL-04", Severity: Hint, File: "ledger",
 			Check:   "tests-with-change",
 			Message: "non-test code changed, no test changed"},
 	)

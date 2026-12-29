@@ -1,3 +1,5 @@
+// Package build is one build: what it builds, the request the driver gets, and
+// the one sequence of steps that the build of every driver goes through.
 package build
 
 import (

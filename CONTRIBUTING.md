@@ -14,56 +14,23 @@ changes, lives in
 - Go at the version in `go.mod` (we manage it with [mise](https://mise.jdx.dev/);
   run `mise exec -- go ...` if your `GOROOT` is misconfigured)
 - golangci-lint v2
-- A container runtime: finch, podman, or docker
+- A container runtime for `make integration-test`: docker, or finch or podman
+  with `INTEGRATION_DRIVER` (below)
 
-**VZ driver (macOS 13+ on Apple Silicon):**
+BuildWarden's drivers and the relay are separate programs, each developed in
+its own repository, with its own setup, tests and releases:
 
-- The vz driver here is a frozen copy: no change, fixes and security fixes
-  included, until a later step removes it. It is developed in
-  [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz).
-- Xcode Command Line Tools, for cgo and Objective-C
-- The copy's binary, `dist/old/warden-driver-vz`, needs the virtualization
-  entitlement; `warden` does not. `make build` builds the driver on
-  macOS/arm64 only and signs it ad hoc; to sign by hand:
-  `codesign --sign - --entitlements entitlements.plist dist/old/warden-driver-vz`
+| Component | Repository |
+|---|---|
+| The `finch`, `podman` and `docker` drivers | [buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container) |
+| The `qemu` driver | [buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu) |
+| The `vz` driver (Apple Silicon Macs) | [buildwarden/buildwarden-driver-vz](https://github.com/buildwarden/buildwarden-driver-vz) |
+| The `hyperv` driver (Windows) | [buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv) |
+| The `firecracker` driver (Linux with KVM) | [buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker) |
+| The relay | [buildwarden/buildwarden-relay](https://github.com/buildwarden/buildwarden-relay) |
 
-**QEMU driver (any platform):**
-
-- `qemu-system-aarch64` or `qemu-system-x86_64`, plus `qemu-img`
-  (`brew install qemu` on macOS, `apt install qemu-system` on Linux)
-
-The QEMU driver is developed in
-[buildwarden/buildwarden-driver-qemu](https://github.com/buildwarden/buildwarden-driver-qemu), as the binary
-`warden-driver-qemu`; changes to it, its tests and its direct-boot initramfs
-go there. Its copy here (`driver/qemu/`, `tools/build-vm/`,
-`tools/win-image-prep/`, and its row in `cmd/warden/linked.go`) is frozen: no
-change, fixes and security fixes included, until a later step removes it.
-
-**Hyper-V driver (Windows):**
-
-- Hyper-V and its management stack enabled
-- Membership in Hyper-V Administrators, or an elevated terminal
-
-The Hyper-V driver is developed in
-[buildwarden/buildwarden-driver-hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv), as the binary
-`warden-driver-hyperv.exe`; `warden` does not run the copy here (`driver/hyperv/`).
-
-**Firecracker driver (x86_64 Linux with KVM):**
-
-- `/dev/kvm`, your user in the `kvm` group, and `firecracker` v1.17.0 or later
-  on `PATH`
-- `iproute2`, `nftables`, `iptables`, `qemu-img` and `genisoimage` (or
-  `mkisofs`); the guest kernel build needs `make`, `gcc`, `flex`, `bison`,
-  `bc`, `libelf-dev` and `libssl-dev`
-- Boot assets and network slots, re-created after each host boot:
-  [installation.md](https://github.com/buildwarden/buildwarden/blob/main/docs/book/src/getting-started/installation.md#first-time-firecracker-setup)
-
-The Firecracker driver is developed in
-[buildwarden/buildwarden-driver-firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker), as the binary
-`warden-driver-firecracker`; changes to it, its tests and its boot assets go
-there. Its copy here (`driver/firecracker/`, `tools/firecracker-vm/`, and its
-row in `cmd/warden/linked.go`) is frozen: no change, fixes and security fixes
-included, until a later step removes it.
+A change to one goes there. This repository has `warden`, the agent `warden-io`,
+the collector, and the kit in `driver/`, which the drivers import.
 
 ## Building and testing
 
@@ -77,8 +44,8 @@ make tidy                # go mod tidy
 make cover               # Tests with a coverage report
 make deadcode            # Code unreachable on Linux, macOS and Windows
 make integration-test    # Real builds plus ledger checks; needs a container runtime
-make driver-conformance  # The driver suite's both tiers against DRIVER (default:
-                         #   dist/old/warden-driver-container, .exe on Windows); the lifecycle tier runs
+make driver-conformance  # The driver suite's both tiers against DRIVER, the path of
+                         #   a driver, which has no default; the lifecycle tier runs
                          #   real builds; DRIVER_CONFORMANCE_FLAGS for the host;
                          #   with none it is the qualification tier, every case for
                          #   every guest OS the driver lists; --smoke runs the smoke
@@ -91,19 +58,13 @@ make driver-conformance  # The driver suite's both tiers against DRIVER (default
 make clean               # Remove built binaries
 ```
 
-`make build` cross-compiles the relay and `warden-io` for linux/amd64 and
-linux/arm64; on macOS/arm64 it also builds `warden-io` and the relay for
-darwin/arm64. The old copies of the drivers that are files go in `dist/old/`: the
-container driver's, and on macOS/arm64 vz's, with cgo, which it signs. `warden`
-never looks there; this repository's own tests name them by their files. `warden` is built without cgo on every host. Run a development `warden` from its tree as `dist/warden`: it
-finds its source only from where its executable is, never from the working
-directory, so `go run ./cmd/warden` or a copy elsewhere stops at the first
-thing it would build from source. Platform-specific code has build-tagged
+`make build` compiles `warden` for this machine, and `warden-io` for linux/amd64,
+linux/arm64 and darwin/arm64, all without cgo. `warden` runs the drivers it finds
+or downloads, and each driver carries its own `warden-io`, so the ones in `dist/`
+only show that the agent compiles. Platform-specific code has build-tagged
 stubs, so `make test` passes everywhere. The test tiers and what each one
 needs are in
 [`testing.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/testing.md).
-The `warden-io` keytool comparison skips where no JDK's `keytool` runs; CI's
-`keytool` job installs Java and runs it on Linux.
 
 ### Tier-1 checks
 
@@ -113,7 +74,7 @@ the deterministic checks on a change (LINT-02,
 [`tier1.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/tier1.md)): the coupling
 checks (the bootstrap surface, the ledger schemas and their spec, the seams
 and their contracts, the CLI and config surface and its guide pages),
-`go/analysis` passes for the relay and the executor, and a golangci-lint
+`go/analysis` passes for the executor, and a golangci-lint
 config limited to the lines you changed.
 
 - **The base** is the merge base of `TIER1_BASE` (default `origin/main`) and
@@ -153,16 +114,19 @@ config limited to the lines you changed.
   rule to a tier-1 check, an outside owner or `follow-up`, and tier 1 fails a
   change to the standards that leaves a rule unmapped.
 
-Local builds report `version = "dev"`, which builds the relay from source. After
-changing the relay or orchestrator, a quick end-to-end check is:
+Local builds report `version = "dev"`. After a change to the orchestrator, a quick
+end-to-end check is:
 
 ```sh
-export WARDEN_DRIVER=$PWD/dist/old/warden-driver-container  # the old copy, by its file: it runs this tree's relay
-dist/warden build --dockerfile Dockerfile    # self-build: COPY provenance, Go modules, artifacts
-dist/warden build --dockerfile examples/Dockerfile.simple examples # pip and Debian packages
+dist/warden build --driver docker --dockerfile Dockerfile    # self-build: COPY provenance, Go modules, artifacts
+dist/warden build --driver docker --dockerfile examples/Dockerfile.simple examples # pip and Debian packages
 dist/warden inspect warden-output            # check the ledger
 dist/warden clean                            # if a build crashed or was interrupted
 ```
+
+To run a driver with a change to the kit or to `warden-io`, build it in its own
+repository with a [`go.work`](https://go.dev/ref/mod#workspaces) that uses both
+checkouts, and name the file: `--driver <path of warden-driver-<name>>`.
 
 ### Seam specifications and conformance
 
@@ -177,37 +141,30 @@ specification at it.
 
 ```sh
 make conformance                                   # Every pinned suite against every target this OS can run
-make conformance TARGETS="relay-host collector-disk"  # Exactly those targets
-make conformance SUITES="relay-claim"              # Exactly those specifications' suites
+make conformance TARGETS="collector-disk"          # Exactly those targets
+make conformance SUITES="collector-outputs"        # Exactly those specifications' suites
 make conformance SPECS_DIR=../buildwarden-specs    # Suites from a specs checkout, not the pins
-OCI_RUNTIME=podman make conformance                # relay-oci with podman in place of docker
 make pin-specs SPECS="relay-claim@v0.2.0"          # Move named pins to those releases
 make pin-specs SPECS=latest                        # Move all eight pins to their newest releases
 make pin-specs REF=<commit>                        # Pin all eight at one commit, on a branch only
 ```
 
-- **`make conformance`** runs the seam specifications' suites against the
-  relay, the disk collector and `warden` built from this checkout. It builds each pinned
+- **`make conformance`** runs the seam specifications' suites against
+  the disk collector and `warden` built from this checkout. It builds each pinned
   specification's command, `bw-conformance-<directory>`, from its own module
   with `GOWORK=off`, so each runs with the harness its own release names, and
-  builds what the targets run into `dist/conformance/`: `relay`, `collector`,
-  `warden-client` (a `warden` stamped as version 1.0.0) and, for `relay-oci`, the image `buildwarden-relay:conformance` from
-  `Dockerfile.relay`. A target is a file in `tools/conformance/targets/`
-  (`relay-host`, `relay-vm`, `relay-container`, `relay-oci`, `collector-disk`,
-  `warden-client`)
-  that declares the operating systems it runs on. With `TARGETS` unset it runs
+  builds what the targets run into `dist/conformance/`: `collector` and
+  `warden-client` (a `warden` stamped as version 1.0.0). A target is a file in
+  `tools/conformance/targets/` (`collector-disk`, `warden-client`) that declares the operating systems it runs on. With `TARGETS` unset it runs
   every target that declares this host's, and prints a line for each one it
   leaves out; a target named in `TARGETS` that cannot run here is an error.
-  The relay targets run in the harness's sandbox, which needs Linux and root
-  or unprivileged user namespaces; `relay-oci` needs root and the runtime its
-  file names, with the image built from this checkout. It prints one table per
+  The relay runs its suites in its own repository. It prints one table per
   target, a row for each specification with its version, its harness's and
   its counts, and keeps each report in `dist/conformance/reports/`. A failed
   case is not retried. `SPECS_DIR` runs the suites from a local checkout of
   the specifications instead, and says so. The `conformance` workflow runs it
   on pull requests and on pushes to branches other than `main` that change a
-  path on its list, weekly and on demand: the relay targets as root on Linux,
-  `collector-disk` and `warden-client` on Linux and Windows. `warden-client` runs
+  path on its list, weekly and on demand: both targets on Linux and Windows. `warden-client` runs
   with the suite of `driver-registry` alone, and that suite with no other target. On macOS a maintainer runs it
   ([`testing.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/testing.md)).
 - **`make pin-specs`** is the only way a pin moves. It takes `SPECS` or `REF`,
@@ -257,8 +214,7 @@ While the componentization program runs, a maintainer may also tag
 pre-releases on a program trunk, `vX.Y.Z-dev.N` or `-rc.N`, when a consumer's
 pin needs one, where X.Y.Z is the next minor after the latest release without
 a suffix (`v0.1.0` when there is none). Each publishes as a GitHub
-pre-release that never becomes Latest and never moves the relay image's
-`latest`, and is never moved or deleted.
+pre-release that never becomes Latest, and is never moved or deleted.
 
 ## Security
 

@@ -60,22 +60,13 @@ readings of it decide most cases:
   pull request is the human's call.
 - A user-facing change updates its reference docs in the same change (UX-01), and
   a change to a component's flow updates its pseudocode in `overview.md`.
-- The firecracker driver's copy here (`driver/firecracker/`,
-  `tools/firecracker-vm/`, its row in `cmd/warden/linked.go`) is frozen: no
-  change, fixes and security fixes included, until a later step removes it.
-  The driver is developed in
-  [`buildwarden/buildwarden-driver-firecracker`](https://github.com/buildwarden/buildwarden-driver-firecracker).
-- The container driver's copy here (`driver/container/`,
-  `cmd/warden-driver-container/`, `cmd/warden-pause/`) is frozen: no change,
-  fixes and security fixes included, until a later step removes it. The
-  driver is developed in
-  [`buildwarden/buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container).
-- The vz driver's copy here (`driver/vz/`, `cmd/warden-driver-vz/`,
-  `tools/vz-image-prep/`) is frozen: no change, fixes and security fixes
-  included, until a later step removes it. The driver is developed in
-  [`buildwarden/buildwarden-driver-vz`](https://github.com/buildwarden/buildwarden-driver-vz).
-- The qemu driver's copy here (`driver/qemu/`, `tools/build-vm/`,
-  `tools/win-image-prep/`, its row in `cmd/warden/linked.go`) is frozen: no
-  change, fixes and security fixes included, until a later step removes it.
-  The driver is developed in
-  [`buildwarden/buildwarden-driver-qemu`](https://github.com/buildwarden/buildwarden-driver-qemu).
+- No driver's code and no relay's is here. BuildWarden's drivers are developed
+  in their own repositories,
+  [`buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container)
+  (`finch`, `podman` and `docker`),
+  [`buildwarden-driver-firecracker`](https://github.com/buildwarden/buildwarden-driver-firecracker),
+  [`buildwarden-driver-hyperv`](https://github.com/buildwarden/buildwarden-driver-hyperv),
+  [`buildwarden-driver-qemu`](https://github.com/buildwarden/buildwarden-driver-qemu) and
+  [`buildwarden-driver-vz`](https://github.com/buildwarden/buildwarden-driver-vz), and the relay in
+  [`buildwarden-relay`](https://github.com/buildwarden/buildwarden-relay). `driver/` is the kit
+  the drivers import, so a name it exports is theirs too.

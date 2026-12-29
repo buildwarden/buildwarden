@@ -32,18 +32,8 @@
 // private segment between the relay and the build environment. It is optional
 // on the wire and validated the same way for every mode (BuildLink.Parse); a
 // claim that fails validation is refused with 400 and does not consume the
-// relay. What each mode does with it:
-//
-//	mode       with build_link                         without
-//	vm         flushes the build interface's IPv4      keeps the address already on
-//	           addresses, adds relay/len, serves the   the build interface as its
-//	           guest's DHCP lease on that interface,   self address and blocked
-//	           and blocks upstream dials into prefix   prefix; refuses the claim if
-//	                                                   the interface has none
-//	host       builds its netstack, ARP, DHCP and      falls back to --subnet
-//	           listeners on relay/guest/prefix, and
-//	           blocks upstream dials into prefix
-//	container  refuses the claim                       as before
+// relay. What a relay does with it is the claim specification's, relay-claim in
+// buildwarden/buildwarden-specs, under "Modes".
 //
 // A start callback refuses a claim it cannot apply by returning an error that
 // wraps ErrRefused: Serve answers 400 and stays claimable.

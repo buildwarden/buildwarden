@@ -125,8 +125,7 @@ it could have been:
   To fix: name ubuntu:22.04 or ubuntu:24.04
 ```
 
-The copies of the drivers that ship with `warden`, and a separate driver that lists no names, take a
-file only: prepare it with `warden image prepare` and name the file it
+A driver that lists no names takes a file only: prepare it with `warden image prepare` and name the file it
 prints.
 
 `--no-auto-prepare` and `--auto-update` do not go together, and each replaces its

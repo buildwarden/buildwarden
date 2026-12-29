@@ -111,7 +111,7 @@ control:
   the build. A file you name has neither limit, so name a file you control.
 
 <!-- TRANSITIONAL(one-config-file): this subsection is removed with
-     cmd/warden/config_former.go, in the change that prepares 1.0. -->
+     internal/config/former.go, in the change that prepares 1.0. -->
 ### Moving from `~/.config/warden/config.toml`
 
 Earlier releases also read `~/.config/warden/config.toml`

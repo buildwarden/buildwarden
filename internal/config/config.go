@@ -1,3 +1,7 @@
+// Package config is what warden's configuration says: the file and its places,
+// the values resolved from flags, the environment and the file, and what warden
+// knows of a driver by name, as data (drivers.go). It imports no other package
+// of internal/ that reads a driver or runs a build.
 package config
 
 import (

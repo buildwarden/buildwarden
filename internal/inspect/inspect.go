@@ -1,3 +1,4 @@
+// Package inspect reads a build's ledger and prints it, for warden inspect.
 package inspect
 
 import (

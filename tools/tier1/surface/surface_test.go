@@ -134,7 +134,7 @@ func TestExtractSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := extract(map[string]string{"driver/container/settings.go": string(src)}, false)
+	s, err := extract(map[string]string{"driver/drivercmd/settings.go": string(src)}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,14 +229,14 @@ func TestCheckDrivers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		files := map[string]string{"cmd/warden/main.go": tc.baseCmd,
-			"driver/container/settings.go": tc.baseDrv}
+			"driver/drivercmd/settings.go": tc.baseDrv}
 		r := gittest.New(t, files)
 		inTest := strings.Replace(drvAdded, "extra", "in-test", 1)
 		deep := strings.Replace(drvAdded, "extra", "deep", 1)
 		change := map[string]string{"cmd/warden/main.go": tc.headCmd,
-			"driver/container/settings.go":      tc.headDrv,
-			"driver/container/settings_test.go": inTest,
-			"driver/container/deep/x.go":        deep}
+			"driver/drivercmd/settings.go":      tc.headDrv,
+			"driver/drivercmd/settings_test.go": inTest,
+			"driver/drivercmd/deep/x.go":        deep}
 		if tc.docs {
 			change["docs/book/src/guide/cli.md"] = "cli\n"
 		}

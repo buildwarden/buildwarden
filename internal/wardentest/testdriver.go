@@ -1,3 +1,5 @@
+// Package wardentest sets warden's packages up for their tests: a configuration,
+// and the reference fake driver (conformance/driver/fake) as the driver.
 package wardentest
 
 import (
