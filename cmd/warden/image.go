@@ -5,6 +5,10 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 // `warden image` prepares and lists build-guest base images. One verb,
@@ -67,22 +71,28 @@ func runImagePrepare(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := driverFlags.selectDriver(cfg, reachInstall)
+	c, err := driverFlags.SelectDriver(cfg, drivers.ReachInstall)
 	if err != nil {
 		return err
 	}
-	c.reportUnnamed(cfg.Output.Verbose, log.Info)
-	return imageCall{cfg: cfg, sd: c.sd, os: flagImgOS, source: flagImgSource, named: args,
-		args: driverFlags.driverArgs}.prepare()
+	c.ReportUnnamed(cfg.Output.Verbose, console.Log.Info)
+	return drivers.ImageCall{
+		Config: cfg,
+		Driver: c.Driver,
+		OS:     flagImgOS,
+		Source: flagImgSource,
+		Named:  args,
+		Args:   driverFlags.TypedFlags,
+	}.Prepare()
 }
 
 func runImageList(_ *cobra.Command, _ []string) error {
 	found := false
-	err := askEveryDriver(
+	err := drivers.AskEveryDriver(
 		"image-list",
 		unparsedConfigFile(),
 		func(res map[string]json.RawMessage) {
-			found = found || resultInt(res, "count") > 0
+			found = found || drivers.ResultInt(res, "count") > 0
 		},
 	)
 	if err == nil && !found {
@@ -94,7 +104,7 @@ func runImageList(_ *cobra.Command, _ []string) error {
 // unparsedConfigFile is the config file of an invocation that loads no
 // configuration, named without being parsed, or "" for none.
 func unparsedConfigFile() string {
-	path, _, err := configFile(rootFlagChanged("config"), flagConfig)
+	path, _, err := config.FileOf(rootFlagChanged("config"), flagConfig)
 	if err != nil {
 		return ""
 	}

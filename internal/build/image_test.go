@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"os"
@@ -8,6 +8,10 @@ import (
 	"testing"
 
 	"github.com/spf13/pflag"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // Which image a build boots, over what its driver lists, its guest and the
@@ -18,7 +22,7 @@ func TestFindBuildImage(t *testing.T) {
 	t.Chdir(dir)
 	// Windows has no file name with a colon.
 	files := []string{"disk.qcow2", "ubuntu"}
-	if !isWindows {
+	if !drivers.IsWindows {
 		files = append(files, "ubuntu:24.04")
 	}
 	for _, f := range files {
@@ -27,19 +31,19 @@ func TestFindBuildImage(t *testing.T) {
 		}
 	}
 	both := []string{"linux", "windows"}
-	qemu := listing("qemu", foundPATH, "linux", both, cloudImages...)
-	qemuWindows := listing("qemu", foundPATH, "windows", both, cloudImages...)
-	mac := listing("vz", foundPATH, "darwin", []string{"macos"},
-		describedImage{Name: "macos", OS: "macos", Default: true})
-	firecracker := listing("firecracker", foundPATH, "linux", []string{"linux"})
-	byPath := listing("firecracker", foundPath, "linux", []string{"linux"})
-	noImages := listing("small", foundPATH, "linux", []string{"linux"})
-	noImages.bin.desc.Commands = []string{"run", "reap"}
-	vz := listing("vz", foundBeside, "darwin", []string{"macos"})
+	qemu := listing("qemu", drivers.FoundOnPath, "linux", both, cloudImages...)
+	qemuWindows := listing("qemu", drivers.FoundOnPath, "windows", both, cloudImages...)
+	mac := listing("vz", drivers.FoundOnPath, "darwin", []string{"macos"},
+		drivers.Image{Name: "macos", OS: "macos", Default: true})
+	firecracker := listing("firecracker", drivers.FoundOnPath, "linux", []string{"linux"})
+	byPath := listing("firecracker", drivers.FoundByPath, "linux", []string{"linux"})
+	noImages := listing("small", drivers.FoundOnPath, "linux", []string{"linux"})
+	noImages.Bin.Desc.Commands = []string{"run", "reap"}
+	vz := listing("vz", drivers.FoundBeside, "darwin", []string{"macos"})
 
 	for _, tc := range []struct {
 		name     string
-		sd       *selectedDriver
+		sd       *drivers.Selected
 		value    string
 		byName   bool
 		err, fix string
@@ -102,10 +106,10 @@ func TestFindBuildImage(t *testing.T) {
 			fix: "name a file, or leave the image out to use the one the driver has prepared"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := &buildImage{p: &prepared{sd: tc.sd}, value: tc.value, source: "--image"}
+			b := &buildImage{p: &Prepared{sd: tc.sd}, value: tc.value, source: "--image"}
 			byName, err := b.find()
 			if tc.err != "" {
-				wantFixable(t, err, tc.err, tc.fix)
+				wardentest.WantFixable(t, err, tc.err, tc.fix)
 				return
 			}
 			if err != nil || byName != tc.byName {
@@ -147,19 +151,19 @@ func TestPrepareCommandDriverPath(t *testing.T) {
 	// Both commands name the driver so: that of a missing image, and that of a
 	// driver that takes files only.
 	quote := "'"
-	if isWindows {
+	if drivers.IsWindows {
 		quote = `"`
 	}
 	for path, named := range map[string]string{
 		"/my drivers/warden-driver-qemu": quote + "/my drivers/warden-driver-qemu" + quote,
 		"/a\nb/warden-driver-qemu":       "<the driver's file>",
 	} {
-		sd := listing("qemu", foundPath, "linux", []string{"linux"}, cloudImages...)
-		sd.found.Path = path
-		b := &buildImage{p: &prepared{sd: sd}, name: "alpine:3.21", source: "--image",
+		sd := listing("qemu", drivers.FoundByPath, "linux", []string{"linux"}, cloudImages...)
+		sd.Found.Path = path
+		b := &buildImage{p: &Prepared{sd: sd}, name: "alpine:3.21", source: "--image",
 			set: imageSettings{noPrepare: "--no-auto-prepare is set",
 				prepareFix: "drop --no-auto-prepare"}}
-		wantFixable(t, b.notPrepared(), "the image alpine:3.21 (--image) is not prepared on "+
+		wardentest.WantFixable(t, b.notPrepared(), "the image alpine:3.21 (--image) is not prepared on "+
 			"this machine, and --no-auto-prepare is set", "run warden image prepare --driver "+
 			named+" alpine:3.21, or drop --no-auto-prepare")
 		b.value = "alpine:3.21"
@@ -172,31 +176,31 @@ func TestPrepareCommandDriverPath(t *testing.T) {
 
 // --auto-update has something to update, or is refused.
 func TestNothingToUpdate(t *testing.T) {
-	sd := listing("qemu", foundPATH, "linux", []string{"linux"}, cloudImages...)
-	b := &buildImage{p: &prepared{sd: sd}, value: "disk.qcow2"}
-	wantFixable(t, b.nothingToUpdate(), "--auto-update looks for a newer named image, and "+
+	sd := listing("qemu", drivers.FoundOnPath, "linux", []string{"linux"}, cloudImages...)
+	b := &buildImage{p: &Prepared{sd: sd}, value: "disk.qcow2"}
+	wardentest.WantFixable(t, b.nothingToUpdate(), "--auto-update looks for a newer named image, and "+
 		"this build's image is a file", "drop --auto-update, or name an image, such as "+
 		"ubuntu:24.04")
-	b = &buildImage{p: &prepared{sd: listing("fc", foundPATH, "linux", []string{"linux"})}}
-	wantFixable(t, b.nothingToUpdate(), "--auto-update looks for a newer named image, and "+
+	b = &buildImage{p: &Prepared{sd: listing("fc", drivers.FoundOnPath, "linux", []string{"linux"})}}
+	wardentest.WantFixable(t, b.nothingToUpdate(), "--auto-update looks for a newer named image, and "+
 		"this build names no image", "drop --auto-update")
 }
 
 // listing is a driver binary as buildImage sees one: called name, found as found
 // says, run as guest, which prepares images of systems and lists images.
 func listing(name, found, guest string, systems []string,
-	images ...describedImage) *selectedDriver {
-	d := &description{Name: name, BugURL: "https://example.com/bugs",
+	images ...drivers.Image) *drivers.Selected {
+	d := &drivers.Description{Name: name, BugURL: "https://example.com/bugs",
 		Commands: []string{"run", "reap", "image-prepare"}}
 	d.Capabilities.ImageOS, d.Capabilities.Images = systems, images
 	d.Capabilities.DefaultImageOS = systems[0]
-	fd := &foundDriver{Name: name, Path: "/opt/warden-driver-" + name, Found: found}
-	return &selectedDriver{found: fd, bin: &execDriver{found: fd, desc: d},
-		guest: guestSpec{kind: "vm", os: guest, arch: runtime.GOARCH}}
+	fd := &drivers.Found{Name: name, Path: "/opt/warden-driver-" + name, Found: found}
+	return &drivers.Selected{Found: fd, Bin: &drivers.Exec{Found: fd, Desc: d},
+		Guest: config.GuestSpec{Kind: "vm", OS: guest, Arch: runtime.GOARCH}}
 }
 
 // cloudImages are the images of a driver that lists the Linux ones.
-var cloudImages = []describedImage{{Name: "alpine:3.21", OS: "linux"},
+var cloudImages = []drivers.Image{{Name: "alpine:3.21", OS: "linux"},
 	{Name: "ubuntu:22.04", OS: "linux"}, {Name: "ubuntu:24.04", OS: "linux"}}
 
 // The two settings at each level. A flag replaces its key, given as false too;
@@ -235,15 +239,15 @@ func TestImageSettings(t *testing.T) {
 			args: []string{"--no-auto-prepare=false"}, prepare: true, update: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := inConfigFiles(t, "[vm]\n"+tc.keys)
+			dir := wardentest.InConfigFiles(t, "[vm]\n"+tc.keys)
 			f, line := unflagged(), pflag.NewFlagSet("build", pflag.ContinueOnError)
-			line.BoolVar(&f.noAutoPrepare, flagNameNoPrepare, false, "")
-			line.BoolVar(&f.autoUpdate, flagNameUpdate, false, "")
-			f.changed = line.Changed
+			line.BoolVar(&f.NoAutoPrepare, FlagNoPrepare, false, "")
+			line.BoolVar(&f.AutoUpdate, FlagUpdate, false, "")
+			f.Changed = line.Changed
 			if err := line.Parse(tc.args); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := config.Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -263,10 +267,10 @@ func TestImageSettings(t *testing.T) {
 			}
 			// The refusal says which of the two to change, and where.
 			if tc.name == "auto_prepare off" {
-				p := &prepared{sd: listing("qemu", foundPATH, "linux", []string{"linux"},
+				p := &Prepared{sd: listing("qemu", drivers.FoundOnPath, "linux", []string{"linux"},
 					cloudImages...)}
 				b := &buildImage{p: p, set: s, name: "ubuntu:24.04", source: "[build]"}
-				wantFixable(t, b.notPrepared(), "the image ubuntu:24.04 ([build]) is not "+
+				wardentest.WantFixable(t, b.notPrepared(), "the image ubuntu:24.04 ([build]) is not "+
 					"prepared on this machine, and [vm] auto_prepare is false in "+
 					filepath.Join(dir, "warden.toml"), "run warden image prepare --driver "+
 					"qemu ubuntu:24.04, or pass --no-auto-prepare=false")

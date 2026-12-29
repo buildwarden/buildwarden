@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"errors"
@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
 )
 
 // Finding a driver binary (specs/driver-contract/v1.md, Finding a driver; the
@@ -25,61 +26,62 @@ import (
 // modes: what is on PATH is the user's to arrange. The one input that may not be
 // the user's, the config file, may name a driver but not a file.
 
-// driverPrefix is the start of a driver binary's file name (DRV-2).
-const driverPrefix = "warden-driver-"
+// filePrefix is the start of a driver binary's file name (DRV-2).
+const filePrefix = "warden-driver-"
 
 // Where a driver was found, as driver list and driver.json say it.
 const (
-	foundPath      = "path"
-	foundPATH      = "PATH"
-	foundInstalled = "installed"
-	foundBeside    = "beside-warden"
-	// foundRegistry is a driver that is only listed: a build would download it.
-	foundRegistry = "registry"
+	FoundByPath    = "path"
+	FoundOnPath    = "PATH"
+	FoundInstalled = "installed"
+	FoundBeside    = "beside-warden"
+	// FoundRegistry is a driver that is only listed: a build would download it.
+	FoundRegistry = "registry"
 )
 
-// bundledDrivers are BuildWarden's own drivers, in the order driver list prints
+// Bundled are BuildWarden's own drivers, in the order driver list prints
 // them, before every other driver it finds.
-var bundledDrivers = append(append([]string{}, runtimeDrivers...), "qemu", "vz", "hyperv",
+var Bundled = append(append([]string{}, RuntimeNames...), "qemu", "vz", "hyperv",
 	"firecracker")
 
 // wardenCommands are warden's commands, the names no driver may take (DRV-1).
 var wardenCommands = []string{"build", "shell", "doctor", "setup", "image", "clean",
 	"inspect", "driver", "help", "completion"}
 
-var driverNameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
+// NameRE is the form of a driver's name.
+var NameRE = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
 
-// selection is the driver a command line selects, and where it came from:
-// sourceFlag, sourceEnv or sourceConfig.
-type selection struct {
-	value  string
-	source string
-	// file is the config file that set it, for sourceConfig.
+// Selection is the driver a command line selects, and where it came from:
+// SourceFlag, SourceEnv or SourceFile.
+type Selection struct {
+	Value  string
+	Source string
+	// file is the config file that set it, for SourceFile.
 	file string
-	// version is what followed the name's @, once split; empty for none.
-	version string
+	// Version is what followed the name's @, once split; empty for none.
+	Version string
 }
 
-// split separates name@version, and refuses the retired name. A path is taken as
+// Split separates name@version, and refuses the retired name. A path is taken as
 // it is given.
-func (s selection) split() (selection, error) {
-	if isPathSelection(s.value, isWindows) {
+func (s Selection) Split() (Selection, error) {
+	if IsPath(s.Value, IsWindows) {
 		return s, nil
 	}
-	name, version, given := strings.Cut(s.value, "@")
-	if name == oldContainer {
+	name, version, given := strings.Cut(s.Value, "@")
+	if name == OldContainer {
 		return s, retiredSelection(s)
 	}
 	if !given {
 		return s, nil
 	}
-	if err := checkDriverName(name); err != nil {
+	if err := CheckName(name); err != nil {
 		return s, err
 	}
 	if !registry.ValidVersion(version) {
 		return s, badVersion(name, version)
 	}
-	s.value, s.version = name, version
+	s.Value, s.Version = name, version
 	return s, nil
 }
 
@@ -88,34 +90,34 @@ func badVersion(name, version string) error {
 		"%q is not a version", version)
 }
 
-// lookupEnv is what a lookup reads from the process: PATH, the folder drivers
+// LookupEnv is what a lookup reads from the process: PATH, the folder drivers
 // are installed in, warden's own directory, and whether this is Windows.
-type lookupEnv struct {
+type LookupEnv struct {
 	path string
-	// installDir is an absolute path, or empty on a host where none can be
+	// InstallDir is an absolute path, or empty on a host where none can be
 	// formed.
-	installDir string
-	selfDir    string
-	windows    bool
+	InstallDir string
+	SelfDir    string
+	Windows    bool
 }
 
-// hostLookupEnv is the lookup environment of this process. The error is a
+// HostLookupEnv is the lookup environment of this process. The error is a
 // WARDEN_DRIVER_DIR that cannot be used.
-func hostLookupEnv() (lookupEnv, error) {
-	folder, err := hostDriverFolder()
+func HostLookupEnv() (LookupEnv, error) {
+	folder, err := HostFolder()
 	if err != nil {
-		return lookupEnv{}, err
+		return LookupEnv{}, err
 	}
 	self, _ := os.Executable()
 	if r, err := filepath.EvalSymlinks(self); err == nil {
 		self = r
 	}
-	return lookupEnv{path: os.Getenv("PATH"), installDir: folder.dir,
-		selfDir: filepath.Dir(self), windows: isWindows}, nil
+	return LookupEnv{path: os.Getenv("PATH"), InstallDir: folder.Dir,
+		SelfDir: filepath.Dir(self), Windows: IsWindows}, nil
 }
 
-// driverCopy is a file of a driver's name the lookup met, and where.
-type driverCopy struct {
+// Copy is a file of a driver's name the lookup met, and where.
+type Copy struct {
 	Path  string `json:"path"`
 	Found string `json:"found"`
 }
@@ -127,108 +129,99 @@ type skippedCopy struct {
 	Reason string `json:"reason"`
 }
 
-// foundDriver is the outcome of a lookup: the file that runs for a name, and
+// Found is the outcome of a lookup: the file that runs for a name, and
 // every other copy.
-type foundDriver struct {
+type Found struct {
 	Name string
 	// Path is the driver's absolute path.
 	Path  string
 	Found string
 	// Source names the flag or variable behind a path.
 	Source   string
-	Shadowed []driverCopy
+	Shadowed []Copy
 	Skipped  []skippedCopy
 }
 
-// isPathSelection reports whether a selection names a file (DRV-4).
-func isPathSelection(v string, windows bool) bool {
+// IsPath reports whether a selection names a file (DRV-4).
+func IsPath(v string, windows bool) bool {
 	return strings.Contains(v, "/") || (windows && strings.Contains(v, `\`))
 }
 
-// driverFileName is the file name of the driver name.
-func driverFileName(name string, windows bool) string {
+// FileName is the file name of the driver name.
+func FileName(name string, windows bool) string {
 	if windows {
-		return driverPrefix + name + ".exe"
+		return filePrefix + name + ".exe"
 	}
-	return driverPrefix + name
+	return filePrefix + name
 }
 
-// checkDriverName refuses a name a driver cannot have (DRV-1).
-func checkDriverName(name string) error {
-	if !driverNameRE.MatchString(name) {
+// CheckName refuses a name a driver cannot have (DRV-1).
+func CheckName(name string) error {
+	if !NameRE.MatchString(name) {
 		return driver.Fixable("a driver's name is a lower-case letter followed by "+
 			"up to 31 lower-case letters and digits; `warden driver list` shows "+
 			"the drivers warden can find",
 			"%q is not a driver name", name)
 	}
-	if contains(wardenCommands, name) {
+	if slices.Contains(wardenCommands, name) {
 		return driver.Fixable("choose a driver by another name",
 			"%q is a warden command, not a driver", name)
 	}
 	return nil
 }
 
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
-// findDriver resolves a selection to the driver that runs for it (DRV-6).
-func findDriver(sel selection, env lookupEnv) (*foundDriver, error) {
-	if isPathSelection(sel.value, env.windows) {
+// Find resolves a selection to the driver that runs for it (DRV-6).
+func Find(sel Selection, env LookupEnv) (*Found, error) {
+	if IsPath(sel.Value, env.Windows) {
 		return findByPath(sel, env)
 	}
-	if err := checkDriverName(sel.value); err != nil {
+	if err := CheckName(sel.Value); err != nil {
 		return nil, err
 	}
-	fd, err := findByName(sel.value, env)
+	fd, err := findByName(sel.Value, env)
 	if err != nil {
 		return nil, err
 	}
 	return fd, nil
 }
 
-// isWindows is whether warden runs on Windows, where a driver's file ends in
+// IsWindows is whether warden runs on Windows, where a driver's file ends in
 // .exe and a backslash separates a path.
-const isWindows = runtime.GOOS == "windows"
+const IsWindows = runtime.GOOS == "windows"
 
 // findByPath checks a file named by path (DRV-4, DRV-7): it must come from
 // the flag or the variable, exist, be a regular file once links are followed,
 // be executable, and have a driver's file name.
-func findByPath(sel selection, env lookupEnv) (*foundDriver, error) {
-	if sel.source == sourceConfig {
+func findByPath(sel Selection, env LookupEnv) (*Found, error) {
+	if sel.Source == config.SourceFile {
 		return nil, driver.Fixable("name the driver by its name in the config file, "+
 			"or give its file with --driver or WARDEN_DRIVER",
 			"[runtime] driver in %s is %q: a config file names a driver, not a file",
-			driver.EscapeOutside(sel.file), sel.value)
+			driver.EscapeOutside(sel.file), sel.Value)
 	}
-	abs, err := filepath.Abs(sel.value)
+	abs, err := filepath.Abs(sel.Value)
 	if err != nil {
 		return nil, err
 	}
 	shown := driver.EscapeOutside(abs)
 	base := filepath.Base(abs)
-	name := strings.TrimPrefix(base, driverPrefix)
-	if env.windows {
+	name := strings.TrimPrefix(base, filePrefix)
+	if env.Windows {
 		name = strings.TrimSuffix(name, ".exe")
 	}
 	fix := fmt.Sprintf("name a driver's file, warden-driver-<name>%s, with %s",
-		map[bool]string{true: ".exe"}[env.windows], sel.source)
-	if !strings.HasPrefix(base, driverPrefix) || base != driverFileName(name, env.windows) ||
-		checkDriverName(name) != nil {
+		map[bool]string{true: ".exe"}[env.Windows], sel.Source)
+	if !strings.HasPrefix(base, filePrefix) || base != FileName(name, env.Windows) ||
+		CheckName(name) != nil {
 		return nil, driver.Fixable(fix, "%s (%s) is not a driver's file: its name "+
-			"is not warden-driver-<name>", shown, sel.source)
+			"is not warden-driver-<name>", shown, sel.Source)
 	}
-	if reason := unrunnable(abs, env.windows); reason != "" {
-		return nil, driver.Fixable(fix, "driver %s (%s) %s", shown, sel.source, reason)
+	if reason := unrunnable(abs, env.Windows); reason != "" {
+		return nil, driver.Fixable(fix, "driver %s (%s) %s", shown, sel.Source, reason)
 	}
-	fd := &foundDriver{Name: name, Path: abs, Found: foundPath, Source: sel.source}
+	fd := &Found{Name: name, Path: abs, Found: FoundByPath, Source: sel.Source}
 	if byName, err := findByName(name, env); err == nil {
-		fd.Shadowed = append(fd.Shadowed, driverCopy{Path: byName.Path,
+		fd.Shadowed = append(fd.Shadowed, Copy{Path: byName.Path,
 			Found: byName.Found})
 		fd.Shadowed = append(fd.Shadowed, byName.Shadowed...)
 		fd.Skipped = byName.Skipped
@@ -243,7 +236,7 @@ func unrunnable(path string, windows bool) string {
 	case errors.Is(err, fs.ErrNotExist):
 		return "does not exist"
 	case err != nil:
-		return "cannot be examined: " + osReason(err)
+		return "cannot be examined: " + config.OSReason(err)
 	case info.IsDir():
 		return "is a directory"
 	case !info.Mode().IsRegular():
@@ -276,25 +269,25 @@ func (c *candidates) add(path string) {
 
 // findByName looks a name up (DRV-6, DRV-8, DRV-9, DRV-10). When the name is
 // not found, it returns the error with the lookup's skipped files.
-func findByName(name string, env lookupEnv) (*foundDriver, error) {
-	file := driverFileName(name, env.windows)
-	fd := &foundDriver{Name: name}
+func findByName(name string, env LookupEnv) (*Found, error) {
+	file := FileName(name, env.Windows)
+	fd := &Found{Name: name}
 	var met candidates
 	if err := searchPATH(name, env, fd, &met); err != nil {
 		return nil, err
 	}
-	installed := inDir(env.installDir, file, env, fd, &met)
-	bundled := inDir(env.selfDir, file, env, fd, &met)
-	var copies []driverCopy
+	installed := inDir(env.InstallDir, file, env, fd, &met)
+	bundled := inDir(env.SelfDir, file, env, fd, &met)
+	var copies []Copy
 	for i, p := range met.paths {
-		found := foundPATH
+		found := FoundOnPath
 		switch {
 		case bundled != nil && os.SameFile(met.infos[i], bundled):
-			found = foundBeside
+			found = FoundBeside
 		case installed != nil && os.SameFile(met.infos[i], installed):
-			found = foundInstalled
+			found = FoundInstalled
 		}
-		copies = append(copies, driverCopy{Path: p, Found: found})
+		copies = append(copies, Copy{Path: p, Found: found})
 	}
 	if len(copies) == 0 {
 		return fd, notInstalledNow(name, env, fd.Skipped)
@@ -307,12 +300,12 @@ func findByName(name string, env lookupEnv) (*foundDriver, error) {
 // inDir meets the driver's file in dir, one directory of the lookup, or
 // records why it is passed over. It returns the file's identity, nil when
 // there is none or dir is empty.
-func inDir(dir, file string, env lookupEnv, fd *foundDriver, met *candidates) os.FileInfo {
+func inDir(dir, file string, env LookupEnv, fd *Found, met *candidates) os.FileInfo {
 	if dir == "" {
 		return nil
 	}
 	cand := filepath.Join(dir, file)
-	switch reason := unrunnable(cand, env.windows); reason {
+	switch reason := unrunnable(cand, env.Windows); reason {
 	case "":
 		met.add(cand)
 	case "does not exist":
@@ -327,17 +320,17 @@ func inDir(dir, file string, env lookupEnv, fd *foundDriver, met *candidates) os
 // files it passes over. A candidate through a relative entry, or on Unix an
 // empty one, stops the lookup with an error (DRV-9); on Windows an empty
 // entry is skipped.
-func searchPATH(name string, env lookupEnv, fd *foundDriver, met *candidates) error {
-	file := driverFileName(name, env.windows)
+func searchPATH(name string, env LookupEnv, fd *Found, met *candidates) error {
+	file := FileName(name, env.Windows)
 	for _, entry := range filepath.SplitList(env.path) {
-		if entry == "" && env.windows {
+		if entry == "" && env.Windows {
 			continue
 		}
 		cand := filepath.Join(entry, file)
 		if entry == "" {
 			cand = "." + string(filepath.Separator) + file
 		}
-		if reason := unrunnable(cand, env.windows); reason != "" {
+		if reason := unrunnable(cand, env.Windows); reason != "" {
 			if reason != "does not exist" {
 				fd.Skipped = appendSkipped(fd.Skipped, cand, reason)
 			}
@@ -373,10 +366,10 @@ func appendSkipped(s []skippedCopy, path, reason string) []skippedCopy {
 	return append(s, skippedCopy{Path: abs, Reason: reason})
 }
 
-// notInstalledError is a name the lookup did not find. A command that installs
+// NotInstalledError is a name the lookup did not find. A command that installs
 // drivers goes on from it; for every other it is the end.
-type notInstalledError struct {
-	name string
+type NotInstalledError struct {
+	Name string
 	// searched is where the lookup looked, with each file it passed over
 	// (DRV-5, DRV-8), as an error ends with it.
 	searched string
@@ -385,24 +378,24 @@ type notInstalledError struct {
 	barred, fix string
 }
 
-func (e *notInstalledError) Error() string {
-	return fmt.Sprintf("driver %q is not installed%s%s", e.name, e.barred, e.searched)
+func (e *NotInstalledError) Error() string {
+	return fmt.Sprintf("driver %q is not installed%s%s", e.Name, e.barred, e.searched)
 }
 
-func (e *notInstalledError) Unwrap() error { return driver.Fixable(e.fix, "%s", e.Error()) }
+func (e *NotInstalledError) Unwrap() error { return driver.Fixable(e.fix, "%s", e.Error()) }
 
-func notInstalledNow(name string, env lookupEnv, skipped []skippedCopy) error {
+func notInstalledNow(name string, env LookupEnv, skipped []skippedCopy) error {
 	where := "PATH"
-	if env.installDir != "" {
-		where += ", then " + driver.EscapeOutside(env.installDir) +
+	if env.InstallDir != "" {
+		where += ", then " + driver.EscapeOutside(env.InstallDir) +
 			", where warden installs drivers"
 	}
-	if env.selfDir != "" {
-		where += ", then " + driver.EscapeOutside(env.selfDir) +
+	if env.SelfDir != "" {
+		where += ", then " + driver.EscapeOutside(env.SelfDir) +
 			", where warden is installed"
 	}
-	file := driverFileName(name, env.windows)
-	return &notInstalledError{name: name,
+	file := FileName(name, env.Windows)
+	return &NotInstalledError{Name: name,
 		searched: " (searched " + where + ")" + passedOver(skipped),
 		fix: fmt.Sprintf("install it with `warden driver install %s`, put %s on PATH or "+
 			"beside warden, or name its file: --driver /path/to/%s. `warden driver "+
@@ -418,8 +411,8 @@ func passedOver(skipped []skippedCopy) string {
 	return msg
 }
 
-// listedDriver is one entry of driver list.
-type listedDriver struct {
+// Listed is one entry of driver list.
+type Listed struct {
 	Name string `json:"name"`
 	// Version is what the driver says of itself, empty when it did not, with
 	// Error the reason.
@@ -429,35 +422,35 @@ type listedDriver struct {
 	Found    string        `json:"found"`
 	Source   string        `json:"source,omitempty"`
 	Selected bool          `json:"selected"`
-	Shadowed []driverCopy  `json:"shadowed"`
+	Shadowed []Copy        `json:"shadowed"`
 	Skipped  []skippedCopy `json:"skipped"`
 	// err is why the name cannot be used, for the line under the table.
 	err error
 }
 
-// listDrivers is driver list's entries: the bundled names, every other
+// List is driver list's entries: the bundled names, every other
 // warden-driver-* on PATH, installed or beside warden, by name. It reads
 // directories only and runs no driver. sel, when set, is the selected driver, marked; a
 // path selection is listed under its name with the file named. The error is
 // why the selection cannot be used.
-func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
-	var selFound *foundDriver
+func List(env LookupEnv, sel *Selection) ([]Listed, error) {
+	var selFound *Found
 	var selErr error
 	selName := ""
-	if sel != nil && isPathSelection(sel.value, env.windows) {
+	if sel != nil && IsPath(sel.Value, env.Windows) {
 		if selFound, selErr = findByPath(*sel, env); selFound != nil {
 			selName = selFound.Name
 		}
 	} else if sel != nil {
-		selName = sel.value
+		selName = sel.Value
 	}
-	var out []listedDriver
+	var out []Listed
 	for _, n := range listedNames(env, selFound) {
 		fd, err := selFound, error(nil)
 		if selFound == nil || n != selFound.Name {
 			fd, err = findByName(n, env)
 		}
-		unlisted := !contains(bundledDrivers, n) && (fd == nil || len(fd.Skipped) == 0)
+		unlisted := !slices.Contains(Bundled, n) && (fd == nil || len(fd.Skipped) == 0)
 		if err != nil && unlisted {
 			continue
 		}
@@ -468,9 +461,9 @@ func listDrivers(env lookupEnv, sel *selection) ([]listedDriver, error) {
 
 // listedNames are the names driver list shows, in order. byPath, when set, is the
 // driver a path selected, which may be in no directory that is searched.
-func listedNames(env lookupEnv, byPath *foundDriver) []string {
-	names := append(slices.Clone(bundledDrivers), foundNames(env)...)
-	if byPath != nil && !contains(names, byPath.Name) {
+func listedNames(env LookupEnv, byPath *Found) []string {
+	names := append(slices.Clone(Bundled), foundNames(env)...)
+	if byPath != nil && !slices.Contains(names, byPath.Name) {
 		names = append(names, byPath.Name)
 	}
 	return names
@@ -478,8 +471,8 @@ func listedNames(env lookupEnv, byPath *foundDriver) []string {
 
 // newListed is the entry of name, which the lookup found as fd, or not, with
 // err.
-func newListed(name string, fd *foundDriver, err error, selected bool) listedDriver {
-	ld := listedDriver{Name: name, Selected: selected, Shadowed: []driverCopy{},
+func newListed(name string, fd *Found, err error, selected bool) Listed {
+	ld := Listed{Name: name, Selected: selected, Shadowed: []Copy{},
 		Skipped: []skippedCopy{}, err: err}
 	if fd != nil {
 		ld.Skipped = append(ld.Skipped, fd.Skipped...)
@@ -494,11 +487,11 @@ func newListed(name string, fd *foundDriver, err error, selected bool) listedDri
 // foundNames are the names of the warden-driver-* files on PATH's absolute
 // entries, installed and beside warden that are not bundled, sorted. A file of
 // the retired name container is not one of them, as no name reaches it.
-func foundNames(env lookupEnv) []string {
-	names := namesIn(append(filepath.SplitList(env.path), env.installDir, env.selfDir),
-		env.windows)
+func foundNames(env LookupEnv) []string {
+	names := namesIn(append(filepath.SplitList(env.path), env.InstallDir, env.SelfDir),
+		env.Windows)
 	return slices.DeleteFunc(names, func(n string) bool {
-		return n == oldContainer || contains(bundledDrivers, n)
+		return n == OldContainer || slices.Contains(Bundled, n)
 	})
 }
 
@@ -513,12 +506,12 @@ func namesIn(dirs []string, windows bool) []string {
 		}
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			n, ok := strings.CutPrefix(e.Name(), driverPrefix)
+			n, ok := strings.CutPrefix(e.Name(), filePrefix)
 			if windows {
 				n, ok = strings.CutSuffix(n, ".exe")
-				ok = ok && strings.HasPrefix(e.Name(), driverPrefix)
+				ok = ok && strings.HasPrefix(e.Name(), filePrefix)
 			}
-			if !ok || seen[n] || checkDriverName(n) != nil {
+			if !ok || seen[n] || CheckName(n) != nil {
 				continue
 			}
 			seen[n] = true
@@ -529,11 +522,11 @@ func namesIn(dirs []string, windows bool) []string {
 	return names
 }
 
-// selectedNote is the line on a selected name that is not installed, cannot be
+// SelectedNote is the line on a selected name that is not installed, cannot be
 // used, or is not of the version asked for; "" when there is nothing to say.
-func selectedNote(sel selection, env lookupEnv, list []listedDriver) string {
-	_, err := findDriver(sel, env)
-	var none *notInstalledError
+func SelectedNote(sel Selection, env LookupEnv, list []Listed) string {
+	_, err := Find(sel, env)
+	var none *NotInstalledError
 	if errors.As(err, &none) {
 		return none.Error() + ": `warden driver which` shows what a build would do"
 	}
@@ -541,28 +534,28 @@ func selectedNote(sel selection, env lookupEnv, list []listedDriver) string {
 		return "the selected driver cannot be used: " + err.Error()
 	}
 	for _, d := range list {
-		if d.Name == sel.value && sel.version != "" && d.Version != sel.version {
+		if d.Name == sel.Value && sel.Version != "" && d.Version != sel.Version {
 			return fmt.Sprintf("%s asks for %s@%s, and that is not the version found",
-				sel.source, sel.value, sel.version)
+				sel.Source, sel.Value, sel.Version)
 		}
 	}
 	return ""
 }
 
-// askVersions gives each driver of list the version its file says, or why it
+// AskVersions gives each driver of list the version its file says, or why it
 // does not say one.
-func askVersions(list []listedDriver) {
+func AskVersions(list []Listed) {
 	for i := range list {
 		d := &list[i]
 		if d.Found == "" {
 			continue
 		}
-		at := &foundDriver{Name: d.Name, Path: d.Path}
-		bin, err := describeDriver(at, time.After)
+		at := &Found{Name: d.Name, Path: d.Path}
+		bin, err := Describe(at, time.After)
 		if err != nil {
 			d.Error = firstLine(err)
 			continue
 		}
-		d.Version = bin.desc.Version
+		d.Version = bin.Desc.Version
 	}
 }

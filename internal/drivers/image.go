@@ -1,37 +1,43 @@
-package main
+package drivers
 
 import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
 )
 
-// askEveryDriver calls command of every installed driver that lists it, in
+// AskEveryDriver calls command of every installed driver that lists it, in
 // driver list's order, and gives each answer to got. A driver that cannot be
 // asked does not hide the images of the rest: it is reported, the rest are
-// asked, and warden exits 1. configFile is the config file, for the drivers.
-func askEveryDriver(command, configFile string, got func(map[string]json.RawMessage)) error {
-	env, err := hostLookupEnv()
+// asked, and warden exits 1. FileOf is the config file, for the drivers.
+func AskEveryDriver(command, configFile string, got func(map[string]json.RawMessage)) error {
+	env, err := HostLookupEnv()
 	if err != nil {
 		return err
 	}
 	var failed error
 	for _, name := range listedNames(env, nil) {
 		if err := askDriver(name, env, command, configFile, got); err != nil {
-			log.ErrorWithFix(fmt.Errorf("driver %q: %w", name, err), fixOf(err))
-			failed = exitStatusError(1)
+			console.Log.ErrorWithFix(
+				fmt.Errorf("driver %q: %w", name, err),
+				fixOf(err),
+			)
+			failed = console.ExitStatusError(1)
 		}
 	}
 	return failed
 }
 
-// askDriver is askEveryDriver for one name. One that is not installed, or does
+// askDriver is AskEveryDriver for one name. One that is not installed, or does
 // not list command, has nothing to be asked.
-func askDriver(name string, env lookupEnv, command, configFile string,
+func askDriver(name string, env LookupEnv, command, configFile string,
 	got func(map[string]json.RawMessage)) error {
 	fd, err := findByName(name, env)
 	if err != nil && fd != nil {
@@ -40,53 +46,53 @@ func askDriver(name string, env lookupEnv, command, configFile string,
 	if err != nil {
 		return err
 	}
-	bin, err := describeDriver(fd, time.After)
-	if err != nil || !bin.desc.lists(command) {
+	bin, err := Describe(fd, time.After)
+	if err != nil || !bin.Desc.Lists(command) {
 		return err
 	}
-	res, err := bin.call(command, withConfig(map[string]any{"contract": bin.contract},
-		configFile), callOpts{})
+	res, err := bin.Call(command, WithConfig(map[string]any{"contract": bin.Contract},
+		configFile), CallOptions{})
 	if err == nil {
 		got(res)
 	}
 	return err
 }
 
-// imageCall is warden image prepare, as the command line gave it.
-type imageCall struct {
-	cfg *Config
-	sd  *selectedDriver
-	// os and source are --os and --source, and named the arguments.
-	os, source string
-	named      []string
-	args       driverArgs
+// ImageCall is warden image prepare, as the command line gave it.
+type ImageCall struct {
+	Config *config.Config
+	Driver *Selected
+	// OS and source are --os and --source, and named the arguments.
+	OS, Source string
+	Named      []string
+	Args       TypedFlags
 }
 
-// prepare is a driver's image prepare: --os defaults to the driver's
+// Prepare is a driver's image prepare: --os defaults to the driver's
 // default_image_os, and a system it lists no image for is refused before it is
 // run.
-func (i imageCall) prepare() error {
-	cfg, sd, bin := i.cfg, i.sd, i.sd.bin
-	if !bin.desc.lists("image-prepare") {
-		return driver.Fixable("", "driver %q prepares no images", sd.name())
+func (i ImageCall) Prepare() error {
+	cfg, sd, bin := i.Config, i.Driver, i.Driver.Bin
+	if !bin.Desc.Lists("image-prepare") {
+		return driver.Fixable("", "driver %q prepares no images", sd.Name())
 	}
-	osName := i.os
+	osName := i.OS
 	if osName == "" {
-		osName = bin.desc.Capabilities.DefaultImageOS
+		osName = bin.Desc.Capabilities.DefaultImageOS
 	}
-	if prepares := bin.desc.Capabilities.ImageOS; !contains(prepares, osName) {
+	if prepares := bin.Desc.Capabilities.ImageOS; !slices.Contains(prepares, osName) {
 		return driver.Fixable("", "driver %q prepares no %s image (it prepares: %s)",
-			sd.name(), osName, strings.Join(prepares, ", "))
+			sd.Name(), osName, strings.Join(prepares, ", "))
 	}
-	source, err := imageSource(i.source, i.named)
+	source, err := imageSource(i.Source, i.Named)
 	if err != nil {
 		return err
 	}
-	req := withConfig(map[string]any{"contract": bin.contract, "os": osName,
-		"source": source, "args": i.args.argsFor("image-prepare"),
+	req := WithConfig(map[string]any{"contract": bin.Contract, "os": osName,
+		"source": source, "args": i.Args.ArgsFor("image-prepare"),
 		"verbose": cfg.Output.Verbose},
-		absConfigFile(cfg))
-	res, err := bin.call("image-prepare", req, callOpts{})
+		config.AbsFile(cfg))
+	res, err := bin.Call("image-prepare", req, CallOptions{})
 	if err != nil {
 		return err
 	}

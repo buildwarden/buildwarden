@@ -1,6 +1,6 @@
 // TRANSITIONAL(one-config-file): removed in the change that prepares 1.0,
-// together with the two calls (LoadConfig in config.go; upstreamCAPaths in
-// upstreamca.go, which resolveUpstreamCAs and doctor's doctorUpstreamCAs
+// together with the two calls (Load in config.go; upstreamCAPaths in
+// upstreamca.go, which resolveUpstreamCAs and doctor's DoctorUpstreamCAs
 // share), config_former_test.go, the "Moving from
 // ~/.config/warden/config.toml" subsection of the configuration reference
 // (guide/configuration.md) and the tier-1 case in test-integration.sh that
@@ -15,7 +15,7 @@
 // each an error that says what to change. It only produces errors: it reads
 // no setting and never changes which file is read or which paths are used.
 
-package main
+package config
 
 import (
 	"os"
@@ -26,7 +26,7 @@ import (
 
 // formerUserConfig returns the error for a ~/.config/warden/config.toml that
 // exists, or nil. The file is not opened: it is no longer a source of
-// settings. configFile is the config file in use, empty when there is none;
+// settings. FileOf is the config file in use, empty when there is none;
 // when it is that same file, the caller named it with --config or
 // WARDEN_CONFIG, it is the config file, and nothing has stopped applying.
 func formerUserConfig(configFile string) error {

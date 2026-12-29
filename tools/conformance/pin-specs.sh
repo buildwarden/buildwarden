@@ -29,7 +29,7 @@
 # on docs/book/src/concepts/seams.md rewritten, so a failure changes nothing.
 #
 # driver/relaysource embeds a copy of relay-release-forms' manifest schema, and
-# driver/registry one of driver-registry's driver file schema. Each is written
+# internal/drivers/registry one of driver-registry's driver file schema. Each is written
 # from the version its specification is pinned at.
 set -eu
 
@@ -76,7 +76,7 @@ is_dir() {
 schema_of() {
 	case "$1" in
 	relay-release-forms) echo driver/relaysource/v1.manifest.schema.json ;;
-	driver-registry) echo driver/registry/v1.driver.schema.json ;;
+	driver-registry) echo internal/drivers/registry/v1.driver.schema.json ;;
 	esac
 }
 

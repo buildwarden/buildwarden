@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"errors"
@@ -9,38 +9,40 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The lookup's order: a path, PATH in order, warden's directory (DRV-6); the
 // bundled copy by identity, listed once (DRV-10).
 func TestDriverLookupOrder(t *testing.T) {
-	d := newLookupDirs(t)
-	inA, inB, inSelf := put(t, d.a, "nomad", 0o755), put(t, d.b, "nomad", 0o755),
-		put(t, d.self, "nomad", 0o755)
+	d := wardentest.NewLookupDirs(t)
+	inA, inB, inSelf := wardentest.Put(t, d.A, "nomad", 0o755), wardentest.Put(t, d.B, "nomad", 0o755),
+		wardentest.Put(t, d.Self, "nomad", 0o755)
 	for _, tc := range []struct {
 		name     string
-		sel      selection
-		env      lookupEnv
+		sel      Selection
+		env      LookupEnv
 		path     string
 		found    string
-		shadowed []driverCopy
+		shadowed []Copy
 	}{
-		{"first PATH entry wins", selection{value: "nomad"}, d.env(d.a, d.b), inA,
-			foundPATH, []driverCopy{{inB, foundPATH}, {inSelf, foundBeside}}},
-		{"a bundled name shadowed from an earlier entry", selection{value: "nomad"},
-			d.env(d.a, d.self), inA, foundPATH, []driverCopy{{inSelf, foundBeside}}},
-		{"not shadowed from a later entry", selection{value: "nomad"},
-			d.env(d.self, d.a), inSelf, foundBeside, []driverCopy{{inA, foundPATH}}},
-		{"warden's directory on PATH twice, listed once", selection{value: "nomad"},
-			d.env(d.self, d.self), inSelf, foundBeside, nil},
-		{"warden's directory when PATH has none", selection{value: "nomad"},
-			d.env(d.c), inSelf, foundBeside, nil},
-		{"a path is used as given", selection{value: inB, source: sourceFlag},
-			d.env(d.a), inB, foundPath, []driverCopy{{inA, foundPATH},
-				{inSelf, foundBeside}}},
+		{"first PATH entry wins", Selection{Value: "nomad"}, lookupIn(d, d.A, d.B), inA,
+			FoundOnPath, []Copy{{inB, FoundOnPath}, {inSelf, FoundBeside}}},
+		{"a bundled name shadowed from an earlier entry", Selection{Value: "nomad"},
+			lookupIn(d, d.A, d.Self), inA, FoundOnPath, []Copy{{inSelf, FoundBeside}}},
+		{"not shadowed from a later entry", Selection{Value: "nomad"},
+			lookupIn(d, d.Self, d.A), inSelf, FoundBeside, []Copy{{inA, FoundOnPath}}},
+		{"warden's directory on PATH twice, listed once", Selection{Value: "nomad"},
+			lookupIn(d, d.Self, d.Self), inSelf, FoundBeside, nil},
+		{"warden's directory when PATH has none", Selection{Value: "nomad"},
+			lookupIn(d, d.C), inSelf, FoundBeside, nil},
+		{"a path is used as given", Selection{Value: inB, Source: config.SourceFlag},
+			lookupIn(d, d.A), inB, FoundByPath, []Copy{{inA, FoundOnPath},
+				{inSelf, FoundBeside}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fd, err := findDriver(tc.sel, tc.env)
+			fd, err := Find(tc.sel, tc.env)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,25 +68,25 @@ func TestDriverLookupSymlinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symbolic links need privileges on Windows")
 	}
-	d := newLookupDirs(t)
-	inSelf := put(t, d.self, "nomad", 0o755)
-	link := filepath.Join(filepath.Dir(d.self), "link")
-	if err := os.Symlink(d.self, link); err != nil {
+	d := wardentest.NewLookupDirs(t)
+	inSelf := wardentest.Put(t, d.Self, "nomad", 0o755)
+	link := filepath.Join(filepath.Dir(d.Self), "link")
+	if err := os.Symlink(d.Self, link); err != nil {
 		t.Fatal(err)
 	}
-	fd, err := findDriver(selection{value: "nomad"}, d.env(link, d.self))
+	fd, err := Find(Selection{Value: "nomad"}, lookupIn(d, link, d.Self))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fd.Found != foundBeside || len(fd.Shadowed) != 0 {
+	if fd.Found != FoundBeside || len(fd.Shadowed) != 0 {
 		t.Errorf("found %+v, want the bundled copy once", fd)
 	}
-	file := filepath.Join(d.a, driverFileName("nomad", false))
+	file := filepath.Join(d.A, FileName("nomad", false))
 	if err := os.Symlink(inSelf, file); err != nil {
 		t.Fatal(err)
 	}
-	fd, err = findDriver(selection{value: file, source: sourceEnv}, d.env())
-	if err != nil || fd.Path != file || fd.Found != foundPath {
+	fd, err = Find(Selection{Value: file, Source: config.SourceEnv}, lookupIn(d))
+	if err != nil || fd.Path != file || fd.Found != FoundByPath {
 		t.Errorf("a path through a link: %+v, %v", fd, err)
 	}
 }
@@ -92,18 +94,18 @@ func TestDriverLookupSymlinks(t *testing.T) {
 // A directory, and a file that cannot be executed, are passed over, listed
 // as skipped and named in the not-found error (DRV-8).
 func TestDriverLookupSkips(t *testing.T) {
-	d := newLookupDirs(t)
-	dirNamed := filepath.Join(d.a, driverFileName("nomad", isWindows))
+	d := wardentest.NewLookupDirs(t)
+	dirNamed := filepath.Join(d.A, FileName("nomad", IsWindows))
 	if err := os.Mkdir(dirNamed, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	want := 1
-	inC := put(t, d.c, "nomad", 0o755)
-	if !isWindows {
-		put(t, d.b, "nomad", 0o644)
+	inC := wardentest.Put(t, d.C, "nomad", 0o755)
+	if !IsWindows {
+		wardentest.Put(t, d.B, "nomad", 0o644)
 		want = 2
 	}
-	fd, err := findDriver(selection{value: "nomad"}, d.env(d.a, d.b, d.c))
+	fd, err := Find(Selection{Value: "nomad"}, lookupIn(d, d.A, d.B, d.C))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +116,7 @@ func TestDriverLookupSkips(t *testing.T) {
 	if err := os.Remove(inC); err != nil {
 		t.Fatal(err)
 	}
-	_, err = findDriver(selection{value: "nomad"}, d.env(d.a, d.b, d.c))
+	_, err = Find(Selection{Value: "nomad"}, lookupIn(d, d.A, d.B, d.C))
 	if err == nil || !strings.Contains(err.Error(), "passed over") ||
 		!strings.Contains(err.Error(), "is a directory") {
 		t.Errorf("not found: %v, want the skipped files named", err)
@@ -124,19 +126,19 @@ func TestDriverLookupSkips(t *testing.T) {
 // A candidate through a relative PATH entry, or an empty one on Unix, stops
 // the lookup with the entry named (DRV-9).
 func TestDriverLookupRelativeEntry(t *testing.T) {
-	d := newLookupDirs(t)
-	put(t, d.a, "nomad", 0o755)
-	put(t, d.b, "nomad", 0o755)
-	t.Chdir(filepath.Dir(d.a))
-	_, err := findDriver(selection{value: "nomad"}, d.env("a", d.b))
+	d := wardentest.NewLookupDirs(t)
+	wardentest.Put(t, d.A, "nomad", 0o755)
+	wardentest.Put(t, d.B, "nomad", 0o755)
+	t.Chdir(filepath.Dir(d.A))
+	_, err := Find(Selection{Value: "nomad"}, lookupIn(d, "a", d.B))
 	if err == nil || !strings.Contains(err.Error(), "relative PATH entry a") {
 		t.Errorf("relative entry: %v, want it refused and named", err)
 	}
-	if isWindows {
+	if IsWindows {
 		return
 	}
-	t.Chdir(d.a)
-	_, err = findDriver(selection{value: "nomad"}, d.env("", d.b))
+	t.Chdir(d.A)
+	_, err = Find(Selection{Value: "nomad"}, lookupIn(d, "", d.B))
 	if err == nil || !strings.Contains(err.Error(), "empty entry") {
 		t.Errorf("empty entry: %v, want it refused", err)
 	}
@@ -146,11 +148,11 @@ func TestDriverLookupRelativeEntry(t *testing.T) {
 // (DRV-4); a path from the flag or the variable must be a driver's file that
 // can be run (DRV-7).
 func TestDriverLookupPaths(t *testing.T) {
-	d := newLookupDirs(t)
-	inA := put(t, d.a, "nomad", 0o755)
+	d := wardentest.NewLookupDirs(t)
+	inA := wardentest.Put(t, d.A, "nomad", 0o755)
 	for _, file := range []string{"/project/warden.toml", "/elsewhere/named.toml"} {
-		_, err := findDriver(selection{value: inA, source: sourceConfig, file: file},
-			d.env())
+		_, err := Find(Selection{Value: inA, Source: config.SourceFile, file: file},
+			lookupIn(d))
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) ||
 			!strings.Contains(err.Error(), "names a driver, not a file") ||
@@ -158,30 +160,30 @@ func TestDriverLookupPaths(t *testing.T) {
 			t.Errorf("a path in %s: %v, want it refused", file, err)
 		}
 	}
-	other := filepath.Join(d.a, "nomad")
+	other := filepath.Join(d.A, "nomad")
 	if err := os.WriteFile(other, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
 		other: "is not a driver's file",
-		filepath.Join(d.b, driverFileName("gone", isWindows)): "does not exist",
+		filepath.Join(d.B, FileName("gone", IsWindows)): "does not exist",
 	} {
-		_, err := findDriver(selection{value: path, source: sourceFlag}, d.env())
+		_, err := Find(Selection{Value: path, Source: config.SourceFlag}, lookupIn(d))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", path, err, want)
 		}
 	}
-	if isWindows {
-		bat := filepath.Join(d.a, "warden-driver-nomad.bat")
+	if IsWindows {
+		bat := filepath.Join(d.A, "warden-driver-nomad.bat")
 		if err := os.WriteFile(bat, nil, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		_, err := findDriver(selection{value: bat, source: sourceFlag}, d.env())
+		_, err := Find(Selection{Value: bat, Source: config.SourceFlag}, lookupIn(d))
 		if err == nil {
 			t.Error("a batch file was taken for a driver (DRV-2)")
 		}
 	}
-	if _, err := findDriver(selection{value: "Nomad"}, d.env()); err == nil {
+	if _, err := Find(Selection{Value: "Nomad"}, lookupIn(d)); err == nil {
 		t.Error("a name with a capital letter was looked up")
 	}
 }
@@ -189,16 +191,17 @@ func TestDriverLookupPaths(t *testing.T) {
 // driverCmd's lookup environment is this process's: PATH, the folder drivers
 // are installed in, and warden's own directory with links resolved.
 func TestHostLookupEnv(t *testing.T) {
-	env, err := hostLookupEnv()
+	env, err := HostLookupEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env.selfDir == "" || env.installDir != os.Getenv(envDriverDir) {
+	if env.SelfDir == "" || env.InstallDir != os.Getenv(EnvDir) {
 		t.Errorf("host lookup environment %+v", env)
 	}
 }
 
-func (d lookupDirs) env(path ...string) lookupEnv {
-	return lookupEnv{path: strings.Join(path, string(os.PathListSeparator)),
-		selfDir: d.self, windows: isWindows}
+// lookupIn is the environment of a lookup in d, with path as PATH.
+func lookupIn(d wardentest.LookupDirs, path ...string) LookupEnv {
+	return LookupEnv{path: strings.Join(path, string(os.PathListSeparator)),
+		SelfDir: d.Self, Windows: IsWindows}
 }

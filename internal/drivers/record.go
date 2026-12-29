@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"encoding/json"
@@ -13,16 +13,16 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// contractVersion is the driver contract version warden speaks
+// ContractVersion is the driver contract version warden speaks
 // (specs/driver-contract/v1.md).
-const contractVersion = 1
+const ContractVersion = 1
 
-// buildRecord is a build's record, build-<driver>-<id>.json in the lock
+// Record is a build's record, build-<driver>-<id>.json in the lock
 // directory, written before anything else of the build is created: what a
 // later warden needs to reap the build, and to attach to it, whoever runs
 // it and from wherever (DRV-59, DRV-60). It holds no secret: no claim token,
 // and no value read from a config file, which it names.
-type buildRecord struct {
+type Record struct {
 	Driver string `json:"driver"`
 	ID     string `json:"build_id"`
 	// Path and SHA256 are the driver binary's.
@@ -43,36 +43,36 @@ type buildRecord struct {
 // buildIDPattern is the form of a build ID (DRV-40).
 var buildIDPattern = regexp.MustCompile(`^[a-z0-9]{8}$`)
 
-// liveBuild is warden's hold on one build: the build lock, and beside it the
+// LiveBuild is warden's hold on one build: the build lock, and beside it the
 // build's record and the driver's state file.
-type liveBuild struct {
-	lock   *driver.BuildLock
-	record buildRecord
+type LiveBuild struct {
+	Lock   *driver.BuildLock
+	Record Record
 }
 
-// buildFiles is the path, without its extension, of a build's three files.
-func buildFiles(driverName, id string) string {
+// BuildFiles is the path, without its extension, of a build's three files.
+func BuildFiles(driverName, id string) string {
 	return filepath.Join(driver.LockDir(), driver.BuildLockName(driverName, id))
 }
 
-// startBuildRecord takes the build's lock and then writes its record, before
+// StartRecord takes the build's lock and then writes its record, before
 // anything else of the build exists (DRV-56). A record that cannot be written
 // removes the lock again.
-func startBuildRecord(rec buildRecord) (*liveBuild, error) {
+func StartRecord(rec Record) (*LiveBuild, error) {
 	lock, err := driver.TakeBuildLock(rec.Driver, rec.ID)
 	if err != nil {
 		return nil, err
 	}
-	if err := writeRecord(buildFiles(rec.Driver, rec.ID)+".json", rec); err != nil {
+	if err := writeRecord(BuildFiles(rec.Driver, rec.ID)+".json", rec); err != nil {
 		_ = lock.Remove()
 		return nil, fmt.Errorf("writing the build record: %w", err)
 	}
-	return &liveBuild{lock: lock, record: rec}, nil
+	return &LiveBuild{Lock: lock, Record: rec}, nil
 }
 
 // writeRecord writes rec to path through a temporary file, so a reader never
 // sees half a record.
-func writeRecord(path string, rec buildRecord) error {
+func writeRecord(path string, rec Record) error {
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -84,24 +84,24 @@ func writeRecord(path string, rec buildRecord) error {
 	return os.Rename(tmp, path)
 }
 
-// statePath is the driver's state file of the build (DRV-61).
-func (b *liveBuild) statePath() string {
-	return buildFiles(b.record.Driver, b.record.ID) + ".state"
+// StatePath is the driver's state file of the build (DRV-61).
+func (b *LiveBuild) StatePath() string {
+	return BuildFiles(b.Record.Driver, b.Record.ID) + ".state"
 }
 
-// end removes the build's state file, record and lock, the build having
+// End removes the build's state file, record and lock, the build having
 // ended cleanly: its driver tore down what it made.
-func (b *liveBuild) end() error {
-	return removeBuildFiles(buildFiles(b.record.Driver, b.record.ID), b.lock)
+func (b *LiveBuild) End() error {
+	return RemoveBuildFiles(BuildFiles(b.Record.Driver, b.Record.ID), b.Lock)
 }
 
-// keep releases the lock and leaves the three files for warden clean: the
+// Keep releases the lock and leaves the three files for warden clean: the
 // build's leftovers remain.
-func (b *liveBuild) keep() { b.lock.Release() }
+func (b *LiveBuild) Keep() { b.Lock.Release() }
 
-// removeBuildFiles removes the state file and the record at base, then the
+// RemoveBuildFiles removes the state file and the record at base, then the
 // lock file, which l holds.
-func removeBuildFiles(base string, l *driver.BuildLock) error {
+func RemoveBuildFiles(base string, l *driver.BuildLock) error {
 	var errs []error
 	for _, p := range []string{base + ".state", base + ".json"} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -117,7 +117,7 @@ func removeBuildFiles(base string, l *driver.BuildLock) error {
 
 // reapFunc runs the driver's reap for a dead build, with the record's values
 // and the state file's path (DRV-60).
-type reapFunc func(rec buildRecord, stateFile string) error
+type reapFunc func(rec Record, stateFile string) error
 
 // buildLocks lists the lock files of the driver's builds, with each build's
 // ID.
@@ -142,11 +142,11 @@ func buildLocks(driverName string) (map[string]string, error) {
 // build's ID in it.
 var buildLockForm = regexp.MustCompile(`^build-[a-z][a-z0-9]{0,31}-([a-z0-9]{8})\.lock$`)
 
-// heldBuildIDs are the IDs of the builds whose locks are held, whatever their
+// HeldBuildIDs are the IDs of the builds whose locks are held, whatever their
 // driver: the live builds this user's warden can see, which clean is sent as
 // keep_ids (DRV-58). Two drivers can share one runtime, as the old container
 // driver and podman, and the clean of one finds what the other's builds made.
-func heldBuildIDs() ([]string, error) {
+func HeldBuildIDs() ([]string, error) {
 	paths, err := filepath.Glob(filepath.Join(driver.LockDir(), "build-*.lock"))
 	if err != nil {
 		return nil, err
@@ -196,7 +196,7 @@ func cleanDeadBuilds(driverName string, reap reapFunc, log io.Writer) (int, erro
 			continue
 		}
 		base := strings.TrimSuffix(p, ".lock")
-		rec, err := readRecord(base+".json", driverName, id)
+		rec, err := ReadRecord(base+".json", driverName, id)
 		if errors.Is(err, os.ErrNotExist) {
 			if err := l.Remove(); err != nil {
 				errs = append(errs, err)
@@ -221,7 +221,7 @@ func cleanDeadBuilds(driverName string, reap reapFunc, log io.Writer) (int, erro
 			errs = append(errs, fmt.Errorf("build %s: %w", id, reapErr))
 			continue
 		}
-		if err := removeBuildFiles(base, l); err != nil {
+		if err := RemoveBuildFiles(base, l); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -230,10 +230,10 @@ func cleanDeadBuilds(driverName string, reap reapFunc, log io.Writer) (int, erro
 	return cleaned, errors.Join(errs...)
 }
 
-// readRecord reads the record at path, and checks that it is the record of
+// ReadRecord reads the record at path, and checks that it is the record of
 // the driver's build id.
-func readRecord(path, driverName, id string) (buildRecord, error) {
-	var rec buildRecord
+func ReadRecord(path, driverName, id string) (Record, error) {
+	var rec Record
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return rec, err
@@ -251,7 +251,7 @@ func readRecord(path, driverName, id string) (buildRecord, error) {
 // removeStageDir removes the build's stage directory, and only a directory
 // of that build's name: a record is a file in the user's cache, and what it
 // names is not removed unless it is the stage directory warden made.
-func removeStageDir(rec buildRecord) error {
+func removeStageDir(rec Record) error {
 	if rec.StageDir == "" {
 		return nil
 	}
@@ -265,9 +265,9 @@ func removeStageDir(rec buildRecord) error {
 // stageDirName is the base name of the stage directory of the build id.
 func stageDirName(id string) string { return "warden-stage-" + id }
 
-// stageDir is the stage directory of the build id under tmpdir, the system's
+// StageDir is the stage directory of the build id under tmpdir, the system's
 // temporary directory when tmpdir is empty.
-func stageDir(tmpdir, id string) string {
+func StageDir(tmpdir, id string) string {
 	if tmpdir == "" {
 		tmpdir = os.TempDir()
 	}

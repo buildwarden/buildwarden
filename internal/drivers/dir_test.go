@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"errors"
@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The folder: WARDEN_DRIVER_DIR, else each system's own place for a user's
@@ -36,7 +38,7 @@ func TestDriverFolder(t *testing.T) {
 		{"Windows", "windows", -1, map[string]string{"HOME": ana, "LOCALAPPDATA": at("local")},
 			at("local", "warden", "drivers"), false},
 		{"the variable", "linux", 1000, map[string]string{"HOME": ana,
-			envDriverDir: at("x") + string(filepath.Separator)}, at("x"), false},
+			EnvDir: at("x") + string(filepath.Separator)}, at("x"), false},
 		{"no home", "linux", 1000, nil, "", false},
 		{"no home on macOS", "darwin", 501, nil, "", false},
 		{"no LOCALAPPDATA", "windows", -1, nil, "", false},
@@ -50,7 +52,7 @@ func TestDriverFolder(t *testing.T) {
 		{"sudo on macOS", "darwin", 0, map[string]string{"HOME": other, "SUDO_USER": "ana"},
 			filepath.Join(ana, "Library", "Application Support", "warden", "drivers"), true},
 		{"sudo with the variable", "linux", 0, map[string]string{"HOME": other,
-			"SUDO_USER": "ana", envDriverDir: at("x")}, at("x"), false},
+			"SUDO_USER": "ana", EnvDir: at("x")}, at("x"), false},
 		{"sudo by a user with no home", "linux", 0, map[string]string{"HOME": other,
 			"SUDO_USER": "eve"}, "", true},
 		{"root logged in", "linux", 0, map[string]string{"HOME": other}, inHome(other), false},
@@ -59,8 +61,8 @@ func TestDriverFolder(t *testing.T) {
 		{"SUDO_USER left over", "linux", 1000, map[string]string{"HOME": ana,
 			"SUDO_USER": "eve"}, inHome(ana), false},
 	} {
-		got, err := folderFor(tc.goos, ana, tc.euid, tc.env).folder()
-		if err != nil || got.dir != tc.want || got.sudo != tc.sudo {
+		got, err := folderFor(tc.goos, ana, tc.euid, tc.env).Folder()
+		if err != nil || got.Dir != tc.want || got.Sudo != tc.sudo {
 			t.Errorf("%s: %+v, %v, want %s, sudo %v", tc.name, got, err, tc.want, tc.sudo)
 		}
 	}
@@ -70,17 +72,17 @@ func TestDriverFolder(t *testing.T) {
 // that is absent, not known, and warden's own or an entry of PATH (DRV-6,
 // DRV-10).
 func TestInstalledDriverLookup(t *testing.T) {
-	d := newLookupDirs(t)
-	folder := filepath.Join(filepath.Dir(d.a), "drivers")
-	env := func(installDir string, path ...string) lookupEnv {
-		e := d.env(path...)
-		e.installDir = installDir
+	d := wardentest.NewLookupDirs(t)
+	folder := filepath.Join(filepath.Dir(d.A), "drivers")
+	env := func(installDir string, path ...string) LookupEnv {
+		e := lookupIn(d, path...)
+		e.InstallDir = installDir
 		return e
 	}
-	found := func(e lookupEnv) string {
+	found := func(e LookupEnv) string {
 		t.Helper()
-		fd, err := findDriver(selection{value: "qemu"}, e)
-		var none *notInstalledError
+		fd, err := Find(Selection{Value: "qemu"}, e)
+		var none *NotInstalledError
 		if errors.As(err, &none) {
 			return "none"
 		}
@@ -93,31 +95,31 @@ func TestInstalledDriverLookup(t *testing.T) {
 		}
 		return strings.Join(all, " ")
 	}
-	if got := found(env(folder, d.a)); got != "none" { // it does not exist yet
+	if got := found(env(folder, d.A)); got != "none" { // it does not exist yet
 		t.Errorf("with no folder: %s", got)
 	}
 	if err := os.Mkdir(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	put(t, d.self, "qemu", 0o755)
-	if got := found(env(folder, d.a)); got != "beside-warden" {
+	wardentest.Put(t, d.Self, "qemu", 0o755)
+	if got := found(env(folder, d.A)); got != "beside-warden" {
 		t.Errorf("with an empty folder: %s", got)
 	}
-	put(t, folder, "qemu", 0o755)
-	if got := found(env(folder, d.a)); got != "installed beside-warden" {
+	wardentest.Put(t, folder, "qemu", 0o755)
+	if got := found(env(folder, d.A)); got != "installed beside-warden" {
 		t.Errorf("installed: %s", got)
 	}
-	put(t, d.a, "qemu", 0o755)
+	wardentest.Put(t, d.A, "qemu", 0o755)
 	for _, tc := range []struct {
-		env  lookupEnv
+		env  LookupEnv
 		want string
 	}{
-		{env(folder, d.a), "PATH installed beside-warden"},
-		{env("", d.a), "PATH beside-warden"},
+		{env(folder, d.A), "PATH installed beside-warden"},
+		{env("", d.A), "PATH beside-warden"},
 		// The folder on PATH is still the folder, and warden's own directory is
 		// warden's own, whichever step met it.
-		{env(folder, folder, d.a), "installed PATH beside-warden"},
-		{env(d.self, d.a), "PATH beside-warden"},
+		{env(folder, folder, d.A), "installed PATH beside-warden"},
+		{env(d.Self, d.A), "PATH beside-warden"},
 	} {
 		if got := found(tc.env); got != tc.want {
 			t.Errorf("found %q, want %q", got, tc.want)
@@ -127,30 +129,30 @@ func TestInstalledDriverLookup(t *testing.T) {
 		if err := os.Chmod(filepath.Join(folder, "warden-driver-qemu"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		fd, err := findDriver(selection{value: "qemu"}, env(folder, d.b))
-		if err != nil || fd.Found != foundBeside || len(fd.Skipped) != 1 {
+		fd, err := Find(Selection{Value: "qemu"}, env(folder, d.B))
+		if err != nil || fd.Found != FoundBeside || len(fd.Skipped) != 1 {
 			t.Errorf("a file that cannot be run: %+v, %v", fd, err)
 		}
 	}
 	// A name only the folder has is listed, and one it does not have names the
 	// folder among the places searched, and how to install it.
-	put(t, folder, "nomad", 0o755)
-	if names := foundNames(env(folder, d.a)); !slices.Equal(names, []string{"nomad"}) {
+	wardentest.Put(t, folder, "nomad", 0o755)
+	if names := foundNames(env(folder, d.A)); !slices.Equal(names, []string{"nomad"}) {
 		t.Errorf("names %v", names)
 	}
-	_, err := findDriver(selection{value: "vz"}, env(folder, d.a))
-	file := driverFileName("vz", isWindows)
-	wantFixable(t, err, `driver "vz" is not installed (searched PATH, then `+folder+
-		", where warden installs drivers, then "+d.self+", where warden is installed)",
+	_, err := Find(Selection{Value: "vz"}, env(folder, d.A))
+	file := FileName("vz", IsWindows)
+	wardentest.WantFixable(t, err, `driver "vz" is not installed (searched PATH, then `+folder+
+		", where warden installs drivers, then "+d.Self+", where warden is installed)",
 		"install it with `warden driver install vz`, put "+file+" on PATH or beside warden, "+
 			"or name its file: --driver /path/to/"+file+". `warden driver list` shows the "+
 			"drivers warden can find")
 }
 
-// folderFor is a folderHost with these variables, in which ana's home is home.
-func folderFor(goos, home string, euid int, env map[string]string) folderHost {
-	return folderHost{goos: goos, euid: euid, getenv: func(k string) string { return env[k] },
-		homeOf: func(name string) (string, error) {
+// folderFor is a FolderHost with these variables, in which ana's home is home.
+func folderFor(goos, home string, euid int, env map[string]string) FolderHost {
+	return FolderHost{GOOS: goos, Euid: euid, Getenv: func(k string) string { return env[k] },
+		HomeOf: func(name string) (string, error) {
 			if name != "ana" {
 				return "", errors.New("no such user")
 			}

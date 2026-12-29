@@ -9,6 +9,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var flagDriverWhichJSON bool
@@ -43,17 +45,17 @@ func runDriverWhich(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := driverFlags.selectForBuild(cfg, reachRegistry)
+	c, err := driverFlags.SelectForBuild(cfg, drivers.ReachRegistry)
 	out := cmd.OutOrStdout()
 	switch {
 	case flagDriverWhichJSON:
-		if perr := c.printJSON(out); perr != nil {
+		if perr := printChoiceJSON(out, c); perr != nil {
 			return perr
 		}
-	case len(c.candidates) > 0:
+	case len(c.Candidates) > 0:
 		// Without a candidate the guest or the list is refused, and the error
 		// is all there is to say.
-		c.print(out)
+		printChoice(out, c)
 	}
 	return err
 }
@@ -63,19 +65,19 @@ type choiceJSON struct {
 	Guest       string `json:"guest"`
 	GuestSource string `json:"guest_source"`
 	// Driver is null when no driver fits.
-	Driver       *string           `json:"driver"`
-	DriverSource string            `json:"driver_source"`
-	Candidates   []driverCandidate `json:"candidates"`
+	Driver       *string             `json:"driver"`
+	DriverSource string              `json:"driver_source"`
+	Candidates   []drivers.Candidate `json:"candidates"`
 }
 
-func (c *driverChoice) printJSON(w io.Writer) error {
-	j := choiceJSON{GuestSource: c.guestSource, DriverSource: c.driverSource,
-		Candidates: append([]driverCandidate{}, c.candidates...)}
-	if c.guest != (guestSpec{}) {
-		j.Guest = c.guest.String()
+func printChoiceJSON(w io.Writer, c *drivers.Choice) error {
+	j := choiceJSON{GuestSource: c.GuestSource, DriverSource: c.DriverSource,
+		Candidates: append([]drivers.Candidate{}, c.Candidates...)}
+	if c.Guest != (config.GuestSpec{}) {
+		j.Guest = c.Guest.String()
 	}
-	if c.sd != nil {
-		name := c.sd.name()
+	if c.Driver != nil {
+		name := c.Driver.Name()
 		j.Driver = &name
 	}
 	data, err := json.Marshal(j)
@@ -86,24 +88,24 @@ func (c *driverChoice) printJSON(w io.Writer) error {
 	return err
 }
 
-// print is driver which's report: the selection line, and for a list what
+// printChoice is driver which's report: the selection line, and for a list what
 // became of each candidate. A named driver is the one line, which a refusal
 // that has no guest to name leaves to the error, and a second one when it would be
 // downloaded.
-func (c *driverChoice) print(w io.Writer) {
-	if c.guestSource != "" {
-		fmt.Fprintln(w, c.line())
+func printChoice(w io.Writer, c *drivers.Choice) {
+	if c.GuestSource != "" {
+		fmt.Fprintln(w, c.Line())
 	}
-	if c.named && (c.sd == nil || c.sd.offer == nil) {
+	if c.Named && (c.Driver == nil || c.Driver.Offer == nil) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	for _, k := range c.candidates {
+	for _, k := range c.Candidates {
 		what := k.Reason
 		switch {
-		case k.State == candidateSelected && k.Found == foundRegistry:
+		case k.State == drivers.CandidateSelected && k.Found == drivers.FoundRegistry:
 			what = "fits (would download " + k.Version + " from " + k.Registry + ")"
-		case k.State == candidateSelected:
+		case k.State == drivers.CandidateSelected:
 			what = "fits (" + driver.EscapeOutside(k.Path) + ")"
 		case k.Reason == "":
 			what = "not considered"

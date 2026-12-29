@@ -6,28 +6,31 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The image commands and setup of a driver that has none of them say so, and a
 // driver that has no host setup but prepares images points to image prepare.
 func TestImagesAndSetupOfADriver(t *testing.T) {
 	dir := inDriverDir(t, "")
-	putTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
-	putTestDriver(t, dir, "two", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, dir, "two", "vm:linux/"+runtime.GOARCH)
 	t.Setenv("WARDEN_TEST_DESCRIBE_two", "images")
 	_, err := runWarden(t, "image", "prepare", "--driver", "one")
-	wantFixable(t, err, `driver "one" prepares no images`, "")
+	wardentest.WantFixable(t, err, `driver "one" prepares no images`, "")
 	_, err = runWarden(t, "image", "verify", "--driver", "one")
-	wantFixable(t, err, `driver "one" keeps no base images on this host`, "")
+	wardentest.WantFixable(t, err, `driver "one" keeps no base images on this host`, "")
 	_, err = runWarden(t, "image", "prepare", "--driver", "two", "--os", "windows")
-	wantFixable(t, err, `driver "two" prepares no windows image (it prepares: linux)`, "")
+	wardentest.WantFixable(t, err, `driver "two" prepares no windows image (it prepares: linux)`, "")
 	t.Setenv("WARDEN_TEST_DESCRIBE_one", "bare")
 	for name, want := range map[string]string{
 		"one": "--driver one needs no host setup\n",
 		"two": "--driver two needs no host setup; prepare a base image with " +
 			"'warden image prepare'\n",
 	} {
-		if got := captureStdout(t, func() { _, err = runWarden(t, "setup", "--driver", name) }); err != nil ||
+		if got := wardentest.CaptureStdout(t, func() { _, err = runWarden(t, "setup", "--driver", name) }); err != nil ||
 			got != want {
 			t.Errorf("setup of %s printed %q, %v; want %q", name, got, err, want)
 		}
@@ -38,7 +41,7 @@ func TestImagesAndSetupOfADriver(t *testing.T) {
 // is missing. What is one is the driver's to say (driver's LayerCache tests).
 func TestImageVerifyDrift(t *testing.T) {
 	dir := inDriverDir(t, "")
-	putTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
 	t.Setenv("WARDEN_TEST_DESCRIBE_one", "images")
 	if _, err := runWarden(t, "image", "verify", "--driver", "one"); err != nil {
 		t.Errorf("no drift: %v", err)
@@ -56,7 +59,7 @@ func TestImageVerifyDrift(t *testing.T) {
 func TestImagesOfEveryDriver(t *testing.T) {
 	dir := inDriverDir(t, "")
 	for _, name := range []string{"qemu", "broken", "other"} {
-		putTestDriver(t, dir, name, "vm:linux/"+runtime.GOARCH)
+		wardentest.PutTestDriver(t, dir, name, "vm:linux/"+runtime.GOARCH)
 		t.Setenv("WARDEN_TEST_DESCRIBE_"+name, "images")
 	}
 	asked := filepath.Join(t.TempDir(), "asked")
@@ -79,9 +82,9 @@ func TestImagesOfEveryDriver(t *testing.T) {
 			_ = os.Remove(asked)
 			t.Setenv("WARDEN_TEST_CALL", tc.calls)
 			t.Setenv("WARDEN_TEST_CALL_broken", tc.broken)
-			said := captureLog(t)
+			said := wardentest.CaptureLog(t)
 			var err error
-			if out := captureStdout(t, func() { _, err = runWarden(t, "image", tc.command) }); out != tc.out {
+			if out := wardentest.CaptureStdout(t, func() { _, err = runWarden(t, "image", tc.command) }); out != tc.out {
 				t.Errorf("printed %q, want %q", out, tc.out)
 			}
 			if err == nil && tc.err != "" || err != nil && err.Error() != tc.err {
@@ -101,17 +104,17 @@ func TestImagesOfEveryDriver(t *testing.T) {
 // hyperv is no command of warden's: the word is a driver's, as any other.
 func TestHypervIsADriversName(t *testing.T) {
 	dir := inDriverDir(t, "")
-	if name, _, ok := extCommand([]string{"hyperv", "service"}, isCommand); ok {
+	if name, _, ok := drivers.ExtCommand([]string{"hyperv", "service"}, isCommand); ok {
 		t.Errorf("not installed, warden runs it as the driver %q's", name)
 	}
 	_, err := runWarden(t, "hyperv", "service")
 	if err == nil || !strings.Contains(err.Error(), `unknown command "hyperv" for "warden"`) {
 		t.Errorf("not installed: %v", err)
 	}
-	putTestDriver(t, dir, "hyperv", "vm:windows/amd64")
-	if _, _, ok := extCommand([]string{"hyperv", "service"}, isCommand); !ok {
+	wardentest.PutTestDriver(t, dir, "hyperv", "vm:windows/amd64")
+	if _, _, ok := drivers.ExtCommand([]string{"hyperv", "service"}, isCommand); !ok {
 		t.Error("installed, warden does not give the line to the driver")
 	}
-	wantFixable(t, runExt("hyperv", []string{"service"}, ""),
+	wardentest.WantFixable(t, drivers.RunExt("hyperv", []string{"service"}, ""),
 		`the driver "hyperv" has no commands of its own`, "")
 }

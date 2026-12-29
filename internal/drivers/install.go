@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"cmp"
@@ -15,21 +15,22 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
 )
 
 // warden driver install and uninstall: drivers from a registry, one file for
 // each name in the folder of driverdir.go. The folder is the only record of
 // what is installed; a driver says its version itself.
 
-// driverManager is one run of a command that manages the installed drivers.
-type driverManager struct {
+// Manager is one run of a command that manages the installed drivers.
+type Manager struct {
 	ctx context.Context
-	// env is the lookup, whose installDir is the folder.
-	env    lookupEnv
+	// Env is the lookup, whose InstallDir is the folder.
+	Env    LookupEnv
 	host   hostFacts
-	regs   []registry.Registry
-	copies registry.Copies
+	Regs   []registry.Registry
+	Copies registry.Copies
 	// pre: pre-releases count when the newest version is looked for.
 	pre bool
 	// readFix is the fix of a registry that fails, where the command has a
@@ -37,26 +38,26 @@ type driverManager struct {
 	readFix string
 }
 
-// folderManager manages the drivers in folder.
-func folderManager(ctx context.Context, folder driverFolder) (*driverManager, error) {
-	if folder.dir == "" {
-		return nil, driver.Fixable("set "+envDriverDir+" to an absolute directory",
+// FolderManager manages the drivers in folder.
+func FolderManager(ctx context.Context, folder Folder) (*Manager, error) {
+	if folder.Dir == "" {
+		return nil, driver.Fixable("set "+EnvDir+" to an absolute directory",
 			"this system names no directory for a user's programs, so there is no "+
 				"folder to keep drivers in")
 	}
-	env, err := hostLookupEnv()
+	env, err := HostLookupEnv()
 	if err != nil {
 		return nil, err
 	}
-	return &driverManager{ctx: ctx, env: env, host: thisHost(),
-		copies: registry.Copies{Dir: filepath.Join(driver.CacheDir(), "registries")},
+	return &Manager{ctx: ctx, Env: env, host: ThisHost(),
+		Copies: registry.Copies{Dir: filepath.Join(driver.CacheDir(), "registries")},
 		pre:    registry.CountsPreReleases(driver.WardenVersion)}, nil
 }
 
-// withRegistries reads WARDEN_REGISTRIES, or the default when it is not set. One
+// WithRegistries reads WARDEN_REGISTRIES, or the default when it is not set. One
 // that is set and empty is no registry, and not the default: a company whose
 // variable came out empty is not sent to the public registry without a word.
-func (m *driverManager) withRegistries() error {
+func (m *Manager) WithRegistries() error {
 	list, set := os.LookupEnv(envRegistries)
 	if !set {
 		list = defaultRegistries
@@ -73,47 +74,48 @@ func (m *driverManager) withRegistries() error {
 			"an absolute path, once, separated by commas", "%s: %v",
 			envRegistries, err)
 	}
-	m.regs = regs
+	m.Regs = regs
 	return nil
 }
 
-// ended is err, or for a command that was interrupted its exit.
-func (m *driverManager) ended(err error) error {
+// Ended is err, or for a command that was interrupted its exit.
+func (m *Manager) Ended(err error) error {
 	if err != nil && m.ctx.Err() != nil {
-		log.Info("interrupted: nothing more was changed")
-		return exitStatusError(exitInterrupted)
+		console.Log.Info("interrupted: nothing more was changed")
+		return console.ExitStatusError(console.ExitInterrupted)
 	}
 	return err
 }
 
-// driverRequest is an argument: a driver, and the version asked for, if any.
-type driverRequest struct{ name, version string }
+// Request is an argument: a driver, and the version asked for, if any.
+type Request struct{ Name, version string }
 
-func (r driverRequest) String() string {
+func (r Request) String() string {
 	if r.version == "" {
-		return r.name
+		return r.Name
 	}
-	return r.name + " " + r.version
+	return r.Name + " " + r.version
 }
 
-func parseDriverRequests(args []string) ([]driverRequest, error) {
-	var out []driverRequest
+// ParseRequests reads arguments that are each a name or name@version.
+func ParseRequests(args []string) ([]Request, error) {
+	var out []Request
 	for _, a := range args {
 		name, version, given := strings.Cut(a, "@")
-		if err := checkDriverName(name); err != nil {
+		if err := CheckName(name); err != nil {
 			return nil, err
 		}
 		if given && !registry.ValidVersion(version) {
 			return nil, badVersion(name, version)
 		}
-		out = append(out, driverRequest{name, version})
+		out = append(out, Request{name, version})
 	}
 	return out, nil
 }
 
-// install installs what r asks for, unless it is installed already.
-func (m *driverManager) install(r driverRequest) error {
-	cur, err := m.installed(r.name)
+// Install installs what r asks for, unless it is installed already.
+func (m *Manager) Install(r Request) error {
+	cur, err := m.installed(r.Name)
 	if err != nil {
 		return err
 	}
@@ -121,10 +123,10 @@ func (m *driverManager) install(r driverRequest) error {
 		if cur.err != nil {
 			return cur.unusable()
 		}
-		log.Info(alreadyInstalled(cur))
+		console.Log.Info(alreadyInstalled(cur))
 		return nil
 	}
-	got, err := m.owner(r.name, true)
+	got, err := m.Owner(r.Name, true)
 	if err != nil {
 		return err
 	}
@@ -132,89 +134,89 @@ func (m *driverManager) install(r driverRequest) error {
 	if err != nil {
 		return err
 	}
-	_, err = m.place(got.Registry, e, r, false)
+	_, err = m.Place(got.Registry, e, r, false)
 	return err
 }
 
-// refuseRetired refuses the name container for warden driver <command>. It is
+// RefuseRetired refuses the name container for warden driver <command>. It is
 // still a name to uninstall, for a file that is there.
-func refuseRetired(name, command string) error {
-	if name != oldContainer {
+func RefuseRetired(name, command string) error {
+	if name != OldContainer {
 		return nil
 	}
-	e := &retiredDriverError{place: "the driver to " + command}
+	e := &RetiredError{place: "the driver to " + command}
 	return driver.Fixable("name the runtime you have, as warden driver "+command+" docker",
 		"%s", e.Error())
 }
 
 func alreadyInstalled(cur installedDriver) string {
 	return fmt.Sprintf("%s is already installed: warden driver upgrade %s installs a "+
-		"newer one", cur, cur.name)
+		"newer one", cur, cur.Name)
 }
 
 // installedDriver is what the folder has for a name.
 type installedDriver struct {
-	name, path string
+	Name, path string
 	there      bool
-	// desc is what it says of itself, and err why it does not.
-	desc *description
+	// Desc is what it says of itself, and err why it does not.
+	Desc *Description
 	err  error
 }
 
 // installed asks the installed driver called name what it is.
-func (m *driverManager) installed(name string) (installedDriver, error) {
-	d := installedDriver{name: name,
-		path: filepath.Join(m.env.installDir, driverFileName(name, m.env.windows))}
+func (m *Manager) installed(name string) (installedDriver, error) {
+	d := installedDriver{Name: name,
+		path: filepath.Join(m.Env.InstallDir, FileName(name, m.Env.Windows))}
 	switch _, err := os.Lstat(d.path); {
 	case errors.Is(err, fs.ErrNotExist):
 		return d, nil
 	case err != nil:
-		return d, folderError(m.env.installDir, err)
+		return d, folderError(m.Env.InstallDir, err)
 	}
 	d.there = true
-	if reason := unrunnable(d.path, m.env.windows); reason != "" {
+	if reason := unrunnable(d.path, m.Env.Windows); reason != "" {
 		d.err = errors.New(reason)
 		return d, nil
 	}
-	bin, err := describeDriver(&foundDriver{Name: name, Path: d.path}, time.After)
+	bin, err := Describe(&Found{Name: name, Path: d.path}, time.After)
 	if err != nil {
 		d.err = err
 		return d, nil
 	}
-	d.desc = bin.desc
+	d.Desc = bin.Desc
 	return d, nil
 }
 
 // String is the driver with its version, when it said one.
 func (d installedDriver) String() string {
-	if d.desc == nil {
-		return d.name
+	if d.Desc == nil {
+		return d.Name
 	}
-	return d.name + " " + driver.EscapeOutside(d.desc.Version)
+	return d.Name + " " + driver.EscapeOutside(d.Desc.Version)
 }
 
 // satisfies reports whether nothing is to be installed for r: the driver is
 // there, and no other version was asked for.
-func (d installedDriver) satisfies(r driverRequest) bool {
-	return d.there && (r.version == "" || d.desc != nil && d.desc.Version == r.version)
+func (d installedDriver) satisfies(r Request) bool {
+	return d.there && (r.version == "" || d.Desc != nil && d.Desc.Version == r.version)
 }
 
 // unusable is the error of an installed driver that does not say what it is.
 func (d installedDriver) unusable() error {
-	return driver.Fixable("warden driver uninstall "+d.name+", then install it again",
-		"the installed driver %s cannot be used: %s: %s", d.name,
+	return driver.Fixable("warden driver uninstall "+d.Name+", then install it again",
+		"the installed driver %s cannot be used: %s: %s", d.Name,
 		driver.EscapeOutside(d.path), firstLine(d.err))
 }
 
-// owner is what the first registry that has the driver called name says of it
+// Owner is what the first registry that has the driver called name says of it
 // (REG-35), read now or, unless fresh is set, from warden's copy. The File is
 // never nil without an error. A registry that fails is the end, and no later
 // one is asked (REG-36).
-func (m *driverManager) owner(name string, fresh bool) (registry.Reading, error) {
+func (m *Manager) Owner(name string, fresh bool) (registry.Reading, error) {
 	var asked []string
-	for _, r := range m.regs {
+	for _, r := range m.Regs {
 		if !fresh {
-			if got, ok := m.copies.Kept(r, name); ok {
+			if got, ok := m.Copies.Kept(r, name); ok {
 				if got.File != nil {
 					return got, nil
 				}
@@ -222,28 +224,30 @@ func (m *driverManager) owner(name string, fresh bool) (registry.Reading, error)
 				continue
 			}
 		}
-		got, saved, err := m.copies.Read(m.ctx, r, name)
+		got, saved, err := m.Copies.Read(m.ctx, r, name)
 		if err != nil {
 			return registry.Reading{}, registryError(err, m.readFix)
 		}
 		if saved != nil {
-			log.Info(driver.EscapeOutside(fmt.Sprintf("cannot keep a copy of what %s "+
-				"says of %s: %v", r, name, saved)))
+			console.Log.Info(
+				driver.EscapeOutside(fmt.Sprintf("cannot keep a copy of what %s "+
+					"says of %s: %v", r, name, saved)),
+			)
 		}
 		if got.File != nil {
 			return got, nil
 		}
 		asked = append(asked, r.String())
 	}
-	return registry.Reading{}, &noRegistryHasError{driver.Fixable("check the name, and "+
+	return registry.Reading{}, &NoRegistryHasError{driver.Fixable("check the name, and "+
 		envRegistries, "no registry has a driver %q (read: %s)", name,
 		driver.EscapeOutside(strings.Join(asked, ", ")))}
 }
 
-// noRegistryHasError is a name that no registry has.
-type noRegistryHasError struct{ error }
+// NoRegistryHasError is a name that no registry has.
+type NoRegistryHasError struct{ error }
 
-func (e *noRegistryHasError) Unwrap() error { return e.error }
+func (e *NoRegistryHasError) Unwrap() error { return e.error }
 
 // registryError is an error of a registry's file with its fix, unless it has
 // one already: fix, or when that is empty what helps a command about drivers.
@@ -257,13 +261,13 @@ func registryError(err error, fix string) error {
 }
 
 // platform is the host a driver has to be for.
-func (m *driverManager) platform() string { return m.host.platform }
+func (m *Manager) platform() string { return m.host.Platform }
 
 // pick is the entry r asks for: the one of its version, or the newest that
 // qualifies.
-func (m *driverManager) pick(got registry.Reading, r driverRequest) (registry.Entry, error) {
+func (m *Manager) pick(got registry.Reading, r Request) (registry.Entry, error) {
 	if r.version == "" {
-		e, ok := got.File.Newest(m.platform(), []int{contractVersion}, m.pre)
+		e, ok := got.File.Newest(m.platform(), []int{ContractVersion}, m.pre)
 		if !ok {
 			return e, m.noneQualifies(got)
 		}
@@ -273,7 +277,7 @@ func (m *driverManager) pick(got registry.Reading, r driverRequest) (registry.En
 	if !ok {
 		return e, m.noSuchVersion(got, r)
 	}
-	if !e.Speaks([]int{contractVersion}) {
+	if !e.Speaks([]int{ContractVersion}) {
 		return e, driver.Fixable("name another version, or update warden", "%s of %s %s",
 			r, got.Registry, driverStatement{versions: e.SpecVersion}.otherVersions())
 	}
@@ -303,7 +307,7 @@ func listed(lines []string, sep string) string {
 	return strings.Join(lines, sep)
 }
 
-func (m *driverManager) noSuchVersion(got registry.Reading, r driverRequest) error {
+func (m *Manager) noSuchVersion(got registry.Reading, r Request) error {
 	var here, elsewhere []string
 	for _, e := range newestFirst(got.File) {
 		switch {
@@ -319,14 +323,14 @@ func (m *driverManager) noSuchVersion(got registry.Reading, r driverRequest) err
 	}
 	if len(here) == 0 {
 		return driver.Fixable("use another driver on this machine", "%s; it has no "+
-			"version of %s for %s", msg, r.name, m.platform())
+			"version of %s for %s", msg, r.Name, m.platform())
 	}
 	return driver.Fixable("name one of them", "%s; it has %s", msg, listed(here, ", "))
 }
 
 // noneQualifies is the error of a registry that has the name and nothing for
 // this warden: every entry, with the first thing that rules it out.
-func (m *driverManager) noneQualifies(got registry.Reading) error {
+func (m *Manager) noneQualifies(got registry.Reading) error {
 	var lines, fixes []string
 	name := got.File.Name
 	update, byNumber := "", ""
@@ -335,7 +339,7 @@ func (m *driverManager) noneQualifies(got registry.Reading) error {
 		switch {
 		case e.Host != m.platform():
 			why = "for another host"
-		case !e.Speaks([]int{contractVersion}):
+		case !e.Speaks([]int{ContractVersion}):
 			why = driverStatement{versions: e.SpecVersion}.otherVersions()
 			update = "update warden"
 		case e.Yanked != "":
@@ -364,32 +368,32 @@ func (m *driverManager) noneQualifies(got registry.Reading) error {
 
 // byNumber is the fix of a registry that has e and nothing that is installed
 // without its number: for a build, whose manager has a readFix, the command.
-func (m *driverManager) byNumber(e registry.Entry) string {
+func (m *Manager) byNumber(e registry.Entry) string {
 	if m.readFix != "" {
 		return "`warden driver install " + e.Name + "@" + e.Version + "`"
 	}
 	return "name a version, as " + e.Name + "@" + e.Version
 }
 
-// place fetches the driver of e, checks it, and puts it in the folder in place
+// Place fetches the driver of e, checks it, and puts it in the folder in place
 // of what is there. After a failure the folder is as it was. r is the request
 // it is for: when another warden met it meanwhile, nothing is left to do. With
 // onlyMissing, a build's, a driver that is there now is left whatever it is, for
 // the caller to look at. It returns where the driver came from, nil when nothing
 // was fetched.
-func (m *driverManager) place(reg registry.Registry, e registry.Entry,
-	r driverRequest, onlyMissing bool) (*installedFrom, error) {
+func (m *Manager) Place(reg registry.Registry, e registry.Entry,
+	r Request, onlyMissing bool) (*InstalledFrom, error) {
 	entry := fmt.Sprintf("%s %s for %s", e.Name, e.Version, e.Host)
 	address, err := reg.Address(e)
 	if err != nil {
 		return nil, driver.Fixable(nothingInstalled,
 			"%s lists %s: %v", reg, entry, err)
 	}
-	dir := m.env.installDir
+	dir := m.Env.InstallDir
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, folderError(dir, err)
 	}
-	unlock, err := m.lockFolder()
+	unlock, err := m.LockFolder()
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +413,7 @@ func (m *driverManager) place(reg registry.Registry, e registry.Entry,
 	if err := m.fetchIn(reg, e, entry, address, cur); err != nil {
 		return nil, err
 	}
-	from := &installedFrom{Registry: reg.String(), Location: address}
+	from := &InstalledFrom{Registry: reg.String(), Location: address}
 	if d := e.Digest(); d != "" {
 		from.Digest = "sha256:" + d
 	}
@@ -418,15 +422,15 @@ func (m *driverManager) place(reg registry.Registry, e registry.Entry,
 
 // meets reports whether what is installed now is what place is asked for, and
 // says so.
-func (cur installedDriver) meets(r driverRequest, onlyMissing bool) (bool, error) {
+func (cur installedDriver) meets(r Request, onlyMissing bool) (bool, error) {
 	switch {
 	case onlyMissing && cur.there && cur.err != nil:
 		return false, cur.unusable()
 	case onlyMissing && cur.there:
-		log.Info(cur.String() + " is installed now, by another warden: using it")
+		console.Log.Info(cur.String() + " is installed now, by another warden: using it")
 		return true, nil
 	case cur.satisfies(r) && cur.err == nil:
-		log.Info(alreadyInstalled(cur))
+		console.Log.Info(alreadyInstalled(cur))
 		return true, nil
 	}
 	return false, nil
@@ -434,25 +438,25 @@ func (cur installedDriver) meets(r driverRequest, onlyMissing bool) (bool, error
 
 // fetchIn downloads entry, which is at address, beside its place, checks it, and
 // moves it in the place of cur. The folder is locked.
-func (m *driverManager) fetchIn(reg registry.Registry, e registry.Entry,
+func (m *Manager) fetchIn(reg registry.Registry, e registry.Entry,
 	entry, address string, cur installedDriver) error {
-	dir := m.env.installDir
+	dir := m.Env.InstallDir
 	if e.Yanked != "" {
-		log.Info(fmt.Sprintf("%s %s is withdrawn: %s", e.Name, e.Version,
+		console.Log.Info(fmt.Sprintf("%s %s is withdrawn: %s", e.Name, e.Version,
 			driver.EscapeOutside(e.Yanked)))
 	}
-	log.Info("registry: " + reg.String())
+	console.Log.Info("registry: " + reg.String())
 	verb := "downloading"
 	if reg.FromDirectory(e) {
 		verb = "copying"
 	}
-	log.Info(fmt.Sprintf("%s %s from %s", verb, entry, address))
+	console.Log.Info(fmt.Sprintf("%s %s from %s", verb, entry, address))
 	scratch, err := os.MkdirTemp(dir, scratchPrefix)
 	if err != nil {
 		return folderError(dir, err)
 	}
 	defer removeScratch(scratch)
-	file := filepath.Join(scratch, driverFileName(e.Name, m.env.windows))
+	file := filepath.Join(scratch, FileName(e.Name, m.Env.Windows))
 	if err := reg.Fetch(m.ctx, e, file); err != nil {
 		var fe *driver.FixableError
 		if errors.As(err, &fe) {
@@ -471,14 +475,16 @@ func (m *driverManager) fetchIn(reg registry.Registry, e registry.Entry,
 }
 
 // moveIn puts the checked file in the place of cur and says what changed.
-func (m *driverManager) moveIn(e registry.Entry, cur installedDriver, file string) error {
+func (m *Manager) moveIn(e registry.Entry, cur installedDriver, file string) error {
 	if cur.there { // a build may have started since the first look
 		if err := checkUnused(e.Name, cur.path, cur.String()); err != nil {
 			return err
 		}
 	}
 	again := func() {
-		log.Info("the driver's file is still in use: trying again for a few seconds")
+		console.Log.Info(
+			"the driver's file is still in use: trying again for a few seconds",
+		)
 	}
 	err := renamePatiently(m.ctx, func() error { return os.Rename(file, cur.path) },
 		renameBusy, renameTime, renameTime/50, again)
@@ -489,9 +495,9 @@ func (m *driverManager) moveIn(e registry.Entry, cur installedDriver, file strin
 		if fileHeld(cur.path) {
 			return heldError(cur.path)
 		}
-		return folderError(m.env.installDir, err)
+		return folderError(m.Env.InstallDir, err)
 	}
-	log.Info(fmt.Sprintf("installed %s %s: %s", e.Name, e.Version,
+	console.Log.Info(fmt.Sprintf("installed %s %s: %s", e.Name, e.Version,
 		driver.EscapeOutside(cur.path)))
 	m.sayUse(e.Name, cur)
 	m.sayLacks(e)
@@ -500,24 +506,24 @@ func (m *driverManager) moveIn(e registry.Entry, cur installedDriver, file strin
 
 // sayUse says what the installed driver called name runs in place of, or what
 // still runs in place of it. was is what the folder had before.
-func (m *driverManager) sayUse(name string, was installedDriver) {
-	fd, err := findByName(name, m.env)
+func (m *Manager) sayUse(name string, was installedDriver) {
+	fd, err := findByName(name, m.Env)
 	switch {
 	case err != nil:
-		log.Info("builds cannot use it: " + driver.EscapeOutside(firstLine(err)))
+		console.Log.Info("builds cannot use it: " + driver.EscapeOutside(firstLine(err)))
 	case !sameFile(fd.Path, was.path):
-		log.Info("builds still use " + usedCopy(driverCopy{Path: fd.Path,
+		console.Log.Info("builds still use " + usedCopy(Copy{Path: fd.Path,
 			Found: fd.Found}))
 	case !was.there && len(fd.Shadowed) > 0:
-		log.Info("builds now use it in place of " + usedCopy(fd.Shadowed[0]))
+		console.Log.Info("builds now use it in place of " + usedCopy(fd.Shadowed[0]))
 	}
 }
 
 // usedCopy names a copy of a driver that builds use without warden driver
 // install.
-func usedCopy(c driverCopy) string {
+func usedCopy(c Copy) string {
 	path := driver.EscapeOutside(c.Path)
-	if c.Found == foundBeside {
+	if c.Found == FoundBeside {
 		return path + ", which is beside warden"
 	}
 	return path + ", which is on PATH"
@@ -525,20 +531,22 @@ func usedCopy(c driverCopy) string {
 
 // unusedCopy says of a file of the retired driver container that it does nothing:
 // uninstall takes that name, so that the file can be removed, and no build does.
-func unusedCopy(c driverCopy) string {
+func unusedCopy(c Copy) string {
 	return "warden does not use " + usedCopy(c) + ", and it can be deleted"
 }
 
 // sayLacks names what the driver of e needs and this machine does not have. It
 // is no error: it can be installed after the driver.
-func (m *driverManager) sayLacks(e registry.Entry) {
+func (m *Manager) sayLacks(e registry.Entry) {
 	if e.External == nil {
 		return
 	}
 	missing, _, err := m.host.lacks(*e.External)
 	if err != nil {
-		log.Info(driver.EscapeOutside(fmt.Sprintf("cannot tell whether this machine has "+
-			"what %s needs: %v", e.Name, err)))
+		console.Log.Info(
+			driver.EscapeOutside(fmt.Sprintf("cannot tell whether this machine has "+
+				"what %s needs: %v", e.Name, err)),
+		)
 	}
 	if len(missing) == 0 {
 		return
@@ -550,7 +558,7 @@ func (m *driverManager) sayLacks(e registry.Entry) {
 	if url := e.External.Instructions; url != "" {
 		line += ": see " + driver.EscapeOutside(url)
 	}
-	log.Info(line)
+	console.Log.Info(line)
 }
 
 // nothingInstalled is the fix of a driver that is not what its entry says.
@@ -560,7 +568,7 @@ const nothingInstalled = "tell the registry's operator; nothing was installed"
 // what the registry says of it, member by member (REG-28). relay is not
 // compared: describe does not give it.
 func checkFetched(reg registry.Registry, e registry.Entry, entry, file string) error {
-	bin, err := describeDriver(&foundDriver{Name: e.Name, Path: file}, time.After)
+	bin, err := Describe(&Found{Name: e.Name, Path: file}, time.After)
 	var other *otherContractError
 	if errors.As(err, &other) { // the entry speaks warden's version, so they differ
 		return differs(reg, entry, "spec_version", numbers(other.stated.versions),
@@ -570,7 +578,7 @@ func checkFetched(reg registry.Registry, e registry.Entry, entry, file string) e
 		return driver.Fixable(nothingInstalled, "%s is not a driver this warden can "+
 			"use: %v", entry, err)
 	}
-	d := bin.desc
+	d := bin.Desc
 	var external drivercmd.External
 	if e.External != nil {
 		external = *e.External
@@ -625,14 +633,14 @@ const scratchPrefix = ".install-"
 // lockName is the folder's lock: one warden at a time changes the folder.
 const lockName = ".lock"
 
-// lockFolder takes the folder's lock, waiting for another warden that has it,
+// LockFolder takes the folder's lock, waiting for another warden that has it,
 // and removes what one that was killed left.
-func (m *driverManager) lockFolder() (func(), error) {
-	dir := m.env.installDir
+func (m *Manager) LockFolder() (func(), error) {
+	dir := m.Env.InstallDir
 	path := filepath.Join(dir, lockName)
 	unlock, ok, err := driver.TryLockFile(path)
 	if err == nil && !ok {
-		log.Info("another warden is changing " + driver.EscapeOutside(dir) +
+		console.Log.Info("another warden is changing " + driver.EscapeOutside(dir) +
 			": waiting for it")
 		unlock, err = waitForLock(m.ctx, path)
 	}
@@ -681,82 +689,84 @@ func removeScratch(dir string) {
 	_ = os.RemoveAll(dir)
 }
 
-// uninstall removes the installed driver r names. It runs the driver only to
+// Uninstall removes the installed driver r names. It runs the driver only to
 // compare a version, so that a broken one can be removed.
-func (m *driverManager) uninstall(r driverRequest) error {
-	path := filepath.Join(m.env.installDir, driverFileName(r.name, m.env.windows))
+func (m *Manager) Uninstall(r Request) error {
+	path := filepath.Join(m.Env.InstallDir, FileName(r.Name, m.Env.Windows))
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return m.notInFolder(r.name, "")
+		return m.NotInFolder(r.Name, "")
 	}
-	unlock, err := m.lockFolder()
+	unlock, err := m.LockFolder()
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	if r.version != "" {
-		cur, err := m.installed(r.name)
+		cur, err := m.installed(r.Name)
 		if err != nil {
 			return err
 		}
 		if cur.err != nil {
-			return driver.Fixable("warden driver uninstall "+r.name+" removes it "+
+			return driver.Fixable("warden driver uninstall "+r.Name+" removes it "+
 				"whatever its version", "%s does not say its version: %s",
 				driver.EscapeOutside(path), firstLine(cur.err))
 		}
 		if cur.there && !cur.satisfies(r) {
-			return driver.Fixable("warden driver uninstall "+r.name+" removes it",
+			return driver.Fixable("warden driver uninstall "+r.Name+" removes it",
 				"%s is installed, not %s", cur, r.version)
 		}
 	}
-	if err := checkUnused(r.name, path, r.String()); err != nil {
+	if err := checkUnused(r.Name, path, r.String()); err != nil {
 		return err
 	}
 	if err := os.Remove(path); err != nil {
 		switch {
 		case errors.Is(err, fs.ErrNotExist): // another warden's uninstall
-			return m.notInFolder(r.name, "")
+			return m.NotInFolder(r.Name, "")
 		case fileHeld(path):
 			return heldError(path)
 		}
-		return folderError(m.env.installDir, err)
+		return folderError(m.Env.InstallDir, err)
 	}
 	if r.version == "" {
-		log.Info("removed " + r.name + ": " + driver.EscapeOutside(path))
+		console.Log.Info("removed " + r.Name + ": " + driver.EscapeOutside(path))
 	} else {
-		log.Info("removed " + r.String())
+		console.Log.Info("removed " + r.String())
 	}
-	m.sayLeft(r.name)
+	m.sayLeft(r.Name)
 	return nil
 }
 
 // sayLeft says what builds use for name now that it is not installed.
-func (m *driverManager) sayLeft(name string) {
-	fd, err := findByName(name, m.env)
+func (m *Manager) sayLeft(name string) {
+	fd, err := findByName(name, m.Env)
 	switch {
 	case err != nil && fd != nil: // not found
-		log.Info("no driver " + name + " is left")
+		console.Log.Info("no driver " + name + " is left")
 	case err != nil:
-		log.Info("builds cannot use " + name + ": " + driver.EscapeOutside(firstLine(err)))
-	case name == oldContainer:
-		log.Info(unusedCopy(driverCopy{fd.Path, fd.Found}))
-	case fd.Found == foundPATH:
-		log.Info("builds still use " + usedCopy(driverCopy{fd.Path, fd.Found}))
+		console.Log.Info(
+			"builds cannot use " + name + ": " + driver.EscapeOutside(firstLine(err)),
+		)
+	case name == OldContainer:
+		console.Log.Info(unusedCopy(Copy{fd.Path, fd.Found}))
+	case fd.Found == FoundOnPath:
+		console.Log.Info("builds still use " + usedCopy(Copy{fd.Path, fd.Found}))
 	default:
-		log.Info("builds now use " + usedCopy(driverCopy{fd.Path, fd.Found}))
+		console.Log.Info("builds now use " + usedCopy(Copy{fd.Path, fd.Found}))
 	}
 }
 
-// notInFolder is the error of a name that is not installed, with what builds
+// NotInFolder is the error of a name that is not installed, with what builds
 // use for it, which these commands do not touch.
-func (m *driverManager) notInFolder(name, fix string) error {
-	msg := name + " is not installed in " + driver.EscapeOutside(m.env.installDir)
-	fd, err := findByName(name, m.env)
+func (m *Manager) NotInFolder(name, fix string) error {
+	msg := name + " is not installed in " + driver.EscapeOutside(m.Env.InstallDir)
+	fd, err := findByName(name, m.Env)
 	switch {
 	case err != nil: // none, or none that can be used
-	case name == oldContainer:
-		msg += "; " + unusedCopy(driverCopy{fd.Path, fd.Found})
+	case name == OldContainer:
+		msg += "; " + unusedCopy(Copy{fd.Path, fd.Found})
 	default:
-		msg += "; builds use " + usedCopy(driverCopy{fd.Path, fd.Found}) +
+		msg += "; builds use " + usedCopy(Copy{fd.Path, fd.Found}) +
 			", and `warden driver` does not manage that"
 	}
 	return driver.Fixable(fix, "%s", msg)

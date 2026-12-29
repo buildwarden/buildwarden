@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"errors"
@@ -14,6 +14,8 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/script"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 // A build's input is what a user names, never a file that happens to be in the
@@ -23,7 +25,7 @@ import (
 
 // inputNames is what sets each part of the input at a level: flags, variables
 // or keys.
-type inputNames struct{ dockerfile, script, image string }
+type inputNames struct{ Dockerfile, Script, image string }
 
 // The names at the levels.
 var (
@@ -38,7 +40,7 @@ const envRelayImage = "WARDEN_RELAY_IMAGE"
 
 // inputLevel is one level a build's input can be set at.
 type inputLevel struct {
-	InputCfg
+	config.InputSettings
 	names inputNames
 	// table is the level's table, such as [build]; empty for the command line
 	// and the environment. file is the config file's path, for the errors.
@@ -48,7 +50,7 @@ type inputLevel struct {
 }
 
 // isSet reports whether the level sets anything.
-func (l *inputLevel) isSet() bool { return l.InputCfg != InputCfg{} }
+func (l *inputLevel) isSet() bool { return l.InputSettings != config.InputSettings{} }
 
 // source is what set a part, as the input line and the errors show it in
 // parentheses: the flag, the variable or the table.
@@ -74,8 +76,8 @@ func (l *inputLevel) sources() []string {
 		return []string{l.table}
 	}
 	var out []string
-	for _, p := range [][2]string{{l.Dockerfile, l.names.dockerfile},
-		{l.Script, l.names.script}, {l.Image, l.names.image}} {
+	for _, p := range [][2]string{{l.Dockerfile, l.names.Dockerfile},
+		{l.Script, l.names.Script}, {l.Image, l.names.image}} {
 		if p[0] != "" {
 			out = append(out, p[1])
 		}
@@ -96,20 +98,20 @@ func (l *inputLevel) checkParts() error {
 	switch {
 	case l.Dockerfile != "" && l.Script != "" && l.table != "":
 		return driver.Fixable("keep one of them", "%s in %s sets both %s and %s",
-			l.table, l.file, n.dockerfile, n.script)
+			l.table, l.file, n.Dockerfile, n.Script)
 	case l.Dockerfile != "" && l.Script != "":
 		return driver.Fixable("keep one of them", "%s and %s are both set",
-			n.dockerfile, n.script)
+			n.Dockerfile, n.Script)
 	case l.Dockerfile != "" && l.Image != "":
 		return driver.Fixable(fmt.Sprintf("%s %s, or name a script with %s in place "+
-			"of %s%s", l.drop, n.image, n.script, n.dockerfile, relay),
+			"of %s%s", l.drop, n.image, n.Script, n.Dockerfile, relay),
 			"%s does not go with %s: a Containerfile's image is its FROM",
-			l.setting(n.image), n.dockerfile)
+			l.setting(n.image), n.Dockerfile)
 	case l.Image != "" && l.Script == "":
-		return driver.Fixable(fmt.Sprintf("%s %s too, or %s %s%s", l.add, n.script,
+		return driver.Fixable(fmt.Sprintf("%s %s too, or %s %s%s", l.add, n.Script,
 			l.drop, n.image, relay),
 			"%s names an image, and %s names no script to run in it",
-			l.setting(n.image), n.script)
+			l.setting(n.image), n.Script)
 	}
 	return nil
 }
@@ -131,19 +133,19 @@ type buildInput struct {
 
 // inputFor is what of a build its input is resolved for.
 type inputFor struct {
-	cfg *Config
+	cfg *config.Config
 	// driver is the selected driver's name, and guest what the build runs in,
-	// by guestSource.
+	// by GuestSource.
 	driver      string
-	guest       guestSpec
+	guest       config.GuestSpec
 	guestSource string
 	// contextDir is the build context, which a Containerfile's COPYs name.
 	contextDir string
 }
 
-// resolveInput is the input of a build that command, build or shell, runs with
+// ResolveInput is the input of a build that command, build or shell, runs with
 // args on sd.
-func (f *buildFlags) resolveInput(cfg *Config, sd *selectedDriver, command string,
+func (f *Flags) ResolveInput(cfg *config.Config, sd *drivers.Selected, command string,
 	args []string) (*buildInput, error) {
 	path := "."
 	if len(args) > 0 {
@@ -157,21 +159,21 @@ func (f *buildFlags) resolveInput(cfg *Config, sd *selectedDriver, command strin
 	if err != nil {
 		return nil, err
 	}
-	b := inputFor{cfg: cfg, driver: sd.name(), guest: sd.guest,
-		guestSource: sd.guestSource, contextDir: contextDir}
+	b := inputFor{cfg: cfg, driver: sd.Name(), guest: sd.Guest,
+		guestSource: sd.GuestSource, contextDir: contextDir}
 	return b.resolve(flags, inputFromEnv())
 }
 
 // inputGiven is the command line's level. An empty flag is an error: the caller
 // meant to name something, and the next level is not what they meant.
-func (f *buildFlags) inputGiven() (InputCfg, error) {
-	in := InputCfg{Dockerfile: f.dockerfile, Script: f.script, Image: f.image}
+func (f *Flags) inputGiven() (config.InputSettings, error) {
+	in := config.InputSettings{Dockerfile: f.Dockerfile, Script: f.Script, Image: f.Image}
 	for _, part := range []struct{ value, name, what string }{
-		{in.Dockerfile, inputFlags.dockerfile, "a Containerfile"},
-		{in.Script, inputFlags.script, "a script"},
+		{in.Dockerfile, inputFlags.Dockerfile, "a Containerfile"},
+		{in.Script, inputFlags.Script, "a script"},
 		{in.Image, inputFlags.image, "an image"},
 	} {
-		if part.value == "" && f.changed(strings.TrimPrefix(part.name, "--")) {
+		if part.value == "" && f.Changed(strings.TrimPrefix(part.name, "--")) {
 			return in, driver.Fixable(
 				"name "+part.what+" with "+part.name+", or drop it",
 				"%s was given an empty value",
@@ -183,50 +185,61 @@ func (f *buildFlags) inputGiven() (InputCfg, error) {
 }
 
 // inputFromEnv is the environment's level. An empty variable is not set.
-func inputFromEnv() InputCfg {
-	return InputCfg{Dockerfile: os.Getenv(inputVars.dockerfile),
-		Script: os.Getenv(inputVars.script), Image: os.Getenv(inputVars.image)}
+func inputFromEnv() config.InputSettings {
+	return config.InputSettings{Dockerfile: os.Getenv(inputVars.Dockerfile),
+		Script: os.Getenv(inputVars.Script), Image: os.Getenv(inputVars.image)}
 }
 
 // levels are the levels that can set b's input, the highest first.
-func (b *inputFor) levels(flags, env InputCfg) []*inputLevel {
+func (b *inputFor) levels(flags, env config.InputSettings) []*inputLevel {
 	out := []*inputLevel{
-		{InputCfg: flags, names: inputFlags, add: "give", drop: "drop"},
-		{InputCfg: env, names: inputVars, add: "set", drop: "unset"},
+		{InputSettings: flags, names: inputFlags, add: "give", drop: "drop"},
+		{InputSettings: env, names: inputVars, add: "set", drop: "unset"},
 	}
 	for _, t := range []struct {
 		table string
-		in    InputCfg
+		in    config.InputSettings
 	}{
 		{b.driverTable(), b.cfg.Build.Driver[b.driver]},
-		{b.guestTable(), b.cfg.Build.Guest[b.guest.os]},
-		{"[build]", b.cfg.Build.InputCfg},
+		{b.guestTable(), b.cfg.Build.Guest[b.guest.OS]},
+		{"[build]", b.cfg.Build.InputSettings},
 	} {
-		out = append(out, &inputLevel{InputCfg: t.in, names: inputKeys, table: t.table,
-			file: driver.EscapeOutside(b.cfg.File), add: "set", drop: "remove"})
+		out = append(
+			out,
+			&inputLevel{
+				InputSettings: t.in,
+				names:         inputKeys,
+				table:         t.table,
+				file: driver.EscapeOutside(
+					b.cfg.File,
+				),
+				add:  "set",
+				drop: "remove",
+			},
+		)
 	}
 	return out
 }
 
 func (b *inputFor) driverTable() string { return "[build.driver." + b.driver + "]" }
-func (b *inputFor) guestTable() string  { return "[build.guest." + b.guest.os + "]" }
+func (b *inputFor) guestTable() string  { return "[build.guest." + b.guest.OS + "]" }
 
 // configName is how a fix names the config file to write in: the file that was
 // named, which is then the only one read, else warden.toml.
 func (b *inputFor) configName() string {
-	if b.cfg.File != "" && b.cfg.FileSource != configFromDir {
+	if b.cfg.File != "" && b.cfg.FileSource != config.FoundInDir {
 		return driver.EscapeOutside(b.cfg.File)
 	}
-	return projectConfig
+	return config.ProjectFile
 }
 
 // container reports whether the build runs in a container, the one kind of
 // guest that takes a Containerfile.
-func (b *inputFor) container() bool { return b.guest.kind == kindContainer }
+func (b *inputFor) container() bool { return b.guest.Kind == config.KindContainer }
 
 // resolve finds the build's input in flags, env and the config file, and
 // checks it whole, before the driver is probed or anything is made.
-func (b *inputFor) resolve(flags, env InputCfg) (*buildInput, error) {
+func (b *inputFor) resolve(flags, env config.InputSettings) (*buildInput, error) {
 	levels := b.levels(flags, env)
 	used := slices.IndexFunc(levels, (*inputLevel).isSet)
 	if used < 0 || levels[used].table != "" {
@@ -260,14 +273,14 @@ func (b *inputFor) checkOldTable(levels []*inputLevel, used int) error {
 	own := slices.IndexFunc(levels, func(l *inputLevel) bool {
 		return l.table == b.driverTable()
 	})
-	if !slices.Contains(runtimeDrivers, b.driver) || used >= 0 && used <= own ||
-		b.cfg.Build.Driver[oldContainer] == (InputCfg{}) {
+	if !slices.Contains(drivers.RuntimeNames, b.driver) || used >= 0 && used <= own ||
+		b.cfg.Build.Driver[drivers.OldContainer] == (config.InputSettings{}) {
 		return nil
 	}
 	return driver.Fixable("write it as "+b.driverTable()+", or as [build] for every driver",
 		"[build.driver.%s] in %s is the input of the old container driver, and "+
-			"this build uses %s", oldContainer, driver.EscapeOutside(b.cfg.File),
-		b.driver)
+			"this build uses %s", drivers.OldContainer,
+		driver.EscapeOutside(b.cfg.File), b.driver)
 }
 
 // resolveAt is the input l sets, whose parts go together, checked for the guest.
@@ -275,7 +288,7 @@ func (b *inputFor) resolveAt(l *inputLevel) (*buildInput, error) {
 	if l.Dockerfile != "" {
 		return b.containerfileAt(l)
 	}
-	path, err := inputFile("script", l.Script, l.source(l.names.script))
+	path, err := inputFile("script", l.Script, l.source(l.names.Script))
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +303,7 @@ func (b *inputFor) resolveAt(l *inputLevel) (*buildInput, error) {
 	case "":
 		return nil, driver.Fixable("name one with it, as "+exampleImage(l),
 			"%s (%s) needs an image to run in %s", driver.EscapeOutside(l.Script),
-			l.source(l.names.script), b.guest)
+			l.source(l.names.Script), b.guest)
 	case emptyImage:
 		return nil, driver.Fixable("name one that can run it, as "+exampleImage(l),
 			"%s (%s) is no image to run %s in", in.image, l.source(l.names.image),
@@ -302,7 +315,7 @@ func (b *inputFor) resolveAt(l *inputLevel) (*buildInput, error) {
 // containerfileAt is the input of a level that sets a Containerfile. Its image is
 // the one its FROM names.
 func (b *inputFor) containerfileAt(l *inputLevel) (*buildInput, error) {
-	source := l.source(l.names.dockerfile)
+	source := l.source(l.names.Dockerfile)
 	shown := driver.EscapeOutside(l.Dockerfile)
 	if !b.container() {
 		return nil, driver.Fixable(fmt.Sprintf("use --guest container:linux%s, or "+
@@ -347,14 +360,14 @@ func exampleImage(l *inputLevel) string {
 // dropDriver continues a fix that asks for a container guest, for a build whose
 // driver was named: the name has to go too.
 func (b *inputFor) dropDriver() string {
-	sel, named := namedDriver(b.cfg)
+	sel, named := drivers.Named(b.cfg)
 	switch {
 	case !named:
 		return ""
-	case sel.source == sourceFlag:
+	case sel.Source == config.SourceFlag:
 		return " and drop --driver"
-	case sel.source == sourceEnv:
-		return " and unset " + sourceEnv
+	case sel.Source == config.SourceEnv:
+		return " and unset " + config.SourceEnv
 	}
 	return " and remove [runtime] driver from " + driver.EscapeOutside(b.cfg.File)
 }
@@ -423,7 +436,7 @@ func inputFile(kind, value, source string) (string, error) {
 	}
 	if err != nil {
 		return "", driver.Fixable("make it readable, or name another file",
-			"%s cannot be read: %s: %s", who, where, osReason(err))
+			"%s cannot be read: %s: %s", who, where, config.OSReason(err))
 	}
 	return abs, nil
 }
@@ -444,17 +457,17 @@ func checkImageReference(image, source string) error {
 
 // checkInputTables refuses a [build.guest.<system>] and a [build.driver.<name>]
 // that no build would ever read, as [build.guest.Windows].
-func checkInputTables(cfg *Config) error {
+func checkInputTables(cfg *config.Config) error {
 	file := driver.EscapeOutside(cfg.File)
 	for _, system := range slices.Sorted(maps.Keys(cfg.Build.Guest)) {
-		if !guestSystemForm.MatchString(system) {
+		if !config.GuestSystemForm.MatchString(system) {
 			return driver.Fixable("name the table by a guest's system alone, in "+
 				"lower case, as [build.guest.windows]",
 				"[build.guest] in %s: %q is not a guest's system", file, system)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(cfg.Build.Driver)) {
-		if checkDriverName(name) != nil {
+		if drivers.CheckName(name) != nil {
 			return driver.Fixable("name the table by a driver's name, as "+
 				"[build.driver.podman]",
 				"[build.driver] in %s: %q is not a driver's name", file, name)

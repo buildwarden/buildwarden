@@ -1,21 +1,24 @@
-package main
+package build
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // No configured path: nothing is printed, and the request carries no
 // configured certificate, only the host's; with system_ca_bundle = false not
 // those either, which --verbose says.
 func TestNoUpstreamCAPath(t *testing.T) {
-	inConfigFiles(t, "")
-	stderr := captureLog(t)
-	cfg, err := LoadConfig(configFlag())
+	wardentest.InConfigFiles(t, "")
+	stderr := wardentest.CaptureLog(t)
+	cfg, err := config.Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := unflagged().newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+	req, err := unflagged().NewRequest(cfg, fakeSel(t, config.KindContainer), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,13 +27,13 @@ func TestNoUpstreamCAPath(t *testing.T) {
 			stderr)
 	}
 
-	inConfigFiles(t, "[relay]\nsystem_ca_bundle = false\n")
-	if cfg, err = LoadConfig(configFlag()); err != nil {
+	wardentest.InConfigFiles(t, "[relay]\nsystem_ca_bundle = false\n")
+	if cfg, err = config.Load(wardentest.ConfigFlag()); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Output.Verbose = true
 	stderr.Reset()
-	req, err = unflagged().newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
+	req, err = unflagged().NewRequest(cfg, fakeSel(t, config.KindContainer), buildProject(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
+	"github.com/buildwarden/buildwarden/internal/wholefile"
 )
 
 // Copies are warden's copies of the files it read from registries, in the

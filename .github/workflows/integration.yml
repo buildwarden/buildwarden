@@ -21,6 +21,7 @@ on:
       - 'driver/drivercmd/**'
       - 'driver/hostroots/**'
       - 'driver/internal/**'
+      - 'internal/**'
       - 'driver/relaysource/**'
       - 'conformance/driver/**'
       - 'specs/driver-contract/**'

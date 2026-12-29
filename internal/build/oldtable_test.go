@@ -1,6 +1,11 @@
-package main
+package build
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
+)
 
 // [build.driver.container] is refused for a build of the three where their own
 // table would be read, unless the input comes from that table or from above it.
@@ -21,22 +26,22 @@ func TestOldInputTable(t *testing.T) {
 		{"for the old copy", "container", old, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := inConfigFiles(t, tc.conf)
-			write(t, dir, "df", "FROM alpine:3.21\n")
-			cfg, err := LoadConfig(configFlag())
+			dir := wardentest.InConfigFiles(t, tc.conf)
+			wardentest.Write(t, dir, "df", "FROM alpine:3.21\n")
+			cfg, err := config.Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatal(err)
 			}
 			b := &inputFor{cfg: cfg, driver: tc.driver,
-				guest: statedGuest("container:linux/amd64"), contextDir: dir}
-			_, err = b.resolve(InputCfg{}, InputCfg{Dockerfile: tc.env})
+				guest: config.StatedGuest("container:linux/amd64"), contextDir: dir}
+			_, err = b.resolve(config.InputSettings{}, config.InputSettings{Dockerfile: tc.env})
 			if !tc.refused {
 				if err != nil {
 					t.Error(err)
 				}
 				return
 			}
-			wantFixable(t, err, "[build.driver.container] in "+configPath(t)+" is the input of "+
+			wardentest.WantFixable(t, err, "[build.driver.container] in "+wardentest.ConfigPath(t)+" is the input of "+
 				"the old container driver, and this build uses "+tc.driver,
 				"write it as [build.driver."+tc.driver+"], or as [build] for every driver")
 		})

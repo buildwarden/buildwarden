@@ -3,12 +3,14 @@ package main
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // --config is a global flag. A command that reads no configuration accepts
 // it and opens nothing, so a file that does not exist is not an error there.
 func TestConfigFlagOnACommandThatReadsNoConfiguration(t *testing.T) {
-	inConfigFiles(t, notTOML)
+	wardentest.InConfigFiles(t, wardentest.NotTOML)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
 	missing := filepath.Join(t.TempDir(), "missing.toml")

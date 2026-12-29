@@ -1,8 +1,10 @@
-package main
+package config
 
 import (
 	"fmt"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // TestParseGuest: every form of a guest spec and its default parts, and what
@@ -17,15 +19,15 @@ func TestParseGuest(t *testing.T) {
 		"container:linux/amd64": "container:linux/amd64",
 		"plan9":                 "vm:plan9/arm64",
 	} {
-		g, err := parseGuest(s, sourceGuestFlag, "arm64")
+		g, err := ParseGuest(s, SourceGuestFlag, "arm64")
 		if err != nil || g.String() != want {
 			t.Errorf("%q is %s, %v; want %s", s, g, err, want)
 		}
 	}
 	for _, s := range []string{"", "vm:", ":linux", "linux/", "/amd64", "Linux", "jail:linux",
 		"linux/amd64/v2", "vm:linux:amd64", "a b", "linux\n"} {
-		_, err := parseGuest(s, sourceGuestFlag, "arm64")
-		wantFixable(t, err, fmt.Sprintf("--guest: %q is not a guest", s),
+		_, err := ParseGuest(s, SourceGuestFlag, "arm64")
+		wardentest.WantFixable(t, err, fmt.Sprintf("--guest: %q is not a guest", s),
 			"write it as [vm:|container:]<os>[/<arch>], such as linux, vm:windows or "+
 				"container:linux")
 	}

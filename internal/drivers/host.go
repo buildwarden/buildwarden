@@ -1,31 +1,33 @@
-package main
+package drivers
 
 import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/buildwarden/buildwarden/internal/config"
 )
 
-// hostCall is a call of a driver's doctor or setup, as the command line gave it.
-type hostCall struct {
-	cfg  *Config
-	sd   *selectedDriver
-	args driverArgs
-	// buildLink is --build-link.
-	buildLink string
+// HostCall is a call of a driver's doctor or setup, as the command line gave it.
+type HostCall struct {
+	Config *config.Config
+	Driver *Selected
+	Args   TypedFlags
+	// BuildLink is --build-link.
+	BuildLink string
 }
 
 // request is the request of doctor and setup for a driver binary:
 // {contract, vm, config_file, args, verbose}. vm carries the build link and
 // [vm] dns, so that the driver's doctor reports the link and the resolvers a
 // build would use.
-func (h hostCall) request(command string) (map[string]any, error) {
-	cfg, sd := h.cfg, h.sd
-	req := withConfig(map[string]any{"contract": sd.bin.contract,
-		"args":    h.args.argsFor(command),
-		"verbose": cfg.Output.Verbose}, absConfigFile(cfg))
-	if sd.caps().vm() {
-		link, source, err := resolveBuildLink(cfg, h.buildLink)
+func (h HostCall) request(command string) (map[string]any, error) {
+	cfg, sd := h.Config, h.Driver
+	req := WithConfig(map[string]any{"contract": sd.Bin.Contract,
+		"args":    h.Args.ArgsFor(command),
+		"verbose": cfg.Output.Verbose}, config.AbsFile(cfg))
+	if sd.Caps().VM() {
+		link, source, err := config.ResolveBuildLink(cfg, h.BuildLink)
 		if err != nil {
 			return nil, err
 		}
@@ -39,19 +41,19 @@ func (h hostCall) request(command string) (map[string]any, error) {
 	return req, nil
 }
 
-// doctor runs the driver's doctor after warden's own part of the report; blocked is
+// Doctor runs the driver's doctor after warden's own part of the report; blocked is
 // whether warden's part blocks a build. It reports whether doctor fails, which it
 // does when either part blocks (UX-09), and prints ok to out only when neither
 // does: a blocked doctor ends with no extra line. A driver that lists no doctor
 // leaves warden's part to decide.
-func (h hostCall) doctor(out io.Writer, blocked bool) (bool, error) {
-	sd := h.sd
-	if sd.bin.desc.lists("doctor") {
+func (h HostCall) Doctor(out io.Writer, blocked bool) (bool, error) {
+	sd := h.Driver
+	if sd.Bin.Desc.Lists("doctor") {
 		req, err := h.request("doctor")
 		if err != nil {
 			return false, err
 		}
-		res, err := sd.bin.call("doctor", req, callOpts{})
+		res, err := sd.Bin.Call("doctor", req, CallOptions{})
 		if err != nil {
 			return false, err
 		}
@@ -65,13 +67,13 @@ func (h hostCall) doctor(out io.Writer, blocked bool) (bool, error) {
 	return blocked, nil
 }
 
-// setup runs the driver's setup. A driver that lists none needs no host setup, and
+// Setup runs the driver's setup. A driver that lists none needs no host setup, and
 // one that prepares images is pointed at image prepare.
-func (h hostCall) setup() error {
-	sd := h.sd
-	if !sd.bin.desc.lists("setup") {
-		line := fmt.Sprintf("--driver %s needs no host setup", sd.name())
-		if sd.bin.desc.lists("image-prepare") {
+func (h HostCall) Setup() error {
+	sd := h.Driver
+	if !sd.Bin.Desc.Lists("setup") {
+		line := fmt.Sprintf("--driver %s needs no host setup", sd.Name())
+		if sd.Bin.Desc.Lists("image-prepare") {
 			line += "; prepare a base image with 'warden image prepare'"
 		}
 		fmt.Println(line)
@@ -81,13 +83,13 @@ func (h hostCall) setup() error {
 	if err != nil {
 		return err
 	}
-	_, err = sd.bin.call("setup", req, callOpts{})
+	_, err = sd.Bin.Call("setup", req, CallOptions{})
 	return err
 }
 
 // vmDNSStrings is [vm] dns as a request's vm.dns carries it: the addresses
 // in order, and an empty list when none is set.
-func vmDNSStrings(cfg *Config) []string {
+func vmDNSStrings(cfg *config.Config) []string {
 	dns := []string{}
 	for _, a := range cfg.VM.DNSAddrs {
 		dns = append(dns, a.String())

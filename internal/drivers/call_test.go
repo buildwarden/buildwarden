@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"errors"
@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // describe is refused for each way it breaks DRV-38, naming what is wrong,
@@ -26,21 +28,21 @@ func TestDescribeRefusals(t *testing.T) {
 		"old-fields": "missing properties 'spec_version', 'host', 'guests'",
 	} {
 		t.Run(variant, func(t *testing.T) {
-			useTestDriver(t, "WARDEN_TEST_DESCRIBE", variant)
-			_, err := describeDriver(testFound(), time.After)
+			wardentest.UseTestDriver(t, "WARDEN_TEST_DESCRIBE", variant)
+			_, err := Describe(testFound(), time.After)
 			// Each refusal names the driver's file, for the user to replace.
 			if err == nil || !strings.Contains(err.Error(), want) ||
-				!strings.Contains(err.Error(), testDriverPath) {
+				!strings.Contains(err.Error(), wardentest.DriverPath) {
 				t.Errorf("describe: %v, want %q and the driver's path", err, want)
 			}
 		})
 	}
 	t.Run("hang", func(t *testing.T) {
-		useTestDriver(t, "WARDEN_TEST_DESCRIBE", "hang")
-		clock := newFakeClock()
+		wardentest.UseTestDriver(t, "WARDEN_TEST_DESCRIBE", "hang")
+		clock := wardentest.NewFakeClock()
 		done := make(chan error, 1)
-		go func() { _, err := describeDriver(testFound(), clock.after); done <- err }()
-		clock.fire(t, describeLimit)
+		go func() { _, err := Describe(testFound(), clock.After); done <- err }()
+		clock.Fire(t, describeLimit)
 		if err := <-done; err == nil || !strings.Contains(err.Error(), "within 10s") {
 			t.Errorf("describe that hangs: %v", err)
 		}
@@ -69,9 +71,9 @@ func TestCallExitCodes(t *testing.T) {
 		"not-json":  isDriverError(true),
 	} {
 		t.Run(variant, func(t *testing.T) {
-			useTestDriver(t, "WARDEN_TEST_CALL", variant)
+			wardentest.UseTestDriver(t, "WARDEN_TEST_CALL", variant)
 			d := describedTest(t, time.After)
-			_, err := d.call("doctor", map[string]any{"contract": 1}, callOpts{})
+			_, err := d.Call("doctor", map[string]any{"contract": 1}, CallOptions{})
 			if !check(err) {
 				t.Errorf("doctor exiting as %s: %v", variant, err)
 			}
@@ -99,15 +101,15 @@ func TestDoctorBinaryOk(t *testing.T) {
 		{"no doctor listed, warden's part blocked", false, "ok", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			useTestDriver(t, "WARDEN_TEST_CALL", tc.call)
+			wardentest.UseTestDriver(t, "WARDEN_TEST_CALL", tc.call)
 			d := describedTest(t, time.After)
 			if !tc.lists {
-				d.desc.Commands = slices.DeleteFunc(slices.Clone(d.desc.Commands),
+				d.Desc.Commands = slices.DeleteFunc(slices.Clone(d.Desc.Commands),
 					func(c string) bool { return c == "doctor" })
 			}
 			var out strings.Builder
-			failed, err := hostCall{cfg: &Config{},
-				sd: &selectedDriver{found: testFound(), bin: d}}.doctor(&out, tc.wardenBlocked)
+			failed, err := HostCall{Config: &config.Config{},
+				Driver: &Selected{Found: testFound(), Bin: d}}.Doctor(&out, tc.wardenBlocked)
 			want := "ok\n"
 			if tc.failed {
 				want = ""
@@ -122,17 +124,17 @@ func TestDoctorBinaryOk(t *testing.T) {
 
 // A probe of run that does not answer within 30 s is a defect (DRV-31).
 func TestProbeLimit(t *testing.T) {
-	useTestDriver(t, "WARDEN_TEST_RUN", "probe-hang")
-	clock := newFakeClock()
-	d := describedTest(t, clock.after)
+	wardentest.UseTestDriver(t, "WARDEN_TEST_RUN", "probe-hang")
+	clock := wardentest.NewFakeClock()
+	d := describedTest(t, clock.After)
 	done := make(chan error, 1)
-	go func() { done <- d.probeRun(&driver.Start{Contract: 1, Probe: true}) }()
-	clock.fire(t, probeLimit)
+	go func() { done <- d.ProbeRun(&driver.Start{Contract: 1, Probe: true}) }()
+	clock.Fire(t, ProbeLimit)
 	if err := <-done; err == nil || !strings.Contains(err.Error(), "within 30s") {
 		t.Errorf("probe that hangs: %v", err)
 	}
-	useTestDriver(t, "WARDEN_TEST_RUN", "ok")
-	if err := d.probeRun(&driver.Start{Contract: 1, Probe: true}); err != nil {
+	wardentest.UseTestDriver(t, "WARDEN_TEST_RUN", "ok")
+	if err := d.ProbeRun(&driver.Start{Contract: 1, Probe: true}); err != nil {
 		t.Errorf("probe: %v", err)
 	}
 }
@@ -141,13 +143,13 @@ func TestProbeLimit(t *testing.T) {
 // driver binary starts (DRV-19).
 func TestUTF8Paths(t *testing.T) {
 	for _, what := range []string{"context", "output", "temporary"} {
-		err := checkUTF8Paths(map[string]string{what: "/tmp/bad-\xff"})
+		err := CheckUTF8Paths(map[string]string{what: "/tmp/bad-\xff"})
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || !strings.Contains(err.Error(), what) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if err := checkUTF8Paths(map[string]string{"context": "/tmp/ok-é"}); err != nil {
+	if err := CheckUTF8Paths(map[string]string{"context": "/tmp/ok-é"}); err != nil {
 		t.Error(err)
 	}
 }
@@ -155,7 +157,7 @@ func TestUTF8Paths(t *testing.T) {
 // [build] teardown_timeout: its default, a value, and each refusal with the
 // key's own message as the file loads.
 func TestTeardownTimeout(t *testing.T) {
-	if (BuildCfg{}).teardown() != 60*time.Second {
+	if (config.BuildSettings{}).Teardown() != 60*time.Second {
 		t.Error("the default is not 60s")
 	}
 	for value, want := range map[string]string{
@@ -171,14 +173,14 @@ func TestTeardownTimeout(t *testing.T) {
 		`"-5s"`:    "below the minimum",
 		`"1h0m1s"`: "above the maximum",
 	} {
-		inConfigFiles(t, "[build]\nteardown_timeout = "+value+"\n")
-		cfg, err := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, "[build]\nteardown_timeout = "+value+"\n")
+		cfg, err := config.Load(wardentest.ConfigFlag())
 		switch {
 		case want == "" && err != nil:
 			t.Errorf("%s: %v", value, err)
 		case want == "":
-			if cfg.Build.teardown() <= 0 {
-				t.Errorf("%s: %v", value, cfg.Build.teardown())
+			if cfg.Build.Teardown() <= 0 {
+				t.Errorf("%s: %v", value, cfg.Build.Teardown())
 			}
 		case err == nil || !strings.Contains(err.Error(), want) ||
 			!strings.Contains(err.Error(), "[build] teardown_timeout in "):
@@ -195,7 +197,7 @@ func TestDriverSchemaCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(spec) != string(driverSchema) {
-		t.Error("cmd/warden/driver-contract-v1.schema.json differs from the " +
+		t.Error("internal/drivers/driver-contract-v1.schema.json differs from the " +
 			"specification's v1.schema.json")
 	}
 }
@@ -235,15 +237,15 @@ func TestCheckKeyPlace(t *testing.T) {
 }
 
 // testFound is the test driver, as found by path.
-func testFound() *foundDriver {
-	return &foundDriver{Name: "tst", Path: testDriverPath, Found: foundPath,
-		Source: sourceFlag}
+func testFound() *Found {
+	return &Found{Name: "tst", Path: wardentest.DriverPath, Found: FoundByPath,
+		Source: config.SourceFlag}
 }
 
 // describedTest is the test driver, described, with the clock after.
-func describedTest(t *testing.T, after clock) *execDriver {
+func describedTest(t *testing.T, after clock) *Exec {
 	t.Helper()
-	d, err := describeDriver(testFound(), time.After)
+	d, err := Describe(testFound(), time.After)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,8 +256,8 @@ func describedTest(t *testing.T, after clock) *execDriver {
 
 func isDriverError(bug bool) func(error) bool {
 	return func(err error) bool {
-		var de *driverError
-		return errors.As(err, &de) && de.bug == bug &&
+		var de *Error
+		return errors.As(err, &de) && de.Bug == bug &&
 			(!bug || de.bugURL == "https://example.com/tst/bugs")
 	}
 }

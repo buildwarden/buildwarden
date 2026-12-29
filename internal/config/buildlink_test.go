@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 func TestResolveBuildLinkPrecedence(t *testing.T) {
@@ -27,17 +28,17 @@ func TestResolveBuildLinkPrecedence(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.named == "" {
-				inConfigFiles(t, buildLinkFile(tt.file))
+				wardentest.InConfigFiles(t, buildLinkFile(tt.file))
 			} else {
-				inConfigFiles(t, "")
-				giveConfigFlag(t,
-					write(t, t.TempDir(), tt.named, buildLinkFile(tt.file)))
+				wardentest.InConfigFiles(t, "")
+				wardentest.GiveConfigFlag(t,
+					wardentest.Write(t, t.TempDir(), tt.named, buildLinkFile(tt.file)))
 			}
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatal(err)
 			}
-			link, source, err := resolveBuildLink(cfg, tt.flag)
+			link, source, err := ResolveBuildLink(cfg, tt.flag)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,11 +53,11 @@ func TestResolveBuildLinkPrecedence(t *testing.T) {
 func TestBadBuildLinkFailsAtLoad(t *testing.T) {
 	for _, bad := range []string{"100.126.0.1/30", "100.126.0.0/29", "10.0.2.0/30",
 		"127.0.0.0/30", "nonsense"} {
-		inConfigFiles(t, buildLinkFile(bad))
-		_, err := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, buildLinkFile(bad))
+		_, err := Load(wardentest.ConfigFlag())
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || !strings.Contains(fe.Msg,
-			"[vm] build_link in "+configPath(t)) ||
+			"[vm] build_link in "+wardentest.ConfigPath(t)) ||
 			!strings.Contains(fe.Fix, exampleBuildLink) {
 			t.Errorf("%s: err = %#v", bad, err)
 		}
@@ -69,8 +70,8 @@ func TestBadBuildLinkFailsAtLoad(t *testing.T) {
 // host's NAT was elsewhere).
 func TestBuildLinkInHyperVNATLoads(t *testing.T) {
 	for _, link := range []string{"192.168.250.4/30", "192.168.240.252/30"} {
-		inConfigFiles(t, buildLinkFile(link))
-		cfg, err := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, buildLinkFile(link))
+		cfg, err := Load(wardentest.ConfigFlag())
 		if err != nil || cfg.VM.BuildLink != link {
 			t.Errorf("%s: cfg %+v, err = %v", link, cfg.VM, err)
 		}
@@ -78,8 +79,8 @@ func TestBuildLinkInHyperVNATLoads(t *testing.T) {
 }
 
 func TestBuildLinkFlagChecked(t *testing.T) {
-	inConfigFiles(t, "")
-	cfg, err := LoadConfig(configFlag())
+	wardentest.InConfigFiles(t, "")
+	cfg, err := Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func TestBuildLinkFlagChecked(t *testing.T) {
 		"10.0.2.0/30":    "qemu's user-mode network",
 		"100.126.0.2/30": "did you mean 100.126.0.0/30",
 	} {
-		_, _, err := resolveBuildLink(cfg, flag)
+		_, _, err := ResolveBuildLink(cfg, flag)
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "--build-link") ||
 			!strings.Contains(fe.Msg, want) {

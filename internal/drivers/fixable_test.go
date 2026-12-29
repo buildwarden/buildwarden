@@ -1,18 +1,19 @@
-package main
+package drivers
 
 import (
 	"errors"
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
 )
 
 func TestInputErrorsAreFixable(t *testing.T) {
 	for name, err := range map[string]error{
-		"driver":  checkDriverName("kvm-x"),
-		"capture": validateCapture("everything"),
-		"guest": namedChoice(fakeSel(t, kindVM)).requireFit(
-			&Config{Runtime: RuntimeConfig{Guest: "plan9"}}, thisHost()),
+		"driver":  CheckName("kvm-x"),
+		"capture": config.ValidateCapture("everything"),
+		"guest": namedChoice(fakeSel(t, config.KindVM)).RequireFit(
+			&config.Config{Runtime: config.RuntimeSettings{Guest: "plan9"}}, ThisHost()),
 	} {
 		var fe *driver.FixableError
 		if !errors.As(err, &fe) {
@@ -22,7 +23,7 @@ func TestInputErrorsAreFixable(t *testing.T) {
 }
 
 // namedChoice is the choice of the driver sd, named.
-func namedChoice(sd *selectedDriver) *driverChoice {
-	return &driverChoice{named: true, driverSource: sourceFlag,
-		candidates: []driverCandidate{{Name: sd.name(), State: candidateSelected}}, sd: sd}
+func namedChoice(sd *Selected) *Choice {
+	return &Choice{Named: true, DriverSource: config.SourceFlag,
+		Candidates: []Candidate{{Name: sd.Name(), State: CandidateSelected}}, Driver: sd}
 }

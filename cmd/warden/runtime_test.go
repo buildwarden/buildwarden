@@ -10,9 +10,11 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
-func cliFile(v string) string { return "[runtime]\ncli = " + tomlString(v) + "\n" }
+func cliFile(v string) string { return "[runtime]\ncli = " + wardentest.TOMLString(v) + "\n" }
 
 // writeScript writes an executable shell script.
 func writeScript(t *testing.T, path, script string) {
@@ -27,10 +29,10 @@ func writeScript(t *testing.T, path, script string) {
 // settings of several drivers, for runs that choose among them on the command line.
 func TestUnusedRuntimeIsNotValidated(t *testing.T) {
 	const unused = "nonsense"
-	inConfigFiles(t, cliFile(unused))
+	wardentest.InConfigFiles(t, cliFile(unused))
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	flagDriver, flagBuild.tempDir = useFake(t, kindVM), t.TempDir()
+	flagDriver, flagBuild.TempDir = wardentest.UseFake(t, config.KindVM), t.TempDir()
 	if _, err := resolveConfig(); err != nil {
 		t.Fatalf("resolveConfig: %v", err)
 	}
@@ -105,12 +107,12 @@ func wantNotRun(t *testing.T, marker string) {
 // (Behaviour 5).
 func TestCleanUnderAVMDriverRunsNoRuntime(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
-	project := inConfigFiles(t, "[runtime]\ncli = \"./rt\"\ndriver = \"fake\"\n")
+	project := wardentest.InConfigFiles(t, "[runtime]\ncli = \"./rt\"\ndriver = \"fake\"\n")
 	shipPrograms(t, project, marker, "rt", "pull", "container", "network", "image", "info",
 		"version")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	useFake(t, kindVM)
+	wardentest.UseFake(t, config.KindVM)
 	if _, err := runWarden(t, "clean"); err != nil {
 		t.Errorf("err = %v, want none: no runtime is read", err)
 	}

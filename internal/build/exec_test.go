@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"encoding/json"
@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // What warden reads from a describe's guests: a build of the driver, named
@@ -35,25 +38,25 @@ func TestGuestsDecideOSAndVM(t *testing.T) {
 			"vm:darwin/amd64"}, "darwin", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			desc := testDescription("ok")
+			desc := wardentest.Description("ok")
 			desc["guests"] = tc.guests
 			out, err := json.Marshal(desc)
 			if err != nil {
 				t.Fatal(err)
 			}
-			d, err := parseDescription(out, "tst")
+			d, err := drivers.ParseDescription(out, "tst")
 			if err != nil {
 				t.Fatal(err)
 			}
-			caps := d.caps()
-			c := &driverChoice{named: true, candidates: []driverCandidate{{Name: "tst"}}, sd: &selectedDriver{
-				found: &foundDriver{Name: "tst"}, bin: &execDriver{desc: d}}}
-			if err := c.requireFit(&Config{}, thisHost()); err != nil {
+			caps := d.Caps()
+			c := &drivers.Choice{Named: true, Candidates: []drivers.Candidate{{Name: "tst"}}, Driver: &drivers.Selected{
+				Found: &drivers.Found{Name: "tst"}, Bin: &drivers.Exec{Desc: d}}}
+			if err := c.RequireFit(&config.Config{}, drivers.ThisHost()); err != nil {
 				t.Fatal(err)
 			}
-			st := newStart(&Config{}, unflagged(), &driver.BuildRequest{GuestOS: c.sd.guest.os}, caps,
+			st := newStart(&config.Config{}, unflagged(), &driver.BuildRequest{GuestOS: c.Driver.Guest.OS}, caps,
 				"", "", "")
-			if st.GuestOS != tc.system || (st.VM != nil) != tc.vm || caps.vm() != tc.vm {
+			if st.GuestOS != tc.system || (st.VM != nil) != tc.vm || caps.VM() != tc.vm {
 				t.Errorf("start asks for %q with vm %+v; want %q, vm sent: %v",
 					st.GuestOS, st.VM, tc.system, tc.vm)
 			}
@@ -69,7 +72,7 @@ func TestExecBuild(t *testing.T) {
 	e.claimStarted(t)
 	e.sess.done <- nil
 	out := e.end(t)
-	if out.err != nil || out.leftovers || !out.claimed {
+	if out.err != nil || out.Leftovers || !out.claimed {
 		t.Errorf("outcome %+v", out)
 	}
 	if !strings.Contains(e.requests(t), `"claim_token":"token"`) {
@@ -88,8 +91,8 @@ func TestExecDefectsAreReaped(t *testing.T) {
 			e := newExecTest(t, "WARDEN_TEST_RUN", tc.run, "WARDEN_TEST_REAP", tc.reap)
 			e.begin()
 			out := e.end(t)
-			var de *driverError
-			if !errors.As(out.err, &de) || !de.bug {
+			var de *drivers.Error
+			if !errors.As(out.err, &de) || !de.Bug {
 				t.Fatalf("outcome %v, want a driver defect", out.err)
 			}
 			reqs := e.requests(t)
@@ -99,8 +102,8 @@ func TestExecDefectsAreReaped(t *testing.T) {
 				`"tmpdir":"/the/build/tmp"}`) {
 				t.Errorf("reap's request: %s", reqs)
 			}
-			if out.leftovers != (tc.reap == "fail") {
-				t.Errorf("leftovers %v with a reap that did %s", out.leftovers,
+			if out.Leftovers != (tc.reap == "fail") {
+				t.Errorf("leftovers %v with a reap that did %s", out.Leftovers,
 					tc.reap)
 			}
 		})
@@ -115,10 +118,10 @@ func TestExecTeardownWait(t *testing.T) {
 	e.begin()
 	e.claimStarted(t)
 	e.sess.done <- nil
-	e.clock.fire(t, defaultTeardown)
-	e.clock.fire(t, defaultTeardown)
+	e.clock.Fire(t, config.DefaultTeardown)
+	e.clock.Fire(t, config.DefaultTeardown)
 	out := e.end(t)
-	if out.err != nil || out.teardownErr == nil || !out.leftovers {
+	if out.err != nil || out.teardownErr == nil || !out.Leftovers {
 		t.Errorf("outcome %+v: want the build's result, the defect beside it and "+
 			"its leftovers kept", out)
 	}
@@ -131,12 +134,12 @@ func TestExecSecondSignal(t *testing.T) {
 	e.begin()
 	e.claimStarted(t)
 	e.signals <- os.Interrupt
-	e.asked(t, defaultTeardown) // the teardown wait starts on stop
+	e.asked(t, config.DefaultTeardown) // the teardown wait starts on stop
 	e.signals <- syscall.SIGTERM
-	e.asked(t, defaultTeardown) // the reap's
+	e.asked(t, config.DefaultTeardown) // the reap's
 	e.signals <- os.Interrupt
 	out := e.end(t)
-	if !out.interrupted || !out.leftovers {
+	if !out.interrupted || !out.Leftovers {
 		t.Errorf("outcome %+v, want interrupted with leftovers", out)
 	}
 }
@@ -159,10 +162,10 @@ func TestExecFailed(t *testing.T) {
 // (DRV-28, DRV-60).
 func TestExecAttach(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "requests")
-	useTestDriver(t, "WARDEN_TEST_LOG", log)
+	wardentest.UseTestDriver(t, "WARDEN_TEST_LOG", log)
 	d := describedTest(t, time.After)
-	p := &prepared{sd: &selectedDriver{found: d.found, bin: d}, id: "k3v9x2ab",
-		live: &liveBuild{record: buildRecord{Driver: "tst", ID: "k3v9x2ab",
+	p := &Prepared{sd: &drivers.Selected{Found: d.Found, Bin: d}, id: "k3v9x2ab",
+		live: &drivers.LiveBuild{Record: drivers.Record{Driver: "tst", ID: "k3v9x2ab",
 			ConfigFile: "/the/build/warden.toml", Args: []string{"--greeting=hi"}}}}
 	code, err := attach(p)
 	if err != nil || code != 5 {
@@ -182,20 +185,20 @@ func TestExecAttach(t *testing.T) {
 // execTest is a build sequence over the exec transport with the test driver.
 type execTest struct {
 	*sequenceTest
-	peer *execPeer
+	peer *drivers.Peer
 	log  string
 }
 
 func newExecTest(t *testing.T, vars ...string) *execTest {
 	t.Helper()
 	log := filepath.Join(t.TempDir(), "requests")
-	useTestDriver(t, append([]string{"WARDEN_TEST_LOG", log}, vars...)...)
+	wardentest.UseTestDriver(t, append([]string{"WARDEN_TEST_LOG", log}, vars...)...)
 	st := newSequenceTest(nil, 0)
-	d := describedTest(t, st.clock.after)
-	rec := buildRecord{Driver: "tst", ID: "k3v9x2ab", Path: testDriverPath,
+	d := describedTest(t, st.clock.After)
+	rec := drivers.Record{Driver: "tst", ID: "k3v9x2ab", Path: wardentest.DriverPath,
 		TempDir: "/the/build/tmp", ConfigFile: "/the/build/warden.toml",
 		Args: []string{"--greeting=hi"}}
-	peer := newExecPeer(d, rec, "/locks/build-tst-k3v9x2ab.state")
+	peer := drivers.NewPeer(d, rec, "/locks/build-tst-k3v9x2ab.state")
 	st.seq.peer = peer
 	return &execTest{sequenceTest: st, peer: peer, log: log}
 }
@@ -204,7 +207,7 @@ func newExecTest(t *testing.T, vars ...string) *execTest {
 func (e *execTest) asked(t *testing.T, d time.Duration) {
 	t.Helper()
 	select {
-	case got := <-e.clock.asked:
+	case got := <-e.clock.Asked:
 		if got != d {
 			t.Fatalf("timer of %s asked for, want %s", got, d)
 		}

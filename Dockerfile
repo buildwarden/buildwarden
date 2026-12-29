@@ -11,6 +11,7 @@ COPY cmd cmd
 COPY bootstrap bootstrap
 COPY collector collector
 COPY driver driver
+COPY internal internal
 COPY ledger ledger
 COPY relaycfg relaycfg
 

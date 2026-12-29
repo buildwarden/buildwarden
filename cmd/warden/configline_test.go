@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // A path that holds a newline or an escape sequence is printed escaped, so
@@ -21,20 +24,20 @@ func TestConfigLineEscapesThePath(t *testing.T) {
 	const evil = "evil\n[warden] config: none\x1b[2K\x1b[1Ax"
 	const shown = `evil\n[warden] config: none\x1b[2K\x1b[1Ax`
 	setup := func(t *testing.T, body string) string {
-		inConfigFiles(t, "")
-		parent := filepath.Dir(configPath(t))
+		wardentest.InConfigFiles(t, "")
+		parent := filepath.Dir(wardentest.ConfigPath(t))
 		dir := filepath.Join(parent, evil)
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		write(t, dir, projectConfig, body)
+		wardentest.Write(t, dir, config.ProjectFile, body)
 		t.Chdir(dir)
-		return filepath.Join(parent, shown, projectConfig)
+		return filepath.Join(parent, shown, config.ProjectFile)
 	}
 	t.Run("the line", func(t *testing.T) {
 		want := "[warden] config: " + setup(t, "") + " (found in the working directory)\n"
 		t.Setenv("PATH", t.TempDir())
-		stderr := captureLog(t)
+		stderr := wardentest.CaptureLog(t)
 		_ = runClean(cleanCmd, nil)
 		line, _, _ := strings.Cut(stderr.String(), "\n")
 		if line+"\n" != want {
@@ -45,8 +48,8 @@ func TestConfigLineEscapesThePath(t *testing.T) {
 		}
 	})
 	t.Run("an error", func(t *testing.T) {
-		path := setup(t, notTOML)
-		_, err := LoadConfig(configFlag())
+		path := setup(t, wardentest.NotTOML)
+		_, err := config.Load(wardentest.ConfigFlag())
 		if err == nil || !strings.Contains(err.Error(), "parsing "+path+":") {
 			t.Fatalf("got %v, want it to name %s", err, path)
 		}
@@ -60,14 +63,14 @@ func TestConfigLineEscapesThePath(t *testing.T) {
 // config: line, which says which file named it.
 func TestConfigLineBeforeAnUnknownDriver(t *testing.T) {
 	const msg = `driver "bogus" is not installed`
-	inConfigFiles(t, "[runtime]\ndriver = \"bogus\"\n")
-	want := "config: " + configPath(t) + " (found in the working directory)"
-	stderr := captureLog(t)
+	wardentest.InConfigFiles(t, "[runtime]\ndriver = \"bogus\"\n")
+	want := "config: " + wardentest.ConfigPath(t) + " (found in the working directory)"
+	stderr := wardentest.CaptureLog(t)
 	cfg, err := announcedConfig()
 	if err != nil {
 		t.Fatalf("announcedConfig: %v", err)
 	}
-	if _, err := driverFlags.selectDriver(cfg, reachInstall); err == nil || !strings.Contains(err.Error(), msg) {
+	if _, err := driverFlags.SelectDriver(cfg, drivers.ReachInstall); err == nil || !strings.Contains(err.Error(), msg) {
 		t.Fatalf("selectDriver: %v, want %s", err, msg)
 	}
 	if got := stderr.String(); got != "[warden] "+want+"\n" {
@@ -101,13 +104,13 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 	}
 	for name, run := range onStderr {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, "[output]\nverbose = false\n")
+			wardentest.InConfigFiles(t, "[output]\nverbose = false\n")
 			t.Setenv("PATH", t.TempDir())
-			t.Setenv(sourceEnv, useFake(t, kindContainer))
-			want := "[warden] config: " + configPath(t) +
+			t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
+			want := "[warden] config: " + wardentest.ConfigPath(t) +
 				" (found in the working directory)\n"
-			stderr := captureLog(t)
-			stdout := captureStdout(t, func() { _ = run() })
+			stderr := wardentest.CaptureLog(t)
+			stdout := wardentest.CaptureStdout(t, func() { _ = run() })
 			if !strings.HasPrefix(stderr.String(), want) {
 				t.Errorf("stderr starts %q, want %q", stderr.String(), want)
 			}
@@ -117,11 +120,11 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 		})
 	}
 	t.Run("doctor", func(t *testing.T) {
-		inConfigFiles(t, "[output]\nverbose = false\n")
+		wardentest.InConfigFiles(t, "[output]\nverbose = false\n")
 		t.Setenv("PATH", t.TempDir())
-		t.Setenv(sourceEnv, useFake(t, kindContainer))
-		want := "config: " + configPath(t) + " (found in the working directory)\n"
-		stderr := captureLog(t)
+		t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
+		want := "config: " + wardentest.ConfigPath(t) + " (found in the working directory)\n"
+		stderr := wardentest.CaptureLog(t)
 		var report bytes.Buffer
 		doctorCmd.SetOut(&report)
 		t.Cleanup(func() { doctorCmd.SetOut(nil) })
@@ -138,9 +141,9 @@ func TestConfigLineOnEveryCommandThatReadsConfiguration(t *testing.T) {
 // A load that fails prints its error, which names the file, and no config:
 // line.
 func TestNoConfigLineWhenTheLoadFails(t *testing.T) {
-	inConfigFiles(t, "")
-	giveConfigFlag(t, filepath.Join(t.TempDir(), "missing.toml"))
-	stderr := captureLog(t)
+	wardentest.InConfigFiles(t, "")
+	wardentest.GiveConfigFlag(t, filepath.Join(t.TempDir(), "missing.toml"))
+	stderr := wardentest.CaptureLog(t)
 	var report bytes.Buffer
 	doctorCmd.SetOut(&report)
 	t.Cleanup(func() { doctorCmd.SetOut(nil) })
@@ -162,15 +165,15 @@ func TestNoConfigLineWhenTheLoadFails(t *testing.T) {
 func TestConfigFileRecordedForTheDetachedPrepare(t *testing.T) {
 	t.Cleanup(func() { driver.ConfigFile = "" })
 	t.Run("a file", func(t *testing.T) {
-		inConfigFiles(t, "")
-		path := write(t, t.TempDir(), "ci.toml", "")
-		giveConfigFlag(t, path)
+		wardentest.InConfigFiles(t, "")
+		path := wardentest.Write(t, t.TempDir(), "ci.toml", "")
+		wardentest.GiveConfigFlag(t, path)
 		if _, err := resolveConfig(); err != nil || driver.ConfigFile != path {
 			t.Errorf("recorded %q, %v; want %s", driver.ConfigFile, err, path)
 		}
 	})
 	t.Run("none", func(t *testing.T) {
-		inConfigFiles(t, "")
+		wardentest.InConfigFiles(t, "")
 		if _, err := resolveConfig(); err != nil || driver.ConfigFile != "" {
 			t.Errorf("recorded %q, %v; want none", driver.ConfigFile, err)
 		}

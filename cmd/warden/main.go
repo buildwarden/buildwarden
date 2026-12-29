@@ -10,6 +10,10 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/internal/build"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var version = "dev"
@@ -22,7 +26,7 @@ var (
 
 	// flagBuild are the flags of a build and a shell, but for the guest, which
 	// driver which has too.
-	flagBuild buildFlags
+	flagBuild build.Flags
 	flagGuest string
 )
 
@@ -92,7 +96,7 @@ func init() {
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: "+driver.OrList(bundledDrivers)+", with @<version> for one "+
+		"driver to run: "+driver.OrList(drivers.Bundled)+", with @<version> for one "+
 			"version, or the name or path of another driver binary (default: the "+
 			"first installed one that fits the guest and this machine, else the "+
 			"first a build can download; see 'warden "+
@@ -104,43 +108,43 @@ func init() {
 
 	for _, c := range []*cobra.Command{buildCmd, shellCmd} {
 		f := c.Flags()
-		f.StringVar(&flagBuild.capture, "capture", "",
+		f.StringVar(&flagBuild.Capture, "capture", "",
 			"capture payloads (none, headers, bodies, all)")
-		f.StringVarP(&flagBuild.output, "output", "o", "",
+		f.StringVarP(&flagBuild.Output, "output", "o", "",
 			"output directory for build results (default: warden-output)")
-		f.BoolVar(&flagBuild.noCompress, "no-compress", false,
+		f.BoolVar(&flagBuild.NoCompress, "no-compress", false,
 			"disable zstd compression of the ledger and CA certificate")
-		f.StringVar(&flagBuild.timeout, "timeout", "",
+		f.StringVar(&flagBuild.Timeout, "timeout", "",
 			"maximum build duration (e.g., 10m, 1h)")
-		f.StringVar(&flagBuild.dockerfile, "dockerfile", "",
+		f.StringVar(&flagBuild.Dockerfile, "dockerfile", "",
 			"Containerfile to build, in a container only (default: "+
 				"WARDEN_DOCKERFILE, then dockerfile in warden.toml)")
-		f.StringVar(&flagBuild.script, "script", "",
+		f.StringVar(&flagBuild.Script, "script", "",
 			"script to run as the build (default: WARDEN_SCRIPT, then script in "+
 				"warden.toml)")
-		f.StringVar(&flagBuild.image, "image", "",
+		f.StringVar(&flagBuild.Image, "image", "",
 			"what the script runs in: an image reference for a container; for a VM, "+
 				"an image the driver prepares, such as ubuntu:24.04, or a disk "+
 				"image file (default: WARDEN_IMAGE, then image in warden.toml)")
-		f.BoolVar(&flagBuild.noAutoPrepare, flagNameNoPrepare, false,
+		f.BoolVar(&flagBuild.NoAutoPrepare, build.FlagNoPrepare, false,
 			"prepare no image: stop when the build's is not prepared on this "+
 				"machine (VM drivers; default: [vm] auto_prepare)")
-		f.BoolVar(&flagBuild.autoUpdate, flagNameUpdate, false,
+		f.BoolVar(&flagBuild.AutoUpdate, build.FlagUpdate, false,
 			"look for newer media of the build's named or default image first (VM "+
 				"drivers; default: [vm] auto_update)")
 		addGuestFlag(c)
-		f.IntVar(&flagBuild.cpus, "cpus", 0,
+		f.IntVar(&flagBuild.CPUs, "cpus", 0,
 			"build VM vCPUs (VM drivers; default per driver)")
-		f.IntVar(&flagBuild.memoryMB, "memory", 0,
+		f.IntVar(&flagBuild.MemoryMB, "memory", 0,
 			"build VM memory in MiB (VM drivers; default per driver)")
-		f.BoolVar(&flagBuild.keepVMs, "keep-vms", false,
+		f.BoolVar(&flagBuild.KeepVMs, "keep-vms", false,
 			"leave VMs, disks and the work dir in place for inspection (VM drivers)")
-		f.StringVar(&flagBuild.tempDir, "tmpdir", "",
+		f.StringVar(&flagBuild.TempDir, "tmpdir", "",
 			"directory to create each build's private work dir in "+
 				"(default: the OS temp dir)")
 		addBuildLinkFlag(c)
 	}
-	buildCmd.Flags().BoolVarP(&flagBuild.quiet, "quiet", "q", false,
+	buildCmd.Flags().BoolVarP(&flagBuild.Quiet, "quiet", "q", false,
 		"do not echo the guest build console (still captured to build-output.log)")
 
 	rootCmd.AddCommand(buildCmd)
@@ -151,7 +155,7 @@ func main() {
 	rootCmd.SetFlagErrorFunc(flagError)
 	fixableArgs(rootCmd)
 	if err := execute(os.Args[1:]); err != nil {
-		var es exitStatusError
+		var es console.ExitStatusError
 		if errors.As(err, &es) {
 			os.Exit(int(es))
 		}
@@ -161,15 +165,15 @@ func main() {
 		}
 		var fe *driver.FixableError
 		if errors.As(err, &fe) {
-			log.ErrorWithFix(err, fe.Fix)
+			console.Log.ErrorWithFix(err, fe.Fix)
 			os.Exit(1)
 		}
-		var de *driverError
+		var de *drivers.Error
 		if errors.As(err, &de) {
-			de.report()
+			de.Report()
 			os.Exit(1)
 		}
-		logError(err)
+		console.LogError(err)
 		os.Exit(1)
 	}
 }
@@ -192,10 +196,10 @@ func fixableArgs(c *cobra.Command) {
 }
 
 // resolveConfig loads the config file and applies the flags over it. The
-// driver it selects is found later (selectDriver), after the caller has said
+// driver it selects is found later (SelectDriver), after the caller has said
 // which file it read: the file can be a repository's.
-func resolveConfig() (*Config, error) {
-	cfg, err := LoadConfig(rootFlagChanged("config"), flagConfig)
+func resolveConfig() (*config.Config, error) {
+	cfg, err := config.Load(rootFlagChanged("config"), flagConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -203,13 +207,13 @@ func resolveConfig() (*Config, error) {
 	driver.ConfigFile = cfg.File
 
 	if flagDriver != "" {
-		cfg.Runtime.Driver, cfg.Runtime.DriverSource = flagDriver, sourceFlag
+		cfg.Runtime.Driver, cfg.Runtime.DriverSource = flagDriver, config.SourceFlag
 	}
 	// The scan's value, which checkScan holds the parsed one to: the flag is
 	// not every command's.
 	if driverFlags.guestGiven {
 		cfg.Runtime.Guest, cfg.Runtime.GuestSource = driverFlags.guestValue,
-			sourceGuestFlag
+			config.SourceGuestFlag
 	}
 	if flagVerbose {
 		cfg.Output.Verbose = true
@@ -217,19 +221,19 @@ func resolveConfig() (*Config, error) {
 	if flagColor != "" {
 		cfg.Output.Color = flagColor
 	}
-	setColorMode(cfg.Output.Color)
+	console.SetColorMode(cfg.Output.Color)
 	return cfg, nil
 }
 
 // announcedConfig is resolveConfig for the commands that say on stderr which
 // config file they read, before any other line. doctor says it in its
 // report instead. A load that fails prints its error, which names the file.
-func announcedConfig() (*Config, error) {
+func announcedConfig() (*config.Config, error) {
 	cfg, err := resolveConfig()
 	if err != nil {
 		return nil, err
 	}
-	driverFlags.announce(cfg)
+	driverFlags.Announce(cfg)
 	return cfg, nil
 }
 
@@ -244,25 +248,25 @@ func addGuestFlag(c *cobra.Command) {
 
 // addBuildLinkFlag registers --build-link on a command (build, shell, doctor).
 func addBuildLinkFlag(c *cobra.Command) {
-	c.Flags().StringVar(&flagBuild.buildLink, "build-link", "",
+	c.Flags().StringVar(&flagBuild.BuildLink, "build-link", "",
 		"advanced: the VM drivers' relay-to-build link, a /30 "+
 			"(default: [vm] build_link, then "+buildlink.DefaultCIDR+")")
 }
 
 // lineFlags are the flags of the line of c, a build or a shell, as parsed.
-func lineFlags(c *cobra.Command) *buildFlags {
-	flagBuild.changed, flagBuild.driverArgs = c.Flags().Changed, driverFlags.driverArgs
+func lineFlags(c *cobra.Command) *build.Flags {
+	flagBuild.Changed, flagBuild.DriverArgs = c.Flags().Changed, driverFlags.TypedFlags
 	return &flagBuild
 }
 
 // prepareLine readies the build or shell of the command line c with args.
-func prepareLine(c *cobra.Command, args []string, mode string) (*prepared, error) {
+func prepareLine(c *cobra.Command, args []string, mode string) (*build.Prepared, error) {
 	cfg, err := announcedConfig()
 	if err != nil {
 		return nil, err
 	}
-	return prepare(cfg, &driverFlags.chooser, lineFlags(c),
-		commandLine{name: c.CommandPath(), args: args, mode: mode})
+	return build.Prepare(cfg, &driverFlags.Chooser, lineFlags(c),
+		build.Line{Name: c.CommandPath(), Args: args, Mode: mode})
 }
 
 func runBuild(c *cobra.Command, args []string) error {
@@ -270,12 +274,12 @@ func runBuild(c *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := runSequence(p, driver.ModeBuild)
-	p.done(out.leftovers)
+	out, err := build.Run(p, driver.ModeBuild)
+	p.Done(out.Leftovers)
 	if err != nil {
 		return err
 	}
-	return reportBuild(out, p.req)
+	return build.ReportBuild(out, p.Req)
 }
 
 func runShell(c *cobra.Command, args []string) error {
@@ -283,10 +287,10 @@ func runShell(c *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := runSequence(p, driver.ModeShell)
-	p.done(out.leftovers)
+	out, err := build.Run(p, driver.ModeShell)
+	p.Done(out.Leftovers)
 	if err != nil {
 		return err
 	}
-	return reportShell(out)
+	return build.ReportShell(out)
 }

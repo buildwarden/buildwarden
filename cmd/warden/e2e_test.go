@@ -14,6 +14,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // warden's end-to-end tests run a copy of this test binary as warden (its
@@ -33,18 +37,18 @@ var e2eBin struct {
 func e2eBinaries(t *testing.T) string {
 	t.Helper()
 	e2eBin.once.Do(func() {
-		dir := filepath.Join(testBinDir, "e2e")
+		dir := filepath.Join(wardentest.BinDir, "e2e")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			e2eBin.err = err
 			return
 		}
 		for from, name := range map[string]string{
-			os.Args[0]: exeName("warden"),
-			filepath.Join(fakeDir, driverFileName("fake", isWindows)): driverFileName("fake",
-				isWindows),
-			filepath.Join(fakeDir, exeName("stubrelay")): exeName("stubrelay"),
+			os.Args[0]: wardentest.ExeName("warden"),
+			filepath.Join(wardentest.FakeDir, drivers.FileName("fake", drivers.IsWindows)): drivers.FileName("fake",
+				drivers.IsWindows),
+			filepath.Join(wardentest.FakeDir, wardentest.ExeName("stubrelay")): wardentest.ExeName("stubrelay"),
 		} {
-			if err := copyFile(from, filepath.Join(dir, name), 0o755); err != nil {
+			if err := wardentest.CopyFile(from, filepath.Join(dir, name), 0o755); err != nil {
 				e2eBin.err = err
 				return
 			}
@@ -93,7 +97,7 @@ func newE2E(t *testing.T) *e2e {
 		}
 		e.env = append(e.env, kv)
 	}
-	e.env = append(e.env, envTestAsWarden+"=1", envDriverInstall+"="+installNever,
+	e.env = append(e.env, wardentest.EnvAsWarden+"=1", config.EnvDriverInstall+"="+"never",
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"TMPDIR="+e.tmp, "TMP="+e.tmp, "TEMP="+e.tmp,
 		"HOME="+filepath.Join(root, "home"),
@@ -130,7 +134,7 @@ func (e *e2e) buildArgs(more ...string) []string {
 }
 
 func (e *e2e) command(extraEnv []string, args ...string) *exec.Cmd {
-	cmd := exec.Command(filepath.Join(e.bin, exeName("warden")), args...)
+	cmd := exec.Command(filepath.Join(e.bin, wardentest.ExeName("warden")), args...)
 	cmd.Dir = e.root
 	// PWD names the directory as entered, as a shell sets it: without it,
 	// warden's working directory resolves symbolic links (macOS's /var is
@@ -241,7 +245,7 @@ func TestE2EBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	if dj["name"] != "fake" || dj["found"] != "beside-warden" ||
-		dj["path"] != filepath.Join(e.bin, driverFileName("fake", isWindows)) ||
+		dj["path"] != filepath.Join(e.bin, drivers.FileName("fake", drivers.IsWindows)) ||
 		dj["sha256"] == "" {
 		t.Errorf("driver.json: %s", data)
 	}
@@ -272,7 +276,7 @@ func TestE2EBuild(t *testing.T) {
 // names the copy it shadowed (DRV-4, DRV-7).
 func TestE2EDriverByPath(t *testing.T) {
 	e := newE2E(t)
-	path := filepath.Join(e.bin, driverFileName("fake", isWindows))
+	path := filepath.Join(e.bin, drivers.FileName("fake", drivers.IsWindows))
 	args := e.buildArgs()
 	args[2] = path
 	_, stderr, code := e.run("", nil, args...)
@@ -309,7 +313,7 @@ func TestE2EDriverList(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"qemu": "- - not found",
-		"fake": "1.0.0 " + filepath.Join(e.bin, driverFileName("fake", isWindows)) +
+		"fake": "1.0.0 " + filepath.Join(e.bin, drivers.FileName("fake", drivers.IsWindows)) +
 			" beside warden",
 	} {
 		if rows[name] != want {
@@ -328,7 +332,7 @@ func TestE2EDriverList(t *testing.T) {
 		t.Errorf("driver list with the fake named marks %d:\n%s", n, stdout)
 	}
 
-	path := filepath.Join(e.bin, driverFileName("fake", isWindows))
+	path := filepath.Join(e.bin, drivers.FileName("fake", drivers.IsWindows))
 	stdout, stderr, code = e.run("", nil, "driver", "list", "--json", "--driver", path)
 	wantExit(t, code, 0, stderr)
 	var list struct {
@@ -402,9 +406,9 @@ func TestE2EImageList(t *testing.T) {
 	t.Setenv("TMPDIR", e.tmp)
 	t.Setenv("TMP", e.tmp)
 	t.Setenv("TEMP", e.tmp)
-	saved := bundledDrivers
-	bundledDrivers = []string{"fake"}
-	t.Cleanup(func() { bundledDrivers = saved })
+	saved := drivers.Bundled
+	drivers.Bundled = []string{"fake"}
+	t.Cleanup(func() { drivers.Bundled = saved })
 
 	r, w, err := os.Pipe()
 	if err != nil {

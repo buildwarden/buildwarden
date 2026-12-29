@@ -1,17 +1,20 @@
-package main
+package drivers
 
 import (
 	"slices"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // A doctor request to a driver that runs VMs carries [vm] dns, so that its doctor
 // reports the resolvers a build would use.
 func TestHostRequestCarriesVMDNS(t *testing.T) {
-	inConfigFiles(t, "")
-	cfg := &Config{}
-	cfg.VM.DNSAddrs = addrList("10.20.0.53")
-	req, err := hostCall{cfg: cfg, sd: fakeSel(t, kindVM)}.request("doctor")
+	wardentest.InConfigFiles(t, "")
+	cfg := &config.Config{}
+	cfg.VM.DNSAddrs = wardentest.AddrList("10.20.0.53")
+	req, err := HostCall{Config: cfg, Driver: fakeSel(t, config.KindVM)}.request("doctor")
 	if err != nil {
 		t.Fatal(err)
 	}

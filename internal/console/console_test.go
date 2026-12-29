@@ -1,4 +1,4 @@
-package main
+package console
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 func TestErrorWithFixHasRemedyAndNoIssueLink(t *testing.T) {
 	color.NoColor = true
 	var buf bytes.Buffer
-	l := &Logger{out: &buf}
+	l := &Logger{Out: &buf}
 	err := fmt.Errorf("hyperv build: %w",
 		driver.Fixable("run it as administrator", "not elevated"))
 	var fe *driver.FixableError

@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"context"
@@ -15,6 +15,9 @@ import (
 	"syscall"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 // The image a VM build boots (specs/driver-contract/v1.md, Images by name): a
@@ -39,17 +42,17 @@ type imageSettings struct {
 
 // The flags of an image's preparing.
 const (
-	flagNameNoPrepare = "no-auto-prepare"
-	flagNameUpdate    = "auto-update"
+	FlagNoPrepare = "no-auto-prepare"
+	FlagUpdate    = "auto-update"
 )
 
 // resolveImageSettings are the image settings of a line with f, for a VM guest. A flag that was
 // given replaces its key, with =false too. Preparing nothing and looking for
 // newer media exclude each other: both at one level is an error, and otherwise
 // the command line's stands.
-func (f *buildFlags) resolveImageSettings(cfg *Config) (imageSettings, error) {
-	noPrepareGiven := f.changed(flagNameNoPrepare)
-	updateGiven := f.changed(flagNameUpdate)
+func (f *Flags) resolveImageSettings(cfg *config.Config) (imageSettings, error) {
+	noPrepareGiven := f.Changed(FlagNoPrepare)
+	updateGiven := f.Changed(FlagUpdate)
 	file := driver.EscapeOutside(cfg.File)
 	keyOff := cfg.VM.AutoPrepare != nil && !*cfg.VM.AutoPrepare
 	keyUpdate := cfg.VM.AutoUpdate != nil && *cfg.VM.AutoUpdate
@@ -58,11 +61,11 @@ func (f *buildFlags) resolveImageSettings(cfg *Config) (imageSettings, error) {
 		prepareFix:   "pass --no-auto-prepare=false",
 		updateSource: "[vm] auto_update"}
 	if noPrepareGiven {
-		s.prepare = !f.noAutoPrepare
+		s.prepare = !f.NoAutoPrepare
 		s.noPrepare, s.prepareFix = "--no-auto-prepare is set", "drop --no-auto-prepare"
 	}
 	if updateGiven {
-		s.update, s.updateFlag, s.updateSource = f.autoUpdate, true, "--auto-update"
+		s.update, s.updateFlag, s.updateSource = f.AutoUpdate, true, "--auto-update"
 	}
 	switch {
 	case s.prepare || !s.update:
@@ -82,7 +85,7 @@ func (f *buildFlags) resolveImageSettings(cfg *Config) (imageSettings, error) {
 
 // buildImage finds the image of the VM build p, and has it prepared.
 type buildImage struct {
-	p   *prepared
+	p   *Prepared
 	set imageSettings
 	// value is the image as named, and source what named it; both are empty
 	// when nothing did.
@@ -92,24 +95,24 @@ type buildImage struct {
 }
 
 // images are the driver's images for the guest.
-func (b *buildImage) images() []describedImage {
-	return b.p.sd.bin.desc.imagesFor(b.guestImageOS())
+func (b *buildImage) images() []drivers.Image {
+	return b.p.sd.Bin.Desc.ImagesFor(b.guestImageOS())
 }
 
 // guestImageOS is the guest's system as image_os writes it.
 func (b *buildImage) guestImageOS() string {
-	if b.p.sd.guest.os == "darwin" {
+	if b.p.sd.Guest.OS == "darwin" {
 		return "macos"
 	}
-	return b.p.sd.guest.os
+	return b.p.sd.Guest.OS
 }
 
 // readyImage finds the image that p's build boots, probes the driver's run with
 // it, and prepares it when it is missing or an update is asked for. It sets the
 // request's image to the prepared file; a default stays unnamed, as the driver
 // has its own rules for the image it chose. A container's image is not touched.
-func readyImage(p *prepared, in *buildInput) error {
-	if p.sd.guest.kind == kindContainer {
+func readyImage(p *Prepared, in *buildInput) error {
+	if p.sd.Guest.Kind == config.KindContainer {
 		return probeRun(p, false)
 	}
 	set, err := p.flags.resolveImageSettings(p.cfg)
@@ -135,11 +138,11 @@ func readyImage(p *prepared, in *buildInput) error {
 func (b *buildImage) find() (bool, error) {
 	list := b.images()
 	if b.value == "" {
-		return slices.ContainsFunc(list, func(i describedImage) bool {
+		return slices.ContainsFunc(list, func(i drivers.Image) bool {
 			return i.Default
 		}), nil
 	}
-	if slices.ContainsFunc(list, func(i describedImage) bool { return i.Name == b.value }) {
+	if slices.ContainsFunc(list, func(i drivers.Image) bool { return i.Name == b.value }) {
 		b.name = b.value
 		return true, nil
 	}
@@ -156,8 +159,8 @@ func (b *buildImage) find() (bool, error) {
 
 // refusal is the error for a value that is no name of list, the driver's images
 // for the guest, and no file.
-func (b *buildImage) refusal(list []describedImage) error {
-	name := b.p.sd.name()
+func (b *buildImage) refusal(list []drivers.Image) error {
+	name := b.p.sd.Name()
 	if len(list) > 0 {
 		var all, near []string
 		for _, i := range list {
@@ -175,19 +178,19 @@ func (b *buildImage) refusal(list []describedImage) error {
 			"the image %q (%s) is not one the %s driver prepares, and there is no "+
 				"such file", b.value, b.source, name)
 	}
-	if len(b.p.sd.bin.desc.Capabilities.Images) > 0 {
+	if len(b.p.sd.Bin.Desc.Capabilities.Images) > 0 {
 		fix := "name a file"
-		if slices.Contains(b.p.sd.bin.desc.Capabilities.ImageOS, b.guestImageOS()) {
+		if slices.Contains(b.p.sd.Bin.Desc.Capabilities.ImageOS, b.guestImageOS()) {
 			fix += ", or leave the image out to use the one prepared with " +
 				b.prepareCommand("")
 		}
 		return driver.Fixable(fix, "the image %q (%s) is not one the %s driver prepares "+
 			"for a %s guest, and there is no such file", b.value, b.source, name,
-			b.p.sd.guest.os)
+			b.p.sd.Guest.OS)
 	}
 	return driver.Fixable(b.filesOnlyFix(), "the %s driver (%s) takes an image as a file "+
 		"only, and there is no file %s (%s)", name,
-		driver.EscapeOutside(b.p.sd.found.Path), driver.EscapeOutside(b.value), b.source)
+		driver.EscapeOutside(b.p.sd.Found.Path), driver.EscapeOutside(b.value), b.source)
 }
 
 // shellWord is a value that a fix's command can show as it is: it can be a
@@ -223,9 +226,9 @@ var (
 // filesOnlyFix is what to do with a driver that takes files only.
 func (b *buildImage) filesOnlyFix() string {
 	switch {
-	case !b.p.sd.lists("image-prepare") || !shellWord.MatchString(b.value):
+	case !b.p.sd.Lists("image-prepare") || !shellWord.MatchString(b.value):
 		return "name a file"
-	case b.p.sd.guest.os != "linux":
+	case b.p.sd.Guest.OS != "linux":
 		return "name a file, or leave the image out to use the one the driver has " +
 			"prepared"
 	}
@@ -237,14 +240,14 @@ func (b *buildImage) filesOnlyFix() string {
 // own image, for the guest.
 func (b *buildImage) prepareCommand(source string) string {
 	sd := b.p.sd
-	named := sd.name()
-	if sd.found.Found == foundPath {
-		if named = shellPath(sd.found.Path, isWindows); named == "" {
+	named := sd.Name()
+	if sd.Found.Found == drivers.FoundByPath {
+		if named = shellPath(sd.Found.Path, drivers.IsWindows); named == "" {
 			named = "<the driver's file>"
 		}
 	}
 	cmd := "warden image prepare --driver " + named
-	if b.guestImageOS() != sd.bin.desc.Capabilities.DefaultImageOS {
+	if b.guestImageOS() != sd.Bin.Desc.Capabilities.DefaultImageOS {
 		cmd += " --os " + b.guestImageOS()
 	}
 	if source != "" {
@@ -270,7 +273,7 @@ func (b *buildImage) nothingToUpdate() error {
 // shown is how the lines and the errors name the image.
 func (b *buildImage) shown() string {
 	if b.name == "" {
-		return "the " + b.p.sd.name() + " driver's default image"
+		return "the " + b.p.sd.Name() + " driver's default image"
 	}
 	return b.name
 }
@@ -278,7 +281,7 @@ func (b *buildImage) shown() string {
 // ready has the image prepared, once the driver has passed a build of it.
 func (b *buildImage) ready() error {
 	path, err := b.prepare(context.Background(), map[string]any{"probe": true},
-		callOpts{limit: probeLimit})
+		drivers.CallOptions{Limit: drivers.ProbeLimit})
 	if err != nil {
 		return err
 	}
@@ -286,7 +289,7 @@ func (b *buildImage) ready() error {
 		return b.notPrepared()
 	}
 	if b.name != "" {
-		b.p.req.Image = path
+		b.p.Req.Image = path
 	}
 	if err := probeRun(b.p, path == ""); err != nil {
 		return err
@@ -294,10 +297,12 @@ func (b *buildImage) ready() error {
 	how := "already prepared"
 	if path == "" || b.set.update {
 		if path == "" {
-			log.Info("image: " + b.shown() + " is not prepared on this machine; " +
-				"preparing it now (--no-auto-prepare turns this off)")
+			console.Log.Info(
+				"image: " + b.shown() + " is not prepared on this machine; " +
+					"preparing it now (--no-auto-prepare turns this off)",
+			)
 		} else {
-			log.Info("image: " + b.shown() + ": looking for a newer one (" +
+			console.Log.Info("image: " + b.shown() + ": looking for a newer one (" +
 				b.set.updateSource + ")")
 		}
 		if path, err = b.prepareNow(); err != nil {
@@ -309,9 +314,9 @@ func (b *buildImage) ready() error {
 	if b.set.updateAside {
 		line += " (not checked for a newer one: --no-auto-prepare)"
 	}
-	log.Info(line)
+	console.Log.Info(line)
 	if b.name != "" {
-		b.p.req.Image = path
+		b.p.Req.Image = path
 	}
 	return nil
 }
@@ -330,24 +335,24 @@ func (b *buildImage) notPrepared() error {
 // prepare calls the driver's image-prepare for the build's image, with more
 // set in the request, and returns the path it answers, "" for none.
 func (b *buildImage) prepare(ctx context.Context, more map[string]any,
-	o callOpts) (string, error) {
-	bin := b.p.sd.bin
-	req := withConfig(map[string]any{"contract": bin.contract, "os": b.guestImageOS(),
+	o drivers.CallOptions) (string, error) {
+	bin := b.p.sd.Bin
+	req := drivers.WithConfig(map[string]any{"contract": bin.Contract, "os": b.guestImageOS(),
 		"source": b.name, "for_build": true,
-		"args":    b.p.flags.driverArgs.argsFor("image-prepare"),
-		"verbose": b.p.cfg.Output.Verbose}, absConfigFile(b.p.cfg))
+		"args":    b.p.flags.DriverArgs.ArgsFor("image-prepare"),
+		"verbose": b.p.cfg.Output.Verbose}, config.AbsFile(b.p.cfg))
 	for k, v := range more {
 		req[k] = v
 	}
-	o.ctx = ctx
-	res, err := bin.call("image-prepare", req, o)
+	o.Ctx = ctx
+	res, err := bin.Call("image-prepare", req, o)
 	if err != nil {
 		return "", err
 	}
 	var path string
 	_ = json.Unmarshal(res["path"], &path)
 	if path != "" && !filepath.IsAbs(path) {
-		return "", bin.defect(fmt.Sprintf("answered image-prepare with the path %q, "+
+		return "", bin.Defect(fmt.Sprintf("answered image-prepare with the path %q, "+
 			"which is not absolute", path), "")
 	}
 	return path, nil
@@ -376,7 +381,7 @@ func (b *buildImage) prepareNow() (string, error) {
 	if b.set.update {
 		more["update"] = true
 	}
-	path, err := b.prepare(ctx, more, callOpts{ownGroup: true})
+	path, err := b.prepare(ctx, more, drivers.CallOptions{OwnGroup: true})
 	close(done)
 	<-watched
 	switch {
@@ -385,7 +390,7 @@ func (b *buildImage) prepareNow() (string, error) {
 	case err != nil:
 		return "", err
 	case path == "":
-		return "", b.p.sd.bin.defect("answered image-prepare for a build with no path", "")
+		return "", b.p.sd.Bin.Defect("answered image-prepare for a build with no path", "")
 	}
 	return path, nil
 }
@@ -395,8 +400,8 @@ func (b *buildImage) prepareNow() (string, error) {
 func stoppedPreparing(sig os.Signal) error {
 	if sig == os.Interrupt {
 		fmt.Fprintln(os.Stderr, "warden: interrupted while preparing the image")
-		return exitStatusError(exitInterrupted)
+		return console.ExitStatusError(console.ExitInterrupted)
 	}
 	fmt.Fprintln(os.Stderr, "warden: terminated (SIGTERM) while preparing the image")
-	return exitStatusError(1)
+	return console.ExitStatusError(1)
 }

@@ -25,6 +25,9 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 var update = flag.Bool("update", false, "rewrite the characterization goldens")
@@ -46,13 +49,13 @@ var goldenDir = func() string {
 func golden(t *testing.T, name, got string) {
 	t.Helper()
 	got = strings.ReplaceAll(got, buildlink.DefaultCIDR, "$DEFAULT_LINK")
-	env, err := hostLookupEnv()
+	env, err := drivers.HostLookupEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = strings.ReplaceAll(got, env.selfDir, "$WARDEN_DIR")
-	got = strings.ReplaceAll(got, env.installDir, "$DRIVER_DIR")
-	got = hostNeutral(got)
+	got = strings.ReplaceAll(got, env.SelfDir, "$WARDEN_DIR")
+	got = strings.ReplaceAll(got, env.InstallDir, "$DRIVER_DIR")
+	got = wardentest.HostNeutral(got)
 	path := filepath.Join(goldenDir, name+".golden")
 	if *update {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -144,10 +147,10 @@ func TestCharacterizeHelp(t *testing.T) {
 			name = "help-root"
 		}
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, "")
+			wardentest.InConfigFiles(t, "")
 			// Named, so that the driver's own flags in the help are the same
 			// on every host.
-			t.Setenv(sourceEnv, useFake(t, kindContainer))
+			t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
 			out, err := runWarden(t, line...)
 			if err != nil {
 				t.Fatalf("%v: %v", line, err)
@@ -212,17 +215,17 @@ var refusals = []struct {
 func TestCharacterizeRefusals(t *testing.T) {
 	var b strings.Builder
 	for _, r := range refusals {
-		dir := inConfigFiles(t, r.conf)
-		kind := kindContainer
+		dir := wardentest.InConfigFiles(t, r.conf)
+		kind := config.KindContainer
 		if r.vm {
-			kind = kindVM
+			kind = config.KindVM
 		}
-		useFake(t, kind)
+		wardentest.UseFake(t, kind)
 		if r.files == nil {
 			nameInput(t, dir, kind)
 		}
 		for name, body := range r.files {
-			write(t, dir, name, body)
+			wardentest.Write(t, dir, name, body)
 		}
 		_, err := runWarden(t, r.args...)
 		fmt.Fprintf(&b, "warden %s", strings.Join(r.args, " "))
@@ -257,9 +260,9 @@ func describeErr(err error, dir string) string {
 		msg, fix = fe.Msg, fe.Fix
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "  error: %s\n", placeholders(msg, dir))
+	fmt.Fprintf(&b, "  error: %s\n", wardentest.Placeholders(msg, dir))
 	if fix != "" {
-		fmt.Fprintf(&b, "  fix:   %s\n", placeholders(fix, dir))
+		fmt.Fprintf(&b, "  fix:   %s\n", wardentest.Placeholders(fix, dir))
 	}
 	return b.String()
 }
@@ -293,26 +296,26 @@ var fourNames = map[string]string{"Dockerfile": "FROM alpine\n",
 // script. A case that names its own input is not affected.
 func nameInput(t *testing.T, dir, kind string) {
 	t.Helper()
-	dockerfile, script := "", write(t, dir, "build.sh", "true\n")
-	if kind == kindContainer {
-		dockerfile, script = write(t, dir, "Dockerfile", "FROM alpine\n"), ""
+	dockerfile, script := "", wardentest.Write(t, dir, "build.sh", "true\n")
+	if kind == config.KindContainer {
+		dockerfile, script = wardentest.Write(t, dir, "Dockerfile", "FROM alpine\n"), ""
 	}
-	t.Setenv(inputVars.dockerfile, dockerfile)
-	t.Setenv(inputVars.script, script)
+	t.Setenv("WARDEN_DOCKERFILE", dockerfile)
+	t.Setenv("WARDEN_SCRIPT", script)
 }
 
 func TestCharacterizeRequests(t *testing.T) {
-	for _, kind := range guestKinds {
+	for _, kind := range []string{config.KindContainer, config.KindVM} {
 		t.Run(kind, func(t *testing.T) {
 			var b strings.Builder
 			for _, rc := range requestCases {
-				dir := inConfigFiles(t, rc.conf)
-				useFake(t, kind)
+				dir := wardentest.InConfigFiles(t, rc.conf)
+				wardentest.UseFake(t, kind)
 				nameInput(t, dir, kind)
 				args := append([]string{"build", "--driver", "fake"}, rc.args...)
 				args = append(args, dir)
 				fmt.Fprintf(&b, "== %s: warden %s\n", rc.name,
-					placeholders(strings.Join(args, " "), dir))
+					wardentest.Placeholders(strings.Join(args, " "), dir))
 				if rc.conf != "" {
 					fmt.Fprintf(&b, "warden.toml:\n%s", indent(rc.conf))
 				}
@@ -345,15 +348,15 @@ func parsedRequest(t *testing.T, args ...string) (*driver.BuildRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	choice, err := driverFlags.selectForBuild(cfg, reachInstalled)
+	choice, err := driverFlags.SelectForBuild(cfg, drivers.ReachInstalled)
 	if err != nil {
 		return nil, err
 	}
-	in, err := lineFlags(c).resolveInput(cfg, choice.sd, c.CommandPath(), c.Flags().Args())
+	in, err := lineFlags(c).ResolveInput(cfg, choice.Driver, c.CommandPath(), c.Flags().Args())
 	if err != nil {
 		return nil, err
 	}
-	return flagBuild.newRequest(cfg, choice.sd, in)
+	return flagBuild.NewRequest(cfg, choice.Driver, in)
 }
 
 func indent(s string) string {
@@ -382,7 +385,7 @@ func requestTable(req *driver.BuildRequest, dir string) string {
 		if name == "UpstreamCACerts" {
 			val = fmt.Sprintf("%d bytes", f.Len())
 		}
-		fmt.Fprintf(&b, "  %-17s %s\n", name, placeholders(val, dir))
+		fmt.Fprintf(&b, "  %-17s %s\n", name, wardentest.Placeholders(val, dir))
 	}
 	return b.String()
 }
@@ -391,7 +394,7 @@ func requestTable(req *driver.BuildRequest, dir string) string {
 // cache root in it.
 func inCache(t *testing.T) string {
 	t.Helper()
-	inConfigFiles(t, "")
+	wardentest.InConfigFiles(t, "")
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache) // Linux; macOS reads HOME, which is the test's
 	t.Setenv("LocalAppData", cache)   // Windows
@@ -404,7 +407,7 @@ func TestCharacterizeImageCommands(t *testing.T) {
 	inCache(t)
 	for _, args := range [][]string{{"image", "list"}, {"image", "verify"},
 		{"image", "verify", "--driver", "qemu"}} {
-		out := captureStdout(t, func() {
+		out := wardentest.CaptureStdout(t, func() {
 			if _, err := runWarden(t, args...); err != nil {
 				fmt.Fprintf(os.Stdout, "error: %v\n", err)
 			}

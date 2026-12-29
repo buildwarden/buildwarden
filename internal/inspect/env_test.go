@@ -1,4 +1,4 @@
-package main
+package inspect
 
 import (
 	"bytes"
@@ -65,12 +65,12 @@ func diskChainPayload(t *testing.T) ([]byte, string) {
 	return env.Payload, disk
 }
 
-func inspectDir(t *testing.T, dir string, opts inspectOptions) (string, error) {
+func inspectDir(t *testing.T, dir string, opts Options) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	opts.Writer = &out
 	opts.NoColor = true
-	err := runInspectImpl(resolveLedgerPath(dir), opts)
+	err := Run(LedgerPath(dir), opts)
 	return out.String(), err
 }
 
@@ -79,7 +79,7 @@ func TestInspectEnvironmentDiskChain(t *testing.T) {
 	meta, _ := cbor.Marshal(map[string]any{"type": ledger.EnvTypeVMDiskChain})
 	dir := writeEnvLedger(t, ledger.EnvTypeVMDiskChain, payload, meta, true)
 
-	out, err := inspectDir(t, dir, inspectOptions{VerifyDisks: true})
+	out, err := inspectDir(t, dir, Options{VerifyDisks: true})
 	if err != nil {
 		t.Fatalf("inspect: %v\n%s", err, out)
 	}
@@ -95,11 +95,11 @@ func TestInspectEnvironmentDiskChain(t *testing.T) {
 	if err := os.WriteFile(disk, []byte("swapped"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, err = inspectDir(t, dir, inspectOptions{VerifyDisks: true})
+	out, err = inspectDir(t, dir, Options{VerifyDisks: true})
 	if err == nil || !strings.Contains(out, "[MISMATCH]") {
 		t.Fatalf("swapped disk: err=%v\n%s", err, out)
 	}
-	if _, err := inspectDir(t, dir, inspectOptions{}); err != nil {
+	if _, err := inspectDir(t, dir, Options{}); err != nil {
 		t.Fatalf("without --verify-disks: %v", err)
 	}
 }
@@ -115,21 +115,21 @@ func TestInspectEnvironmentPayloadStates(t *testing.T) {
 		if err := os.WriteFile(p, tampered, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		out, err := inspectDir(t, dir, inspectOptions{})
+		out, err := inspectDir(t, dir, Options{})
 		if err == nil || !strings.Contains(out, "payload MISMATCH") {
 			t.Fatalf("err=%v\n%s", err, out)
 		}
 	})
 	t.Run("missing", func(t *testing.T) {
 		dir := writeEnvLedger(t, ledger.EnvTypeVMDiskChain, payload, meta, false)
-		out, err := inspectDir(t, dir, inspectOptions{})
+		out, err := inspectDir(t, dir, Options{})
 		if err != nil || !strings.Contains(out, "payload missing") {
 			t.Fatalf("err=%v\n%s", err, out)
 		}
 	})
 	t.Run("lying label", func(t *testing.T) {
 		dir := writeEnvLedger(t, ledger.EnvTypeOCIImage, payload, meta, true)
-		out, err := inspectDir(t, dir, inspectOptions{})
+		out, err := inspectDir(t, dir, Options{})
 		if err != nil || !strings.Contains(out, "disagrees with the signed payload") ||
 			!strings.Contains(out, "ENVIRONMENT  vm-disk-chain/v1") {
 			t.Fatalf("err=%v\n%s", err, out)
@@ -137,7 +137,7 @@ func TestInspectEnvironmentPayloadStates(t *testing.T) {
 	})
 	t.Run("legacy label without record", func(t *testing.T) {
 		dir := writeEnvLedger(t, ledger.EnvTypeLegacyContainer, nil, nil, false)
-		out, err := inspectDir(t, dir, inspectOptions{})
+		out, err := inspectDir(t, dir, Options{})
 		want := "ENVIRONMENT  oci-image/v1  payload none"
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("err=%v\n%s", err, out)
@@ -145,7 +145,7 @@ func TestInspectEnvironmentPayloadStates(t *testing.T) {
 	})
 	t.Run("no environment", func(t *testing.T) {
 		dir := writeEnvLedger(t, "", nil, nil, false)
-		out, err := inspectDir(t, dir, inspectOptions{})
+		out, err := inspectDir(t, dir, Options{})
 		if err != nil || strings.Contains(out, "ENVIRONMENT") {
 			t.Fatalf("err=%v\n%s", err, out)
 		}
@@ -161,7 +161,7 @@ func TestInspectEnvironmentOCIJSON(t *testing.T) {
 	})
 	dir := writeEnvLedger(t, ledger.EnvTypeOCIImage, manifest, meta, true)
 
-	out, err := inspectDir(t, dir, inspectOptions{JSON: true})
+	out, err := inspectDir(t, dir, Options{JSON: true})
 	if err != nil {
 		t.Fatalf("inspect: %v\n%s", err, out)
 	}

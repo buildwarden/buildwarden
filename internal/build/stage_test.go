@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"os"
@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The script is staged in warden's own stage directory under the build's
@@ -14,7 +15,7 @@ import (
 // and the returned function removes it (ORCH-02, BOOT-04).
 func TestStageBuildDirectory(t *testing.T) {
 	ctx, tmp := t.TempDir(), t.TempDir()
-	own := write(t, ctx, "own.sh", "echo own\n")
+	own := wardentest.Write(t, ctx, "own.sh", "echo own\n")
 	req := &driver.BuildRequest{ContextDir: ctx, Script: own,
 		OutputDir: filepath.Join(t.TempDir(), "out"), TempDir: tmp}
 	unstage, err := stageBuild(req, "k3v9x2ab", nil)

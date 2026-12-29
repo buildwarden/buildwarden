@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"context"
@@ -13,6 +13,10 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The build sequence against a stub driver, a function that plays the driver's
@@ -131,39 +135,39 @@ func wellBehaved(tr *trace, _ *driver.Start, h driver.Host) ([]string, error) {
 type stubPeer struct {
 	run     fakeRun
 	tr      *trace
-	ev      chan runEvent
+	ev      chan drivers.RunEvent
 	once    sync.Once
 	stopped chan string // the reason of the one stop
 	// stopping is closed when the sequence asks for the stop.
 	stopping chan struct{}
 }
 
-func (p *stubPeer) begin(start *driver.Start) {
+func (p *stubPeer) Begin(start *driver.Start) {
 	go func() {
 		kept, err := p.run(p.tr, start, p)
-		p.ev <- runEvent{kind: evEnd, kept: kept, err: err}
+		p.ev <- drivers.RunEvent{Kind: drivers.EvEnd, Kept: kept, Err: err}
 	}()
 }
 
-func (p *stubPeer) events() <-chan runEvent { return p.ev }
+func (p *stubPeer) Events() <-chan drivers.RunEvent { return p.ev }
 
-func (p *stubPeer) stop(reason, _ string) {
+func (p *stubPeer) Stop(reason, _ string) {
 	p.once.Do(func() { p.stopped <- reason; close(p.stopping) })
 }
 
 func (p *stubPeer) ClaimRelay(_ context.Context, r driver.RelayStarted) error {
 	reply := make(chan error, 1)
-	p.ev <- runEvent{kind: evRelayStarted, relay: r, reply: reply}
+	p.ev <- drivers.RunEvent{Kind: drivers.EvRelayStarted, Relay: r, Reply: reply}
 	return <-reply
 }
 
 func (p *stubPeer) Started() error {
-	p.ev <- runEvent{kind: evStarted}
+	p.ev <- drivers.RunEvent{Kind: drivers.EvStarted}
 	return nil
 }
 
 func (p *stubPeer) Exited(which driver.ExitedPart, detail string) {
-	p.ev <- runEvent{kind: evExited, which: which, detail: detail}
+	p.ev <- drivers.RunEvent{Kind: drivers.EvExited, Which: which, Detail: detail}
 }
 
 func (p *stubPeer) Wait(context.Context) string { return <-p.stopped }
@@ -172,7 +176,7 @@ func (p *stubPeer) Wait(context.Context) string { return <-p.stopped }
 type sequenceTest struct {
 	tr      *trace
 	sess    *fakeSession
-	clock   *fakeClock
+	clock   *wardentest.FakeClock
 	signals chan os.Signal
 	peer    *stubPeer
 	seq     *buildSequence
@@ -181,16 +185,16 @@ type sequenceTest struct {
 
 func newSequenceTest(run fakeRun, timeout time.Duration) *sequenceTest {
 	tr := &trace{}
-	st := &sequenceTest{tr: tr, sess: newFakeSession(tr), clock: newFakeClock(),
+	st := &sequenceTest{tr: tr, sess: newFakeSession(tr), clock: wardentest.NewFakeClock(),
 		signals: make(chan os.Signal, 1), out: make(chan buildOutcome, 1),
-		peer: &stubPeer{run: run, tr: tr, ev: make(chan runEvent),
+		peer: &stubPeer{run: run, tr: tr, ev: make(chan drivers.RunEvent),
 			stopped: make(chan string, 1), stopping: make(chan struct{})}}
 	st.seq = &buildSequence{
 		start: &driver.Start{Contract: 1, BuildID: "k3v9x2ab", Mode: driver.ModeBuild,
 			ClaimToken: "token", GuestOS: "linux"},
 		peer:    st.peer,
 		session: st.sess,
-		timeout: timeout, signals: st.signals, after: st.clock.after,
+		timeout: timeout, signals: st.signals, after: st.clock.After,
 	}
 	return st
 }
@@ -276,7 +280,7 @@ func TestBuildSequenceStop(t *testing.T) {
 			s.sess.done <- errors.New("the guest stopped heartbeating")
 		}, "failed", func(o buildOutcome) bool { return o.err != nil }},
 		{"timeout", func(t *testing.T, s *sequenceTest) {
-			s.clock.fire(t, 5*time.Minute)
+			s.clock.Fire(t, 5*time.Minute)
 		}, "timeout", func(o buildOutcome) bool { return o.timedOut }},
 		{"SIGINT", func(t *testing.T, s *sequenceTest) {
 			s.signals <- os.Interrupt
@@ -290,7 +294,7 @@ func TestBuildSequenceStop(t *testing.T) {
 			s.begin()
 			s.waitFor(t, "environment-started")
 			if tc.name != "timeout" {
-				<-s.clock.asked // the timeout's timer, never fired
+				<-s.clock.Asked // the timeout's timer, never fired
 			}
 			tc.act(t, s)
 			out := s.end(t)
@@ -489,7 +493,7 @@ func TestBuildSequenceExitGrace(t *testing.T) {
 		close(exit)
 		if inTime {
 			select {
-			case d := <-s.clock.asked:
+			case d := <-s.clock.Asked:
 				if d != buildExitGrace {
 					t.Fatalf("timer of %s, want the grace", d)
 				}
@@ -498,7 +502,7 @@ func TestBuildSequenceExitGrace(t *testing.T) {
 			}
 			s.sess.done <- nil
 		} else {
-			s.clock.fire(t, 10*time.Second)
+			s.clock.Fire(t, 10*time.Second)
 		}
 		out := s.end(t)
 		switch {
@@ -567,21 +571,21 @@ func TestBuildSequenceRelayLost(t *testing.T) {
 		s.sess.done <- driver.ErrRelayLost
 		var grace time.Duration
 		select { // the end of the connection is known before the driver speaks
-		case grace = <-s.clock.asked:
+		case grace = <-s.clock.Asked:
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s: no grace was given", c.name)
 		}
 		close(gone)
 		if c.graceEnds {
 			s.waitFor(t, "waits")
-			s.clock.asked <- grace // for fire, which takes it again
-			s.clock.fire(t, buildExitGrace)
+			s.clock.Asked <- grace // for fire, which takes it again
+			s.clock.Fire(t, buildExitGrace)
 		}
 		out := s.end(t)
 		if out.err == nil || out.err.Error() != c.want || out.teardownErr != nil {
 			t.Errorf("%s: outcome %+v (%v), want %q", c.name, out, out.err, c.want)
 		}
-		if len(s.clock.asked) != 0 {
+		if len(s.clock.Asked) != 0 {
 			t.Errorf("%s: the grace was started a second time", c.name)
 		}
 	}
@@ -624,7 +628,7 @@ func TestBuildSequenceExitOrdering(t *testing.T) {
 			s.waitFor(t, "environment-started")
 			close(buildExit)
 			select {
-			case d := <-s.clock.asked:
+			case d := <-s.clock.Asked:
 				if d != buildExitGrace {
 					t.Fatalf("timer of %s, want the grace", d)
 				}
@@ -651,17 +655,17 @@ func TestBuildSequenceExitOrdering(t *testing.T) {
 // driver's does not, and a probe has no build ID, token, script, output or
 // state file (DRV-32, DRV-40).
 func TestNewStart(t *testing.T) {
-	cfg := &Config{}
+	cfg := &config.Config{}
 	req := &driver.BuildRequest{ContextDir: "/c", OutputDir: "out", CPUs: 8,
 		GuestOS: "linux", BuildScript: "/t/warden-stage-k3v9x2ab/build.sh", KeepVMs: true}
-	vmCaps := capabilities{Guests: []string{"vm:linux/amd64"}, Keep: keepRunning, Exited: true}
+	vmCaps := drivers.Capabilities{Guests: []string{"vm:linux/amd64"}, Keep: "running", Exited: true}
 	vm := newStart(cfg, unflagged(), req, vmCaps, "k3v9x2ab", "tok", "/s")
 	if vm.VM == nil || vm.VM.CPUs != 8 || vm.GuestOS != "linux" || !vm.Keep ||
 		vm.DiagnosticsDir == "" || vm.ClaimToken != "tok" || vm.StateFile != "/s" {
 		t.Errorf("the VM driver's start %+v", vm)
 	}
-	ctr := newStart(cfg, unflagged(), req, capabilities{Guests: []string{"container:linux/amd64"},
-		Shell: true, Keep: keepNone, Exited: true}, "k3v9x2ab", "tok", "/s")
+	ctr := newStart(cfg, unflagged(), req, drivers.Capabilities{Guests: []string{"container:linux/amd64"},
+		Shell: true, Keep: drivers.KeepNone, Exited: true}, "k3v9x2ab", "tok", "/s")
 	if ctr.VM != nil || ctr.Keep {
 		t.Errorf("the container driver's start %+v carries the VM settings or keep", ctr)
 	}
@@ -676,7 +680,7 @@ func TestNewStart(t *testing.T) {
 // build's code, 124 for --timeout, 130 for Ctrl-C, 1 for SIGTERM and for any
 // other failure.
 func TestReportBuildExitCodes(t *testing.T) {
-	captureLog(t)
+	wardentest.CaptureLog(t)
 	failed := errors.New("the guest stopped heartbeating")
 	for _, tc := range []struct {
 		name string
@@ -689,8 +693,8 @@ func TestReportBuildExitCodes(t *testing.T) {
 		{"SIGINT", buildOutcome{err: context.Canceled, interrupted: true}, 130},
 		{"SIGTERM", buildOutcome{err: errors.New("terminated"), terminated: true}, 1},
 	} {
-		err := reportBuild(tc.out, &driver.BuildRequest{Timeout: time.Minute})
-		var es exitStatusError
+		err := ReportBuild(tc.out, &driver.BuildRequest{Timeout: time.Minute})
+		var es console.ExitStatusError
 		switch {
 		case tc.want < 0 && err != nil:
 			t.Errorf("%s: %v, want success", tc.name, err)
@@ -698,7 +702,7 @@ func TestReportBuildExitCodes(t *testing.T) {
 			t.Errorf("%s: %v, want exit %d", tc.name, err, tc.want)
 		}
 	}
-	if err := reportBuild(buildOutcome{err: failed}, &driver.BuildRequest{}); !errors.Is(err,
+	if err := ReportBuild(buildOutcome{err: failed}, &driver.BuildRequest{}); !errors.Is(err,
 		failed) {
 		t.Errorf("a failure: %v, want the failure itself, which exits 1", err)
 	}
@@ -749,7 +753,7 @@ func TestBuildSequenceShell(t *testing.T) {
 // A shell's exit: the shell's code, 130 for Ctrl-C, and 1 for SIGTERM and
 // for a failed attach, whose error warden prints (UX-09).
 func TestReportShellExitCodes(t *testing.T) {
-	captureLog(t)
+	wardentest.CaptureLog(t)
 	refused := errors.New("no held shell environment")
 	for _, tc := range []struct {
 		name string
@@ -761,8 +765,8 @@ func TestReportShellExitCodes(t *testing.T) {
 		{"SIGINT", buildOutcome{err: context.Canceled, interrupted: true}, 130},
 		{"SIGTERM", buildOutcome{err: errors.New("terminated"), terminated: true}, 1},
 	} {
-		err := reportShell(tc.out)
-		var es exitStatusError
+		err := ReportShell(tc.out)
+		var es console.ExitStatusError
 		switch {
 		case tc.want < 0 && err != nil:
 			t.Errorf("%s: %v, want success", tc.name, err)
@@ -770,7 +774,7 @@ func TestReportShellExitCodes(t *testing.T) {
 			t.Errorf("%s: %v, want exit %d", tc.name, err, tc.want)
 		}
 	}
-	if err := reportShell(buildOutcome{err: refused}); !errors.Is(err, refused) {
+	if err := ReportShell(buildOutcome{err: refused}); !errors.Is(err, refused) {
 		t.Errorf("a failed attach: %v, want its error, which exits 1", err)
 	}
 }

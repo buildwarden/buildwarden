@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"context"
@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 // The build sequence (specs/driver-contract/v1.md, The build). warden sends start,
@@ -26,12 +29,12 @@ const buildExitGrace = 10 * time.Second
 
 // runPeer is the driver's side of a build sequence.
 type runPeer interface {
-	// begin starts the driver's run with start; its messages arrive on
-	// events, the last of them evEnd.
-	begin(start *driver.Start)
-	events() <-chan runEvent
-	// stop asks the driver to tear down, once; later calls do nothing.
-	stop(reason, detail string)
+	// Begin starts the driver's run with start; its messages arrive on
+	// events, the last of them EvEnd.
+	Begin(start *driver.Start)
+	Events() <-chan drivers.RunEvent
+	// Stop asks the driver to tear down, once; later calls do nothing.
+	Stop(reason, detail string)
 }
 
 // buildSession is the collector's side of a build: driver.Session, which
@@ -67,14 +70,14 @@ type buildOutcome struct {
 	teardownErr error
 	// shellCode is the shell's exit code, for a shell whose attach ran.
 	shellCode int
-	// leftovers is set when a driver binary had to be killed and its reap
+	// Leftovers is set when a driver binary had to be killed and its reap
 	// did not remove what the build left: the record and lock stay.
-	leftovers bool
+	Leftovers bool
 }
 
 // killer is a runPeer that a further signal can kill: a driver binary, whose
 // process group is killed and its build reaped (DRV-52).
-type killer interface{ kill() }
+type killer interface{ Kill() }
 
 // attachResult is how an attach ended: the shell's exit code, or the
 // attach's own failure.
@@ -144,7 +147,7 @@ func (st *seqState) decide(err error, reason string) {
 	}
 	st.cancelClaim()
 	st.cancelWait()
-	st.peer.stop(reason, detail)
+	st.peer.Stop(reason, detail)
 }
 
 // run runs the sequence to its end: until the driver has torn down.
@@ -157,13 +160,13 @@ func (s *buildSequence) run() buildOutcome {
 	if s.timeout > 0 {
 		deadline = s.after(s.timeout)
 	}
-	s.peer.begin(s.start)
+	s.peer.Begin(s.start)
 	for {
 		select {
-		case ev := <-s.peer.events():
+		case ev := <-s.peer.Events():
 			if st.onEvent(ev) {
-				if l, ok := s.peer.(interface{ hasLeftovers() bool }); ok {
-					st.out.leftovers = l.hasLeftovers()
+				if l, ok := s.peer.(interface{ HasLeftovers() bool }); ok {
+					st.out.Leftovers = l.HasLeftovers()
 				}
 				return st.out
 			}
@@ -228,11 +231,11 @@ func (st *seqState) exitedError() error {
 
 // onEvent handles one message of the driver's, and reports whether it was
 // the last.
-func (st *seqState) onEvent(ev runEvent) bool {
-	switch ev.kind {
-	case evRelayStarted:
+func (st *seqState) onEvent(ev drivers.RunEvent) bool {
+	switch ev.Kind {
+	case drivers.EvRelayStarted:
 		st.onRelayStarted(ev)
-	case evStarted:
+	case drivers.EvStarted:
 		switch {
 		case st.stopped:
 		case !st.claimed:
@@ -244,9 +247,9 @@ func (st *seqState) onEvent(ev runEvent) bool {
 				st.attachDone <- attachResult{code, err}
 			}()
 		}
-	case evExited:
+	case drivers.EvExited:
 		st.onExited(ev)
-	case evEnd:
+	case drivers.EvEnd:
 		st.onEnd(ev)
 		return true
 	}
@@ -254,18 +257,18 @@ func (st *seqState) onEvent(ev runEvent) bool {
 }
 
 // onRelayStarted claims the relay the driver reports, in the background.
-func (st *seqState) onRelayStarted(ev runEvent) {
+func (st *seqState) onRelayStarted(ev drivers.RunEvent) {
 	switch {
 	case st.stopped:
-		ev.reply <- errStopped
+		ev.Reply <- errStopped
 	case st.relayUp:
-		ev.reply <- errStopped
+		ev.Reply <- errStopped
 		st.decide(driverDefect("reported its relay started twice"), driver.StopFailed)
 	default:
-		st.relayUp, st.pending, st.out.claimed = true, ev.reply, true
+		st.relayUp, st.pending, st.out.claimed = true, ev.Reply, true
 		var ctx context.Context
 		ctx, st.cancelClaim = context.WithCancel(context.Background())
-		r := ev.relay
+		r := ev.Relay
 		go func() { st.claimDone <- st.session.claim(ctx, r) }()
 	}
 }
@@ -297,19 +300,19 @@ func (st *seqState) onClaimed(err error) {
 // onExited applies the rule of DRV-48: a relay that exited cancels the
 // claim or fails the build at once; an environment that exited gives a
 // completion on its way the grace.
-func (st *seqState) onExited(ev runEvent) {
+func (st *seqState) onExited(ev drivers.RunEvent) {
 	switch {
 	case st.stopped:
-	case ev.which == driver.ExitedRelay && st.pending != nil:
-		st.relayGone = ev.detail
+	case ev.Which == driver.ExitedRelay && st.pending != nil:
+		st.relayGone = ev.Detail
 		st.cancelClaim()
-	case ev.which == driver.ExitedRelay:
-		st.decide(fmt.Errorf("the relay exited: %s", ev.detail), driver.StopFailed)
+	case ev.Which == driver.ExitedRelay:
+		st.decide(fmt.Errorf("the relay exited: %s", ev.Detail), driver.StopFailed)
 	case !st.envExited:
 		if _, ok := st.session.result(); ok {
 			return // the completion is in; wait returns it
 		}
-		st.envExited, st.graceDetail = true, ev.detail
+		st.envExited, st.graceDetail = true, ev.Detail
 		if st.grace == nil { // else a lost relay's runs, and ends as it would
 			st.grace = st.after(buildExitGrace)
 		}
@@ -317,8 +320,8 @@ func (st *seqState) onExited(ev runEvent) {
 }
 
 // onEnd ends the sequence with the driver's last message.
-func (st *seqState) onEnd(ev runEvent) {
-	st.out.kept = ev.kept
+func (st *seqState) onEnd(ev drivers.RunEvent) {
+	st.out.kept = ev.Kept
 	if st.pending != nil {
 		st.pending <- errStopped
 		st.pending = nil
@@ -327,22 +330,22 @@ func (st *seqState) onEnd(ev runEvent) {
 	case st.stopped:
 		// A driver returns the claim's refusal it was given, or says it was
 		// stopped; anything else is its teardown's own failure.
-		if ev.err != nil && !errors.Is(ev.err, st.out.err) &&
-			!errors.Is(ev.err, errStopped) {
-			st.out.teardownErr = ev.err
+		if ev.Err != nil && !errors.Is(ev.Err, st.out.err) &&
+			!errors.Is(ev.Err, errStopped) {
+			st.out.teardownErr = ev.Err
 		}
-	case ev.err != nil:
+	case ev.Err != nil:
 		// A driver that broke the dialogue does not undo a completion the
 		// collector already holds: it is said beside the result (DRV-54).
-		var de *driverError
-		if errors.As(ev.err, &de) && de.bug {
+		var de *drivers.Error
+		if errors.As(ev.Err, &de) && de.Bug {
 			if res, ok := st.session.result(); ok {
 				st.decided, st.out.err, st.stopped = true, res, true
-				st.out.teardownErr = ev.err
+				st.out.teardownErr = ev.Err
 				return
 			}
 		}
-		st.decide(ev.err, driver.StopFailed)
+		st.decide(ev.Err, driver.StopFailed)
 	default:
 		// It stopped by itself: only a completion already in makes that a
 		// result.
@@ -361,7 +364,7 @@ func (st *seqState) onEnd(ev runEvent) {
 func (st *seqState) onSignal(sig os.Signal) {
 	if st.stopped {
 		if k, ok := st.peer.(killer); ok {
-			k.kill()
+			k.Kill()
 		}
 		return
 	}
@@ -381,28 +384,28 @@ func driverDefect(what string) error {
 	return fmt.Errorf("driver defect: the driver %s", what)
 }
 
-// runSequence runs the build sequence of the driver p prepared in mode, and
+// Run runs the build sequence of the driver p prepared in mode, and
 // finalizes the output once a claim was made: warden makes the claim token,
 // starts the collector and claims the relay, owns SIGINT and SIGTERM and
 // --timeout. A shell has no --timeout, as before the build sequence.
-func runSequence(p *prepared, mode string) (buildOutcome, error) {
+func Run(p *Prepared, mode string) (buildOutcome, error) {
 	token, err := driver.RandomToken()
 	if err != nil {
 		return buildOutcome{}, err
 	}
-	caps := p.sd.caps()
-	start := newStart(p.cfg, p.flags, p.req, caps, p.id, token, p.live.statePath())
+	caps := p.sd.Caps()
+	start := newStart(p.cfg, p.flags, p.Req, caps, p.id, token, p.live.StatePath())
 	start.Mode = mode
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
-	sess := &collectorSession{req: p.req, token: token, verbose: p.cfg.Output.Verbose,
+	sess := &collectorSession{req: p.Req, token: token, verbose: p.cfg.Output.Verbose,
 		upstreamAllowSource: p.cfg.VM.UpstreamAllowSource,
 		trailingSource:      p.cfg.Relay.TrailingSource}
-	seq := &buildSequence{start: start, session: sess, timeout: p.req.Timeout,
+	seq := &buildSequence{start: start, session: sess, timeout: p.Req.Timeout,
 		signals: sigs, after: time.After}
-	start.Contract = p.sd.bin.contract
-	seq.peer = newExecPeer(p.sd.bin, p.live.record, p.live.statePath())
+	start.Contract = p.sd.Bin.Contract
+	seq.peer = drivers.NewPeer(p.sd.Bin, p.live.Record, p.live.StatePath())
 	if mode == driver.ModeShell {
 		seq.timeout = 0
 		seq.attach = func() (int, error) { return attach(p) }
@@ -410,7 +413,7 @@ func runSequence(p *prepared, mode string) (buildOutcome, error) {
 	out := seq.run()
 	sess.close()
 	if out.claimed {
-		driver.FinalizeOutput(p.req.OutputDir, p.req.Compress)
+		driver.FinalizeOutput(p.Req.OutputDir, p.Req.Compress)
 	}
 	return out, nil
 }
@@ -418,49 +421,59 @@ func runSequence(p *prepared, mode string) (buildOutcome, error) {
 // attach enters the held environment of the shell p prepared, and returns the
 // shell's exit code; an error is the attach's own failure (DRV-28). The driver is
 // sent the record's values (DRV-60).
-func attach(p *prepared) (int, error) {
-	rec := p.live.record
-	req := withConfig(map[string]any{"contract": p.sd.bin.contract, "build_id": rec.ID,
-		"args": nonNil(rec.Args), "state_file": p.live.statePath()}, rec.ConfigFile)
-	res, err := p.sd.bin.call("attach", req, callOpts{argv: []string{rec.ID}})
+func attach(p *Prepared) (int, error) {
+	rec := p.live.Record
+	req := drivers.WithConfig(map[string]any{
+		"contract": p.sd.Bin.Contract,
+		"build_id": rec.ID,
+		"args": drivers.NonNil(
+			rec.Args,
+		),
+		"state_file": p.live.StatePath(),
+	}, rec.ConfigFile)
+	res, err := p.sd.Bin.Call("attach", req, drivers.CallOptions{Argv: []string{rec.ID}})
 	if err != nil {
 		return 0, err
 	}
-	return resultInt(res, "exit_code"), nil
+	return drivers.ResultInt(res, "exit_code"), nil
 }
 
-// reportShell gives warden shell's exit: the shell's own code, quietly, as
+// ReportShell gives warden shell's exit: the shell's own code, quietly, as
 // leaving it with a non-zero status is the user's own result; 130 for
 // Ctrl-C; and 1 for SIGTERM, a failed attach and every other failure
 // (UX-09).
-func reportShell(out buildOutcome) error {
+func ReportShell(out buildOutcome) error {
 	if out.teardownErr != nil {
-		log.Info(fmt.Sprintf("warning: the driver's teardown failed: %v", out.teardownErr))
+		console.Log.Info(
+			fmt.Sprintf("warning: the driver's teardown failed: %v", out.teardownErr),
+		)
 	}
 	switch {
 	case out.interrupted:
 		fmt.Fprintln(os.Stderr, "warden: shell interrupted")
-		return exitStatusError(exitInterrupted)
+		return console.ExitStatusError(console.ExitInterrupted)
 	case out.terminated:
 		fmt.Fprintln(os.Stderr, "warden: shell terminated (SIGTERM)")
-		return exitStatusError(1)
+		return console.ExitStatusError(1)
 	case out.err != nil:
 		return out.err
 	case out.shellCode != 0:
-		return exitStatusError(out.shellCode)
+		return console.ExitStatusError(out.shellCode)
 	}
 	return nil
 }
 
-// reportBuild says how the build ended and gives warden's exit: the build
+// ReportBuild says how the build ended and gives warden's exit: the build
 // script's code, 124 for --timeout, 130 for Ctrl-C, and 1 for SIGTERM and
 // every other failure (UX-09).
-func reportBuild(out buildOutcome, req *driver.BuildRequest) error {
+func ReportBuild(out buildOutcome, req *driver.BuildRequest) error {
 	if out.teardownErr != nil {
-		log.Info(fmt.Sprintf("warning: the driver's teardown failed: %v", out.teardownErr))
+		console.Log.Info(
+			fmt.Sprintf("warning: the driver's teardown failed: %v", out.teardownErr),
+		)
 	}
 	for _, k := range out.kept {
-		log.Info("--keep-vms: left " + k)
+		console.Log.Info("--keep-vms: left " + k)
 	}
 	var ee *driver.ExitError
 	switch {
@@ -473,17 +486,17 @@ func reportBuild(out buildOutcome, req *driver.BuildRequest) error {
 			msg += ": " + ee.Detail
 		}
 		fmt.Fprintln(os.Stderr, msg)
-		return exitStatusError(ee.Code)
+		return console.ExitStatusError(ee.Code)
 	case out.timedOut:
 		fmt.Fprintf(os.Stderr,
 			"warden: build FAILED: timed out after %s (--timeout)\n", req.Timeout)
-		return exitStatusError(exitTimedOut)
+		return console.ExitStatusError(console.ExitTimedOut)
 	case out.interrupted:
 		fmt.Fprintln(os.Stderr, "warden: build interrupted")
-		return exitStatusError(exitInterrupted)
+		return console.ExitStatusError(console.ExitInterrupted)
 	case out.terminated:
 		fmt.Fprintln(os.Stderr, "warden: build terminated (SIGTERM)")
-		return exitStatusError(1)
+		return console.ExitStatusError(1)
 	}
 	fmt.Fprintln(os.Stderr, "warden: build FAILED")
 	return out.err
@@ -491,23 +504,23 @@ func reportBuild(out buildOutcome, req *driver.BuildRequest) error {
 
 // newStart is the start message of a build of a driver with caps: the build
 // ID, claim token and state file are empty for a probe (DRV-32).
-func newStart(cfg *Config, f *buildFlags, req *driver.BuildRequest, caps capabilities,
+func newStart(cfg *config.Config, f *Flags, req *driver.BuildRequest, caps drivers.Capabilities,
 	id, token, stateFile string) *driver.Start {
 	st := &driver.Start{
-		Contract: contractVersion, BuildID: id, Mode: driver.ModeBuild,
+		Contract: drivers.ContractVersion, BuildID: id, Mode: driver.ModeBuild,
 		ClaimToken: token, GuestOS: req.GuestOS, Image: req.Image,
 		BaseImage: req.BaseImage, BuildScript: req.BuildScript,
 		ContextDir: req.ContextDir, TempDir: req.TempDir, StateFile: stateFile,
-		Keep: req.KeepVMs && caps.Keep != keepNone, Verbose: cfg.Output.Verbose,
-		ConfigFile: absConfigFile(cfg), Args: f.driverArgs.argsFor("run"),
+		Keep: req.KeepVMs && caps.Keep != drivers.KeepNone, Verbose: cfg.Output.Verbose,
+		ConfigFile: config.AbsFile(cfg), Args: f.DriverArgs.ArgsFor("run"),
 	}
 	if id != "" {
 		st.DiagnosticsDir, _ = filepath.Abs(req.OutputDir)
 	}
-	if caps.vm() {
+	if caps.VM() {
 		st.VM = &driver.StartVM{CPUs: req.CPUs, MemoryMB: req.MemoryMB,
 			BuildLink: req.BuildLink.String(), DNS: []string{}}
-		if _, source, err := resolveBuildLink(cfg, f.buildLink); err == nil {
+		if _, source, err := config.ResolveBuildLink(cfg, f.BuildLink); err == nil {
 			st.VM.BuildLinkSource = source
 		}
 		if req.BuildLink.IsZero() {
@@ -559,7 +572,7 @@ func (c *collectorSession) claim(ctx context.Context, r driver.RelayStarted) err
 	claimReq.DNS = dns
 	_, err = s.ClaimRelay(ctx, r.Claim.Address, c.token, &claimReq,
 		r.ClaimValues.Environment, r.ClaimValues.BuildLink, r.OldRelayFix)
-	return trailingRefused(upstreamAllowRefused(err, c.upstreamAllowSource),
+	return config.TrailingRefused(config.UpstreamAllowRefused(err, c.upstreamAllowSource),
 		c.trailingSource)
 }
 

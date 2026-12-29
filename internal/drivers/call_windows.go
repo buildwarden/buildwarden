@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package drivers
 
 import (
 	"os/exec"
@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// ownGroup starts cmd in a process group of its own, so that the console's
+// OwnGroup starts cmd in a process group of its own, so that the console's
 // Ctrl-C reaches warden only (DRV-52).
 func ownGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}

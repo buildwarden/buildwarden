@@ -68,7 +68,7 @@ done
 # What the eight modules, the page and the embedded schemas hold now, compared
 # with what make pin-specs writes for the same versions, whether or not it is committed.
 files="docs/book/src/concepts/seams.md
-	driver/relaysource/v1.manifest.schema.json driver/registry/v1.driver.schema.json"
+	driver/relaysource/v1.manifest.schema.json internal/drivers/registry/v1.driver.schema.json"
 for d in $dirs; do files="$files tools/conformance/$d/go.mod tools/conformance/$d/go.sum"; done
 before=$(mktemp -d)
 trap 'rm -rf "$before"' EXIT

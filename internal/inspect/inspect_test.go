@@ -1,4 +1,4 @@
-package main
+package inspect
 
 import (
 	"bytes"
@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/buildwarden/buildwarden/ledger"
-
 	"github.com/fxamacker/cbor/v2"
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/buildwarden/buildwarden/ledger"
 )
 
 // buildLedger constructs a minimal valid ledger binary (header only, no
@@ -179,7 +179,7 @@ func TestRunInspectImpl_ValidEmptyLedger(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{Writer: &out})
+	err := Run(path, Options{Writer: &out})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestRunInspectImpl_ValidLedgerWithRecords(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{Writer: &out})
+	err := Run(path, Options{Writer: &out})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestRunInspectImpl_JSONOutput(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{
+	err := Run(path, Options{
 		JSON:   true,
 		Writer: &out,
 	})
@@ -264,7 +264,7 @@ func TestRunInspectImpl_JSONOutputWithRecords(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{
+	err := Run(path, Options{
 		JSON:   true,
 		Writer: &out,
 	})
@@ -308,7 +308,7 @@ func TestRunInspectImpl_InvalidFile(t *testing.T) {
 	path := writeTempLedger(t, "bad", []byte("not a ledger"))
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{Writer: &out})
+	err := Run(path, Options{Writer: &out})
 	if err == nil {
 		t.Fatal("expected error for invalid ledger")
 	}
@@ -321,7 +321,7 @@ func TestRunInspectImpl_EmptyFile(t *testing.T) {
 	path := writeTempLedger(t, "empty", []byte{})
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{Writer: &out})
+	err := Run(path, Options{Writer: &out})
 	if err == nil {
 		t.Fatal("expected error for empty file")
 	}
@@ -329,7 +329,7 @@ func TestRunInspectImpl_EmptyFile(t *testing.T) {
 
 func TestRunInspectImpl_NonexistentFile(t *testing.T) {
 	var out bytes.Buffer
-	err := runInspectImpl("/no/such/file", inspectOptions{Writer: &out})
+	err := Run("/no/such/file", Options{Writer: &out})
 	if err == nil {
 		t.Fatal("expected error for nonexistent file")
 	}
@@ -340,7 +340,7 @@ func TestRunInspectImpl_Verbosity1(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{
+	err := Run(path, Options{
 		Verbosity: 1,
 		Writer:    &out,
 	})
@@ -367,7 +367,7 @@ func TestRunInspectImpl_Verbosity2(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{
+	err := Run(path, Options{
 		Verbosity: 2,
 		Writer:    &out,
 		NoColor:   true,
@@ -388,7 +388,7 @@ func TestRunInspectImpl_NoColor(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{
+	err := Run(path, Options{
 		Verbosity: 1,
 		Writer:    &out,
 		NoColor:   true,
@@ -408,7 +408,7 @@ func TestRunInspectImpl_ColorOutput(t *testing.T) {
 	path := writeTempLedger(t, "ledger", data)
 
 	var out bytes.Buffer
-	err := runInspectImpl(path, inspectOptions{
+	err := Run(path, Options{
 		Verbosity: 1,
 		Writer:    &out,
 		NoColor:   false,
@@ -474,14 +474,14 @@ func TestReadLedger_ZstdInvalidData(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// resolveLedgerPath tests
+// LedgerPath tests
 // ---------------------------------------------------------------------------
 
 func TestResolveLedgerPath_DirectFile(t *testing.T) {
 	data, _ := buildLedger(t)
 	path := writeTempLedger(t, "ledger", data)
 
-	got := resolveLedgerPath(path)
+	got := LedgerPath(path)
 	if got != path {
 		t.Errorf("expected %s, got %s", path, got)
 	}
@@ -494,7 +494,7 @@ func TestResolveLedgerPath_DirWithZst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := resolveLedgerPath(dir)
+	got := LedgerPath(dir)
 	if got != zstPath {
 		t.Errorf("expected %s, got %s", zstPath, got)
 	}
@@ -507,7 +507,7 @@ func TestResolveLedgerPath_DirWithPlainLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := resolveLedgerPath(dir)
+	got := LedgerPath(dir)
 	if got != ledgerPath {
 		t.Errorf("expected %s, got %s", ledgerPath, got)
 	}
@@ -523,7 +523,7 @@ func TestResolveLedgerPath_DirPreferZst(t *testing.T) {
 		}
 	}
 
-	got := resolveLedgerPath(dir)
+	got := LedgerPath(dir)
 	want := filepath.Join(dir, "ledger.zst")
 	if got != want {
 		t.Errorf("expected %s, got %s", want, got)
@@ -533,7 +533,7 @@ func TestResolveLedgerPath_DirPreferZst(t *testing.T) {
 func TestResolveLedgerPath_DirWithNeither(t *testing.T) {
 	dir := t.TempDir()
 
-	got := resolveLedgerPath(dir)
+	got := LedgerPath(dir)
 	if got != dir {
 		t.Errorf("expected dir path back, got %s", got)
 	}
@@ -541,7 +541,7 @@ func TestResolveLedgerPath_DirWithNeither(t *testing.T) {
 
 func TestResolveLedgerPath_NonexistentPath(t *testing.T) {
 	path := "/no/such/path"
-	got := resolveLedgerPath(path)
+	got := LedgerPath(path)
 	if got != path {
 		t.Errorf("expected %s, got %s", path, got)
 	}
@@ -600,7 +600,7 @@ func TestSigStatus(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// End-to-end: zst file through runInspectImpl
+// End-to-end: zst file through Run
 // ---------------------------------------------------------------------------
 
 func TestRunInspectImpl_ZstFile(t *testing.T) {
@@ -616,7 +616,7 @@ func TestRunInspectImpl_ZstFile(t *testing.T) {
 	path := writeTempLedger(t, "ledger.zst", compressed)
 
 	var out bytes.Buffer
-	err = runInspectImpl(path, inspectOptions{Writer: &out})
+	err = Run(path, Options{Writer: &out})
 	if err != nil {
 		t.Fatalf("runInspectImpl with .zst file failed: %v", err)
 	}

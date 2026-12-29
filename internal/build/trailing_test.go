@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"bytes"
@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
@@ -28,13 +30,13 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 		"-1": {-1, "At completion the relay waits for every download in progress to end, " +
 			"bounded only by --timeout " + source},
 	} {
-		proj := inConfigFiles(t, trailingFile(value))
-		cfg, err := LoadConfig(configFlag())
+		proj := wardentest.InConfigFiles(t, wardentest.TrailingFile(value))
+		cfg, err := config.Load(wardentest.ConfigFlag())
 		if err != nil {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		if doctorTrailing(&out, cfg); out.String() != want.line {
+		if config.DoctorTrailing(&out, cfg); out.String() != want.line {
 			t.Errorf("%s: doctor printed %q, want %q", value, &out, want.line)
 		}
 		printed := want.line
@@ -42,8 +44,8 @@ func TestTrailingDownloadTimeoutLineAndRequest(t *testing.T) {
 			printed = "[warden] " + printed
 		}
 		for _, kind := range guestKinds {
-			stderr := captureLog(t)
-			req, err := unflagged().newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
+			stderr := wardentest.CaptureLog(t)
+			req, err := unflagged().NewRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 			if err != nil {
 				t.Fatalf("%s: %v", kind, err)
 			}

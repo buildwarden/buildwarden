@@ -1,13 +1,13 @@
 //go:build !windows
 
-package main
+package drivers
 
 import (
 	"os/exec"
 	"syscall"
 )
 
-// ownGroup starts cmd in a process group of its own, so that the terminal's
+// OwnGroup starts cmd in a process group of its own, so that the terminal's
 // signals reach warden only (DRV-52).
 func ownGroup(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
 

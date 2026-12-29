@@ -8,6 +8,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var imageVerifyCmd = &cobra.Command{
@@ -40,12 +42,12 @@ func runImageVerify(_ *cobra.Command, _ []string) error {
 		return verifyNamed()
 	}
 	drift, asked := 0, false
-	err := askEveryDriver(
+	err := drivers.AskEveryDriver(
 		"image-verify",
 		unparsedConfigFile(),
 		func(res map[string]json.RawMessage) {
 			asked = true
-			drift += resultInt(res, "drift")
+			drift += drivers.ResultInt(res, "drift")
 		},
 	)
 	if err == nil && !asked {
@@ -68,37 +70,37 @@ func finishVerify(drift int) error {
 // verifyNamed is image verify of the driver that --driver names, which has to keep
 // images.
 func verifyNamed() error {
-	sel, err := selection{value: flagDriver, source: sourceFlag}.split()
+	sel, err := drivers.Selection{Value: flagDriver, Source: config.SourceFlag}.Split()
 	if err != nil {
-		var retired *retiredDriverError
+		var retired *drivers.RetiredError
 		if errors.As(err, &retired) { // the command takes no --guest
-			err = retired.fixable(sourceGuestEnv)
+			err = retired.Fixable(config.SourceGuestEnv)
 		}
 		return err
 	}
-	env, err := hostLookupEnv()
+	env, err := drivers.HostLookupEnv()
 	if err != nil {
 		return err
 	}
-	fd, err := findDriver(sel, env)
+	fd, err := drivers.Find(sel, env)
 	if err != nil {
 		return err
 	}
-	sd, err := describeFound(fd)
+	sd, err := drivers.DescribeFound(fd)
 	if err != nil {
 		return err
 	}
-	bin := sd.bin
-	if sel.version != "" && bin.desc.Version != sel.version {
-		return otherVersion(sel, sd)
+	bin := sd.Bin
+	if sel.Version != "" && bin.Desc.Version != sel.Version {
+		return drivers.OtherVersion(sel, sd)
 	}
-	if !bin.desc.lists("image-verify") {
+	if !bin.Desc.Lists("image-verify") {
 		return driver.Fixable("", "driver %q keeps no base images on this host", fd.Name)
 	}
-	res, err := bin.call("image-verify", withConfig(map[string]any{
-		"contract": bin.contract}, unparsedConfigFile()), callOpts{})
+	res, err := bin.Call("image-verify", drivers.WithConfig(map[string]any{
+		"contract": bin.Contract}, unparsedConfigFile()), drivers.CallOptions{})
 	if err != nil {
 		return err
 	}
-	return finishVerify(resultInt(res, "drift"))
+	return finishVerify(drivers.ResultInt(res, "drift"))
 }

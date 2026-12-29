@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The one config file is the one --config names, else the one WARDEN_CONFIG
@@ -36,26 +37,26 @@ func TestConfigFileLookupOrder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			body := ""
 			if tc.dir {
-				body = outputDirFile("from-dir")
+				body = wardentest.OutputDirFile("from-dir")
 			}
-			wd := inConfigFiles(t, body)
+			wd := wardentest.InConfigFiles(t, body)
 			elsewhere := t.TempDir()
 			want := ""
 			if tc.dir {
 				want = filepath.Join(wd, "warden.toml")
 			}
 			if tc.env {
-				want = write(t, elsewhere, "env.toml", outputDirFile("from-env"))
+				want = wardentest.Write(t, elsewhere, "env.toml", wardentest.OutputDirFile("from-env"))
 				t.Setenv("WARDEN_CONFIG", want)
 			}
 			if tc.empty {
 				t.Setenv("WARDEN_CONFIG", "")
 			}
 			if tc.flag {
-				want = write(t, elsewhere, "flag.toml", outputDirFile("from-flag"))
-				giveConfigFlag(t, want)
+				want = wardentest.Write(t, elsewhere, "flag.toml", wardentest.OutputDirFile("from-flag"))
+				wardentest.GiveConfigFlag(t, want)
 			}
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -78,29 +79,29 @@ func TestConfigLineNamesTheDirectoryAsEntered(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs a symbolic link, which Windows restricts")
 	}
-	inConfigFiles(t, "")
+	wardentest.InConfigFiles(t, "")
 	realDir := t.TempDir()
-	write(t, realDir, projectConfig, outputDirFile("from-dir"))
+	wardentest.Write(t, realDir, ProjectFile, wardentest.OutputDirFile("from-dir"))
 	link := filepath.Join(t.TempDir(), "linked")
 	if err := os.Symlink(realDir, link); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(link)
-	cfg, err := LoadConfig(configFlag())
+	cfg, err := Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	want := filepath.Join(link, projectConfig)
-	if cfg.File != want || cfg.FileSource != configFromDir {
+	want := filepath.Join(link, ProjectFile)
+	if cfg.File != want || cfg.FileSource != FoundInDir {
 		t.Errorf("config file = %q (%q), want %q (%q)", cfg.File, cfg.FileSource,
-			want, configFromDir)
+			want, FoundInDir)
 	}
 	if cfg.Build.OutputDir != "from-dir" {
 		t.Errorf("output_dir = %q, want %q: another file was decoded",
 			cfg.Build.OutputDir, "from-dir")
 	}
-	wantLine := "config: " + want + " (" + configFromDir + ")"
-	if line := configLine(cfg); line != wantLine {
+	wantLine := "config: " + want + " (" + FoundInDir + ")"
+	if line := FileLine(cfg); line != wantLine {
 		t.Errorf("configLine = %q, want %q", line, wantLine)
 	}
 }
@@ -109,27 +110,27 @@ func TestConfigLineNamesTheDirectoryAsEntered(t *testing.T) {
 // opened, so a file there that no decoder takes is not an error.
 func TestNamedConfigFileIsTheOnlyOneRead(t *testing.T) {
 	t.Run("--config, with ./warden.toml and the variable's file not TOML", func(t *testing.T) {
-		inConfigFiles(t, notTOML)
-		t.Setenv("WARDEN_CONFIG", write(t, t.TempDir(), "env.toml", notTOML))
-		giveConfigFlag(t, write(t, t.TempDir(), "ci.toml", outputDirFile("named")))
-		cfg, err := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, wardentest.NotTOML)
+		t.Setenv("WARDEN_CONFIG", wardentest.Write(t, t.TempDir(), "env.toml", wardentest.NotTOML))
+		wardentest.GiveConfigFlag(t, wardentest.Write(t, t.TempDir(), "ci.toml", wardentest.OutputDirFile("named")))
+		cfg, err := Load(wardentest.ConfigFlag())
 		if err != nil || cfg.Build.OutputDir != "named" {
 			t.Fatalf("LoadConfig = %+v, %v; want the named file alone", cfg, err)
 		}
 	})
 	t.Run("WARDEN_CONFIG, with ./warden.toml not TOML", func(t *testing.T) {
-		inConfigFiles(t, notTOML)
-		t.Setenv("WARDEN_CONFIG", write(t, t.TempDir(), "ci.toml", outputDirFile("named")))
-		cfg, err := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, wardentest.NotTOML)
+		t.Setenv("WARDEN_CONFIG", wardentest.Write(t, t.TempDir(), "ci.toml", wardentest.OutputDirFile("named")))
+		cfg, err := Load(wardentest.ConfigFlag())
 		if err != nil || cfg.Build.OutputDir != "named" {
 			t.Fatalf("LoadConfig = %+v, %v; want the named file alone", cfg, err)
 		}
 	})
 	t.Run("--config, with the variable naming a file that does not exist", func(t *testing.T) {
-		inConfigFiles(t, "")
+		wardentest.InConfigFiles(t, "")
 		t.Setenv("WARDEN_CONFIG", filepath.Join(t.TempDir(), "missing.toml"))
-		giveConfigFlag(t, write(t, t.TempDir(), "ci.toml", outputDirFile("named")))
-		cfg, err := LoadConfig(configFlag())
+		wardentest.GiveConfigFlag(t, wardentest.Write(t, t.TempDir(), "ci.toml", wardentest.OutputDirFile("named")))
+		cfg, err := Load(wardentest.ConfigFlag())
 		if err != nil || cfg.Build.OutputDir != "named" {
 			t.Fatalf("LoadConfig = %+v, %v; want the named file alone", cfg, err)
 		}
@@ -153,8 +154,8 @@ func TestNamedConfigFileThatCannotBeRead(t *testing.T) {
 		give            func(t *testing.T, path string)
 	}
 	sources := []source{
-		{"--config", "from --config", flagFix, giveConfigFlag},
-		{"WARDEN_CONFIG", "from WARDEN_CONFIG", envFix, giveConfigEnv},
+		{"--config", "from --config", flagFix, wardentest.GiveConfigFlag},
+		{"WARDEN_CONFIG", "from WARDEN_CONFIG", envFix, wardentest.GiveConfigEnv},
 	}
 	for _, src := range sources {
 		for _, tc := range []struct {
@@ -178,11 +179,11 @@ func TestNamedConfigFileThatCannotBeRead(t *testing.T) {
 				make: modeZero, msg: "permission denied", fix: readFix},
 		} {
 			t.Run(src.name+" "+tc.name, func(t *testing.T) {
-				inConfigFiles(t, outputDirFile("from-dir"))
+				wardentest.InConfigFiles(t, wardentest.OutputDirFile("from-dir"))
 				path := filepath.Join(t.TempDir(), "ci.toml")
 				tc.make(t, path)
 				src.give(t, path)
-				cfg, err := LoadConfig(configFlag())
+				cfg, err := Load(wardentest.ConfigFlag())
 				if cfg != nil {
 					t.Errorf("LoadConfig returned a configuration with its "+
 						"error (output_dir %q)", cfg.Build.OutputDir)
@@ -192,7 +193,7 @@ func TestNamedConfigFileThatCannotBeRead(t *testing.T) {
 				if tc.fix == readFix {
 					want = "cannot read config file " + named + ": " + tc.msg
 				}
-				wantFixable(t, err, want, tc.fix)
+				wardentest.WantFixable(t, err, want, tc.fix)
 			})
 		}
 	}
@@ -202,15 +203,15 @@ func TestNamedConfigFileThatCannotBeRead(t *testing.T) {
 // source down is ./warden.toml, which can be the file the caller meant not
 // to use (a8).
 func TestEmptyConfigFlagIsAnError(t *testing.T) {
-	inConfigFiles(t, outputDirFile("from-dir"))
-	t.Setenv("WARDEN_CONFIG", write(t, t.TempDir(), "env.toml", outputDirFile("from-env")))
-	giveConfigFlag(t, "")
-	cfg, err := LoadConfig(configFlag())
+	wardentest.InConfigFiles(t, wardentest.OutputDirFile("from-dir"))
+	t.Setenv("WARDEN_CONFIG", wardentest.Write(t, t.TempDir(), "env.toml", wardentest.OutputDirFile("from-env")))
+	wardentest.GiveConfigFlag(t, "")
+	cfg, err := Load(wardentest.ConfigFlag())
 	if cfg != nil {
 		t.Errorf("LoadConfig returned a configuration (output_dir %q) with its error",
 			cfg.Build.OutputDir)
 	}
-	wantFixable(t, err, "--config was given an empty path",
+	wardentest.WantFixable(t, err, "--config was given an empty path",
 		"pass --config the path of a config file, or drop the flag to use "+
 			"WARDEN_CONFIG or ./warden.toml")
 }
@@ -233,14 +234,14 @@ func TestWorkingDirectoryConfigThatCannotBeRead(t *testing.T) {
 		"a link to a device": {linkToDevice, "not a regular file"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, "")
-			path := configPath(t)
+			wardentest.InConfigFiles(t, "")
+			path := wardentest.ConfigPath(t)
 			tc.make(t, path)
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if cfg != nil {
 				t.Error("LoadConfig returned the defaults with its error")
 			}
-			wantFixable(t, err, "cannot read config file "+path+
+			wardentest.WantFixable(t, err, "cannot read config file "+path+
 				" (found in the working directory): "+tc.reason, fix)
 		})
 	}
@@ -251,14 +252,14 @@ func TestWorkingDirectoryConfigThatCannotBeRead(t *testing.T) {
 // file.
 func TestNamedConfigFileThatIsADevice(t *testing.T) {
 	for name, give := range map[string]func(*testing.T, string){
-		"--config": giveConfigFlag, "WARDEN_CONFIG": giveConfigEnv,
+		"--config": wardentest.GiveConfigFlag, "WARDEN_CONFIG": wardentest.GiveConfigEnv,
 	} {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, "")
+			wardentest.InConfigFiles(t, "")
 			path := filepath.Join(t.TempDir(), "warden.toml")
 			linkToDevice(t, path)
 			give(t, path)
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -273,7 +274,7 @@ func TestNamedConfigFileThatIsADevice(t *testing.T) {
 func TestEmptyConfigFileGivesTheDefaults(t *testing.T) {
 	empty := map[string]func(t *testing.T) string{
 		"an empty file": func(t *testing.T) string {
-			return write(t, t.TempDir(), "empty.toml", "")
+			return wardentest.Write(t, t.TempDir(), "empty.toml", "")
 		},
 	}
 	if runtime.GOOS != "windows" {
@@ -281,10 +282,10 @@ func TestEmptyConfigFileGivesTheDefaults(t *testing.T) {
 	}
 	for name, path := range empty {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, outputDirFile("from-dir"))
+			wardentest.InConfigFiles(t, wardentest.OutputDirFile("from-dir"))
 			named := path(t)
-			giveConfigFlag(t, named)
-			cfg, err := LoadConfig(configFlag())
+			wardentest.GiveConfigFlag(t, named)
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -300,21 +301,21 @@ func TestEmptyConfigFileGivesTheDefaults(t *testing.T) {
 // and the path a message prints is absolute.
 func TestRelativeConfigFile(t *testing.T) {
 	for name, give := range map[string]func(t *testing.T, path string){
-		"--config":      giveConfigFlag,
-		"WARDEN_CONFIG": giveConfigEnv,
+		"--config":      wardentest.GiveConfigFlag,
+		"WARDEN_CONFIG": wardentest.GiveConfigEnv,
 	} {
 		t.Run(name, func(t *testing.T) {
-			wd := inConfigFiles(t, outputDirFile("from-dir"))
+			wd := wardentest.InConfigFiles(t, wardentest.OutputDirFile("from-dir"))
 			if err := os.Mkdir(filepath.Join(wd, "ci"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			write(t, filepath.Join(wd, "ci"), "warden.toml", outputDirFile("named"))
+			wardentest.Write(t, filepath.Join(wd, "ci"), "warden.toml", wardentest.OutputDirFile("named"))
 			give(t, filepath.Join("ci", "warden.toml"))
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
-			want := filepath.Join(filepath.Dir(configPath(t)), "ci", "warden.toml")
+			want := filepath.Join(filepath.Dir(wardentest.ConfigPath(t)), "ci", "warden.toml")
 			if cfg.Build.OutputDir != "named" || cfg.File != want {
 				t.Errorf("output_dir = %q from %q, want named from %q",
 					cfg.Build.OutputDir, cfg.File, want)
@@ -325,9 +326,9 @@ func TestRelativeConfigFile(t *testing.T) {
 
 // The syntax error keeps its text and names the one file by its path.
 func TestConfigFileThatIsNotTOML(t *testing.T) {
-	inConfigFiles(t, notTOML)
-	path := configPath(t)
-	_, err := LoadConfig(configFlag())
+	wardentest.InConfigFiles(t, wardentest.NotTOML)
+	path := wardentest.ConfigPath(t)
+	_, err := Load(wardentest.ConfigFlag())
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) || fe.Fix != "fix the TOML syntax in "+path {
 		t.Fatalf("LoadConfig = %v, want the syntax error naming %s", err, path)
@@ -349,12 +350,12 @@ func TestWorkingDirectoryConfigIsCapped(t *testing.T) {
 		reason, fix string
 	}{
 		"exactly 1 MiB": {make: func(t *testing.T, path string) {
-			write(t, filepath.Dir(path), projectConfig, sizedConfig(t, 1<<20))
+			wardentest.Write(t, filepath.Dir(path), ProjectFile, sizedConfig(t, 1<<20))
 		}},
 		"1 MiB and one byte": {reason: "larger than 1 MiB", fix: capFix,
 			make: func(t *testing.T, path string) {
 				body := sizedConfig(t, 1<<20+1)
-				write(t, filepath.Dir(path), projectConfig, body)
+				wardentest.Write(t, filepath.Dir(path), ProjectFile, body)
 			}},
 		"a link to /proc/self/pagemap": {make: linkToPagemap,
 			reason: "larger than 1 MiB", fix: capFix},
@@ -362,10 +363,10 @@ func TestWorkingDirectoryConfigIsCapped(t *testing.T) {
 			reason: "input/output error", fix: unreadable},
 	} {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, "")
-			path := configPath(t)
+			wardentest.InConfigFiles(t, "")
+			path := wardentest.ConfigPath(t)
 			tc.make(t, path)
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if tc.reason == "" {
 				if err != nil {
 					t.Fatalf("LoadConfig: %v", err)
@@ -378,7 +379,7 @@ func TestWorkingDirectoryConfigIsCapped(t *testing.T) {
 			if cfg != nil {
 				t.Error("LoadConfig returned a configuration with its error")
 			}
-			wantFixable(t, err, "cannot read config file "+path+
+			wardentest.WantFixable(t, err, "cannot read config file "+path+
 				" (found in the working directory): "+tc.reason, tc.fix)
 		})
 	}
@@ -426,13 +427,13 @@ func TestCappedReadStopsPastTheCap(t *testing.T) {
 // size: the cap is for the file nobody named.
 func TestNamedConfigFileIsNotCapped(t *testing.T) {
 	for name, give := range map[string]func(*testing.T, string){
-		"--config": giveConfigFlag, "WARDEN_CONFIG": giveConfigEnv,
+		"--config": wardentest.GiveConfigFlag, "WARDEN_CONFIG": wardentest.GiveConfigEnv,
 	} {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, "")
-			path := write(t, t.TempDir(), "big.toml", sizedConfig(t, 2<<20))
+			wardentest.InConfigFiles(t, "")
+			path := wardentest.Write(t, t.TempDir(), "big.toml", sizedConfig(t, 2<<20))
 			give(t, path)
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil {
 				t.Fatalf("LoadConfig: %v", err)
 			}
@@ -471,7 +472,7 @@ func unreadable(t *testing.T, path string) {
 // modeZero writes a config file at path that its owner cannot read.
 func modeZero(t *testing.T, path string) {
 	t.Helper()
-	write(t, filepath.Dir(path), filepath.Base(path), outputDirFile("x"))
+	wardentest.Write(t, filepath.Dir(path), filepath.Base(path), wardentest.OutputDirFile("x"))
 	unreadable(t, path)
 }
 
@@ -483,7 +484,7 @@ const capFix = "make it 1 MiB or smaller, or name it with --config or " +
 // "sized", padded with a comment.
 func sizedConfig(t *testing.T, size int) string {
 	t.Helper()
-	body := outputDirFile("sized") + "#"
+	body := wardentest.OutputDirFile("sized") + "#"
 	if size < len(body) {
 		t.Fatalf("a config file of %d bytes cannot hold %q", size, body)
 	}

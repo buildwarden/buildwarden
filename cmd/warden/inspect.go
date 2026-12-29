@@ -5,6 +5,8 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/buildwarden/buildwarden/internal/inspect"
 )
 
 var (
@@ -55,9 +57,9 @@ func init() {
 }
 
 func runInspect(cmd *cobra.Command, args []string) error {
-	path := resolveLedgerPath(args[0])
+	path := inspect.LedgerPath(args[0])
 
-	err := runInspectImpl(path, inspectOptions{
+	err := inspect.Run(path, inspect.Options{
 		JSON:      inspectJSON,
 		Verbosity: inspectVerbose,
 		Writer:    os.Stdout,

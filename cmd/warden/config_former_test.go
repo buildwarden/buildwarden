@@ -4,6 +4,9 @@ package main
 
 import (
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // configCommands are the six commands that read configuration, each stopped
@@ -24,22 +27,22 @@ var configCommands = map[string]func() error{
 func TestFormerUserConfigIsAnError(t *testing.T) {
 	chosen := map[string]func(t *testing.T){
 		"no config file": func(*testing.T) {},
-		"./warden.toml":  func(t *testing.T) { write(t, ".", projectConfig, "") },
+		"./warden.toml":  func(t *testing.T) { wardentest.Write(t, ".", config.ProjectFile, "") },
 		"--config naming another file": func(t *testing.T) {
-			giveConfigFlag(t, write(t, t.TempDir(), "ci.toml", ""))
+			wardentest.GiveConfigFlag(t, wardentest.Write(t, t.TempDir(), "ci.toml", ""))
 		},
 		"WARDEN_CONFIG naming another file": func(t *testing.T) {
-			giveConfigEnv(t, write(t, t.TempDir(), "ci.toml", ""))
+			wardentest.GiveConfigEnv(t, wardentest.Write(t, t.TempDir(), "ci.toml", ""))
 		},
 	}
 	for how, choose := range chosen {
 		for name, run := range configCommands {
 			t.Run(name+" with "+how, func(t *testing.T) {
-				inConfigFiles(t, "")
-				former := formerFile(t)
+				wardentest.InConfigFiles(t, "")
+				former := wardentest.FormerFile(t)
 				choose(t)
-				captureLog(t)
-				wantFixable(t, run(), former+formerMsg, formerFix)
+				wardentest.CaptureLog(t)
+				wardentest.WantFixable(t, run(), former+wardentest.FormerMsg, wardentest.FormerFix)
 			})
 		}
 	}

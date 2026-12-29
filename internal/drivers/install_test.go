@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"errors"
@@ -6,16 +6,17 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // A copy that is not in the folder is named by its path and where it is.
 func TestUsedCopy(t *testing.T) {
 	for _, tc := range []struct{ found, want string }{
-		{foundBeside, "/w/f, which is beside warden"},
-		{foundPATH, "/w/f, which is on PATH"},
+		{FoundBeside, "/w/f, which is beside warden"},
+		{FoundOnPath, "/w/f, which is on PATH"},
 	} {
-		if got := usedCopy(driverCopy{"/w/f", tc.found}); got != tc.want {
+		if got := usedCopy(Copy{"/w/f", tc.found}); got != tc.want {
 			t.Errorf("%v is %q", tc, got)
 		}
 	}
@@ -23,8 +24,8 @@ func TestUsedCopy(t *testing.T) {
 
 // What the driver needs and this machine lacks is said last, with the page.
 func TestInstallSaysWhatIsMissing(t *testing.T) {
-	log := captureLog(t)
-	m := &driverManager{host: hostFacts{onPath: func(p string) bool { return p == "there" },
+	log := wardentest.CaptureLog(t)
+	m := &Manager{host: hostFacts{onPath: func(p string) bool { return p == "there" },
 		registered: func(s string) (bool, error) {
 			if s == "ask" {
 				return false, errors.New("no service manager")

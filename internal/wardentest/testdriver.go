@@ -1,4 +1,4 @@
-package main
+package wardentest
 
 import (
 	"bufio"
@@ -29,7 +29,7 @@ import (
 //	WARDEN_TEST_REAP      ok, fail, hang
 //	WARDEN_TEST_LOG       a file each request is appended to, as one line
 //
-// Copied under another name (putTestDriver), it describes itself by that
+// Copied under another name (PutTestDriver), it describes itself by that
 // name, and five more apply:
 //
 //	WARDEN_TEST_DESCRIBE_<name>  its variant, in place of WARDEN_TEST_DESCRIBE
@@ -38,70 +38,77 @@ import (
 //	WARDEN_TEST_NEEDS_<name>     the programs it needs, separated by commas
 //	WARDEN_TEST_DESCRIBED        a file its name is appended to by describe
 
-// runTests runs a package's tests, or in a process they start plays the driver.
-func runTests(m *testing.M) {
+// RunTests runs a package's tests, or in a process they start plays the driver.
+func RunTests(m *testing.M) {
 	if os.Getenv("WARDEN_TEST_DRIVER") != "" {
 		os.Exit(testDriver(os.Args[1:]))
 	}
 	dir, err := os.MkdirTemp("", "warden-test-driver-")
+	if err == nil {
+		err = setUp(dir)
+	}
 	if err != nil {
-		panic(err)
-	}
-	testBinDir = dir
-	testDriverPath = filepath.Join(dir, driverFile("tst"))
-	if err := copyFile(os.Args[0], testDriverPath, 0o755); err != nil {
-		panic(err)
-	}
-	// No test downloads a driver unless it says so, and names its own registry.
-	if err := os.Setenv("WARDEN_DRIVER_INSTALL", "never"); err != nil {
-		panic(err)
-	}
-	fakeDir = os.Getenv(envTestFakeDir) // a test's child process has its parent's
-	if fakeDir == "" {
-		fakeDir = filepath.Join(dir, "fake")
-		if err := buildFake(fakeDir); err != nil {
-			panic(err)
-		}
-		if err := os.Setenv(envTestFakeDir, fakeDir); err != nil {
-			panic(err)
-		}
-	}
-	if err := isolateCache(filepath.Join(dir, "cache")); err != nil {
-		panic(err)
-	}
-	// Nor does one see the drivers installed on this host, or install any.
-	if err := os.Setenv("WARDEN_DRIVER_DIR", filepath.Join(dir, "drivers")); err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, "setting up the tests:", err)
+		os.Exit(1)
 	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
 
-// testHostRoots stands in for the host's own CA certificates in every test,
+// setUp puts in dir what the tests of a package share, and names it to them and to
+// the processes they start.
+func setUp(dir string) error {
+	BinDir = dir
+	DriverPath = filepath.Join(dir, driverFile("tst"))
+	if err := CopyFile(os.Args[0], DriverPath, 0o755); err != nil {
+		return err
+	}
+	// No test downloads a driver unless it says so, and names its own registry.
+	if err := os.Setenv("WARDEN_DRIVER_INSTALL", "never"); err != nil {
+		return err
+	}
+	FakeDir = os.Getenv(envTestFakeDir) // a test's child process has its parent's
+	if FakeDir == "" {
+		FakeDir = filepath.Join(dir, "fake")
+		if err := buildFake(FakeDir); err != nil {
+			return err
+		}
+		if err := os.Setenv(envTestFakeDir, FakeDir); err != nil {
+			return err
+		}
+	}
+	if err := isolateCache(filepath.Join(dir, "cache")); err != nil {
+		return err
+	}
+	// Nor does one see the drivers installed on this host, or install any.
+	return os.Setenv("WARDEN_DRIVER_DIR", filepath.Join(dir, "drivers"))
+}
+
+// HostRoots stands in for the host's own CA certificates in every test,
 // so that none depends on this host's, or on Windows' certutil.
-func testHostRoots(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
+func HostRoots(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
 	return &hostroots.Roots{Sent: []hostroots.Root{{From: "the test's host",
 		Cert: &x509.Certificate{Raw: []byte("the host's root")}}}}, nil
 }
 
-// testHostRootsLine is what --verbose and doctor say of testHostRoots.
-const testHostRootsLine = "host CA certificates: 1 to send (1 from the test's host); 0 left out"
+// HostRootsLine is what --verbose and doctor say of HostRoots.
+const HostRootsLine = "host CA certificates: 1 to send (1 from the test's host); 0 left out"
 
-// envTestFakeDir tells a test's child process where fakeDir is.
+// envTestFakeDir tells a test's child process where FakeDir is.
 const envTestFakeDir = "WARDEN_TEST_FAKE_DIR"
 
-// fakeDir holds the driver contract's reference fake (conformance/driver/fake), a
+// FakeDir holds the driver contract's reference fake (conformance/driver/fake), a
 // driver warden was not built with, and beside it stubrelay, its relay.
-var fakeDir string
+var FakeDir string
 
 // buildFake builds the fake and its relay into dir.
 func buildFake(dir string) error {
 	for _, b := range []struct{ out, pkg string }{
 		{driverFile("fake"), "../../conformance/driver/fake"},
-		{exeName("stubrelay"), "../../conformance/driver/stubrelay"},
+		{ExeName("stubrelay"), "../../conformance/driver/stubrelay"},
 	} {
-		cmd := exec.Command(goCommand(), "build", "-o", filepath.Join(dir, b.out), b.pkg)
+		cmd := exec.Command(GoCommand(), "build", "-o", filepath.Join(dir, b.out), b.pkg)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("building %s: %w\n%s", b.pkg, err, out)
 		}
@@ -109,33 +116,33 @@ func buildFake(dir string) error {
 	return nil
 }
 
-// useFake puts the fake on PATH, so that the name fake is found, and makes its
+// UseFake puts the fake on PATH, so that the name fake is found, and makes its
 // guest a Linux container or virtual machine, by kind. It returns the fake's path.
-func useFake(t *testing.T, kind string) string {
+func UseFake(t *testing.T, kind string) string {
 	t.Helper()
-	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", FakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	vm := ""
 	if kind == "vm" {
 		vm = "1"
 	}
 	t.Setenv("WARDEN_FAKE_VM", vm)
-	return filepath.Join(fakeDir, driverFile("fake"))
+	return filepath.Join(FakeDir, driverFile("fake"))
 }
 
-// testDriverPath is the test binary's copy as warden-driver-tst.
-var testDriverPath string
+// DriverPath is the test binary's copy as warden-driver-tst.
+var DriverPath string
 
-// testBinDir is the directory of the test binary's copies, removed when the
+// BinDir is the directory of the test binary's copies, removed when the
 // tests end.
-var testBinDir string
+var BinDir string
 
-// envTestAsWarden makes the test binary run warden's main: the end-to-end
+// EnvAsWarden makes the test binary run warden's main: the end-to-end
 // tests run its copy as warden (e2e_test.go).
-const envTestAsWarden = "WARDEN_TEST_AS_WARDEN"
+const EnvAsWarden = "WARDEN_TEST_AS_WARDEN"
 
-// useTestDriver makes the test binary act as a driver in the processes the
+// UseTestDriver makes the test binary act as a driver in the processes the
 // test starts, with the variants vars name.
-func useTestDriver(t *testing.T, vars ...string) {
+func UseTestDriver(t *testing.T, vars ...string) {
 	t.Helper()
 	t.Setenv("WARDEN_TEST_DRIVER", "1")
 	for _, k := range []string{"WARDEN_TEST_DESCRIBE", "WARDEN_TEST_CALL", "WARDEN_TEST_RUN",
@@ -147,9 +154,9 @@ func useTestDriver(t *testing.T, vars ...string) {
 	}
 }
 
-// testDescription is the test driver's describe, less what a variant
+// Description is the test driver's describe, less what a variant
 // changes.
-func testDescription(variant string) map[string]any {
+func Description(variant string) map[string]any {
 	commands := []string{"run", "reap", "doctor", "setup", "clean", "attach"}
 	if variant == "no-reap" {
 		commands = []string{"run"}
@@ -218,12 +225,12 @@ func describeAs(d map[string]any, name string) {
 	}
 }
 
-// putTestDriver puts a copy of the test binary in dir as the driver name,
+// PutTestDriver puts a copy of the test binary in dir as the driver name,
 // which runs guests, and returns its path.
-func putTestDriver(t *testing.T, dir, name, guests string) string {
+func PutTestDriver(t *testing.T, dir, name, guests string) string {
 	t.Helper()
 	p := filepath.Join(dir, driverFile(name))
-	if err := copyFile(testDriverPath, p, 0o755); err != nil {
+	if err := CopyFile(DriverPath, p, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("WARDEN_TEST_GUESTS_"+name, guests)
@@ -246,7 +253,7 @@ func testDriver(args []string) int {
 		if v == "hang" {
 			time.Sleep(time.Hour)
 		}
-		d := testDescription(v)
+		d := Description(v)
 		if name != "tst" {
 			describeAs(d, name)
 		}
@@ -289,7 +296,9 @@ func appendLine(path, line string) {
 func testCall(variant, ok string) int {
 	data, _ := io.ReadAll(os.Stdin)
 	logRequest(os.Args[1], data)
-	result := func(s string) { _ = os.WriteFile(os.Getenv("WARDEN_DRIVER_RESULT"), []byte(s), 0o600) }
+	result := func(s string) {
+		_ = os.WriteFile(os.Getenv("WARDEN_DRIVER_RESULT"), []byte(s), 0o600)
+	}
 	errObj := func(code string) string {
 		return `{"error": {"code": "` + code + `", "msg": "the test driver refused",
 			"fix": "do what the test says"}}`

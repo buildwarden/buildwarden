@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"bufio"
@@ -23,6 +23,8 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
 )
 
 // The exec transport (specs/driver-contract/v1.md, Commands): warden runs a
@@ -35,7 +37,7 @@ import (
 // within 30 s (DRV-31, DRV-36).
 const (
 	describeLimit = 10 * time.Second
-	probeLimit    = 30 * time.Second
+	ProbeLimit    = 30 * time.Second
 )
 
 // The environment variables that name the request and result files.
@@ -57,8 +59,8 @@ const stderrTail = 4 << 10
 //go:embed driver-contract-v1.schema.json
 var driverSchema []byte
 
-// describedFlag is one of describe's flags.
-type describedFlag struct {
+// Flag is one of describe's flags.
+type Flag struct {
 	Name     string   `json:"name"`
 	Value    bool     `json:"value"`
 	Commands []string `json:"commands"`
@@ -80,15 +82,15 @@ type describedExt struct {
 	Usage string   `json:"usage"`
 }
 
-// describedImage is one of describe's images.
-type describedImage struct {
+// Image is one of describe's images.
+type Image struct {
 	Name    string `json:"name"`
 	OS      string `json:"os"`
 	Default bool   `json:"default"`
 }
 
-// description is a driver's describe, as warden reads it.
-type description struct {
+// Description is a driver's describe, as warden reads it.
+type Description struct {
 	SpecVersion  []int              `json:"spec_version"`
 	Name         string             `json:"name"`
 	Version      string             `json:"version"`
@@ -106,59 +108,59 @@ type description struct {
 		DefaultImageOS string   `json:"default_image_os"`
 		ReservedRanges []string `json:"reserved_ranges"`
 		// Images are the images it prepares by name (DRV-87).
-		Images []describedImage `json:"images"`
+		Images []Image `json:"images"`
 	} `json:"capabilities"`
-	Flags []describedFlag     `json:"flags"`
+	Flags []Flag              `json:"flags"`
 	Keys  []describedKey      `json:"keys"`
 	Ext   []describedExt      `json:"ext"`
 	Help  map[string]string   `json:"help"`
 	Extra map[string]struct{} `json:"-"`
 }
 
-// caps is the description's capabilities, with its guests, as the build
+// Caps is the description's capabilities, with its guests, as the build
 // sequence uses them.
-func (d *description) caps() capabilities {
+func (d *Description) Caps() Capabilities {
 	c := d.Capabilities
-	return capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited}
+	return Capabilities{Guests: d.Guests, Shell: c.Shell, Keep: c.Keep, Exited: c.Exited}
 }
 
-// driverArgs are a driver's flags as its describe declares them, and what the
+// TypedFlags are a driver's flags as its describe declares them, and what the
 // command line gave of them.
-type driverArgs struct {
-	flags []describedFlag
-	// args are the flags as typed, one --name=value per occurrence of a flag
+type TypedFlags struct {
+	Flags []Flag
+	// Args are the flags as typed, one --name=value per occurrence of a flag
 	// with a value; switches are the switches' last values.
-	args     []string
-	switches map[string]bool
+	Args     []string
+	Switches map[string]bool
 }
 
-// argsFor are the driver's args for command: each occurrence of a flag with
+// ArgsFor are the driver's args for command: each occurrence of a flag with
 // a value in the order typed, then each switch that is on (DRV-62, DRV-63).
-func (a *driverArgs) argsFor(command string) []string {
+func (a *TypedFlags) ArgsFor(command string) []string {
 	out := []string{}
-	for _, arg := range a.args {
+	for _, arg := range a.Args {
 		name, _, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
 		if a.declares(command, name) {
 			out = append(out, arg)
 		}
 	}
-	for _, f := range a.flags {
-		if !f.Value && a.switches[f.Name] && slices.Contains(f.Commands, command) {
+	for _, f := range a.Flags {
+		if !f.Value && a.Switches[f.Name] && slices.Contains(f.Commands, command) {
 			out = append(out, "--"+f.Name)
 		}
 	}
 	return out
 }
 
-func (a *driverArgs) declares(command, name string) bool {
-	return slices.ContainsFunc(a.flags, func(f describedFlag) bool {
+func (a *TypedFlags) declares(command, name string) bool {
+	return slices.ContainsFunc(a.Flags, func(f Flag) bool {
 		return f.Name == name && slices.Contains(f.Commands, command)
 	})
 }
 
-// capabilities is what a driver's describe reports under capabilities, and
+// Capabilities is what a driver's describe reports under capabilities, and
 // its guests (specs/driver-contract/v1.md, describe), as warden uses them.
-type capabilities struct {
+type Capabilities struct {
 	// Guests are the guests it runs, <kind>:<os>/<arch>; the first is the
 	// default.
 	Guests []string
@@ -170,29 +172,29 @@ type capabilities struct {
 	Exited bool
 }
 
-// vm reports whether the driver boots a build machine, and so takes start.vm
+// VM reports whether the driver boots a build machine, and so takes start.vm
 // and the VM flags: one of its guests is a vm:.
-func (c capabilities) vm() bool { return drivercmd.RunsVM(c.Guests) }
+func (c Capabilities) VM() bool { return drivercmd.RunsVM(c.Guests) }
 
 // The values of capabilities.keep.
 const (
 	keepRunning = "running"
 	keepStopped = "stopped"
-	keepNone    = "none"
+	KeepNone    = "none"
 )
 
 // statement is what selection reads of the description.
-func (d *description) statement() driverStatement {
+func (d *Description) statement() driverStatement {
 	return driverStatement{host: d.Host, guests: d.Guests, versions: d.SpecVersion,
 		external: d.External}
 }
 
-// lists reports whether the driver implements command.
-func (d *description) lists(command string) bool { return slices.Contains(d.Commands, command) }
+// Lists reports whether the driver implements command.
+func (d *Description) Lists(command string) bool { return slices.Contains(d.Commands, command) }
 
-// imagesFor are the images the driver lists for system, as image_os writes it.
-func (d *description) imagesFor(system string) []describedImage {
-	var out []describedImage
+// ImagesFor are the images the driver lists for system, as image_os writes it.
+func (d *Description) ImagesFor(system string) []Image {
+	var out []Image
 	for _, i := range d.Capabilities.Images {
 		if i.OS == system {
 			out = append(out, i)
@@ -204,11 +206,11 @@ func (d *description) imagesFor(system string) []describedImage {
 // checkImages refuses a list of images that the schema cannot see is wrong:
 // one with no command to prepare them, or of a system that is not in image_os,
 // given twice, or a second default for its system (DRV-87).
-func (d *description) checkImages() error {
+func (d *Description) checkImages() error {
 	names, defaults := map[string]bool{}, map[string]bool{}
 	for _, i := range d.Capabilities.Images {
 		switch {
-		case !d.lists("image-prepare"):
+		case !d.Lists("image-prepare"):
 			return errors.New("image-prepare is not listed")
 		case !slices.Contains(d.Capabilities.ImageOS, i.OS):
 			return fmt.Errorf("%s is for %q, which is not in image_os", i.Name, i.OS)
@@ -226,11 +228,11 @@ func (d *description) checkImages() error {
 // clock is when a limit passes; tests replace it.
 type clock func(time.Duration) <-chan time.Time
 
-// execDriver is a driver binary warden runs, once described.
-type execDriver struct {
-	found    *foundDriver
-	desc     *description
-	contract int
+// Exec is a driver binary warden runs, once described.
+type Exec struct {
+	Found    *Found
+	Desc     *Description
+	Contract int
 	after    clock
 	// teardown is the teardown wait ([build] teardown_timeout).
 	teardown time.Duration
@@ -239,30 +241,30 @@ type execDriver struct {
 	stdout, stderr io.Writer
 }
 
-func (d *execDriver) out() io.Writer {
+func (d *Exec) out() io.Writer {
 	if d.stdout == nil {
 		return os.Stdout
 	}
 	return d.stdout
 }
 
-func (d *execDriver) errOut() io.Writer {
+func (d *Exec) errOut() io.Writer {
 	if d.stderr == nil {
 		return os.Stderr
 	}
 	return d.stderr
 }
 
-func (d *execDriver) in() io.Reader {
+func (d *Exec) in() io.Reader {
 	if d.stdin == nil {
 		return os.Stdin
 	}
 	return d.stdin
 }
 
-// describeDriver runs describe on the driver fd names and checks what it
+// Describe runs describe on the driver fd names and checks what it
 // reports (DRV-36, DRV-38, DRV-69).
-func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
+func Describe(fd *Found, after clock) (*Exec, error) {
 	cmd := exec.Command(fd.Path, "describe")
 	var stdout bytes.Buffer
 	tail := &tailWriter{max: stderrTail}
@@ -284,12 +286,12 @@ func describeDriver(fd *foundDriver, after clock) (*execDriver, error) {
 	if other := otherContract(stdout.Bytes(), who); other != nil {
 		return nil, other
 	}
-	desc, err := parseDescription(stdout.Bytes(), fd.Name)
+	desc, err := ParseDescription(stdout.Bytes(), fd.Name)
 	if err != nil {
 		return nil, defectOf(who, nil, "describe: "+err.Error(), tail.String())
 	}
-	return &execDriver{found: fd, desc: desc, contract: contractVersion, after: after,
-		teardown: defaultTeardown}, nil
+	return &Exec{Found: fd, Desc: desc, Contract: ContractVersion, after: after,
+		teardown: config.DefaultTeardown}, nil
 }
 
 // otherContractError is a driver that speaks other contract versions than
@@ -310,7 +312,7 @@ func otherContract(out []byte, who string) *otherContractError {
 	var st driverStatement
 	if json.Unmarshal(out, &raw) != nil ||
 		json.Unmarshal(raw["spec_version"], &st.versions) != nil ||
-		len(st.versions) == 0 || slices.Contains(st.versions, contractVersion) {
+		len(st.versions) == 0 || slices.Contains(st.versions, ContractVersion) {
 		return nil
 	}
 	if json.Unmarshal(raw["host"], &st.host) != nil || !platformForm.MatchString(st.host) {
@@ -318,7 +320,7 @@ func otherContract(out []byte, who string) *otherContractError {
 	}
 	if json.Unmarshal(raw["guests"], &st.guests) != nil ||
 		slices.ContainsFunc(st.guests, func(g string) bool {
-			return !statedGuestForm.MatchString(g)
+			return !config.StatedGuestForm.MatchString(g)
 		}) {
 		st.guests = nil
 	}
@@ -331,15 +333,15 @@ func otherContract(out []byte, who string) *otherContractError {
 var platformForm = regexp.MustCompile(`^[a-z0-9]+/[a-z0-9]+$`)
 
 // describedName is how a message names the driver fd.
-func describedName(fd *foundDriver) string {
+func describedName(fd *Found) string {
 	return fmt.Sprintf("%q (%s)", fd.Name, driver.EscapeOutside(fd.Path))
 }
 
-// parseDescription checks a describe's output against the schema and the
+// ParseDescription checks a describe's output against the schema and the
 // rules warden holds a driver to (DRV-36, DRV-38): one JSON object, the name
 // looked up, run and reap listed, no flag of warden's on the same command and
 // no key outside the driver's two tables.
-func parseDescription(out []byte, name string) (*description, error) {
+func ParseDescription(out []byte, name string) (*Description, error) {
 	out = bytes.TrimSpace(out)
 	if bytes.Count(out, []byte("\n")) > 0 {
 		var probe any
@@ -351,7 +353,7 @@ func parseDescription(out []byte, name string) (*description, error) {
 	if err := validateSchema("describe", out); err != nil {
 		return nil, err
 	}
-	var d description
+	var d Description
 	if err := json.Unmarshal(out, &d); err != nil {
 		return nil, err
 	}
@@ -365,7 +367,7 @@ func parseDescription(out []byte, name string) (*description, error) {
 			d.Name, name)
 	}
 	for _, c := range []string{"run", "reap"} {
-		if !d.lists(c) {
+		if !d.Lists(c) {
 			return nil, fmt.Errorf("commands: %s is not listed", c)
 		}
 	}
@@ -519,51 +521,51 @@ func runLimited(ctx context.Context, cmd *exec.Cmd, limit time.Duration,
 	return 0, nil
 }
 
-// callOpts are the parts of one command's call that differ.
-type callOpts struct {
-	// argv are the arguments after the command name.
-	argv []string
-	// limit bounds the command, 0 none; the teardown wait bounds a reap at
-	// the end of a build, and probeLimit a probe.
-	limit time.Duration
-	// ctx ends the command early, as a further signal ends a reap.
-	ctx context.Context
-	// ownGroup starts the command in a process group of its own, so that the
+// CallOptions are the parts of one command's call that differ.
+type CallOptions struct {
+	// Argv are the arguments after the command name.
+	Argv []string
+	// Limit bounds the command, 0 none; the teardown wait bounds a reap at
+	// the end of a build, and ProbeLimit a probe.
+	Limit time.Duration
+	// Ctx ends the command early, as a further signal ends a reap.
+	Ctx context.Context
+	// OwnGroup starts the command in a process group of its own, so that the
 	// terminal's Ctrl-C reaches warden only, and ctx ends all the command
 	// started.
-	ownGroup bool
+	OwnGroup bool
 }
 
-// call runs one command other than describe and run, with req as its
+// Call runs one command other than describe and run, with req as its
 // request, and returns its result object. An exit code of 1 to 4 is the
 // error its result holds; anything else is a defect of the driver (DRV-21,
 // DRV-22, DRV-65).
-func (d *execDriver) call(command string, req any, o callOpts) (map[string]json.RawMessage,
+func (d *Exec) Call(command string, req any, o CallOptions) (map[string]json.RawMessage,
 	error) {
-	if o.ctx == nil {
-		o.ctx = context.Background()
+	if o.Ctx == nil {
+		o.Ctx = context.Background()
 	}
 	dir, err := os.MkdirTemp("", "warden-call-")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	cmd, tail, err := d.command(command, req, o.argv, dir)
+	cmd, tail, err := d.command(command, req, o.Argv, dir)
 	if err != nil {
 		return nil, err
 	}
-	if o.ownGroup {
+	if o.OwnGroup {
 		ownGroup(cmd)
 	}
-	code, err := runLimited(o.ctx, cmd, o.limit, d.after)
+	code, err := runLimited(o.Ctx, cmd, o.Limit, d.after)
 	switch {
 	case errors.Is(err, errLimit):
-		return nil, d.defect(fmt.Sprintf("did not finish %s within %s", command, o.limit),
+		return nil, d.Defect(fmt.Sprintf("did not finish %s within %s", command, o.Limit),
 			tail.String())
 	case err != nil:
-		return nil, fmt.Errorf("running driver %s: %w", describedName(d.found), err)
+		return nil, fmt.Errorf("running driver %s: %w", describedName(d.Found), err)
 	case command == "ext" && code != 0:
-		return nil, exitStatusError(code)
+		return nil, console.ExitStatusError(code)
 	case command == "ext":
 		return map[string]json.RawMessage{}, nil
 	}
@@ -572,13 +574,13 @@ func (d *execDriver) call(command string, req any, o callOpts) (map[string]json.
 
 // command is the process of one command, with its request written where the
 // command reads it, in dir, and the tail of its standard error.
-func (d *execDriver) command(command string, req any, argv []string,
+func (d *Exec) command(command string, req any, argv []string,
 	dir string) (*exec.Cmd, *tailWriter, error) {
 	data, err := json.Marshal(req)
 	if err != nil {
 		return nil, nil, err
 	}
-	cmd := exec.Command(d.found.Path, append([]string{command}, argv...)...)
+	cmd := exec.Command(d.Found.Path, append([]string{command}, argv...)...)
 	tail := &tailWriter{max: stderrTail}
 	if command == "attach" || command == "ext" {
 		reqFile := filepath.Join(dir, "request.json")
@@ -600,7 +602,7 @@ func (d *execDriver) command(command string, req any, argv []string,
 
 // result is what a command that exited with code left in its result file:
 // its result, or the error it holds, or the driver's defect.
-func (d *execDriver) result(command string, code int, path,
+func (d *Exec) result(command string, code int, path,
 	tail string) (map[string]json.RawMessage, error) {
 	res, rerr := readResult(path)
 	hasErr := rerr == nil && res["error"] != nil
@@ -613,15 +615,15 @@ func (d *execDriver) result(command string, code int, path,
 	case code == 0 && rerr == nil:
 		return res, nil
 	case code < 0 || code > 4 && command != "attach":
-		return nil, d.defect(fmt.Sprintf("exited %d from %s, a code the contract does "+
+		return nil, d.Defect(fmt.Sprintf("exited %d from %s, a code the contract does "+
 			"not have", code, command), tail)
 	case hasErr && code != 0:
 		return nil, d.errorFrom(res["error"], code, tail)
 	case rerr != nil:
-		return nil, d.defect(fmt.Sprintf("exited %d from %s, and its result %v",
+		return nil, d.Defect(fmt.Sprintf("exited %d from %s, and its result %v",
 			code, command, rerr), tail)
 	}
-	return nil, d.defect(fmt.Sprintf("exited %d from %s with no error in its result",
+	return nil, d.Defect(fmt.Sprintf("exited %d from %s with no error in its result",
 		code, command), tail)
 }
 
@@ -650,79 +652,79 @@ type errorObject struct {
 }
 
 // errorFrom maps a driver's error object to warden's error (DRV-66).
-func (d *execDriver) errorFrom(raw json.RawMessage, code int, tail string) error {
+func (d *Exec) errorFrom(raw json.RawMessage, code int, tail string) error {
 	var e errorObject
 	if json.Unmarshal(raw, &e) != nil || e.Code == "" {
-		return d.defect(fmt.Sprintf("exited %d with an error that is not an error object",
+		return d.Defect(fmt.Sprintf("exited %d with an error that is not an error object",
 			code), tail)
 	}
 	return d.mapError(e, tail)
 }
 
-func (d *execDriver) mapError(e errorObject, tail string) error {
+func (d *Exec) mapError(e errorObject, tail string) error {
 	switch e.Code {
 	case "fixable":
 		return driver.Fixable(e.Fix, "%s", e.Msg)
 	case "busy":
-		return &driverError{driverName: d.found.Name, msg: e.Msg}
+		return &Error{driverName: d.Found.Name, msg: e.Msg}
 	case "unsupported-contract":
 		return driver.Fixable("update the driver, or warden, so they share a contract "+
 			"version", "driver %s: %s (warden speaks contract %d)",
-			describedName(d.found), e.Msg, d.contract)
+			describedName(d.Found), e.Msg, d.Contract)
 	case "invalid-request", "unsupported-command":
-		return d.defect(fmt.Sprintf("refused warden's request (%s): %s", e.Code, e.Msg),
+		return d.Defect(fmt.Sprintf("refused warden's request (%s): %s", e.Code, e.Msg),
 			tail)
 	}
-	err := d.defect(e.Msg, tail)
+	err := d.Defect(e.Msg, tail)
 	err.internal = true
 	return err
 }
 
-// defect is a defect of this driver, reported with its own bug link.
-func (d *execDriver) defect(what, tail string) *driverError {
-	return defectOf(describedName(d.found), d.desc, what, tail)
+// Defect is a defect of this driver, reported with its own bug link.
+func (d *Exec) Defect(what, tail string) *Error {
+	return defectOf(describedName(d.Found), d.Desc, what, tail)
 }
 
-// driverError is a failure a driver reported, or a defect of the driver
+// Error is a failure a driver reported, or a defect of the driver
 // (DRV-67): main prints it with the tail of the driver's standard error and
 // the driver's bug link, not warden's.
-type driverError struct {
+type Error struct {
 	driverName string
 	msg        string
-	// bug is true for a defect or an internal error: the driver's bug text
+	// Bug is true for a defect or an internal error: the driver's bug text
 	// follows, naming its version and bug_url.
-	bug      bool
+	Bug      bool
 	internal bool
 	version  string
 	bugURL   string
 	tail     string
 }
 
-func (e *driverError) Error() string {
-	if e.internal || !e.bug {
+func (e *Error) Error() string {
+	if e.internal || !e.Bug {
 		return fmt.Sprintf("driver %s: %s", e.driverName, e.msg)
 	}
 	return fmt.Sprintf("driver defect: the driver %s %s", e.driverName, e.msg)
 }
 
-func defectOf(who string, desc *description, what, tail string) *driverError {
-	e := &driverError{driverName: who, msg: what, bug: true, tail: tail}
+func defectOf(who string, desc *Description, what, tail string) *Error {
+	e := &Error{driverName: who, msg: what, Bug: true, tail: tail}
 	if desc != nil {
 		e.version, e.bugURL = desc.Version, desc.BugURL
 	}
 	return e
 }
 
-// report prints the error as main does for a driver's error.
-func (e *driverError) report() {
-	log.Error(e.Error())
+// Report prints the error as main does for a driver's error.
+func (e *Error) Report() {
+	console.Log.Error(e.Error())
 	if t := strings.TrimSpace(e.tail); t != "" {
-		fmt.Fprintf(log.out, "  The driver's last output:\n")
+		fmt.Fprintf(console.Log.Out, "  The driver's last output:\n")
 		for _, l := range strings.Split(t, "\n") {
-			fmt.Fprintf(log.out, "    %s\n", driver.EscapeOutside(l))
+			fmt.Fprintf(console.Log.Out, "    %s\n", driver.EscapeOutside(l))
 		}
 	}
-	if !e.bug {
+	if !e.Bug {
 		return
 	}
 	who := e.driverName
@@ -733,7 +735,7 @@ func (e *driverError) report() {
 	if e.bugURL != "" {
 		where = "at " + driver.EscapeOutside(e.bugURL)
 	}
-	fmt.Fprintf(log.out, "\n  This is a bug in the driver %s; report it %s\n\n",
+	fmt.Fprintf(console.Log.Out, "\n  This is a bug in the driver %s; report it %s\n\n",
 		driver.EscapeOutside(who), where)
 }
 
@@ -760,10 +762,10 @@ func (t *tailWriter) String() string {
 	return string(t.buf)
 }
 
-// checkUTF8Paths refuses, before a driver binary starts, a path a request
+// CheckUTF8Paths refuses, before a driver binary starts, a path a request
 // would carry that is not valid UTF-8, which JSON cannot carry unchanged
 // (DRV-19).
-func checkUTF8Paths(paths map[string]string) error {
+func CheckUTF8Paths(paths map[string]string) error {
 	for _, what := range []string{"context", "output", "temporary"} {
 		p := paths[what]
 		if p != "" && !utf8.ValidString(p) {
@@ -776,25 +778,25 @@ func checkUTF8Paths(paths map[string]string) error {
 	return nil
 }
 
-// probeRun probes a driver binary's run with the start message start, which
+// ProbeRun probes a driver binary's run with the start message start, which
 // has Probe set (DRV-30, DRV-32, DRV-33): one message, stopped or failed,
 // within 30 s.
-func (d *execDriver) probeRun(start *driver.Start) error {
+func (d *Exec) ProbeRun(start *driver.Start) error {
 	line, err := json.Marshal(startMessage{Type: "start", Start: start})
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(d.found.Path, "run")
+	cmd := exec.Command(d.Found.Path, "run")
 	cmd.Stdin = bytes.NewReader(append(line, '\n'))
 	var stdout bytes.Buffer
 	tail := &tailWriter{max: stderrTail}
 	cmd.Stdout, cmd.Stderr = &stdout, io.MultiWriter(d.errOut(), tail)
-	code, err := runLimited(context.Background(), cmd, probeLimit, d.after)
+	code, err := runLimited(context.Background(), cmd, ProbeLimit, d.after)
 	switch {
 	case errors.Is(err, errLimit):
-		return d.defect("did not answer the probe of run within 30s", tail.String())
+		return d.Defect("did not answer the probe of run within 30s", tail.String())
 	case err != nil:
-		return fmt.Errorf("running driver %s: %w", describedName(d.found), err)
+		return fmt.Errorf("running driver %s: %w", describedName(d.Found), err)
 	}
 	lines := bytes.Split(bytes.TrimSpace(stdout.Bytes()), []byte("\n"))
 	var m struct {
@@ -802,7 +804,7 @@ func (d *execDriver) probeRun(start *driver.Start) error {
 		Error json.RawMessage `json:"error"`
 	}
 	if len(lines) != 1 || json.Unmarshal(lines[0], &m) != nil {
-		return d.defect("did not answer the probe of run with one message", tail.String())
+		return d.Defect("did not answer the probe of run with one message", tail.String())
 	}
 	switch {
 	case m.Type == "stopped" && code == 0:
@@ -810,7 +812,7 @@ func (d *execDriver) probeRun(start *driver.Start) error {
 	case m.Type == "failed" && code >= 1 && code <= 4:
 		return d.errorFrom(m.Error, code, tail.String())
 	}
-	return d.defect(fmt.Sprintf("answered the probe of run with %q and exit code %d",
+	return d.Defect(fmt.Sprintf("answered the probe of run with %q and exit code %d",
 		m.Type, code), tail.String())
 }
 
@@ -820,14 +822,14 @@ type startMessage struct {
 	*driver.Start
 }
 
-// execPeer is a driver binary's run, over its pipes: the build sequence's
+// Peer is a driver binary's run, over its pipes: the build sequence's
 // runPeer for the exec transport.
-type execPeer struct {
-	d   *execDriver
-	rec buildRecord
+type Peer struct {
+	d   *Exec
+	rec Record
 	// stateFile is the build's state file, for a reap.
 	stateFile string
-	ev        chan runEvent
+	ev        chan RunEvent
 
 	stopOnce sync.Once
 	stopCh   chan stopMessage
@@ -846,30 +848,33 @@ type stopMessage struct {
 	Detail string `json:"detail"`
 }
 
-func newExecPeer(d *execDriver, rec buildRecord, stateFile string) *execPeer {
-	return &execPeer{d: d, rec: rec, stateFile: stateFile, ev: make(chan runEvent),
+// NewPeer is a run of d for the build rec records, whose state the driver keeps in stateFile.
+func NewPeer(d *Exec, rec Record, stateFile string) *Peer {
+	return &Peer{d: d, rec: rec, stateFile: stateFile, ev: make(chan RunEvent),
 		stopCh: make(chan stopMessage, 1), kills: make(chan struct{}, 8)}
 }
 
-func (p *execPeer) events() <-chan runEvent { return p.ev }
+// Events are the run's messages, ended by EvEnd.
+func (p *Peer) Events() <-chan RunEvent { return p.ev }
 
-func (p *execPeer) stop(reason, detail string) {
+// Stop asks the driver to tear down, once, and says why.
+func (p *Peer) Stop(reason, detail string) {
 	p.stopOnce.Do(func() {
 		p.stopCh <- stopMessage{Type: "stop", Reason: reason, Detail: detail}
 	})
 }
 
-// kill is a further signal: it kills the driver's process group, or the reap
+// Kill is a further signal: it kills the driver's process group, or the reap
 // that followed (DRV-52).
-func (p *execPeer) kill() {
+func (p *Peer) Kill() {
 	select {
 	case p.kills <- struct{}{}:
 	default:
 	}
 }
 
-// hasLeftovers reports whether the build's record and lock must stay.
-func (p *execPeer) hasLeftovers() bool {
+// HasLeftovers reports whether the build's record and lock must stay.
+func (p *Peer) HasLeftovers() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.leftovers
@@ -888,7 +893,8 @@ type inMessage struct {
 	Error       json.RawMessage      `json:"error"`
 }
 
-func (p *execPeer) begin(start *driver.Start) { go p.loop(start) }
+// Begin starts the driver with the message start.
+func (p *Peer) Begin(start *driver.Start) { go p.loop(start) }
 
 // runPipes is a driver's run process and its pipes.
 type runPipes struct {
@@ -918,9 +924,9 @@ func (r *runPipes) closeInput() {
 
 // startRun starts the driver's run in its own process group, with its
 // message lines read as they come.
-func (p *execPeer) startRun() (*runPipes, error) {
+func (p *Peer) startRun() (*runPipes, error) {
 	d := p.d
-	r := &runPipes{cmd: exec.Command(d.found.Path, "run"), exited: make(chan struct{}),
+	r := &runPipes{cmd: exec.Command(d.Found.Path, "run"), exited: make(chan struct{}),
 		lines: make(chan []byte), bad: make(chan string, 1),
 		tail: &tailWriter{max: stderrTail}}
 	ownGroup(r.cmd)
@@ -934,7 +940,7 @@ func (p *execPeer) startRun() (*runPipes, error) {
 	}
 	r.cmd.Stderr = io.MultiWriter(d.errOut(), r.tail)
 	if err := r.cmd.Start(); err != nil {
-		return nil, fmt.Errorf("running driver %s: %w", describedName(d.found), err)
+		return nil, fmt.Errorf("running driver %s: %w", describedName(d.Found), err)
 	}
 	go func() {
 		defer close(r.lines)
@@ -956,10 +962,10 @@ func (p *execPeer) startRun() (*runPipes, error) {
 
 // loop runs the driver's run and turns its messages into events, until its
 // last. A driver that breaks the dialogue is killed, and its build reaped.
-func (p *execPeer) loop(start *driver.Start) {
+func (p *Peer) loop(start *driver.Start) {
 	r, err := p.startRun()
 	if err != nil {
-		p.ev <- runEvent{kind: evEnd, err: err}
+		p.ev <- RunEvent{Kind: EvEnd, Err: err}
 		return
 	}
 	r.write(startMessage{Type: "start", Start: start})
@@ -980,10 +986,10 @@ func (p *execPeer) loop(start *driver.Start) {
 
 // dialogue reads the driver's messages, sends stop when asked, and bounds
 // the teardown, until the run's end.
-func (p *execPeer) dialogue(r *runPipes) *runEvent {
+func (p *Peer) dialogue(r *runPipes) *RunEvent {
 	var timer <-chan time.Time
 	stopCh, lines := p.stopCh, r.lines
-	var end *runEvent
+	var end *RunEvent
 	for end == nil {
 		select {
 		case line, ok := <-lines:
@@ -1016,15 +1022,15 @@ func (p *execPeer) dialogue(r *runPipes) *runEvent {
 			end = p.reapEnd(r, what)
 		case <-p.kills:
 			end = p.reapEnd(r, "was killed on a second signal")
-			end.err = killedError{end.err}
+			end.Err = killedError{end.Err}
 		}
 	}
 	return end
 }
 
 // reapEnd is the end of a run whose driver had to be killed.
-func (p *execPeer) reapEnd(r *runPipes, what string) *runEvent {
-	return &runEvent{kind: evEnd, err: p.killAndReap(r, what)}
+func (p *Peer) reapEnd(r *runPipes, what string) *RunEvent {
+	return &RunEvent{Kind: EvEnd, Err: p.killAndReap(r, what)}
 }
 
 // killedError is the defect of a driver killed on a second signal, which is
@@ -1038,7 +1044,7 @@ func (e killedError) Unwrap() error { return e.err }
 // onLine handles one message line; it returns the run's end for stopped,
 // failed or a line that is not a message, after which the driver is killed
 // and its build reaped.
-func (p *execPeer) onLine(r *runPipes, line []byte) *runEvent {
+func (p *Peer) onLine(r *runPipes, line []byte) *RunEvent {
 	var m inMessage
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(line, &obj) != nil || obj == nil || json.Unmarshal(line, &m) != nil {
@@ -1047,7 +1053,7 @@ func (p *execPeer) onLine(r *runPipes, line []byte) *runEvent {
 	switch m.Type {
 	case "relay-started":
 		reply := make(chan error, 1)
-		p.ev <- runEvent{kind: evRelayStarted, reply: reply, relay: driver.RelayStarted{
+		p.ev <- RunEvent{Kind: EvRelayStarted, Reply: reply, Relay: driver.RelayStarted{
 			Claim: m.Claim, ClaimValues: m.ClaimValues, GuestOS: m.GuestOS,
 			OldRelayFix: m.OldRelayFix}}
 		go func() {
@@ -1056,14 +1062,14 @@ func (p *execPeer) onLine(r *runPipes, line []byte) *runEvent {
 			}
 		}()
 	case "environment-started":
-		p.ev <- runEvent{kind: evStarted}
+		p.ev <- RunEvent{Kind: EvStarted}
 	case "exited":
-		p.ev <- runEvent{kind: evExited, which: driver.ExitedPart(m.Which),
-			detail: m.Detail}
+		p.ev <- RunEvent{Kind: EvExited, Which: driver.ExitedPart(m.Which),
+			Detail: m.Detail}
 	case "stopped":
-		return &runEvent{kind: evEnd, kept: m.Kept}
+		return &RunEvent{Kind: EvEnd, Kept: m.Kept}
 	case "failed":
-		return &runEvent{kind: evEnd, err: p.d.errorFrom(m.Error, 1, r.tail.String())}
+		return &RunEvent{Kind: EvEnd, Err: p.d.errorFrom(m.Error, 1, r.tail.String())}
 	}
 	return nil
 }
@@ -1072,10 +1078,10 @@ func (p *execPeer) onLine(r *runPipes, line []byte) *runEvent {
 // with the record's values, bounded by the teardown wait and by a further
 // signal (DRV-52, DRV-54). It returns the driver's defect; when the reap did
 // not succeed, the build's leftovers stay for warden clean.
-func (p *execPeer) killAndReap(r *runPipes, what string) error {
+func (p *Peer) killAndReap(r *runPipes, what string) error {
 	killGroup(r.cmd)
 	<-r.exited
-	defect := p.d.defect(what, r.tail.String())
+	defect := p.d.Defect(what, r.tail.String())
 	if p.rec.ID == "" {
 		return defect
 	}
@@ -1088,14 +1094,16 @@ func (p *execPeer) killAndReap(r *runPipes, what string) error {
 		case <-ctx.Done():
 		}
 	}()
-	_, err := p.d.call("reap", reapRequest(p.rec, p.stateFile, p.d.contract),
-		callOpts{argv: []string{p.rec.ID}, limit: p.d.teardown, ctx: ctx})
+	_, err := p.d.Call("reap", reapRequest(p.rec, p.stateFile, p.d.Contract),
+		CallOptions{Argv: []string{p.rec.ID}, Limit: p.d.teardown, Ctx: ctx})
 	if err != nil {
 		p.mu.Lock()
 		p.leftovers = true
 		p.mu.Unlock()
-		log.Info(fmt.Sprintf("the build's leftovers remain for `warden clean`: reap: %v",
-			err))
+		console.Log.Info(
+			fmt.Sprintf("the build's leftovers remain for `warden clean`: reap: %v",
+				err),
+		)
 	}
 	return defect
 }
@@ -1123,59 +1131,60 @@ func readMessage(r *bufio.Reader) ([]byte, error) {
 }
 
 // reapRequest is reap's request for the build rec records (DRV-60).
-func reapRequest(rec buildRecord, stateFile string, contract int) map[string]any {
+func reapRequest(rec Record, stateFile string, contract int) map[string]any {
 	req := map[string]any{"contract": contract, "build_id": rec.ID, "tmpdir": rec.TempDir,
-		"args": nonNil(rec.Args), "state_file": stateFile}
+		"args": NonNil(rec.Args), "state_file": stateFile}
 	if rec.ConfigFile != "" {
 		req["config_file"] = rec.ConfigFile
 	}
 	return req
 }
 
-func nonNil(s []string) []string {
+// NonNil is s, or an empty list for none, which JSON writes as [].
+func NonNil(s []string) []string {
 	if s == nil {
 		return []string{}
 	}
 	return s
 }
 
-// withConfig adds config_file to a request when there is a config file
+// WithConfig adds config_file to a request when there is a config file
 // (DRV-62).
-func withConfig(req map[string]any, configFile string) map[string]any {
+func WithConfig(req map[string]any, configFile string) map[string]any {
 	if configFile != "" {
 		req["config_file"] = configFile
 	}
 	return req
 }
 
-// resultInt reads an integer field of a result.
-func resultInt(res map[string]json.RawMessage, field string) int {
+// ResultInt reads an integer field of a result.
+func ResultInt(res map[string]json.RawMessage, field string) int {
 	var n int
 	_ = json.Unmarshal(res[field], &n)
 	return n
 }
 
-// eventKind is what a runEvent reports.
+// eventKind is what a RunEvent reports.
 type eventKind int
 
 // The events of a driver's run, its messages in the specification's terms.
 const (
-	evRelayStarted eventKind = iota // relay-started
-	evStarted                       // environment-started
-	evExited                        // exited
-	evEnd                           // stopped or failed: the driver tore down
+	EvRelayStarted eventKind = iota // relay-started
+	EvStarted                       // environment-started
+	EvExited                        // exited
+	EvEnd                           // stopped or failed: the driver tore down
 )
 
-// runEvent is one message from the driver's run.
-type runEvent struct {
-	kind  eventKind
-	relay driver.RelayStarted
-	// reply answers relay-started: nil once warden has claimed the relay
+// RunEvent is one message from the driver's run.
+type RunEvent struct {
+	Kind  eventKind
+	Relay driver.RelayStarted
+	// Reply answers relay-started: nil once warden has claimed the relay
 	// (claimed), or why it was not.
-	reply  chan<- error
-	which  driver.ExitedPart
-	detail string
-	// kept and err end the run: err nil is stopped, else failed.
-	kept []string
-	err  error
+	Reply  chan<- error
+	Which  driver.ExitedPart
+	Detail string
+	// Kept and err end the run: err nil is stopped, else failed.
+	Kept []string
+	Err  error
 }

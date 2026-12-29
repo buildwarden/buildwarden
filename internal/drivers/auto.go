@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"cmp"
@@ -14,7 +14,9 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
 )
 
 // A driver that is not installed (the design's Install). Only when no installed
@@ -32,36 +34,36 @@ const (
 	installNever = "never"
 )
 
-// reach is how far a command goes for a driver that is not installed: looking at
+// Reach is how far a command goes for a driver that is not installed: looking at
 // a machine does not change it.
-type reach int
+type Reach int
 
 const (
-	// reachInstalled: clean and any --help, which read no registry.
-	reachInstalled reach = iota
-	// reachRegistry: doctor and driver which, which read one and install nothing.
-	reachRegistry
-	// reachInstall: build, shell, setup and image prepare.
-	reachInstall
+	// ReachInstalled is for clean and any --help, which read no registry.
+	ReachInstalled Reach = iota
+	// ReachRegistry is for doctor and driver which, which read one and install nothing.
+	ReachRegistry
+	// ReachInstall is for build, shell, setup and image prepare.
+	ReachInstall
 )
 
 // installSetting is [drivers] install, or the variable in its place.
 type installSetting struct {
-	never bool
-	// says is the setting and its value, where it is never.
-	says string
+	Never bool
+	// Says is the setting and its value, where it is never.
+	Says string
 }
 
-// installSettingOf reads cfg's. The variable replaces the key, so that whoever
+// InstallSettingOf reads cfg's. The variable replaces the key, so that whoever
 // runs warden decides over a repository's file; an empty one is not set.
-func installSettingOf(cfg *Config) (installSetting, error) {
+func InstallSettingOf(cfg *config.Config) (installSetting, error) {
 	place := "[drivers] install"
 	var v any = installAuto
 	in := ""
 	fix := `write "auto" or "never"`
 	switch {
 	case cfg.Drivers.EnvInstall != "":
-		place, v = envDriverInstall, cfg.Drivers.EnvInstall
+		place, v = config.EnvDriverInstall, cfg.Drivers.EnvInstall
 		fix = "set it to auto or never"
 	case cfg.Drivers.Install != nil:
 		v, in = cfg.Drivers.Install, " in "+driver.EscapeOutside(cfg.File)
@@ -70,7 +72,7 @@ func installSettingOf(cfg *Config) (installSetting, error) {
 	case installAuto:
 		return installSetting{}, nil
 	case installNever:
-		return installSetting{never: true, says: place + ` is "never"` + in}, nil
+		return installSetting{Never: true, Says: place + ` is "never"` + in}, nil
 	}
 	shown := fmt.Sprint(v)
 	if s, ok := v.(string); ok {
@@ -82,39 +84,39 @@ func installSettingOf(cfg *Config) (installSetting, error) {
 
 // driverOffer is a driver that is not installed and that a registry lists.
 type driverOffer struct {
-	reg   registry.Registry
-	entry registry.Entry
+	Reg   registry.Registry
+	Entry registry.Entry
 }
 
-func (o *driverOffer) String() string { return o.entry.Name + " " + o.entry.Version }
+func (o *driverOffer) String() string { return o.Entry.Name + " " + o.Entry.Version }
 
 // statement is what the entry states, by which it is held to the rule before
 // anything is downloaded.
 func (o *driverOffer) statement() driverStatement {
-	st := driverStatement{host: o.entry.Host, guests: o.entry.Guests,
-		versions: o.entry.SpecVersion}
-	if o.entry.External != nil {
-		st.external = *o.entry.External
+	st := driverStatement{host: o.Entry.Host, guests: o.Entry.Guests,
+		versions: o.Entry.SpecVersion}
+	if o.Entry.External != nil {
+		st.external = *o.Entry.External
 	}
 	return st
 }
 
-func offered(name string, o *driverOffer) *selectedDriver {
-	return &selectedDriver{found: &foundDriver{Name: name, Found: foundRegistry}, offer: o}
+func offered(name string, o *driverOffer) *Selected {
+	return &Selected{Found: &Found{Name: name, Found: FoundRegistry}, Offer: o}
 }
 
-// installedFrom is driver.json's record of the download, on the build that made
+// InstalledFrom is driver.json's record of the download, on the build that made
 // it.
-type installedFrom struct {
+type InstalledFrom struct {
 	Registry string `json:"registry"`
 	Location string `json:"location"`
 	Digest   string `json:"digest"`
 }
 
-// asker reads the registries for a selection, where the command, the setting and
+// Asker reads the registries for a selection, where the command, the setting and
 // the user let it.
-type asker struct {
-	*driverManager
+type Asker struct {
+	*Manager
 	stop context.CancelFunc
 	// barred is why no registry is asked, "" when one is: it completes "driver x
 	// is not installed" and "no installed driver fits".
@@ -124,32 +126,32 @@ type asker struct {
 }
 
 // newAsker is the asker of a command of reach r. The caller calls its stop.
-func newAsker(cfg *Config, r reach) (*asker, error) {
-	a := &asker{stop: func() {}}
-	folder, err := hostDriverFolder()
+func newAsker(cfg *config.Config, r Reach) (*Asker, error) {
+	a := &Asker{stop: func() {}}
+	folder, err := HostFolder()
 	if err != nil {
 		return nil, err
 	}
-	set, err := installSettingOf(cfg)
+	set, err := InstallSettingOf(cfg)
 	switch {
 	case err != nil:
 		return nil, err
-	case r == reachInstalled:
+	case r == ReachInstalled:
 		return a, nil
-	case folder.sudo:
+	case folder.Sudo:
 		a.barred = "warden downloads no driver under sudo"
-		a.sudoer = thisFolderHost().getenv("SUDO_USER")
+		a.sudoer = ThisFolderHost().Getenv("SUDO_USER")
 		return a, nil
-	case set.never:
-		a.barred = set.says
+	case set.Never:
+		a.barred = set.Says
 		return a, nil
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	if a.driverManager, err = folderManager(ctx, folder); err == nil {
+	if a.Manager, err = FolderManager(ctx, folder); err == nil {
 		a.readFix = "connect this machine to the network, set " + envRegistries +
 			" to a registry it can reach, which can be a directory, or install the " +
 			"driver ahead of time with `warden driver install`"
-		err = a.withRegistries()
+		err = a.WithRegistries()
 	}
 	if err != nil {
 		stop()
@@ -160,11 +162,11 @@ func newAsker(cfg *Config, r reach) (*asker, error) {
 }
 
 // asks reports whether registries are read.
-func (a *asker) asks() bool { return a.driverManager != nil }
+func (a *Asker) asks() bool { return a.Manager != nil }
 
-// named is the entry of the driver r names, which is not installed.
-func (a *asker) named(r driverRequest) (*driverOffer, error) {
-	got, err := a.owner(r.name, true)
+// Named is the entry of the driver r names, which is not installed.
+func (a *Asker) Named(r Request) (*driverOffer, error) {
+	got, err := a.Owner(r.Name, true)
 	if err != nil {
 		return nil, err
 	}
@@ -178,16 +180,16 @@ func (a *asker) named(r driverRequest) (*driverOffer, error) {
 // meet is what the registries say of name, for pickDriver: the newest entry that
 // qualifies, or why there is none. byNumber is set to the command that installs a
 // pre-release a released warden passes over, when it would fit fits.
-func (a *asker) meet(name string, fits func(driverStatement) bool) (*metDriver, error) {
-	got, err := a.owner(name, true)
-	var none *noRegistryHasError
+func (a *Asker) meet(name string, fits func(driverStatement) bool) (*metDriver, error) {
+	got, err := a.Owner(name, true)
+	var none *NoRegistryHasError
 	if errors.As(err, &none) {
 		return &metDriver{absent: "no registry has it"}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if e, ok := got.File.Newest(a.platform(), []int{contractVersion}, a.pre); ok {
+	if e, ok := got.File.Newest(a.platform(), []int{ContractVersion}, a.pre); ok {
 		o := &driverOffer{got.Registry, e}
 		return &metDriver{sd: offered(name, o), stated: o.statement()}, nil
 	}
@@ -203,7 +205,7 @@ func (a *asker) meet(name string, fits func(driverStatement) bool) (*metDriver, 
 		}
 		here = true
 		o := &driverOffer{got.Registry, e}
-		if met.byNumber == "" && e.Yanked == "" && e.Speaks([]int{contractVersion}) &&
+		if met.byNumber == "" && e.Yanked == "" && e.Speaks([]int{ContractVersion}) &&
 			fits(o.statement()) {
 			met.byNumber = "warden driver install " + name + "@" + e.Version
 		}
@@ -218,24 +220,24 @@ func (a *asker) meet(name string, fits func(driverStatement) bool) (*metDriver, 
 // pickOffer goes through c's names again, after no installed driver fitted: for
 // each that is not installed it reads the registries, and the first entry that
 // fits is c's driver. A registry that fails stops it there.
-func (c *driverChoice) pickOffer(a *asker, host hostFacts) error {
-	for i := range c.candidates {
-		k := &c.candidates[i]
+func (c *Choice) pickOffer(a *Asker, host hostFacts) error {
+	for i := range c.Candidates {
+		k := &c.Candidates[i]
 		if k.Path != "" {
 			continue
 		}
 		met, err := a.meet(k.Name, func(st driverStatement) bool {
-			why, err := st.fit(c.guest, host)
+			why, err := st.fit(c.Guest, host)
 			return err == nil && why == nil
 		})
 		if err != nil {
-			return a.ended(c.registryFailed(err))
+			return a.Ended(c.registryFailed(err))
 		}
 		if met.absent != "" {
 			k.Reason, k.byNumber = met.absent+k.skipped, met.byNumber
 			continue
 		}
-		why, err := met.stated.fit(c.guest, host)
+		why, err := met.stated.fit(c.Guest, host)
 		if err != nil {
 			return err
 		}
@@ -243,28 +245,28 @@ func (c *driverChoice) pickOffer(a *asker, host hostFacts) error {
 			k.Reason, k.install = why.reason+k.skipped, why.install
 			continue
 		}
-		o := met.sd.offer
-		c.sd = met.sd
-		c.sd.guest, c.sd.guestSource = c.guest, c.guestSource
-		*k = driverCandidate{Name: k.Name, Found: foundRegistry, State: candidateSelected,
-			Version: o.entry.Version, Registry: o.reg.String()}
-		for j := i + 1; j < len(c.candidates); j++ {
+		o := met.sd.Offer
+		c.Driver = met.sd
+		c.Driver.Guest, c.Driver.GuestSource = c.Guest, c.GuestSource
+		*k = Candidate{Name: k.Name, Found: FoundRegistry, State: CandidateSelected,
+			Version: o.Entry.Version, Registry: o.Reg.String()}
+		for j := i + 1; j < len(c.Candidates); j++ {
 			// Not reached this time, whatever the first pass said of it.
-			if c.candidates[j].Path == "" {
-				c.candidates[j].Reason = ""
-				c.candidates[j].State = candidateNotConsidered
+			if c.Candidates[j].Path == "" {
+				c.Candidates[j].Reason = ""
+				c.Candidates[j].State = candidateNotConsidered
 			}
 		}
 		return nil
 	}
-	return errNoneFits
+	return ErrNoneFits
 }
 
 // registryFailed is err, of a registry, as the end of a selection from a list,
 // with what the installed drivers lack, since one of them may be the way out.
-func (c *driverChoice) registryFailed(err error) error {
-	msg := fmt.Sprintf("no installed driver fits %s (%s): %v", c.guest, c.guestSource, err)
-	for _, k := range c.candidates {
+func (c *Choice) registryFailed(err error) error {
+	msg := fmt.Sprintf("no installed driver fits %s (%s): %v", c.Guest, c.GuestSource, err)
+	for _, k := range c.Candidates {
 		if k.Path != "" {
 			msg += "\n  " + k.Name + ": " + k.Reason
 		}
@@ -283,15 +285,15 @@ func fixOf(err error) string {
 
 // missing is the error of a named driver that is not installed and that a does
 // not look for in a registry.
-func (a *asker) missing(e *notInstalledError) error {
-	install := "`warden driver install " + e.name + "`"
+func (a *Asker) missing(e *NotInstalledError) error {
+	install := "`warden driver install " + e.Name + "`"
 	switch {
 	case a.sudoer != "":
-		return &notInstalledError{name: e.name, searched: e.searched,
+		return &NotInstalledError{Name: e.Name, searched: e.searched,
 			barred: " for " + driver.EscapeOutside(a.sudoer) + ", and " + a.barred,
 			fix:    install + ", without sudo, then this command again"}
 	case a.barred != "":
-		return &notInstalledError{name: e.name, searched: e.searched,
+		return &NotInstalledError{Name: e.Name, searched: e.searched,
 			barred: ", and " + a.barred, fix: install}
 	}
 	return e
@@ -302,39 +304,39 @@ func (a *asker) missing(e *notInstalledError) error {
 // and is known before is refused first, so that nothing is downloaded for it. A
 // choice whose driver is installed is left as it is. announce says which config
 // file was read, before the first of the steps.
-func (c *driverChoice) ready(cfg *Config, build bool, announce func(*Config)) error {
-	if c.sd == nil || c.sd.offer == nil {
+func (c *Choice) ready(cfg *config.Config, build bool, announce func(*config.Config)) error {
+	if c.Driver == nil || c.Driver.Offer == nil {
 		return nil
 	}
-	name, o := c.sd.name(), c.sd.offer
-	if err := checkOldSettings(cfg, name); err != nil {
+	name, o := c.Driver.Name(), c.Driver.Offer
+	if err := CheckOldSettings(cfg, name); err != nil {
 		return c.refuse(err)
 	}
 	if build {
-		if err := c.requireFit(cfg, thisHost()); err != nil {
+		if err := c.RequireFit(cfg, ThisHost()); err != nil {
 			return err
 		}
 	}
-	a, err := newAsker(cfg, reachInstall)
+	a, err := newAsker(cfg, ReachInstall)
 	if err != nil {
 		return c.refuse(err)
 	}
 	defer a.stop()
 	announce(cfg)
 	if build {
-		c.report(cfg.Output.Verbose, log.Info)
+		c.Report(cfg.Output.Verbose, console.Log.Info)
 	} else {
-		c.reportUnnamed(cfg.Output.Verbose, log.Info)
+		c.ReportUnnamed(cfg.Output.Verbose, console.Log.Info)
 	}
-	log.Info(name + ` is not installed: downloading it ([drivers] install = "never" ` +
+	console.Log.Info(name + ` is not installed: downloading it ([drivers] install = "never" ` +
 		"turns this off)")
-	from, err := a.place(o.reg, o.entry, driverRequest{name: name, version: c.version},
+	from, err := a.Place(o.Reg, o.Entry, Request{Name: name, version: c.version},
 		true)
 	if err == nil {
 		err = c.useInstalled(cfg, a, from)
 	}
 	if err != nil {
-		return c.refuse(a.ended(err))
+		return c.refuse(a.Ended(err))
 	}
 	return nil
 }
@@ -342,64 +344,64 @@ func (c *driverChoice) ready(cfg *Config, build bool, announce func(*Config)) er
 // useInstalled looks the driver up again, now that it is in the folder, and holds
 // it to what the choice was made by: another warden may have put a different
 // version there meanwhile.
-func (c *driverChoice) useInstalled(cfg *Config, a *asker, from *installedFrom) error {
-	was := c.sd
-	fd, err := findByName(was.name(), a.env)
+func (c *Choice) useInstalled(cfg *config.Config, a *Asker, from *InstalledFrom) error {
+	was := c.Driver
+	fd, err := findByName(was.Name(), a.Env)
 	if err != nil {
 		return err
 	}
-	sd, err := describeFound(fd)
+	sd, err := DescribeFound(fd)
 	if err != nil {
 		return err
 	}
-	if c.version != "" && sd.bin.desc.Version != c.version {
-		return otherVersion(c.namedAs, sd)
+	if c.version != "" && sd.Bin.Desc.Version != c.version {
+		return OtherVersion(c.namedAs, sd)
 	}
-	sd.bin.teardown = cfg.Build.teardown()
+	sd.Bin.teardown = cfg.Build.Teardown()
 	sd.fetched = from
-	if was.guestSource != "" {
-		why, err := sd.statement().fit(was.guest, thisHost())
+	if was.GuestSource != "" {
+		why, err := sd.statement().fit(was.Guest, ThisHost())
 		if err != nil {
 			return err
 		}
 		if why != nil {
-			return driver.Fixable(why.fix, "driver %q: %s", sd.name(), why.reason)
+			return driver.Fixable(why.fix, "driver %q: %s", sd.Name(), why.reason)
 		}
-		sd.guest, sd.guestSource = was.guest, was.guestSource
+		sd.Guest, sd.GuestSource = was.Guest, was.GuestSource
 	}
-	c.sd = sd
-	for i := range c.candidates {
-		if k := &c.candidates[i]; k.State == candidateSelected {
-			*k = driverCandidate{Name: sd.name(), Path: fd.Path, Found: fd.Found,
-				State: candidateSelected}
+	c.Driver = sd
+	for i := range c.Candidates {
+		if k := &c.Candidates[i]; k.State == CandidateSelected {
+			*k = Candidate{Name: sd.Name(), Path: fd.Path, Found: fd.Found,
+				State: CandidateSelected}
 		}
 	}
 	return nil
 }
 
-// otherVersion is the error of a driver that is found and is not of the version
+// OtherVersion is the error of a driver that is found and is not of the version
 // asked for: which file to change depends on where it is.
-func otherVersion(sel selection, sd *selectedDriver) error {
+func OtherVersion(sel Selection, sd *Selected) error {
 	fix := "remove that file, or leave out the version"
-	if sd.found.Found == foundInstalled {
-		fix = fmt.Sprintf("`warden driver install %s@%s` replaces it", sel.value,
-			sel.version)
+	if sd.Found.Found == FoundInstalled {
+		fix = fmt.Sprintf("`warden driver install %s@%s` replaces it", sel.Value,
+			sel.Version)
 	}
-	place := sel.source
-	if sel.source == sourceConfig {
+	place := sel.Source
+	if sel.Source == config.SourceFile {
 		place = "[runtime] driver in " + driver.EscapeOutside(sel.file)
 	}
-	return driver.Fixable(fix, "%s %s@%s: %s is %s %s", place, sel.value, sel.version,
-		driver.EscapeOutside(sd.found.Path), sd.name(),
-		driver.EscapeOutside(sd.bin.desc.Version))
+	return driver.Fixable(fix, "%s %s@%s: %s is %s %s", place, sel.Value, sel.Version,
+		driver.EscapeOutside(sd.Found.Path), sd.Name(),
+		driver.EscapeOutside(sd.Bin.Desc.Version))
 }
 
-// notInstalledDoctor is doctor's error for a choice that is only listed: it
+// NotInstalledDoctor is doctor's error for a choice that is only listed: it
 // checks a driver, and installs none.
-func (c *driverChoice) notInstalledDoctor(cfg *Config) error {
-	name, o := c.sd.name(), c.sd.offer
+func (c *Choice) NotInstalledDoctor(cfg *config.Config) error {
+	name, o := c.Driver.Name(), c.Driver.Offer
 	would := "would download " + o.String()
-	if err := c.requireFit(cfg, thisHost()); err != nil {
+	if err := c.RequireFit(cfg, ThisHost()); err != nil {
 		would = "would stop, as " + strings.TrimPrefix(firstLine(err),
 			fmt.Sprintf("driver %q: ", name))
 	}
@@ -429,21 +431,21 @@ var installHints = []struct {
 // installHint is the driver to install for c's guest on h: the first of the list
 // that runs it and has what it needs here, or else the first that runs it; ""
 // when none of BuildWarden's does.
-func (c *driverChoice) installHint(h hostFacts) string {
+func (c *Choice) installHint(h hostFacts) string {
 	first := ""
-	for _, k := range c.candidates {
+	for _, k := range c.Candidates {
 		if k.Path != "" {
 			continue
 		}
-		if c.linuxContainer(h) && contains(runtimeDrivers, k.Name) {
+		if c.linuxContainer(h) && slices.Contains(RuntimeNames, k.Name) {
 			first = cmp.Or(first, k.Name)
 			if h.onPath(k.Name) {
 				return k.Name
 			}
 		}
 		for _, t := range installHints {
-			if t.name != k.Name || t.host != h.platform ||
-				t.guest != c.guest.String() {
+			if t.name != k.Name || t.host != h.Platform ||
+				t.guest != c.Guest.String() {
 				continue
 			}
 			first = cmp.Or(first, k.Name)

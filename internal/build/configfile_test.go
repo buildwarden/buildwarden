@@ -1,19 +1,24 @@
-package main
+package build
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
+)
 
 // The default is the working directory's file, not the build context's: a
 // [directory] argument naming a directory that holds a warden.toml does not make
 // that file the one read.
 func TestBuildContextConfigIsNotRead(t *testing.T) {
-	inConfigFiles(t, "")
+	wardentest.InConfigFiles(t, "")
 	context := t.TempDir()
-	write(t, context, "warden.toml", outputDirFile("from-context"))
-	cfg, err := LoadConfig(configFlag())
+	wardentest.Write(t, context, "warden.toml", wardentest.OutputDirFile("from-context"))
+	cfg, err := config.Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	req, err := unflagged().newRequest(cfg, fakeSel(t, kindContainer), scriptIn(context))
+	req, err := unflagged().NewRequest(cfg, fakeSel(t, config.KindContainer), scriptIn(context))
 	if err != nil {
 		t.Fatalf("newRequest: %v", err)
 	}

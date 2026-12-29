@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -47,9 +47,9 @@ func trailingDownloadTimeout(path string, data []byte) (int64, error) {
 	}
 }
 
-// printTrailing prints the line that says how long a build's relay waits at
+// PrintTrailing prints the line that says how long a build's relay waits at
 // its completion; with no wait it prints nothing.
-func printTrailing(cfg *Config, print func(string)) {
+func PrintTrailing(cfg *Config, print func(string)) {
 	seconds := cfg.Relay.TrailingDownloadTimeout
 	source := fmt.Sprintf("(%s in %s)", trailingKey, cfg.Relay.TrailingSource)
 	switch {
@@ -62,14 +62,14 @@ func printTrailing(cfg *Config, print func(string)) {
 	}
 }
 
-// doctorTrailing is printTrailing in doctor's report, without the prefix.
-func doctorTrailing(out io.Writer, cfg *Config) {
-	printTrailing(cfg, func(line string) { fmt.Fprintln(out, line) })
+// DoctorTrailing is PrintTrailing in doctor's report, without the prefix.
+func DoctorTrailing(out io.Writer, cfg *Config) {
+	PrintTrailing(cfg, func(line string) { fmt.Fprintln(out, line) })
 }
 
-// trailingRefused words the claim error of a relay that does not know
+// TrailingRefused words the claim error of a relay that does not know
 // trailing_download_timeout_seconds; any other error is returned as it is.
-func trailingRefused(err error, source string) error {
+func TrailingRefused(err error, source string) error {
 	var refused *driver.TrailingDownloadTimeoutError
 	if !errors.As(err, &refused) {
 		return err

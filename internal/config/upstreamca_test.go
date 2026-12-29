@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -6,18 +6,19 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The variable replaces the key, split on the operating system's path-list
-// separator; LoadConfig no longer adds it to the key. (This was
+// separator; Load no longer adds it to the key. (This was
 // TestLoadConfig_UpstreamCACertsEnv, which asserted the variable's paths
-// appended to LoadConfig's result.)
+// appended to Load's result.)
 func TestUpstreamCAPaths(t *testing.T) {
 	sep := string(os.PathListSeparator)
 	t.Run("the variable alone", func(t *testing.T) {
-		inConfigFiles(t, "")
+		wardentest.InConfigFiles(t, "")
 		t.Setenv(driver.CAFromEnv, "/path/to/ca.pem"+sep+"/other/ca.crt")
-		cfg, err := LoadConfig(configFlag())
+		cfg, err := Load(wardentest.ConfigFlag())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,8 +33,8 @@ func TestUpstreamCAPaths(t *testing.T) {
 		}
 	})
 	t.Run("the key alone", func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, err := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, wardentest.CAKeyFile("/my/corp-ca.pem"))
+		cfg, err := Load(wardentest.ConfigFlag())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,8 +45,8 @@ func TestUpstreamCAPaths(t *testing.T) {
 		}
 	})
 	t.Run("an empty variable is not set", func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, _ := LoadConfig(configFlag())
+		wardentest.InConfigFiles(t, wardentest.CAKeyFile("/my/corp-ca.pem"))
+		cfg, _ := Load(wardentest.ConfigFlag())
 		_, source, err := upstreamCAPaths(cfg)
 		if err != nil || source != driver.CAFromConfig {
 			t.Errorf("source %s, %v", source, err)

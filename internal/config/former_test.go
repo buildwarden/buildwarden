@@ -1,29 +1,31 @@
-package main
+package config
 
 import (
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // Naming that file as the config file is the message's second way out: it is
 // then the config file, and nothing has stopped applying (a10).
 func TestFormerUserConfigMayBeNamed(t *testing.T) {
 	for name, give := range map[string]func(t *testing.T, path string){
-		"--config":      giveConfigFlag,
-		"WARDEN_CONFIG": giveConfigEnv,
+		"--config":      wardentest.GiveConfigFlag,
+		"WARDEN_CONFIG": wardentest.GiveConfigEnv,
 	} {
 		t.Run(name, func(t *testing.T) {
-			inConfigFiles(t, notTOML)
+			wardentest.InConfigFiles(t, wardentest.NotTOML)
 			home, _ := os.UserHomeDir()
 			dir := filepath.Join(home, ".config", "warden")
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			former := write(t, dir, "config.toml", outputDirFile("former"))
+			former := wardentest.Write(t, dir, "config.toml", wardentest.OutputDirFile("former"))
 			give(t, former)
-			cfg, err := LoadConfig(configFlag())
+			cfg, err := Load(wardentest.ConfigFlag())
 			if err != nil || cfg.Build.OutputDir != "former" || cfg.File != former {
 				t.Fatalf("LoadConfig = %+v, %v; want %s read as the config file",
 					cfg, err, former)
@@ -34,19 +36,19 @@ func TestFormerUserConfigMayBeNamed(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("needs a symbolic link, which Windows restricts")
 		}
-		inConfigFiles(t, "")
+		wardentest.InConfigFiles(t, "")
 		home, _ := os.UserHomeDir()
 		dir := filepath.Join(home, ".config", "warden")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		former := write(t, dir, "config.toml", outputDirFile("former"))
+		former := wardentest.Write(t, dir, "config.toml", wardentest.OutputDirFile("former"))
 		link := filepath.Join(t.TempDir(), "mine.toml")
 		if err := os.Symlink(former, link); err != nil {
 			t.Fatal(err)
 		}
-		giveConfigFlag(t, link)
-		if _, err := LoadConfig(configFlag()); err != nil {
+		wardentest.GiveConfigFlag(t, link)
+		if _, err := Load(wardentest.ConfigFlag()); err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 	})
@@ -54,49 +56,49 @@ func TestFormerUserConfigMayBeNamed(t *testing.T) {
 
 func TestFormerUserConfigEdges(t *testing.T) {
 	t.Run("no home directory, nothing to look for", func(t *testing.T) {
-		inConfigFiles(t, "")
-		formerFile(t)
+		wardentest.InConfigFiles(t, "")
+		wardentest.FormerFile(t)
 		t.Setenv("HOME", "")
 		t.Setenv("USERPROFILE", "")
-		if _, err := LoadConfig(configFlag()); err != nil {
+		if _, err := Load(wardentest.ConfigFlag()); err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 	})
 	t.Run("no such file", func(t *testing.T) {
-		inConfigFiles(t, "")
-		if _, err := LoadConfig(configFlag()); err != nil {
+		wardentest.InConfigFiles(t, "")
+		if _, err := Load(wardentest.ConfigFlag()); err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
 	})
 	t.Run("a named file that does not exist is reported first", func(t *testing.T) {
-		inConfigFiles(t, "")
-		formerFile(t)
+		wardentest.InConfigFiles(t, "")
+		wardentest.FormerFile(t)
 		missing := filepath.Join(t.TempDir(), "missing.toml")
-		giveConfigFlag(t, missing)
-		_, err := LoadConfig(configFlag())
-		wantFixable(t, err, "config file "+missing+" (from --config) does not exist",
+		wardentest.GiveConfigFlag(t, missing)
+		_, err := Load(wardentest.ConfigFlag())
+		wardentest.WantFixable(t, err, "config file "+missing+" (from --config) does not exist",
 			"pass --config an existing file, or drop it to use WARDEN_CONFIG "+
 				"or ./warden.toml")
 	})
 	t.Run("it is reported before the config file's syntax", func(t *testing.T) {
-		inConfigFiles(t, notTOML)
-		former := formerFile(t)
-		_, err := LoadConfig(configFlag())
-		wantFixable(t, err, former+formerMsg, formerFix)
+		wardentest.InConfigFiles(t, wardentest.NotTOML)
+		former := wardentest.FormerFile(t)
+		_, err := Load(wardentest.ConfigFlag())
+		wardentest.WantFixable(t, err, former+wardentest.FormerMsg, wardentest.FormerFix)
 	})
 	t.Run("under sudo the fix says the variable is dropped", func(t *testing.T) {
-		inConfigFiles(t, "")
-		former := formerFile(t)
+		wardentest.InConfigFiles(t, "")
+		former := wardentest.FormerFile(t)
 		t.Setenv("SUDO_USER", "you")
-		_, err := LoadConfig(configFlag())
-		wantFixable(t, err, former+formerMsg, formerSudoFix)
+		_, err := Load(wardentest.ConfigFlag())
+		wardentest.WantFixable(t, err, former+wardentest.FormerMsg, wardentest.FormerSudoFix)
 	})
 	t.Run("without sudo it does not", func(t *testing.T) {
-		inConfigFiles(t, "")
-		former := formerFile(t)
+		wardentest.InConfigFiles(t, "")
+		former := wardentest.FormerFile(t)
 		t.Setenv("SUDO_USER", "")
-		_, err := LoadConfig(configFlag())
-		wantFixable(t, err, former+formerMsg, formerFix)
+		_, err := Load(wardentest.ConfigFlag())
+		wardentest.WantFixable(t, err, former+wardentest.FormerMsg, wardentest.FormerFix)
 	})
 }
 
@@ -109,7 +111,7 @@ func TestFormerCAVariableAdded(t *testing.T) {
 		t.Errorf("the key unset: %v", err)
 	}
 	cfg.Relay.UpstreamCACerts = []string{"/etc/warden/corp.pem"}
-	wantFixable(t, formerCAVariableAdded(cfg),
+	wardentest.WantFixable(t, formerCAVariableAdded(cfg),
 		"WARDEN_UPSTREAM_CA_CERTS and [relay] upstream_ca_certs in "+file+
 			" are both set: the variable now replaces the key, and no longer "+
 			"adds its paths to the key's",

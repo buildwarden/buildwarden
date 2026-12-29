@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 func TestTrailingDownloadTimeoutFromTheFile(t *testing.T) {
@@ -25,8 +26,8 @@ func TestTrailingDownloadTimeoutFromTheFile(t *testing.T) {
 		{value: "true", reason: "true is not a whole number of seconds"},
 	} {
 		t.Run(tt.value, func(t *testing.T) {
-			inConfigFiles(t, trailingFile(tt.value))
-			cfg, err := LoadConfig(configFlag())
+			wardentest.InConfigFiles(t, wardentest.TrailingFile(tt.value))
+			cfg, err := Load(wardentest.ConfigFlag())
 			if tt.reason == "" {
 				if err != nil || cfg.Relay.TrailingDownloadTimeout != tt.want {
 					t.Fatalf("got %+v, %v; want %d", cfg, err, tt.want)

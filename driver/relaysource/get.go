@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
-	"github.com/buildwarden/buildwarden/driver/internal/wholefile"
+	"github.com/buildwarden/buildwarden/internal/wholefile"
 )
 
 // Request is what Get needs to get a build's relay.

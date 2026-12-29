@@ -1,15 +1,19 @@
-package main
+package config
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/wardentest"
+)
 
 func TestLoadConfig_ProjectFile(t *testing.T) {
-	inConfigFiles(t, `[runtime]
+	wardentest.InConfigFiles(t, `[runtime]
 cli = "podman"
 
 [output]
 verbose = true
 `)
-	cfg, err := LoadConfig(configFlag())
+	cfg, err := Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -19,11 +23,11 @@ verbose = true
 }
 
 func TestLoadConfig_EnvOverrides(t *testing.T) {
-	inConfigFiles(t, "")
+	wardentest.InConfigFiles(t, "")
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("WARDEN_VERBOSE", "1")
 
-	cfg, err := LoadConfig(configFlag())
+	cfg, err := Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -36,11 +40,11 @@ func TestLoadConfig_EnvOverrides(t *testing.T) {
 }
 
 func TestLoadConfig_UpstreamCACertsToml(t *testing.T) {
-	inConfigFiles(t, `[relay]
+	wardentest.InConfigFiles(t, `[relay]
 upstream_ca_certs = ["/my/corp-ca.pem"]
 system_ca_bundle = false
 `)
-	cfg, err := LoadConfig(configFlag())
+	cfg, err := Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}

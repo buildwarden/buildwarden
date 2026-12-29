@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -16,10 +16,10 @@ import (
 const upstreamAllowFix = "list private IPv4 addresses or networks, e.g. " +
 	`upstream_allow = ["10.20.0.80"], or remove it`
 
-// resolveUpstreamAllow returns [vm] upstream_allow for a VM driver's claim,
+// ResolveUpstreamAllow returns [vm] upstream_allow for a VM driver's claim,
 // checked against the build link in effect, and prints the line that says what
 // builds may reach. With none set it returns and prints nothing.
-func resolveUpstreamAllow(cfg *Config, link buildlink.Link,
+func ResolveUpstreamAllow(cfg *Config, link buildlink.Link,
 	print func(string)) ([]string, error) {
 	allow := cfg.VM.UpstreamAllow
 	if len(allow) == 0 {
@@ -35,23 +35,23 @@ func resolveUpstreamAllow(cfg *Config, link buildlink.Link,
 	return allow, nil
 }
 
-// doctorUpstreamAllow is resolveUpstreamAllow in doctor's report: the same
+// DoctorUpstreamAllow is ResolveUpstreamAllow in doctor's report: the same
 // line on out, without the prefix, or the error a build would stop with.
-func doctorUpstreamAllow(out io.Writer, cfg *Config, buildLink string) error {
-	link, _, err := resolveBuildLink(cfg, buildLink)
+func DoctorUpstreamAllow(out io.Writer, cfg *Config, buildLink string) error {
+	link, _, err := ResolveBuildLink(cfg, buildLink)
 	if err != nil {
 		return err
 	}
-	_, err = resolveUpstreamAllow(cfg, link, func(line string) {
+	_, err = ResolveUpstreamAllow(cfg, link, func(line string) {
 		fmt.Fprintln(out, line)
 	})
 	return err
 }
 
-// upstreamAllowRefused words the claim error of a relay that does not know
+// UpstreamAllowRefused words the claim error of a relay that does not know
 // upstream_allow, the relay every driver has until it adopts the one that
 // refuses private addresses; any other error is returned as it is.
-func upstreamAllowRefused(err error, source string) error {
+func UpstreamAllowRefused(err error, source string) error {
 	var refused *driver.UpstreamAllowError
 	if !errors.As(err, &refused) {
 		return err

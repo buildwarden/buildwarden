@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // Whole builds, up to the driver's probe. The four file names once looked for
@@ -17,13 +19,13 @@ func TestBuildLooksForNoInput(t *testing.T) {
 		"lin": "vm:linux/" + arch, "win": "vm:windows/" + arch, "mac": "vm:darwin/" + arch} {
 		for _, command := range []string{"build", "shell"} {
 			dir := inDriverDir(t, "")
-			putTestDriver(t, dir, name, guest)
+			wardentest.PutTestDriver(t, dir, name, guest)
 			wd, err := os.Getwd()
 			if err != nil {
 				t.Fatal(err)
 			}
 			for f, body := range fourNames {
-				write(t, wd, f, body)
+				wardentest.Write(t, wd, f, body)
 			}
 			_, err = runWarden(t, command, "--driver", name)
 			if err == nil || err.Error() != "nothing names what to build in "+guest {
@@ -40,9 +42,9 @@ func TestBuildLooksForNoInput(t *testing.T) {
 func TestInputOfADriverNamedByPath(t *testing.T) {
 	dir := inDriverDir(t, "[build.driver.other]\nscript = \"own.sh\"\n"+
 		"[build]\nscript = \"build.sh\"\n")
-	path := putTestDriver(t, dir, "other", "vm:linux/"+runtime.GOARCH)
-	write(t, ".", "own.sh", "true\n")
-	logged := captureLog(t)
+	path := wardentest.PutTestDriver(t, dir, "other", "vm:linux/"+runtime.GOARCH)
+	wardentest.Write(t, ".", "own.sh", "true\n")
+	logged := wardentest.CaptureLog(t)
 	t.Setenv("WARDEN_TEST_RUN", "failed")
 	_, _ = runWarden(t, "build", "--driver", path)
 	if want := "[warden] input: script own.sh ([build.driver.other]; not used: [build])\n"; !strings.Contains(

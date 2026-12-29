@@ -5,22 +5,24 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 func TestBuildLinkFlagNeedsAVMDriver(t *testing.T) {
-	defer func() { flagBuild.buildLink, flagDriver = "", "" }()
-	inConfigFiles(t, "")
-	flagBuild.buildLink = buildlink.DefaultCIDR
-	if err := flagBuild.checkFor(false); err == nil ||
+	defer func() { flagBuild.BuildLink, flagDriver = "", "" }()
+	wardentest.InConfigFiles(t, "")
+	flagBuild.BuildLink = buildlink.DefaultCIDR
+	if err := flagBuild.CheckFor(false); err == nil ||
 		!strings.Contains(err.Error(), "--build-link") {
 		t.Errorf("build/shell with a driver that runs containers: err = %v", err)
 	}
-	flagDriver = useFake(t, kindContainer)
+	flagDriver = wardentest.UseFake(t, config.KindContainer)
 	if err := doctorCmd.RunE(doctorCmd, nil); err == nil ||
 		!strings.Contains(err.Error(), "--build-link") {
 		t.Errorf("doctor with a driver that runs containers: err = %v", err)
 	}
-	if err := flagBuild.checkFor(true); err != nil {
+	if err := flagBuild.CheckFor(true); err != nil {
 		t.Errorf("--build-link refused by a driver that runs VMs: %v", err)
 	}
 }

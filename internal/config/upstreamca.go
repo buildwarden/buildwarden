@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -11,34 +11,34 @@ import (
 	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
-// readHostRoots reads the host's CA certificates; tests replace it.
-var readHostRoots = hostroots.Read
+// ReadHostRoots reads the host's CA certificates; tests replace it.
+var ReadHostRoots = hostroots.Read
 
 // caCerts is the CA certificates of a build: the configured ones, with where
 // their paths were configured and the ones left out, and the host's.
 type caCerts struct {
-	upstream []byte
-	source   string
-	leftOut  []hostroots.LeftOut
-	host     *hostroots.Roots
+	Upstream []byte
+	Source   string
+	LeftOut  []hostroots.LeftOut
+	Host     *hostroots.Roots
 }
 
-// resolveCAs reads both, before anything is created. Malformed certificates
+// ResolveCAs reads both, before anything is created. Malformed certificates
 // that stop the build are named in one error, whichever they are.
-func resolveCAs(cfg *Config, print func(string)) (*caCerts, error) {
+func ResolveCAs(cfg *Config, print func(string)) (*caCerts, error) {
 	c := &caCerts{}
 	paths, source, err := upstreamCAPaths(cfg)
 	if err != nil {
 		return nil, err
 	}
-	c.source = source
-	c.upstream, c.leftOut, err = readUpstreamCAs(cfg, paths, source, print)
+	c.Source = source
+	c.Upstream, c.LeftOut, err = readUpstreamCAs(cfg, paths, source, print)
 	var me *hostroots.MalformedError
 	if err != nil && !errors.As(err, &me) {
 		return nil, err
 	}
 	host, hostErr := resolveHostRoots(cfg, cfg.Output.Verbose, print)
-	c.host = host
+	c.Host = host
 	if err := hostroots.JoinMalformed(err, hostErr); err != nil {
 		return nil, malformedFix(err)
 	}
@@ -70,21 +70,21 @@ func malformedFix(err error) error {
 // same on each; so is malformed_ca_certs, whose *hostroots.MalformedError is
 // returned as it is.
 func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots.Roots, error) {
-	if !resolveSystemCA(cfg) {
+	if !ResolveSystemCA(cfg) {
 		if verbose {
 			print("host CA certificates: not sent (system_ca_bundle = false)")
 		}
 		return nil, nil
 	}
-	unchecked, err := resolveUnchecked(cfg)
+	unchecked, err := ResolveUnchecked(cfg)
 	if err != nil {
 		return nil, err
 	}
-	malformed, err := resolveMalformed(cfg)
+	malformed, err := ResolveMalformed(cfg)
 	if err != nil {
 		return nil, err
 	}
-	roots, err := readHostRoots(driver.CacheDir(), unchecked, malformed)
+	roots, err := ReadHostRoots(driver.CacheDir(), unchecked, malformed)
 	var me *hostroots.MalformedError
 	if errors.As(err, &me) {
 		return nil, err
@@ -114,8 +114,8 @@ func resolveHostRoots(cfg *Config, verbose bool, print func(string)) (*hostroots
 	return roots, nil
 }
 
-// resolveUnchecked is [relay] system_ca_unchecked, else "warn".
-func resolveUnchecked(cfg *Config) (hostroots.Unchecked, error) {
+// ResolveUnchecked is [relay] system_ca_unchecked, else "warn".
+func ResolveUnchecked(cfg *Config) (hostroots.Unchecked, error) {
 	if cfg.Relay.SystemCAUnchecked == nil {
 		return hostroots.WarnUnchecked, nil
 	}
@@ -128,8 +128,8 @@ func resolveUnchecked(cfg *Config) (hostroots.Unchecked, error) {
 	return u, nil
 }
 
-// resolveMalformed is [relay] malformed_ca_certs, else "refuse".
-func resolveMalformed(cfg *Config) (hostroots.Malformed, error) {
+// ResolveMalformed is [relay] malformed_ca_certs, else "refuse".
+func ResolveMalformed(cfg *Config) (hostroots.Malformed, error) {
 	if cfg.Relay.MalformedCACerts == nil {
 		return hostroots.RefuseMalformed, nil
 	}
@@ -170,7 +170,7 @@ func readUpstreamCAs(cfg *Config, paths []string, source string,
 	if len(paths) == 0 {
 		return nil, nil, nil
 	}
-	malformed, err := resolveMalformed(cfg)
+	malformed, err := ResolveMalformed(cfg)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -181,11 +181,11 @@ func readUpstreamCAs(cfg *Config, paths []string, source string,
 	return certs, report.LeftOut, err
 }
 
-// doctorUpstreamCAs is resolveCAs in doctor's report, the two apart: the same lines
+// DoctorUpstreamCAs is ResolveCAs in doctor's report, the two apart: the same lines
 // on out, without the prefix, and what a build would refuse reported as
 // BLOCKED, which fails doctor. The transitional error is returned as it is, as
 // a build returns it.
-func doctorUpstreamCAs(out io.Writer, cfg *Config) (blocked bool, err error) {
+func DoctorUpstreamCAs(out io.Writer, cfg *Config) (blocked bool, err error) {
 	paths, source, err := upstreamCAPaths(cfg)
 	if err != nil {
 		return false, err
@@ -210,9 +210,9 @@ func reportBlockedCA(out io.Writer, what string, err error) bool {
 	return true
 }
 
-// resolveSystemCA defaults to trusting the host's CA certificates unless
+// ResolveSystemCA defaults to trusting the host's CA certificates unless
 // config opts out.
-func resolveSystemCA(cfg *Config) bool {
+func ResolveSystemCA(cfg *Config) bool {
 	if cfg.Relay.SystemCABundle != nil {
 		return *cfg.Relay.SystemCABundle
 	}

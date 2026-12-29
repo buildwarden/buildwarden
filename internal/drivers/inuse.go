@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"fmt"
@@ -27,7 +27,7 @@ func checkUnused(name, path, what string) error {
 	}
 	for _, id := range slices.Sorted(maps.Keys(locks)) {
 		lock := locks[id]
-		rec, err := readRecord(strings.TrimSuffix(lock, ".lock")+".json", name, id)
+		rec, err := ReadRecord(strings.TrimSuffix(lock, ".lock")+".json", name, id)
 		// A build whose record cannot be read is not known to need this file.
 		if err != nil || rec.Linked || !sameFile(rec.Path, path) {
 			continue
@@ -71,5 +71,5 @@ func sameFile(a, b string) bool {
 // folderError is an error of the folder's own files.
 func folderError(dir string, err error) error {
 	return driver.Fixable(fmt.Sprintf("check that you may write to %s, or set %s to "+
-		"another directory", driver.EscapeOutside(dir), envDriverDir), "%v", err)
+		"another directory", driver.EscapeOutside(dir), EnvDir), "%v", err)
 }

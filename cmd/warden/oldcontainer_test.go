@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // inRuntimeDrivers is inDriverDir with a driver for each of the three runtimes
@@ -17,8 +21,8 @@ func inRuntimeDrivers(t *testing.T, conf string) string {
 	dir := inDriverDir(t, conf)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	for _, name := range runtimeDrivers {
-		putTestDriver(t, dir, name, "container:linux/"+runtime.GOARCH)
+	for _, name := range drivers.RuntimeNames {
+		wardentest.PutTestDriver(t, dir, name, "container:linux/"+runtime.GOARCH)
 	}
 	return dir
 }
@@ -33,7 +37,7 @@ func TestOldSettings(t *testing.T) {
 		place     string // "" is one that is not refused
 		fix       string // <name> is the driver's
 	}{
-		{env: "docker", place: envOldRuntime, fix: "unset it, and " + byRuntime},
+		{env: "docker", place: "WARDEN_CTR_CLI", fix: "unset it, and " + byRuntime},
 		{conf: "[driver.container]\ncli = \"docker\"", place: "[driver.container] cli",
 			fix: "remove it, and " + byRuntime},
 		{conf: "[runtime]\ncli = \"docker\"", place: "[runtime] cli",
@@ -66,13 +70,13 @@ func TestOldSettings(t *testing.T) {
 		for _, name := range []string{"finch", "podman", "docker", "container", "qemu"} {
 			as := strings.NewReplacer("<name>", name).Replace
 			t.Run(name+" "+tc.place+tc.env, func(t *testing.T) {
-				inConfigFiles(t, as(tc.conf)+"\n")
-				t.Setenv(envOldRuntime, tc.env)
-				cfg, err := LoadConfig(configFlag())
+				wardentest.InConfigFiles(t, as(tc.conf)+"\n")
+				t.Setenv("WARDEN_CTR_CLI", tc.env)
+				cfg, err := config.Load(wardentest.ConfigFlag())
 				if err != nil {
 					t.Fatal(err)
 				}
-				err = checkOldSettings(cfg, name)
+				err = drivers.CheckOldSettings(cfg, name)
 				if tc.place == "" || name == "container" || name == "qemu" {
 					if err != nil {
 						t.Errorf("refused: %v", err)
@@ -81,9 +85,9 @@ func TestOldSettings(t *testing.T) {
 				}
 				place := as(tc.place)
 				if tc.env == "" {
-					place += " in " + configPath(t)
+					place += " in " + wardentest.ConfigPath(t)
 				}
-				wantFixable(t, err, name+" does not read the settings of the old container "+
+				wardentest.WantFixable(t, err, name+" does not read the settings of the old container "+
 					"driver:\n  "+place+": "+as(tc.fix),
 					"change each as its line says")
 			})
@@ -97,14 +101,14 @@ func TestOldSettings(t *testing.T) {
 func TestOldSettingsStopEveryCommand(t *testing.T) {
 	inRuntimeDrivers(t, "[driver.container]\nrelay_image = \"r:1\"\n"+
 		"[driver.podman]\nrelay_image = \"r:2\"\n[build]\nimage = \"i:1\"\n")
-	t.Setenv(envOldRuntime, "docker")
+	t.Setenv("WARDEN_CTR_CLI", "docker")
 	log := filepath.Join(t.TempDir(), "log")
 	t.Setenv("WARDEN_TEST_LOG", log)
 	for _, command := range []string{"build", "shell", "doctor", "clean"} {
 		_, err := runWarden(t, command, "--driver", "podman")
-		wantFixable(t, err, "podman does not read the settings of the old container driver:\n"+
+		wardentest.WantFixable(t, err, "podman does not read the settings of the old container driver:\n"+
 			"  WARDEN_CTR_CLI: unset it, and name the runtime as the driver, as --driver docker\n"+
-			"  [driver.container] relay_image in "+configPath(t)+": write it as [driver.podman] "+
+			"  [driver.container] relay_image in "+wardentest.ConfigPath(t)+": write it as [driver.podman] "+
 			"relay_image",
 			"change each as its line says")
 	}
@@ -124,14 +128,14 @@ func TestOldRuntimeFlag(t *testing.T) {
 		"--runtime=nerdctl": "finch, podman or docker"} {
 		for _, command := range []string{"build", "shell", "doctor", "clean"} {
 			_, err := runWarden(t, command, "--driver", "finch", given)
-			wantFixable(t, err, `unknown flag --runtime for driver "finch"`,
+			wardentest.WantFixable(t, err, `unknown flag --runtime for driver "finch"`,
 				"name the runtime as the driver: --driver "+want)
 		}
 	}
 	// Another driver never had it: its error is any unknown flag's.
-	putTestDriver(t, os.Getenv("PATH"), "one", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, os.Getenv("PATH"), "one", "vm:linux/"+runtime.GOARCH)
 	_, err := runWarden(t, "build", "--driver", "one", "--runtime=docker")
-	wantFixable(t, err, `unknown flag --runtime for driver "one"`,
+	wardentest.WantFixable(t, err, `unknown flag --runtime for driver "one"`,
 		"see 'warden build --driver one --help' for the flags this driver takes")
 }
 
@@ -139,16 +143,16 @@ func TestOldRuntimeFlag(t *testing.T) {
 // driver: podman and the old copy can share one runtime (DRV-58).
 func TestCleanKeepsEveryDriversLiveBuilds(t *testing.T) {
 	inRuntimeDrivers(t, "")
-	inLocks(t)
+	wardentest.InLocks(t)
 	for drv, id := range map[string]string{"podman": "aaaaaaaa", "container": "bbbbbbbb"} {
-		live, err := startBuildRecord(buildRecord{Driver: drv, ID: id, Contract: contractVersion})
+		live, err := drivers.StartRecord(drivers.Record{Driver: drv, ID: id, Contract: drivers.ContractVersion})
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = live.end() }()
+		defer func() { _ = live.End() }()
 	}
 	// A build that ended without removing its lock is not live.
-	dead := buildFiles("container", "cccccccc") + ".lock"
+	dead := drivers.BuildFiles("container", "cccccccc") + ".lock"
 	if err := os.WriteFile(dead, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

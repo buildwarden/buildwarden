@@ -32,15 +32,14 @@ type driverTables struct {
 // it and the names of its variables, "" where it holds no such table. The
 // three are kept apart on purpose, one per party of the contract, each held to
 // the specification and not to the others, so they are read from source rather
-// than imported: the suite may import nothing under driver/ or cmd/warden, and
-// cmd/warden is a main package.
+// than imported: the suite may import nothing under driver/ or internal/.
 type driverTableCopy struct {
 	dir                                          string
 	reserved, flagCommands, commonKeys, oldNames string
 }
 
 var driverTableCopies = []driverTableCopy{
-	{"cmd/warden", "reservedFlags", "", "commonKeys", "oldKeyNames"},
+	{"internal/drivers", "reservedFlags", "", "commonKeys", "oldKeyNames"},
 	{"driver/drivercmd", "ReservedFlags", "flagCommands", "commonKeys", "oldNames"},
 	{"conformance/driver", "reservedFlags", "flagCommands", "commonKeys", "oldNames"},
 }
@@ -440,14 +439,14 @@ func TestDriverContractTablesChecks(t *testing.T) {
 		t.Fatalf("unedited: %v", err)
 	}
 	for _, tc := range []struct{ name, file, old, new string }{
-		{"a reserved flag", "cmd/warden/drivercall.go", `"build-link"},`, `"link"},`},
+		{"a reserved flag", "internal/drivers/call.go", `"build-link"},`, `"link"},`},
 		{"a flag command", "driver/drivercmd/drivercmd.go", `CmdImagePrepare, CmdClean}`,
 			`CmdImagePrepare}`},
 		{"a common key", "conformance/driver/contract.go",
 			`"relay_verify":        "string",`, ``},
 		{"a common key's type in a copy", "driver/drivercmd/settings.go",
 			`"relay_shapes":        "array",`, `"relay_shapes":        "string",`},
-		{"a common key in warden's list", "cmd/warden/drivercall.go",
+		{"a common key in warden's list", "internal/drivers/call.go",
 			`"relay_verify", "relay_memory_mb", "relay_cpus"}`,
 			`"relay_verify", "relay_memory_mb"}`},
 		{"a whole number's type in a copy", "conformance/driver/contract.go",

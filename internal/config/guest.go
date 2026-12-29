@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"regexp"
@@ -9,56 +9,56 @@ import (
 
 // The kinds of guest a guest spec names.
 const (
-	kindVM        = "vm"
-	kindContainer = "container"
+	KindVM        = "vm"
+	KindContainer = "container"
 )
 
-// guestSpec is what a build runs in, every part given: the form of one of a
+// GuestSpec is what a build runs in, every part given: the form of one of a
 // driver's guests (specs/driver-contract/v1.md, describe).
-type guestSpec struct{ kind, os, arch string }
+type GuestSpec struct{ Kind, OS, Arch string }
 
-func (g guestSpec) String() string { return g.kind + ":" + g.os + "/" + g.arch }
+func (g GuestSpec) String() string { return g.Kind + ":" + g.OS + "/" + g.Arch }
 
 // guestForm is the form a guest is asked for in: a kind and an architecture
 // may be left out.
 var guestForm = regexp.MustCompile(`^(?:(vm|container):)?([a-z0-9]+)(?:/([a-z0-9]+))?$`)
 
-// statedGuestForm is the form a driver states a guest in, every part given.
-var statedGuestForm = regexp.MustCompile(`^(vm|container):[a-z0-9]+/[a-z0-9]+$`)
+// StatedGuestForm is the form a driver states a guest in, every part given.
+var StatedGuestForm = regexp.MustCompile(`^(vm|container):[a-z0-9]+/[a-z0-9]+$`)
 
-// guestSystemForm is the form of a guest's system.
-var guestSystemForm = regexp.MustCompile(`^[a-z0-9]+$`)
+// GuestSystemForm is the form of a guest's system.
+var GuestSystemForm = regexp.MustCompile(`^[a-z0-9]+$`)
 
-// parseGuest reads the guest spec s, which place set (a flag, a variable or a
+// ParseGuest reads the guest spec s, which place set (a flag, a variable or a
 // config key): with no kind it is a vm, with no architecture arch, the
 // host's. A system no driver runs is not refused here: selection says what
 // each driver does run.
-func parseGuest(s, place, arch string) (guestSpec, error) {
+func ParseGuest(s, place, arch string) (GuestSpec, error) {
 	m := guestForm.FindStringSubmatch(s)
 	if m == nil {
-		return guestSpec{}, driver.Fixable("write it as [vm:|container:]<os>[/<arch>], "+
+		return GuestSpec{}, driver.Fixable("write it as [vm:|container:]<os>[/<arch>], "+
 			"such as linux, vm:windows or container:linux",
 			"%s: %q is not a guest", place, s)
 	}
-	g := guestSpec{kind: m[1], os: m[2], arch: m[3]}
-	if g.kind == "" {
-		g.kind = kindVM
+	g := GuestSpec{Kind: m[1], OS: m[2], Arch: m[3]}
+	if g.Kind == "" {
+		g.Kind = KindVM
 	}
-	if g.arch == "" {
-		g.arch = arch
+	if g.Arch == "" {
+		g.Arch = arch
 	}
 	return g, nil
 }
 
-// platformArch is the architecture of a platform, <os>/<arch>.
-func platformArch(platform string) string {
+// PlatformArch is the architecture of a platform, <os>/<arch>.
+func PlatformArch(platform string) string {
 	_, arch, _ := strings.Cut(platform, "/")
 	return arch
 }
 
-// statedGuest is a guest as a driver states it, written in full.
-func statedGuest(s string) guestSpec {
+// StatedGuest is a guest as a driver states it, written in full.
+func StatedGuest(s string) GuestSpec {
 	kind, platform, _ := strings.Cut(s, ":")
 	system, arch, _ := strings.Cut(platform, "/")
-	return guestSpec{kind: kind, os: system, arch: arch}
+	return GuestSpec{Kind: kind, OS: system, Arch: arch}
 }

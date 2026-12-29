@@ -17,6 +17,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var driverInstallCmd = &cobra.Command{
@@ -76,21 +78,21 @@ func runDriverInstall(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	reqs, err := parseDriverRequests(args)
+	reqs, err := drivers.ParseRequests(args)
 	if err != nil {
 		return err
 	}
 	for _, r := range reqs {
-		if err := refuseRetired(r.name, "install"); err != nil {
+		if err := drivers.RefuseRetired(r.Name, "install"); err != nil {
 			return err
 		}
 	}
-	if err := m.withRegistries(); err != nil {
+	if err := m.WithRegistries(); err != nil {
 		return err
 	}
 	for _, r := range reqs {
-		if err := m.install(r); err != nil {
-			return m.ended(err)
+		if err := m.Install(r); err != nil {
+			return m.Ended(err)
 		}
 	}
 	return nil
@@ -103,16 +105,16 @@ func runDriverUninstall(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	reqs, err := parseDriverRequests(args)
+	reqs, err := drivers.ParseRequests(args)
 	if err != nil {
 		return err
 	}
-	return m.ended(m.uninstall(reqs[0]))
+	return m.Ended(m.Uninstall(reqs[0]))
 }
 
 // newDriverManager checks what the five commands have in common, before any of
 // them reads or changes a thing.
-func newDriverManager(ctx context.Context, command string) (*driverManager, error) {
+func newDriverManager(ctx context.Context, command string) (*drivers.Manager, error) {
 	cfg, err := announcedConfig()
 	if err != nil {
 		return nil, err
@@ -121,19 +123,20 @@ func newDriverManager(ctx context.Context, command string) (*driverManager, erro
 		return nil, driver.Fixable("give the driver's name as an argument",
 			"warden driver %s takes no --driver", command)
 	}
-	if err := checkDriverKeys(cfg); err != nil {
+	if err := drivers.CheckKeys(cfg); err != nil {
 		return nil, err
 	}
-	folder, err := hostDriverFolder()
+	folder, err := drivers.HostFolder()
 	if err != nil {
 		return nil, err
 	}
-	if folder.sudo {
+	if folder.Sudo {
 		return nil, driver.Fixable("run it without sudo: sudo warden finds your drivers; "+
-			"for a folder of the whole machine give sudo "+envDriverDir+"=<directory>",
+			"for a folder of the whole machine give sudo "+drivers.EnvDir+
+			"=<directory>",
 			"drivers are installed for one user, and this is sudo")
 	}
-	return folderManager(ctx, folder)
+	return drivers.FolderManager(ctx, folder)
 }
 
 var flagDriverOutdatedJSON bool
@@ -197,12 +200,12 @@ func interruptible(cmd *cobra.Command) (context.Context, context.CancelFunc) {
 }
 
 // newRegistryManager is newDriverManager with the registries read.
-func newRegistryManager(ctx context.Context, command string) (*driverManager, error) {
+func newRegistryManager(ctx context.Context, command string) (*drivers.Manager, error) {
 	m, err := newDriverManager(ctx, command)
 	if err != nil {
 		return nil, err
 	}
-	return m, m.withRegistries()
+	return m, m.WithRegistries()
 }
 
 func runDriverRefresh(cmd *cobra.Command, _ []string) error {
@@ -212,10 +215,10 @@ func runDriverRefresh(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	names := m.installedNames()
-	for _, r := range m.regs {
-		for _, n := range m.copies.Names(r) {
-			if driverNameRE.MatchString(n) {
+	names := m.InstalledNames()
+	for _, r := range m.Regs {
+		for _, n := range m.Copies.Names(r) {
+			if drivers.NameRE.MatchString(n) {
 				names = append(names, n)
 			}
 		}
@@ -223,28 +226,32 @@ func runDriverRefresh(cmd *cobra.Command, _ []string) error {
 	slices.Sort(names)
 	names = slices.Compact(names)
 	if len(names) == 0 {
-		log.Info("nothing to read again: no driver is installed, and there is no copy " +
-			"of what a registry said")
+		console.Log.Info(
+			"nothing to read again: no driver is installed, and there is no copy " +
+				"of what a registry said",
+		)
 		return nil
 	}
 	failed := false
 	for _, n := range names {
-		got, err := m.owner(n, true)
-		var none *noRegistryHasError
+		got, err := m.Owner(n, true)
+		var none *drivers.NoRegistryHasError
 		switch {
 		case err != nil && ctx.Err() != nil:
-			return m.ended(err)
+			return m.Ended(err)
 		case errors.As(err, &none):
-			log.Info("read " + n + ": no registry has it")
+			console.Log.Info("read " + n + ": no registry has it")
 		case err != nil:
 			failed = true
-			log.Error(driver.EscapeOutside(n + " was not read: " + err.Error()))
+			console.Log.Error(
+				driver.EscapeOutside(n + " was not read: " + err.Error()),
+			)
 		default:
-			log.Info("read " + n + ": " + got.Registry.String())
+			console.Log.Info("read " + n + ": " + got.Registry.String())
 		}
 	}
 	if failed {
-		return exitStatusError(1)
+		return console.ExitStatusError(1)
 	}
 	return nil
 }
@@ -256,20 +263,22 @@ func runDriverOutdated(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	var cs []comparison
+	var cs []drivers.Comparison
 	failed := false
-	for _, n := range m.installedNames() {
-		c, err := m.compare(n)
+	for _, n := range m.InstalledNames() {
+		c, err := m.Compare(n)
 		if err != nil && ctx.Err() != nil {
-			return m.ended(err)
+			return m.Ended(err)
 		}
 		if err != nil {
 			failed = true
-			log.Error(driver.EscapeOutside(n + " was not compared: " + err.Error()))
+			console.Log.Error(
+				driver.EscapeOutside(n + " was not compared: " + err.Error()),
+			)
 			continue
 		}
-		if c.note != "" {
-			log.Info(driver.EscapeOutside(c.note))
+		if c.Note != "" {
+			console.Log.Info(driver.EscapeOutside(c.Note))
 		}
 		cs = append(cs, c)
 	}
@@ -277,10 +286,10 @@ func runDriverOutdated(cmd *cobra.Command, _ []string) error {
 	if flagDriverOutdatedJSON {
 		err = printOutdatedJSON(out, cs)
 	} else {
-		m.printOutdated(out, cs, failed)
+		printOutdated(out, m, cs, failed)
 	}
 	if err == nil && failed {
-		return exitStatusError(1)
+		return console.ExitStatusError(1)
 	}
 	return err
 }
@@ -294,13 +303,13 @@ type outdatedDriver struct {
 	ReadAt    time.Time `json:"read_at"`
 }
 
-func printOutdatedJSON(w io.Writer, cs []comparison) error {
+func printOutdatedJSON(w io.Writer, cs []drivers.Comparison) error {
 	list := []outdatedDriver{}
 	for _, c := range cs {
-		if c.newer != nil {
-			list = append(list, outdatedDriver{Name: c.cur.name,
-				Installed: c.cur.desc.Version, Newest: c.newer.Version,
-				Registry: c.got.Registry.String(), ReadAt: c.got.At})
+		if c.Newer != nil {
+			list = append(list, outdatedDriver{Name: c.Installed.Name,
+				Installed: c.Installed.Desc.Version, Newest: c.Newer.Version,
+				Registry: c.Got.Registry.String(), ReadAt: c.Got.At})
 		}
 	}
 	data, err := json.Marshal(map[string]any{"drivers": list})
@@ -311,27 +320,27 @@ func printOutdatedJSON(w io.Writer, cs []comparison) error {
 	return err
 }
 
-func (m *driverManager) printOutdated(w io.Writer, cs []comparison, failed bool) {
+func printOutdated(w io.Writer, m *drivers.Manager, cs []drivers.Comparison, failed bool) {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	rows := 0
 	for _, c := range cs {
-		if c.newer == nil {
+		if c.Newer == nil {
 			continue
 		}
 		if rows == 0 {
 			fmt.Fprintln(tw, "NAME\tINSTALLED\tNEWEST\tREGISTRY")
 		}
 		rows++
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", c.cur.name, c.cur.desc.Version,
-			c.newer.Version, driver.EscapeOutside(c.got.Registry.String()))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", c.Installed.Name, c.Installed.Desc.Version,
+			c.Newer.Version, driver.EscapeOutside(c.Got.Registry.String()))
 	}
 	_ = tw.Flush()
-	read := asRead(cs)
+	read := drivers.AsRead(cs)
 	switch {
 	case len(cs) == 0 && !failed:
-		fmt.Fprintln(w, m.noneInstalled())
+		fmt.Fprintln(w, m.NoneInstalled())
 	case rows == 0 && read != "" && !failed:
-		fmt.Fprintln(w, allNewest)
+		fmt.Fprintln(w, drivers.AllNewest)
 	}
 	if read != "" {
 		fmt.Fprintln(w, read)
@@ -346,19 +355,19 @@ func runDriverUpgrade(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	for _, n := range args {
-		if err := checkDriverName(n); err != nil {
+		if err := drivers.CheckName(n); err != nil {
 			return err
 		}
-		if err := refuseRetired(n, "upgrade"); err != nil {
+		if err := drivers.RefuseRetired(n, "upgrade"); err != nil {
 			return err
 		}
-		path := filepath.Join(m.env.installDir, driverFileName(n, m.env.windows))
+		path := filepath.Join(m.Env.InstallDir, drivers.FileName(n, m.Env.Windows))
 		if _, err := os.Lstat(path); err != nil {
-			return m.notInFolder(n, "warden driver install "+n)
+			return m.NotInFolder(n, "warden driver install "+n)
 		}
 	}
-	if err := m.withRegistries(); err != nil {
+	if err := m.WithRegistries(); err != nil {
 		return err
 	}
-	return m.ended(m.upgrade(args))
+	return m.Ended(m.Upgrade(args))
 }

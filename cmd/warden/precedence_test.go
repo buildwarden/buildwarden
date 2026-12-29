@@ -9,6 +9,11 @@ import (
 	"testing"
 
 	"github.com/fatih/color"
+
+	"github.com/buildwarden/buildwarden/internal/build"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // precedenceLevel is one level of a key: the config file's (file holds the
@@ -22,19 +27,19 @@ type precedenceLevel struct {
 }
 
 // resetPrecedenceFlags clears, when the test ends, the flags this file sets
-// that inConfigFiles does not reset, and the variables it reads.
+// that InConfigFiles does not reset, and the variables it reads.
 func resetPrecedenceFlags(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{envRelayImage, "WARDEN_CTR_CLI", "WARDEN_VERBOSE",
+	for _, name := range []string{"WARDEN_RELAY_IMAGE", "WARDEN_CTR_CLI", "WARDEN_VERBOSE",
 		"NO_COLOR"} {
 		t.Setenv(name, "")
 	}
 	noColor := color.NoColor
 	t.Cleanup(func() {
-		flagBuild.output, flagBuild.capture, flagBuild.buildLink = "", "", ""
+		flagBuild.Output, flagBuild.Capture, flagBuild.BuildLink = "", "", ""
 		flagColor = ""
-		flagBuild.cpus, flagBuild.memoryMB = 0, 0
-		flagBuild.noCompress, flagVerbose = false, false
+		flagBuild.CPUs, flagBuild.MemoryMB = 0, 0
+		flagBuild.NoCompress, flagVerbose = false, false
 		color.NoColor = noColor
 	})
 }
@@ -60,8 +65,8 @@ func setIntFlag(p *int, v int) func(*testing.T) {
 // transitional error (TestUpstreamCAPaths, TestUpstreamCAsBothSet).
 func TestPrecedenceKeyByKey(t *testing.T) {
 	str := func(s string) string { return strconv.Quote(s) }
-	resolved := func(f func(*Config) (string, error)) func(*testing.T, *Config) string {
-		return func(t *testing.T, cfg *Config) string {
+	resolved := func(f func(*config.Config) (string, error)) func(*testing.T, *config.Config) string {
+		return func(t *testing.T, cfg *config.Config) string {
 			v, err := f(cfg)
 			if err != nil {
 				t.Fatalf("resolving: %v", err)
@@ -72,13 +77,13 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 	keys := []struct {
 		key    string
 		def    string
-		get    func(*testing.T, *Config) string
+		get    func(*testing.T, *config.Config) string
 		levels []precedenceLevel
 	}{
 		{"[runtime] guest", "",
-			resolved(func(c *Config) (string, error) {
-				g, _, err := askedGuest(c, "amd64")
-				if g == (guestSpec{}) {
+			resolved(func(c *config.Config) (string, error) {
+				g, _, err := drivers.AskedGuest(c, "amd64")
+				if g == (config.GuestSpec{}) {
 					return "", err
 				}
 				return g.String(), err
@@ -86,14 +91,14 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 			[]precedenceLevel{
 				{name: "file", file: "[runtime]\nguest = \"linux\"\n",
 					want: "vm:linux/amd64"},
-				{name: "WARDEN_GUEST", set: setEnv(sourceGuestEnv, "windows/arm64"),
+				{name: "WARDEN_GUEST", set: setEnv(config.SourceGuestEnv, "windows/arm64"),
 					want: "vm:windows/arm64"},
 				{name: "--guest", set: func(*testing.T) {
 					driverFlags.guestValue, driverFlags.guestGiven = "container:linux", true
 				}, want: "container:linux/amd64"},
 			}},
 		{"[runtime] driver", "",
-			func(_ *testing.T, c *Config) string { return c.Runtime.Driver },
+			func(_ *testing.T, c *config.Config) string { return c.Runtime.Driver },
 			[]precedenceLevel{
 				{name: "file", file: "[runtime]\ndriver = \"qemu\"\n",
 					want: "qemu"},
@@ -103,16 +108,16 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 					want: "hyperv"},
 			}},
 		{"[relay] system_ca_bundle", "true",
-			func(_ *testing.T, c *Config) string {
-				return fmt.Sprint(resolveSystemCA(c))
+			func(_ *testing.T, c *config.Config) string {
+				return fmt.Sprint(config.ResolveSystemCA(c))
 			},
 			[]precedenceLevel{
 				{name: "file", file: "[relay]\nsystem_ca_bundle = false\n",
 					want: "false"},
 			}},
 		{"[relay] system_ca_unchecked", "warn",
-			resolved(func(c *Config) (string, error) {
-				u, err := resolveUnchecked(c)
+			resolved(func(c *config.Config) (string, error) {
+				u, err := config.ResolveUnchecked(c)
 				return string(u), err
 			}),
 			[]precedenceLevel{
@@ -120,8 +125,8 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 					want: "stop"},
 			}},
 		{"[relay] malformed_ca_certs", "refuse",
-			resolved(func(c *Config) (string, error) {
-				m, err := resolveMalformed(c)
+			resolved(func(c *config.Config) (string, error) {
+				m, err := config.ResolveMalformed(c)
 				return string(m), err
 			}),
 			[]precedenceLevel{
@@ -129,22 +134,22 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 					want: "skip"},
 			}},
 		{"[build] output_dir", "warden-output",
-			func(_ *testing.T, c *Config) string { return flagBuild.resolveOutputDir(c) },
+			func(_ *testing.T, c *config.Config) string { return flagBuild.ResolveOutputDir(c) },
 			[]precedenceLevel{
 				{name: "file", file: "[build]\noutput_dir = \"from-file\"\n",
 					want: "from-file"},
-				{name: "-o", set: setFlag(&flagBuild.output, "from-flag"),
+				{name: "-o", set: setFlag(&flagBuild.Output, "from-flag"),
 					want: "from-flag"},
 			}},
-		{"[build] capture", "", resolved(flagBuild.resolveCapture),
+		{"[build] capture", "", resolved(flagBuild.ResolveCapture),
 			[]precedenceLevel{
 				{name: "file", file: "[build]\ncapture = \"headers\"\n",
 					want: "headers"},
-				{name: "--capture", set: setFlag(&flagBuild.capture, "bodies"),
+				{name: "--capture", set: setFlag(&flagBuild.Capture, "bodies"),
 					want: "bodies"},
 			}},
-		{"[build] tmpdir", ".", func(t *testing.T, c *Config) string {
-			v, err := resolveTempDir(c, flagBuild.tempDir)
+		{"[build] tmpdir", ".", func(t *testing.T, c *config.Config) string {
+			v, err := build.ResolveTempDir(c, flagBuild.TempDir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,50 +159,50 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 				file: "[build]\ntmpdir = " + str(filepath.Join("x", "file-tmp")) +
 					"\n", want: "file-tmp"},
 			{name: "--tmpdir",
-				set:  setFlag(&flagBuild.tempDir, filepath.Join("x", "flag-tmp")),
+				set:  setFlag(&flagBuild.TempDir, filepath.Join("x", "flag-tmp")),
 				want: "flag-tmp"},
 		}},
-		{"[vm] cpus", "0", func(_ *testing.T, c *Config) string {
-			return fmt.Sprint(vmFlagOr(flagBuild.cpus, c.VM.CPUs, true))
+		{"[vm] cpus", "0", func(_ *testing.T, c *config.Config) string {
+			return fmt.Sprint(build.VMFlagOr(flagBuild.CPUs, c.VM.CPUs, true))
 		}, []precedenceLevel{
 			{name: "file", file: "[vm]\ncpus = 3\n", want: "3"},
-			{name: "--cpus", set: setIntFlag(&flagBuild.cpus, 5), want: "5"},
+			{name: "--cpus", set: setIntFlag(&flagBuild.CPUs, 5), want: "5"},
 		}},
-		{"[vm] memory_mb", "0", func(_ *testing.T, c *Config) string {
-			return fmt.Sprint(vmFlagOr(flagBuild.memoryMB, c.VM.MemoryMB, true))
+		{"[vm] memory_mb", "0", func(_ *testing.T, c *config.Config) string {
+			return fmt.Sprint(build.VMFlagOr(flagBuild.MemoryMB, c.VM.MemoryMB, true))
 		}, []precedenceLevel{
 			{name: "file", file: "[vm]\nmemory_mb = 3072\n", want: "3072"},
-			{name: "--memory", set: setIntFlag(&flagBuild.memoryMB, 5120), want: "5120"},
+			{name: "--memory", set: setIntFlag(&flagBuild.MemoryMB, 5120), want: "5120"},
 		}},
-		{"[vm] build_link", "default", func(t *testing.T, c *Config) string {
-			_, source, err := resolveBuildLink(c, flagBuild.buildLink)
+		{"[vm] build_link", "default", func(t *testing.T, c *config.Config) string {
+			_, source, err := config.ResolveBuildLink(c, flagBuild.BuildLink)
 			if err != nil {
 				t.Fatal(err)
 			}
 			return source
 		}, []precedenceLevel{
-			{name: "file", file: "[vm]\nbuild_link = " + str(exampleBuildLink) + "\n",
-				want: projectConfig},
-			{name: "--build-link", set: setFlag(&flagBuild.buildLink, exampleBuildLink),
+			{name: "file", file: "[vm]\nbuild_link = " + str("100.126.255.252/30") + "\n",
+				want: config.ProjectFile},
+			{name: "--build-link", set: setFlag(&flagBuild.BuildLink, "100.126.255.252/30"),
 				want: "--build-link"},
 		}},
-		{"[vm] dns", "[]", func(_ *testing.T, c *Config) string {
+		{"[vm] dns", "[]", func(_ *testing.T, c *config.Config) string {
 			return fmt.Sprint(c.VM.DNSAddrs)
 		}, []precedenceLevel{
-			{name: "file", file: vmDNSFile(`"10.20.0.53"`), want: "[10.20.0.53]"},
+			{name: "file", file: wardentest.VMDNSFile(`"10.20.0.53"`), want: "[10.20.0.53]"},
 		}},
-		{"[vm] upstream_allow", "[]", func(_ *testing.T, c *Config) string {
+		{"[vm] upstream_allow", "[]", func(_ *testing.T, c *config.Config) string {
 			return fmt.Sprint(c.VM.UpstreamAllow)
 		}, []precedenceLevel{
-			{name: "file", file: upstreamAllowFile(`"10.20.0.80"`), want: "[10.20.0.80]"},
+			{name: "file", file: wardentest.UpstreamAllowFile(`"10.20.0.80"`), want: "[10.20.0.80]"},
 		}},
 		{"[relay] trailing_download_timeout_seconds", "0",
-			func(_ *testing.T, c *Config) string {
+			func(_ *testing.T, c *config.Config) string {
 				return fmt.Sprint(c.Relay.TrailingDownloadTimeout)
 			}, []precedenceLevel{
-				{name: "file", file: trailingFile("30"), want: "30"},
+				{name: "file", file: wardentest.TrailingFile("30"), want: "30"},
 			}},
-		{"[output] color", "auto", func(_ *testing.T, c *Config) string {
+		{"[output] color", "auto", func(_ *testing.T, c *config.Config) string {
 			return c.Output.Color
 		}, []precedenceLevel{
 			{name: "file", file: "[output]\ncolor = \"always\"\n", want: "always"},
@@ -216,7 +221,7 @@ func TestPrecedenceKeyByKey(t *testing.T) {
 				for _, l := range k.levels[:n] {
 					body += l.file
 				}
-				inConfigFiles(t, body)
+				wardentest.InConfigFiles(t, body)
 				resetPrecedenceFlags(t)
 				for _, l := range k.levels[:n] {
 					if l.set != nil {
@@ -243,13 +248,13 @@ func TestPrecedenceOneWayLevels(t *testing.T) {
 	for _, tc := range []struct {
 		name, file string
 		set        func(*testing.T)
-		get        func(*Config) bool
+		get        func(*config.Config) bool
 		want       bool
 	}{
-		{"compress by default", "", nil, flagBuild.resolveCompress, true},
-		{"compress = false", "[build]\ncompress = false\n", nil, flagBuild.resolveCompress, false},
+		{"compress by default", "", nil, flagBuild.ResolveCompress, true},
+		{"compress = false", "[build]\ncompress = false\n", nil, flagBuild.ResolveCompress, false},
 		{"--no-compress over compress = true", "[build]\ncompress = true\n",
-			func(*testing.T) { flagBuild.noCompress = true }, flagBuild.resolveCompress, false},
+			func(*testing.T) { flagBuild.NoCompress = true }, flagBuild.ResolveCompress, false},
 		{"verbose by default", "", nil, verbose, false},
 		{"verbose = true", "[output]\nverbose = true\n", nil, verbose, true},
 		{"WARDEN_VERBOSE over verbose = false", "[output]\nverbose = false\n",
@@ -258,7 +263,7 @@ func TestPrecedenceOneWayLevels(t *testing.T) {
 			func(*testing.T) { flagVerbose = true }, verbose, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inConfigFiles(t, tc.file)
+			wardentest.InConfigFiles(t, tc.file)
 			resetPrecedenceFlags(t)
 			if tc.set != nil {
 				tc.set(t)
@@ -274,24 +279,24 @@ func TestPrecedenceOneWayLevels(t *testing.T) {
 	}
 }
 
-func verbose(c *Config) bool { return c.Output.Verbose }
+func verbose(c *config.Config) bool { return c.Output.Verbose }
 
 // TestLoadConfig_Defaults is UX-07's automated part: with no file named, none
 // in the working directory and no variable set, every setting is its default
 // and no file is read.
 func TestLoadConfig_Defaults(t *testing.T) {
-	inConfigFiles(t, "")
+	wardentest.InConfigFiles(t, "")
 	resetPrecedenceFlags(t)
-	t.Setenv(envDriverInstall, "") // every other test turns downloads off
+	t.Setenv(config.EnvDriverInstall, "") // every other test turns downloads off
 	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatalf("resolveConfig: %v", err)
 	}
-	want := &Config{Output: OutputConfig{Color: "auto"}}
+	want := &config.Config{Output: config.OutputSettings{Color: "auto"}}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("got  %+v\nwant %+v", cfg, want)
 	}
-	if line := configLine(cfg); !strings.HasPrefix(line, "config: none") {
+	if line := config.FileLine(cfg); !strings.HasPrefix(line, "config: none") {
 		t.Errorf("config line %q", line)
 	}
 }

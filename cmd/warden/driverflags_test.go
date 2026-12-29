@@ -5,6 +5,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The scan finds the driver before the parse, with three lines in
@@ -12,7 +16,7 @@ import (
 // one after "--" (the design's Configuration, steps 1 and 4).
 func TestScanAndParseAgree(t *testing.T) {
 	t.Run("the ext form", func(t *testing.T) {
-		name, rest, ok := extCommand([]string{"nomad", "job", "run", "--driver",
+		name, rest, ok := drivers.ExtCommand([]string{"nomad", "job", "run", "--driver",
 			"docker"}, isCommand)
 		if ok && (name != "nomad" || !slices.Equal(rest, []string{"job", "run",
 			"--driver", "docker"})) {
@@ -24,29 +28,29 @@ func TestScanAndParseAgree(t *testing.T) {
 		}
 	})
 	t.Run("--driver read as the value of --greeting", func(t *testing.T) {
-		inConfigFiles(t, "")
-		useFake(t, kindVM)
+		wardentest.InConfigFiles(t, "")
+		wardentest.UseFake(t, config.KindVM)
 		_, err := runWarden(t, "build", "--greeting", "--driver", "fake")
-		wantFixable(t, err, "--driver was read as the value of --greeting",
+		wardentest.WantFixable(t, err, "--driver was read as the value of --greeting",
 			"give --greeting its value, or write --greeting=<value>")
 	})
 	t.Run("--config read as the value of --greeting", func(t *testing.T) {
-		inConfigFiles(t, "")
-		useFake(t, kindVM)
-		cfg := write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"fake\"\n")
+		wardentest.InConfigFiles(t, "")
+		wardentest.UseFake(t, config.KindVM)
+		cfg := wardentest.Write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"fake\"\n")
 		_, err := runWarden(t, "build", "--greeting", "--config", cfg)
-		wantFixable(t, err, "--config was read as the value of --greeting",
+		wardentest.WantFixable(t, err, "--config was read as the value of --greeting",
 			"give --greeting its value, or write --greeting=<value>")
 	})
 	t.Run("the driver selected from the file --config names", func(t *testing.T) {
-		inConfigFiles(t, "")
-		useFake(t, kindVM)
-		cfg := write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"fake\"\n")
+		wardentest.InConfigFiles(t, "")
+		wardentest.UseFake(t, config.KindVM)
+		cfg := wardentest.Write(t, t.TempDir(), "x.toml", "[runtime]\ndriver = \"fake\"\n")
 		if _, err := runWarden(t, "build", "--config", cfg, "--greeting=a",
 			"--help"); err != nil {
 			t.Fatal(err)
 		}
-		if got := driverFlags.argsFor("run"); !slices.Equal(got,
+		if got := driverFlags.ArgsFor("run"); !slices.Equal(got,
 			[]string{"--greeting=a"}) {
 			t.Errorf("args = %q", got)
 		}
@@ -74,13 +78,13 @@ func TestDriverArgs(t *testing.T) {
 			[]string{"--greeting=hi", "--shout"}},
 		{[]string{"build", "--shout", "--shout=false", "--help"}, "run", []string{}},
 	} {
-		inConfigFiles(t, "")
+		wardentest.InConfigFiles(t, "")
 		// The lines name no driver: the scan has to find it elsewhere than in them.
-		t.Setenv(sourceEnv, useFake(t, kindContainer))
+		t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
 		if _, err := runWarden(t, tc.line...); err != nil {
 			t.Fatalf("%q: %v", tc.line, err)
 		}
-		if got := driverFlags.argsFor(tc.cmd); !slices.Equal(got, tc.want) {
+		if got := driverFlags.ArgsFor(tc.cmd); !slices.Equal(got, tc.want) {
 			t.Errorf("%q: args %q, want %q", tc.line, got, tc.want)
 		}
 	}
@@ -89,14 +93,14 @@ func TestDriverArgs(t *testing.T) {
 // Behaviour 1: help shows the selected driver's flags in a section of its
 // own, and never fails for the driver's sake.
 func TestHelpShowsTheDriversFlags(t *testing.T) {
-	inConfigFiles(t, "")
-	useFake(t, kindVM)
+	wardentest.InConfigFiles(t, "")
+	wardentest.UseFake(t, config.KindVM)
 	out, err := runWarden(t, "build", "--driver", "fake", "--help")
 	if err != nil || !strings.Contains(out, "Flags of driver \"fake\":") ||
 		!strings.Contains(out, "--greeting") {
 		t.Errorf("help with the fake: %v\n%s", err, out)
 	}
-	inConfigFiles(t, "")
+	wardentest.InConfigFiles(t, "")
 	t.Setenv("PATH", t.TempDir())
 	out, err = runWarden(t, "build", "--driver", "nomad", "--help")
 	if err != nil || !strings.HasSuffix(strings.TrimSpace(out),
@@ -108,14 +112,14 @@ func TestHelpShowsTheDriversFlags(t *testing.T) {
 // a27 (6): warden's own keys are read in any letter case. A driver's are not, and
 // the driver refuses them (driver/drivercmd's TestResolveRefusesAnotherCase).
 func TestWardensOwnKeysInAnyCase(t *testing.T) {
-	inConfigFiles(t, "[Runtime]\ndriver = \"docker\"\n"+
+	wardentest.InConfigFiles(t, "[Runtime]\ndriver = \"docker\"\n"+
 		"[BUILD]\nteardown_timeout = \"90s\"\n")
 	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Runtime.Driver != "docker" || cfg.Build.teardown() != 90*time.Second {
+	if cfg.Runtime.Driver != "docker" || cfg.Build.Teardown() != 90*time.Second {
 		t.Errorf("driver %q, teardown %v; want docker and 90s", cfg.Runtime.Driver,
-			cfg.Build.teardown())
+			cfg.Build.Teardown())
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package inspect
 
 import (
 	"crypto/ed25519"
@@ -12,13 +12,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/buildwarden/buildwarden/ledger"
-
 	"github.com/fxamacker/cbor/v2"
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/buildwarden/buildwarden/ledger"
 )
 
-type inspectOptions struct {
+// Options are the flags of warden inspect.
+type Options struct {
 	JSON      bool
 	Verbosity int
 	Writer    io.Writer
@@ -28,7 +29,8 @@ type inspectOptions struct {
 	VerifyDisks bool
 }
 
-func runInspectImpl(path string, opts inspectOptions) error {
+// Run is warden inspect of the ledger at path.
+func Run(path string, opts Options) error {
 	if opts.Writer == nil {
 		opts.Writer = os.Stdout
 	}
@@ -781,7 +783,8 @@ func readLedger(path string) ([]byte, error) {
 	return data, nil
 }
 
-func resolveLedgerPath(path string) string {
+// LedgerPath is the ledger path names: a file, or the one in an output directory.
+func LedgerPath(path string) string {
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
 		return path

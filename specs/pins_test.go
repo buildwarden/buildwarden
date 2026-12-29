@@ -36,7 +36,7 @@ func pinTree(t *testing.T, version string) (dir, path string) {
 	}
 	write(t, filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md"), "# Seams\n")
 	write(t, filepath.Join(dir, "driver", "relaysource", "v1.manifest.schema.json"), "{}\n")
-	write(t, filepath.Join(dir, "driver", "registry", "v1.driver.schema.json"), "{}\n")
+	write(t, filepath.Join(dir, "internal", "drivers", "registry", "v1.driver.schema.json"), "{}\n")
 	bin := filepath.Join(dir, "bin")
 	write(t, filepath.Join(bin, "make"), "#!/bin/sh\nexit 0\n")
 	if err := os.Chmod(filepath.Join(bin, "make"), 0o755); err != nil {

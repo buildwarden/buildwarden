@@ -13,7 +13,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
 )
 
 const base = "https://example.com/releases/download/v1.2.3-dev.4"
@@ -82,7 +82,7 @@ func readEntry(t *testing.T, path string) (registry.Entry, []byte) {
 
 // The form of an entry is what a registry keeps, to the byte: the golden file
 // is the design's example, and is valid where a registry serves it, under the
-// schema driver/registry reads its files with.
+// schema internal/drivers/registry reads its files with.
 func TestEntryForm(t *testing.T) {
 	const golden = "testdata/registry-entry-qemu-linux-amd64.json"
 	e, data := readEntry(t, golden)
@@ -94,7 +94,7 @@ func TestEntryForm(t *testing.T) {
 		t.Errorf("the entry %s: %v", fileName(e), err)
 	}
 	sch, err := jsonschema.NewCompiler().Compile(
-		"../../driver/registry/v1.driver.schema.json")
+		"../../internal/drivers/registry/v1.driver.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

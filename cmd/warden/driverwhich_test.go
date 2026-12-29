@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The error when nothing fits names every candidate with its reason, and its
@@ -20,7 +23,7 @@ import (
 func TestNoDriverFits(t *testing.T) {
 	dir := inDriverDir(t, "[drivers]\nprefer = [\"gone\", \"one\"]\n")
 	arch := runtime.GOARCH
-	putTestDriver(t, dir, "one", "container:linux/"+arch)
+	wardentest.PutTestDriver(t, dir, "one", "container:linux/"+arch)
 	own := runtime.GOOS + "/" + arch
 	const fix = "install what one of them lacks, ask for another guest with "
 	const orName = ", or name a driver with --driver"
@@ -44,9 +47,9 @@ func TestNoDriverFits(t *testing.T) {
 			msg: "no installed driver fits vm:plan9/" + arch + " (WARDEN_GUEST)" + reasons("vm:plan9/"+arch),
 			fix: fix + "WARDEN_GUEST" + orName},
 	} {
-		t.Setenv(sourceGuestEnv, tc.env)
+		t.Setenv(config.SourceGuestEnv, tc.env)
 		_, err := runWarden(t, tc.args...)
-		wantFixable(t, err, tc.msg, tc.fix)
+		wardentest.WantFixable(t, err, tc.msg, tc.fix)
 	}
 }
 
@@ -65,14 +68,14 @@ func TestHelpWhenNoDriverFits(t *testing.T) {
 func TestDriverWhichJSON(t *testing.T) {
 	arch := runtime.GOARCH
 	dir := inDriverDir(t, "")
-	two := putTestDriver(t, dir, "two", "vm:linux/"+arch)
-	t.Setenv(envDriverPrefer, "gone,two,vz")
+	two := wardentest.PutTestDriver(t, dir, "two", "vm:linux/"+arch)
+	t.Setenv(config.EnvDriverPrefer, "gone,two,vz")
 	name := "two"
-	at := func(state, reason string) driverCandidate {
-		return driverCandidate{Name: "two", Path: two, Found: foundPATH, State: state,
+	at := func(state, reason string) drivers.Candidate {
+		return drivers.Candidate{Name: "two", Path: two, Found: drivers.FoundOnPath, State: state,
 			Reason: reason}
 	}
-	gone := driverCandidate{Name: "gone", State: candidatePassedOver, Reason: "not installed"}
+	gone := drivers.Candidate{Name: "gone", State: drivers.CandidatePassedOver, Reason: "not installed"}
 	notRun := "runs vm:linux/" + arch + ", not vm:plan9/" + arch
 	for _, tc := range []struct {
 		args []string
@@ -81,14 +84,14 @@ func TestDriverWhichJSON(t *testing.T) {
 	}{
 		{[]string{"--guest", "linux"}, choiceJSON{Guest: "vm:linux/" + arch,
 			GuestSource: "--guest", Driver: &name, DriverSource: "first that fits",
-			Candidates: []driverCandidate{gone, at(candidateSelected, ""),
-				{Name: "vz", State: candidateNotConsidered}}}, ""},
+			Candidates: []drivers.Candidate{gone, at(drivers.CandidateSelected, ""),
+				{Name: "vz", State: "not-considered"}}}, ""},
 		{[]string{"--driver", "two"}, choiceJSON{Guest: "vm:linux/" + arch,
 			GuestSource: "the driver's first", Driver: &name, DriverSource: "--driver",
-			Candidates: []driverCandidate{at(candidateSelected, "")}}, ""},
+			Candidates: []drivers.Candidate{at(drivers.CandidateSelected, "")}}, ""},
 		{[]string{"--driver", "two", "--guest", "plan9"}, choiceJSON{Guest: "vm:plan9/" + arch,
 			GuestSource: "--guest", DriverSource: "--driver",
-			Candidates: []driverCandidate{at(candidatePassedOver, notRun)}}, `driver "two": ` + notRun},
+			Candidates: []drivers.Candidate{at(drivers.CandidatePassedOver, notRun)}}, `driver "two": ` + notRun},
 	} {
 		out, err := runWarden(t, append([]string{"driver", "which", "--json"}, tc.args...)...)
 		if (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
@@ -109,9 +112,9 @@ func TestDriverWhichJSON(t *testing.T) {
 func TestNamedDriverIsTheOnlyCandidate(t *testing.T) {
 	arch := runtime.GOARCH
 	dir := inDriverDir(t, "[runtime]\ndriver = \"one\"\nguest = \"linux\"\n")
-	putTestDriver(t, dir, "one", "vm:linux/"+arch+",vm:plan9/"+arch)
-	putTestDriver(t, dir, "two", "vm:linux/"+arch)
-	t.Setenv(envDriverPrefer, "two")
+	wardentest.PutTestDriver(t, dir, "one", "vm:linux/"+arch+",vm:plan9/"+arch)
+	wardentest.PutTestDriver(t, dir, "two", "vm:linux/"+arch)
+	t.Setenv(config.EnvDriverPrefer, "two")
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -129,7 +132,7 @@ func TestNamedDriverIsTheOnlyCandidate(t *testing.T) {
 		}
 	}
 	_, err := runWarden(t, "build", "--driver", "two", "--guest", "plan9")
-	wantFixable(t, err, `driver "two": runs vm:linux/`+arch+", not vm:plan9/"+arch,
+	wardentest.WantFixable(t, err, `driver "two": runs vm:linux/`+arch+", not vm:plan9/"+arch,
 		"ask for a guest it runs with --guest, or name another driver with --driver")
 }
 
@@ -139,9 +142,9 @@ func TestNamedDriverIsTheOnlyCandidate(t *testing.T) {
 func TestNamedDriverOfAnotherContract(t *testing.T) {
 	arch := runtime.GOARCH
 	dir := inDriverDir(t, "")
-	old := putTestDriver(t, dir, "old", "vm:linux/"+arch)
+	old := wardentest.PutTestDriver(t, dir, "old", "vm:linux/"+arch)
 	t.Setenv("WARDEN_TEST_DESCRIBE_old", "contract-9")
-	bad := putTestDriver(t, dir, "bad", "vm:linux/"+arch)
+	bad := wardentest.PutTestDriver(t, dir, "bad", "vm:linux/"+arch)
 	t.Setenv("WARDEN_TEST_DESCRIBE_bad", "wrong-name")
 	const versions = "speaks driver contract 9, and warden speaks 1"
 	notRun := "runs vm:linux/" + arch + ", not vm:plan9/" + arch
@@ -170,17 +173,17 @@ func TestNamedDriverOfAnotherContract(t *testing.T) {
 		}
 		k := got.Candidates[0]
 		if got.Driver != nil || got.Guest != tc.wantGuest || got.GuestSource != tc.wantSource ||
-			k.Path != tc.path || (k.Found == foundPATH) != (tc.path != "") ||
-			k.State != candidatePassedOver || !strings.Contains(k.Reason, tc.reason) {
+			k.Path != tc.path || (k.Found == drivers.FoundOnPath) != (tc.path != "") ||
+			k.State != drivers.CandidatePassedOver || !strings.Contains(k.Reason, tc.reason) {
 			t.Errorf("%q printed\n%swant %+v", args, out, tc)
 		}
 	}
 	for _, command := range []string{"build", "shell"} {
 		_, err := runWarden(t, command, "--driver", "old")
-		wantFixable(t, err, `driver "old": `+versions,
+		wardentest.WantFixable(t, err, `driver "old": `+versions,
 			"update the driver, or warden, so they share a contract version")
 		_, err = runWarden(t, command, "--driver", "old", "--guest", "plan9")
-		wantFixable(t, err, `driver "old": `+notRun,
+		wardentest.WantFixable(t, err, `driver "old": `+notRun,
 			"ask for a guest it runs with --guest, or name another driver with --driver")
 	}
 }
@@ -192,7 +195,7 @@ func TestNamedDriverWithItsProgramAbsent(t *testing.T) {
 	dir := inDriverDir(t, "")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	putTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
 	t.Setenv("WARDEN_TEST_NEEDS_one", "one-tool")
 	_, err := runWarden(t, "build", "--driver", "one")
 	if err == nil || !strings.HasPrefix(err.Error(), `driver "one": one-tool is not on PATH`) {
@@ -204,7 +207,7 @@ func TestNamedDriverWithItsProgramAbsent(t *testing.T) {
 		t.Errorf("doctor: %v, want the driver's own report", err)
 	}
 	t.Setenv("WARDEN_TEST_CALL", "ok")
-	stderr := captureLog(t)
+	stderr := wardentest.CaptureLog(t)
 	if _, err := runWarden(t, "clean", "--driver", "one"); err != nil {
 		t.Errorf("clean: %v", err)
 	}
@@ -220,17 +223,17 @@ func TestOtherCommandsUseTheBuildsDriver(t *testing.T) {
 	dir := inDriverDir(t, "[runtime]\nguest = \"linux\"\n[drivers]\nprefer = [\"one\"]\n")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("LocalAppData", t.TempDir())
-	putTestDriver(t, dir, "one", "vm:linux/"+arch)
+	wardentest.PutTestDriver(t, dir, "one", "vm:linux/"+arch)
 	line := "driver: one for vm:linux/" + arch +
 		" (driver: first that fits; guest: [runtime] guest)\n"
 	for _, args := range [][]string{{"clean"}, {"setup"}, {"image", "prepare"}} {
-		stderr := captureLog(t)
+		stderr := wardentest.CaptureLog(t)
 		_, _ = runWarden(t, args...)
 		if !strings.Contains(stderr.String(), "\n[warden] "+line) {
 			t.Errorf("%q printed\n%swant %s", args, stderr, line)
 		}
 	}
-	stderr := captureLog(t)
+	stderr := wardentest.CaptureLog(t)
 	out, err := runWarden(t, "doctor")
 	if err != nil || !strings.HasPrefix(out, "config: ") || !strings.Contains(out, "\n"+line) {
 		t.Errorf("doctor: %v\n%s", err, out)
@@ -244,13 +247,13 @@ func TestOtherCommandsUseTheBuildsDriver(t *testing.T) {
 // command that has a shell.
 func TestShellDoesNotMoveToAnotherDriver(t *testing.T) {
 	dir := inDriverDir(t, "")
-	putTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
-	putTestDriver(t, dir, "two", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, dir, "one", "vm:linux/"+runtime.GOARCH)
+	wardentest.PutTestDriver(t, dir, "two", "vm:linux/"+runtime.GOARCH)
 	t.Setenv("WARDEN_TEST_DESCRIBE_one", "no-shell")
-	t.Setenv(envDriverPrefer, "one,two")
-	stderr := captureLog(t)
+	t.Setenv(config.EnvDriverPrefer, "one,two")
+	stderr := wardentest.CaptureLog(t)
 	_, err := runWarden(t, "shell", "--guest", "linux")
-	wantFixable(t, err, "warden shell is not supported by --driver one", "use warden build, "+
+	wardentest.WantFixable(t, err, "warden shell is not supported by --driver one", "use warden build, "+
 		"or warden shell --guest container:linux")
 	if !strings.Contains(stderr.String(), "driver: one for vm:linux/") {
 		t.Errorf("no selection line:\n%s", stderr)
@@ -268,7 +271,7 @@ func TestFormerGuestFlag(t *testing.T) {
 		"image prepare --guest-os=beos": "write --guest beos",
 	} {
 		_, err := runWarden(t, strings.Fields(line)...)
-		wantFixable(t, err, "--guest-os is now --guest", fix)
+		wardentest.WantFixable(t, err, "--guest-os is now --guest", fix)
 	}
 	if err := formerGuestFlag([]string{"build", "--", "--guest-os"}); err != nil {
 		t.Errorf("an argument after --: %v", err)
@@ -279,21 +282,21 @@ func TestFormerGuestFlag(t *testing.T) {
 // scan selected the driver by it; and a driver's flag called as warden's on a
 // command without --guest does not choose a guest.
 func TestGuestScanAndParseAgree(t *testing.T) {
-	inConfigFiles(t, "")
-	useFake(t, kindContainer)
+	wardentest.InConfigFiles(t, "")
+	wardentest.UseFake(t, config.KindContainer)
 	_, err := runWarden(t, "build", "--driver", "fake", "--greeting", "--guest", "linux")
-	wantFixable(t, err, "--guest was read as the value of --greeting",
+	wardentest.WantFixable(t, err, "--guest was read as the value of --greeting",
 		"give --greeting its value, or write --greeting=<value>")
 	_, err = runWarden(t, "build", "--driver", "fake", "--output", "--guest",
 		"container:linux")
-	wantFixable(t, err, "--guest was not read as warden's --guest", "write --guest=<value>")
+	wardentest.WantFixable(t, err, "--guest was not read as warden's --guest", "write --guest=<value>")
 	// Behind a flag of the command's own the scan does not find the command,
 	// and the parse does: the guest is still the one that chose the driver.
 	arch := runtime.GOARCH
-	useTestDriver(t)
+	wardentest.UseTestDriver(t)
 	t.Setenv("PATH", t.TempDir())
-	putTestDriver(t, os.Getenv("PATH"), "one", "vm:plan9/"+arch+",vm:linux/"+arch)
-	t.Setenv(envDriverPrefer, "one")
+	wardentest.PutTestDriver(t, os.Getenv("PATH"), "one", "vm:plan9/"+arch+",vm:linux/"+arch)
+	t.Setenv(config.EnvDriverPrefer, "one")
 	empty := t.TempDir()
 	for _, args := range [][]string{
 		{"--guest=linux", "--driver", "one", "build", empty},
@@ -301,7 +304,7 @@ func TestGuestScanAndParseAgree(t *testing.T) {
 		{"--output", "o", "build", "--guest", "linux", empty},
 		{"driver", "--guest", "linux", "which"},
 	} {
-		stderr := captureLog(t)
+		stderr := wardentest.CaptureLog(t)
 		out, err := runWarden(t, args...)
 		if err != nil && !strings.HasPrefix(err.Error(), "nothing names what to build in ") {
 			t.Errorf("%q: %v, want it past the selection", args, err)
@@ -324,7 +327,7 @@ func TestGuestScanAndParseAgree(t *testing.T) {
 // driver list marks a driver only when one is named, by path as by name.
 func TestDriverListMarksANamedDriver(t *testing.T) {
 	dir := inDriverDir(t, "")
-	path := putTestDriver(t, dir, "one", "vm:linux/amd64")
+	path := wardentest.PutTestDriver(t, dir, "one", "vm:linux/amd64")
 	const pointer = "no driver is named: `warden driver which` shows the one a build would use"
 	out, err := runWarden(t, "driver", "list")
 	if err != nil || strings.Contains(out, "*") || !strings.HasSuffix(out, pointer+"\n") {

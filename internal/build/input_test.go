@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"errors"
@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // The highest level that sets anything is the input, whole: nothing of a
@@ -16,12 +18,12 @@ import (
 func TestInputLevels(t *testing.T) {
 	const noTop = "[build.guest.linux]\nscript = \"ci.sh\"\n[build]\nimage = \"p.qcow2\"\n"
 	for _, tc := range []inputCase{
-		{name: "the command line", conf: everyTable, flags: InputCfg{Script: "ci.sh"},
-			env:    InputCfg{Script: "build.sh", Image: "e.qcow2"},
+		{name: "the command line", conf: everyTable, flags: config.InputSettings{Script: "ci.sh"},
+			env:    config.InputSettings{Script: "build.sh", Image: "e.qcow2"},
 			script: "ci.sh",
 			line: "script ci.sh (--script; not used: WARDEN_SCRIPT, WARDEN_IMAGE, " +
 				"[build.driver.qemu], [build.guest.linux], [build])"},
-		{name: "the environment", conf: everyTable, env: InputCfg{Script: "ci.sh"},
+		{name: "the environment", conf: everyTable, env: config.InputSettings{Script: "ci.sh"},
 			script: "ci.sh", line: "script ci.sh (WARDEN_SCRIPT; not used: " +
 				"[build.driver.qemu], [build.guest.linux], [build])"},
 		{name: "the driver's table", conf: everyTable, script: "build.sh", image: "d.qcow2",
@@ -37,12 +39,12 @@ func TestInputLevels(t *testing.T) {
 			conf: "[build.driver.qemu]\nscript = \"\"\n[build]\nscript = \"build.sh\"\n",
 			line: "script build.sh ([build])"},
 		{name: "a Containerfile", driver: "container", guest: ctrGuest,
-			flags: InputCfg{Dockerfile: "prod.df"}, env: InputCfg{Image: "old/relay:1"},
+			flags: config.InputSettings{Dockerfile: "prod.df"}, env: config.InputSettings{Image: "old/relay:1"},
 			conf:          "[build]\nscript = \"build.sh\"\n",
 			containerfile: "prod.df", image: "alpine:3.21",
 			line: "prod.df (--dockerfile; not used: WARDEN_IMAGE, [build])"},
 		{name: "a script in a container", driver: "container", guest: ctrGuest,
-			flags:  InputCfg{Script: "build.sh", Image: "alpine:3.21"},
+			flags:  config.InputSettings{Script: "build.sh", Image: "alpine:3.21"},
 			script: "build.sh", image: "alpine:3.21",
 			line: "script build.sh in alpine:3.21 (--script, --image)"},
 	} {
@@ -59,7 +61,7 @@ func TestInputLowerLevelsAreNotChecked(t *testing.T) {
 		"[build.guest.Windows]\nscript = \"x\"\n",
 		"[build.driver.clean]\nscript = \"x\"\n",
 	} {
-		tc := inputCase{conf: conf, env: InputCfg{Script: "build.sh"}}
+		tc := inputCase{conf: conf, env: config.InputSettings{Script: "build.sh"}}
 		if in, _, err := tc.resolve(t); err != nil || in.image != "" {
 			t.Errorf("%q below the environment: %+v, %v", conf, in, err)
 		}
@@ -79,22 +81,22 @@ func TestInputRefusals(t *testing.T) {
 	const relative = "correct the path: a relative one is taken from the directory warden " +
 		"runs in"
 	const nameImage = "name an image, such as alpine:3.21"
-	both := InputCfg{Dockerfile: "Dockerfile", Script: "build.sh", Image: "x"}
-	withImage := InputCfg{Dockerfile: "Dockerfile", Image: "x"}
-	image := InputCfg{Image: "x"}
-	inContainer := func(name string, flags InputCfg, msg, fix string) inputCase {
+	both := config.InputSettings{Dockerfile: "Dockerfile", Script: "build.sh", Image: "x"}
+	withImage := config.InputSettings{Dockerfile: "Dockerfile", Image: "x"}
+	image := config.InputSettings{Image: "x"}
+	inContainer := func(name string, flags config.InputSettings, msg, fix string) inputCase {
 		return inputCase{name: name, driver: "container", guest: ctrGuest, flags: flags,
 			msg: msg, fix: fix}
 	}
 	for _, tc := range []inputCase{
 		{name: "nothing, VM", msg: "nothing names what to build in vm:linux/amd64",
 			fix: vmLevels},
-		{name: "nothing, VM of --driver", named: sourceFlag, fix: vmLevels + " and drop --driver",
+		{name: "nothing, VM of --driver", named: config.SourceFlag, fix: vmLevels + " and drop --driver",
 			msg: "nothing names what to build in vm:linux/amd64"},
-		{name: "nothing, VM of WARDEN_DRIVER", named: sourceEnv,
+		{name: "nothing, VM of WARDEN_DRIVER", named: config.SourceEnv,
 			msg: "nothing names what to build in vm:linux/amd64",
 			fix: vmLevels + " and unset WARDEN_DRIVER"},
-		inContainer("nothing, container", InputCfg{},
+		inContainer("nothing, container", config.InputSettings{},
 			"nothing names what to build in container:linux/amd64",
 			"name a Containerfile with --dockerfile, WARDEN_DOCKERFILE, or dockerfile in "+
 				"[build], [build.guest.linux] or [build.driver.container] of warden.toml; "+
@@ -134,19 +136,19 @@ func TestInputRefusals(t *testing.T) {
 				"script to run in it",
 			fix: "set script too, or remove image"},
 
-		{name: "Containerfile, VM", flags: InputCfg{Dockerfile: "Dockerfile"},
+		{name: "Containerfile, VM", flags: config.InputSettings{Dockerfile: "Dockerfile"},
 			msg: "Dockerfile (--dockerfile)" + vmContainerfile,
 			fix: "use --guest container:linux, " + orScript},
-		{name: "Containerfile, VM of [runtime] driver", named: sourceConfig,
+		{name: "Containerfile, VM of [runtime] driver", named: config.SourceFile,
 			conf: "[build]\ndockerfile = \"gone\"\n", msg: "gone ([build])" + vmContainerfile,
 			fix: "use --guest container:linux and remove [runtime] driver from " + file + ", " +
 				orScript},
 
-		inContainer("a script alone, flag", InputCfg{Script: "build.sh"},
+		inContainer("a script alone, flag", config.InputSettings{Script: "build.sh"},
 			"build.sh (--script) needs an image to run in container:linux/amd64",
 			"name one with it, as --image alpine:3.21"),
 		{name: "a script alone, variable", driver: "container", guest: ctrGuest,
-			env: InputCfg{Script: "build.sh"},
+			env: config.InputSettings{Script: "build.sh"},
 			msg: "build.sh (WARDEN_SCRIPT) needs an image to run in container:linux/amd64",
 			fix: "name one with it, as WARDEN_IMAGE=alpine:3.21"},
 		{name: "a script alone, table", driver: "container", guest: ctrGuest,
@@ -155,11 +157,11 @@ func TestInputRefusals(t *testing.T) {
 			fix:  "name one with it, as image = \"alpine:3.21\" in [build]"},
 
 		// scratch is refused as a Containerfile's FROM is, naming what set it.
-		inContainer("a script in scratch, flag", InputCfg{Script: "build.sh", Image: "scratch"},
+		inContainer("a script in scratch, flag", config.InputSettings{Script: "build.sh", Image: "scratch"},
 			"scratch (--image) is no image to run build.sh in",
 			"name one that can run it, as --image alpine:3.21"),
 		{name: "a script in scratch, variable", driver: "container", guest: ctrGuest,
-			env: InputCfg{Script: "build.sh", Image: "scratch"},
+			env: config.InputSettings{Script: "build.sh", Image: "scratch"},
 			msg: "scratch (WARDEN_IMAGE) is no image to run build.sh in",
 			fix: "name one that can run it, as WARDEN_IMAGE=alpine:3.21"},
 		{name: "a script in scratch, table", driver: "container", guest: ctrGuest,
@@ -167,32 +169,32 @@ func TestInputRefusals(t *testing.T) {
 			msg:  "scratch ([build]) is no image to run build.sh in",
 			fix:  "name one that can run it, as image = \"alpine:3.21\" in [build]"},
 
-		inContainer("FROM scratch", InputCfg{Dockerfile: "scratch.df"},
+		inContainer("FROM scratch", config.InputSettings{Dockerfile: "scratch.df"},
 			"scratch.df (--dockerfile) names no image to run its steps in",
 			"give it a FROM image"),
-		inContainer("no FROM", InputCfg{Dockerfile: "nofrom.df"},
+		inContainer("no FROM", config.InputSettings{Dockerfile: "nofrom.df"},
 			"nofrom.df (--dockerfile) names no image to run its steps in",
 			"give it a FROM image"),
-		inContainer("an instruction warden does not translate", InputCfg{Dockerfile: "user.df"},
+		inContainer("an instruction warden does not translate", config.InputSettings{Dockerfile: "user.df"},
 			"user.df (--dockerfile): USER directive not supported in script mode (build "+
 				"runs as root): me",
 			"change that instruction, or name a script and its image in place of the "+
 				"Containerfile"),
-		inContainer("FROM an option", InputCfg{Dockerfile: "flag.df"},
+		inContainer("FROM an option", config.InputSettings{Dockerfile: "flag.df"},
 			`the image "--platform=linux/arm64" (flag.df's FROM) is not an image reference`,
 			nameImage),
-		inContainer("an option as the image", InputCfg{Script: "ci.sh", Image: "-v/:/h"},
+		inContainer("an option as the image", config.InputSettings{Script: "ci.sh", Image: "-v/:/h"},
 			`the image "-v/:/h" (--image) is not an image reference`, nameImage),
-		inContainer("a space in the image", InputCfg{Script: "ci.sh", Image: "a b"},
+		inContainer("a space in the image", config.InputSettings{Script: "ci.sh", Image: "a b"},
 			`the image "a b" (--image) is not an image reference`, nameImage),
-		inContainer("an unprintable image", InputCfg{Script: "ci.sh", Image: "a\u202eb"},
+		inContainer("an unprintable image", config.InputSettings{Script: "ci.sh", Image: "a\u202eb"},
 			`the image "a\u202eb" (--image) is not an image reference`, nameImage),
 
 		{name: "a missing script", conf: "[build]\nscript = \"gone.sh\"\n", fix: relative,
 			msg: "the script gone.sh ([build]) does not exist: $CTX/gone.sh"},
-		inContainer("a missing Containerfile", InputCfg{Dockerfile: "gone"},
+		inContainer("a missing Containerfile", config.InputSettings{Dockerfile: "gone"},
 			"the Containerfile gone (--dockerfile) does not exist: $CTX/gone", relative),
-		{name: "a directory", flags: InputCfg{Script: "sub"}, fix: "name the file itself",
+		{name: "a directory", flags: config.InputSettings{Script: "sub"}, fix: "name the file itself",
 			msg: "the script sub (--script) is a directory: $CTX/sub"},
 
 		{name: "a table no guest has", conf: "[build.guest.Windows]\nscript = \"build.ps1\"\n",
@@ -214,19 +216,19 @@ func TestInputUnreadable(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("a file's mode does not keep this user from reading it")
 	}
-	p := write(t, t.TempDir(), "secret.sh", "true\n")
+	p := wardentest.Write(t, t.TempDir(), "secret.sh", "true\n")
 	if err := os.Chmod(p, 0); err != nil {
 		t.Fatal(err)
 	}
 	_, err := inputFile("script", p, "--script")
-	wantFixable(t, err, "the script "+p+" (--script) cannot be read: "+p+
+	wardentest.WantFixable(t, err, "the script "+p+" (--script) cannot be read: "+p+
 		": permission denied", "make it readable, or name another file")
 }
 
 // The names in the input line are the config file's or a path's, so a control
 // character in one cannot forge a line or erase this one.
 func TestInputLineEscapes(t *testing.T) {
-	l := &inputLevel{InputCfg: InputCfg{Script: "a\nb", Image: "c\x1b[2K"}, names: inputKeys,
+	l := &inputLevel{InputSettings: config.InputSettings{Script: "a\nb", Image: "c\x1b[2K"}, names: inputKeys,
 		table: "[build]"}
 	got := inputLine(l, &buildInput{image: l.Image}, nil)
 	if want := `input: script a\nb in c\x1b[2K ([build])`; got != want {
@@ -237,15 +239,15 @@ func TestInputLineEscapes(t *testing.T) {
 // When a config file was named, the fix names it: a warden.toml beside it would
 // not be read.
 func TestInputFixNamesTheConfigFileInUse(t *testing.T) {
-	inConfigFiles(t, "")
-	path := write(t, t.TempDir(), "ci.toml", "")
-	giveConfigFlag(t, path)
-	cfg, err := LoadConfig(configFlag())
+	wardentest.InConfigFiles(t, "")
+	path := wardentest.Write(t, t.TempDir(), "ci.toml", "")
+	wardentest.GiveConfigFlag(t, path)
+	cfg, err := config.Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := inputFor{cfg: cfg, driver: "qemu", guest: statedGuest(vmGuest)}
-	_, err = b.resolve(InputCfg{}, InputCfg{})
+	b := inputFor{cfg: cfg, driver: "qemu", guest: config.StatedGuest(vmGuest)}
+	_, err = b.resolve(config.InputSettings{}, config.InputSettings{})
 	var fe *driver.FixableError
 	if !errors.As(err, &fe) || !strings.Contains(fe.Fix, "[build.driver.qemu] of "+path) {
 		t.Errorf("err = %#v, want the fix to name %s", err, path)
@@ -256,16 +258,16 @@ func TestInputFixNamesTheConfigFileInUse(t *testing.T) {
 // build's image is in its guest's alone: a VM driver is never sent a FROM.
 func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
 	for kind, want := range map[string]struct{ image, baseImage string }{
-		kindVM: {"i:1", ""}, kindContainer: {"", "i:1"}} {
-		inConfigFiles(t, "")
-		cfg, sd := &Config{}, fakeSel(t, kind)
+		config.KindVM: {"i:1", ""}, config.KindContainer: {"", "i:1"}} {
+		wardentest.InConfigFiles(t, "")
+		cfg, sd := &config.Config{}, fakeSel(t, kind)
 		in := scriptIn(t.TempDir())
 		in.image = "i:1"
-		req, err := unflagged().newRequest(cfg, sd, in)
+		req, err := unflagged().NewRequest(cfg, sd, in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		st := newStart(cfg, unflagged(), req, sd.caps(), "", "", "")
+		st := newStart(cfg, unflagged(), req, sd.Caps(), "", "", "")
 		if st.Image != want.image || st.BaseImage != want.baseImage {
 			t.Errorf("%s: image %q, base_image %q; want %q, %q", kind, st.Image, st.BaseImage,
 				want.image, want.baseImage)
@@ -276,13 +278,13 @@ func TestStartCarriesTheImageOfItsGuest(t *testing.T) {
 // The start of a directory's path: the working directory by default, and a file
 // refused in the terms of the command that was given it.
 func TestBuildContext(t *testing.T) {
-	dir := inConfigFiles(t, "")
-	write(t, dir, "Dockerfile", "FROM alpine\n")
+	dir := wardentest.InConfigFiles(t, "")
+	wardentest.Write(t, dir, "Dockerfile", "FROM alpine\n")
 	if got, err := buildContext("warden build", "."); err != nil || got != dir {
 		t.Errorf("the working directory: %q, %v; want %q", got, err, dir)
 	}
 	_, err := buildContext("warden shell", "Dockerfile")
-	wantFixable(t, err, "Dockerfile is a file, and warden shell takes a directory",
+	wardentest.WantFixable(t, err, "Dockerfile is a file, and warden shell takes a directory",
 		"give the directory, and name the file with --dockerfile or --script")
 	if _, err := buildContext("warden build", "gone"); err == nil {
 		t.Error("a directory that does not exist was accepted")
@@ -296,9 +298,9 @@ type inputCase struct {
 	// driver and guest are what the build runs on; empty is qemu's VM.
 	driver, guest string
 	// flags, env and conf are the levels; conf is warden.toml.
-	flags, env InputCfg
+	flags, env config.InputSettings
 	conf       string
-	// named is how the driver was named: sourceFlag, sourceEnv or sourceConfig.
+	// named is how the driver was named: SourceFlag, SourceEnv or SourceFile.
 	named string
 	// line is the input line, without "input: "; script, containerfile and image
 	// are what is resolved, the files by name.
@@ -325,14 +327,14 @@ var inputFiles = map[string]string{
 
 func (tc *inputCase) resolve(t *testing.T) (*buildInput, string, error) {
 	t.Helper()
-	dir := inConfigFiles(t, tc.conf)
+	dir := wardentest.InConfigFiles(t, tc.conf)
 	for name, body := range inputFiles {
-		write(t, dir, name, body)
+		wardentest.Write(t, dir, name, body)
 	}
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := LoadConfig(configFlag())
+	cfg, err := config.Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,12 +347,12 @@ func (tc *inputCase) resolve(t *testing.T) (*buildInput, string, error) {
 	}
 	if tc.named != "" {
 		cfg.Runtime.Driver = d
-		if tc.named != sourceConfig {
+		if tc.named != config.SourceFile {
 			cfg.Runtime.DriverSource = tc.named
 		}
 	}
-	b := inputFor{cfg: cfg, driver: d, guest: statedGuest(g),
-		guestSource: guestMachinesOwn, contextDir: dir}
+	b := inputFor{cfg: cfg, driver: d, guest: config.StatedGuest(g),
+		guestSource: "this machine's own", contextDir: dir}
 	in, err := b.resolve(tc.flags, tc.env)
 	return in, dir, err
 }
@@ -363,10 +365,10 @@ func (tc *inputCase) run(t *testing.T) {
 		if !errors.As(err, &fe) {
 			t.Fatalf("got %+v, %v; want the refusal %q", in, err, tc.msg)
 		}
-		if got := hostNeutral(placeholders(fe.Msg, dir)); got != tc.msg {
+		if got := wardentest.HostNeutral(wardentest.Placeholders(fe.Msg, dir)); got != tc.msg {
 			t.Errorf("message\n%s\nwant\n%s", got, tc.msg)
 		}
-		if got := hostNeutral(placeholders(fe.Fix, dir)); got != tc.fix {
+		if got := wardentest.HostNeutral(wardentest.Placeholders(fe.Fix, dir)); got != tc.fix {
 			t.Errorf("fix\n%s\nwant\n%s", got, tc.fix)
 		}
 		return

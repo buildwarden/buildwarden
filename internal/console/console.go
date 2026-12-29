@@ -1,4 +1,4 @@
-package main
+package console
 
 import (
 	"fmt"
@@ -12,21 +12,24 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
+// Logger prints lines with warden's prefix.
 type Logger struct {
-	out io.Writer
+	Out io.Writer
 }
 
-var log = &Logger{out: os.Stderr}
+// Log prints warden's own lines, on stderr.
+var Log = &Logger{Out: os.Stderr}
 
-var prefixWarden = color.New(color.FgCyan).Sprint("[warden]")
+// Prefix begins each of warden's own lines.
+var Prefix = color.New(color.FgCyan).Sprint("[warden]")
 
 // Info prints one of warden's own lines, with its prefix.
 func (l *Logger) Info(msg string) {
-	fmt.Fprintf(l.out, "%s %s\n", prefixWarden, msg)
+	fmt.Fprintf(l.Out, "%s %s\n", Prefix, msg)
 }
 
 func (l *Logger) Error(msg string) {
-	fmt.Fprintf(l.out, "%s %s\n", prefixWarden, color.RedString("ERROR: %s", msg))
+	fmt.Fprintf(l.Out, "%s %s\n", Prefix, color.RedString("ERROR: %s", msg))
 }
 
 // ErrorWithFix prints a failure with a known cause and the remedy for it.
@@ -34,7 +37,7 @@ func (l *Logger) Error(msg string) {
 func (l *Logger) ErrorWithFix(err error, fix string) {
 	l.Error(err.Error())
 	if fix != "" {
-		fmt.Fprintf(l.out, "  To fix: %s\n", fix)
+		fmt.Fprintf(l.Out, "  To fix: %s\n", fix)
 	}
 }
 
@@ -52,15 +55,17 @@ func (l *Logger) ErrorWithIssueLink(err error) {
 	link := fmt.Sprintf(
 		bugURL+"?title=%s&body=%s", title, body)
 
-	fmt.Fprintf(l.out,
+	fmt.Fprintf(l.Out,
 		"\n  If this is unexpected, please file a bug:\n  %s\n\n", link)
 }
 
-func logError(err error) {
-	log.ErrorWithIssueLink(err)
+// LogError prints err as the end of a command, with its fix or where to report it.
+func LogError(err error) {
+	Log.ErrorWithIssueLink(err)
 }
 
-func setColorMode(mode string) {
+// SetColorMode applies [output] color and --color.
+func SetColorMode(mode string) {
 	switch mode {
 	case "never":
 		color.NoColor = true
@@ -72,15 +77,15 @@ func setColorMode(mode string) {
 // bugURL is where a bug of warden is filed.
 const bugURL = "https://github.com/buildwarden/buildwarden/issues/new"
 
-// exitStatusError ends warden with that exit code, the outcome already
+// ExitStatusError ends warden with that exit code, the outcome already
 // reported.
-type exitStatusError int
+type ExitStatusError int
 
-func (e exitStatusError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e ExitStatusError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
 
 // Exit codes for build outcomes the user caused rather than warden: a
 // --timeout expiring (as timeout(1) reports it) and an interrupt (128+SIGINT).
 const (
-	exitTimedOut    = 124
-	exitInterrupted = 130
+	ExitTimedOut    = 124
+	ExitInterrupted = 130
 )

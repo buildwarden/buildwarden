@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -18,22 +19,22 @@ import (
 )
 
 type Config struct {
-	Runtime RuntimeConfig `toml:"runtime"`
-	Relay   RelayConfig   `toml:"relay"`
-	Build   BuildCfg      `toml:"build"`
-	VM      VMConfig      `toml:"vm"`
-	Output  OutputConfig  `toml:"output"`
-	Drivers DriversConfig `toml:"drivers"`
+	Runtime RuntimeSettings `toml:"runtime"`
+	Relay   RelayConfig     `toml:"relay"`
+	Build   BuildSettings   `toml:"build"`
+	VM      VMConfig        `toml:"vm"`
+	Output  OutputSettings  `toml:"output"`
+	Drivers DriversConfig   `toml:"drivers"`
 	// File is the absolute path of the one config file that was read, empty
 	// when none was, and FileSource how it was chosen (configFromFlag,
-	// configFromEnv or configFromDir). Every message that names the file by
+	// configFromEnv or FoundInDir). Every message that names the file by
 	// a path prints File through driver.EscapeOutside: the path can be the
 	// working directory's, which a repository or an archive names.
 	File       string `toml:"-"`
 	FileSource string `toml:"-"`
-	// tree is the whole file as TOML gives it, the tables that are not warden's
-	// too, which it looks in only to refuse a setting (checkOldSettings).
-	tree map[string]any
+	// Tree is the whole file as TOML gives it, the tables that are not warden's
+	// too, which it looks in only to refuse a setting (CheckOldSettings).
+	Tree map[string]any
 }
 
 // VMConfig holds warden's keys in [vm]: the defaults for the VM flags
@@ -58,7 +59,7 @@ type VMConfig struct {
 	DNSSource string       `toml:"-"`
 	// UpstreamAllow is [vm] upstream_allow, the private addresses a build may
 	// reach through every VM driver's relay; an empty list is no exceptions.
-	// resolveUpstreamAllow checks it. UpstreamAllowSource is the config file's
+	// ResolveUpstreamAllow checks it. UpstreamAllowSource is the config file's
 	// base name when it set the key.
 	UpstreamAllow       []string `toml:"upstream_allow"`
 	UpstreamAllowSource string   `toml:"-"`
@@ -73,10 +74,10 @@ type VMConfig struct {
 type RelayConfig struct {
 	UpstreamCACerts []string `toml:"upstream_ca_certs"`
 	SystemCABundle  *bool    `toml:"system_ca_bundle"`
-	// SystemCAUnchecked is checked where it is used (resolveUnchecked), and
+	// SystemCAUnchecked is checked where it is used (ResolveUnchecked), and
 	// a pointer so that "" is a value, which is refused, and not unset.
 	SystemCAUnchecked *string `toml:"system_ca_unchecked"`
-	// MalformedCACerts is the same, checked by resolveMalformed.
+	// MalformedCACerts is the same, checked by ResolveMalformed.
 	MalformedCACerts *string `toml:"malformed_ca_certs"`
 	// TrailingDownloadTimeout is [relay] trailing_download_timeout_seconds,
 	// how long the relay waits at a build's completion for the downloads in
@@ -87,18 +88,18 @@ type RelayConfig struct {
 	TrailingSource          string `toml:"-"`
 }
 
-// RuntimeConfig is warden's keys in [runtime]: the driver and the guest. The
+// RuntimeSettings is warden's keys in [runtime]: the driver and the guest. The
 // table's other keys are the old container driver's old names, which it reads
 // (v1.md, Old names).
-type RuntimeConfig struct {
+type RuntimeSettings struct {
 	// Driver selects the driver, by name or, from the flag or the variable,
-	// by path; DriverSource says which set it: sourceFlag, sourceEnv, or
+	// by path; DriverSource says which set it: SourceFlag, SourceEnv, or
 	// empty for the config file.
 	Driver       string `toml:"driver"`
 	DriverSource string `toml:"-"`
 	// Guest is the guest asked for, a guest spec, checked where it is used
-	// (askedGuest); GuestSource says which set it: sourceGuestFlag,
-	// sourceGuestEnv, or empty for the config file.
+	// (AskedGuest); GuestSource says which set it: SourceGuestFlag,
+	// SourceGuestEnv, or empty for the config file.
 	Guest       string `toml:"guest"`
 	GuestSource string `toml:"-"`
 }
@@ -120,7 +121,7 @@ type DriversConfig struct {
 	Install    any    `toml:"install"`
 	EnvInstall string `toml:"-"`
 	// Registries and Dir are keys a config file may not have, of any type:
-	// they are read only to be refused (checkDriverKeys).
+	// they are read only to be refused (CheckKeys).
 	Registries any `toml:"registries"`
 	Dir        any `toml:"dir"`
 }
@@ -130,30 +131,31 @@ type GuestDrivers struct {
 	Prefer []string `toml:"prefer"`
 }
 
-// projectConfig is the config file read when none is named: the one of this
+// ProjectFile is the config file read when none is named: the one of this
 // name in the working directory, when it exists.
-const projectConfig = "warden.toml"
+const ProjectFile = "warden.toml"
 
 // How the config file was chosen, as Config.FileSource holds it and as the
 // config: line and the errors print it.
 const (
 	configFromFlag = "--config"
 	configFromEnv  = "WARDEN_CONFIG"
-	configFromDir  = "found in the working directory"
+	FoundInDir     = "found in the working directory"
 )
 
-type BuildCfg struct {
-	// InputCfg is the build's input for every guest and driver. Guest is
+// BuildSettings is [build]: the input at each level, and what warden does with the output.
+type BuildSettings struct {
+	// InputSettings is the build's input for every guest and driver. Guest is
 	// [build.guest.<os>], by a guest's system, and Driver
 	// [build.driver.<name>]: each replaces the ones before it whole
 	// (inputFor.resolve).
-	InputCfg
-	Guest     map[string]InputCfg `toml:"guest"`
-	Driver    map[string]InputCfg `toml:"driver"`
-	Context   string              `toml:"context"`
-	Capture   string              `toml:"capture"`
-	OutputDir string              `toml:"output_dir"`
-	Compress  *bool               `toml:"compress"`
+	InputSettings
+	Guest     map[string]InputSettings `toml:"guest"`
+	Driver    map[string]InputSettings `toml:"driver"`
+	Context   string                   `toml:"context"`
+	Capture   string                   `toml:"capture"`
+	OutputDir string                   `toml:"output_dir"`
+	Compress  *bool                    `toml:"compress"`
 	// TempDir is where each build's private work dir is created; --tmpdir
 	// wins, and empty means the OS temp dir.
 	TempDir string `toml:"tmpdir"`
@@ -165,15 +167,15 @@ type BuildCfg struct {
 
 // The teardown wait's default and bounds ([build] teardown_timeout).
 const (
-	defaultTeardown = 60 * time.Second
+	DefaultTeardown = 60 * time.Second
 	minTeardown     = time.Second
 	maxTeardown     = time.Hour
 )
 
-// teardown is the teardown wait: [build] teardown_timeout, else 60 s.
-func (b BuildCfg) teardown() time.Duration {
+// Teardown is the teardown wait: [build] teardown_timeout, else 60 s.
+func (b BuildSettings) Teardown() time.Duration {
 	if b.TeardownTimeout == 0 {
-		return defaultTeardown
+		return DefaultTeardown
 	}
 	return b.TeardownTimeout
 }
@@ -218,12 +220,13 @@ func teardownTimeout(path string, data []byte) (time.Duration, error) {
 	return d, nil
 }
 
-type OutputConfig struct {
+// OutputSettings is [output].
+type OutputSettings struct {
 	Color   string `toml:"color"`
 	Verbose bool   `toml:"verbose"`
 }
 
-// configFile chooses the one config file a command reads and says how it was
+// FileOf chooses the one config file a command reads and says how it was
 // chosen: the file --config names, else the one WARDEN_CONFIG names, else
 // warden.toml in the working directory when it exists, else none (an empty
 // path). The path is absolute. A source that a higher one replaces is not
@@ -234,7 +237,7 @@ type OutputConfig struct {
 // is an error, not "no file".
 //
 // given says whether --config was given, and value is its path.
-func configFile(given bool, value string) (path, source string, err error) {
+func FileOf(given bool, value string) (path, source string, err error) {
 	if given {
 		if value == "" {
 			return "", "", driver.Fixable("pass --config the path of a config "+
@@ -248,20 +251,20 @@ func configFile(given bool, value string) (path, source string, err error) {
 		path, err = filepath.Abs(named)
 		return path, configFromEnv, err
 	}
-	if path, err = filepath.Abs(projectConfig); err != nil {
+	if path, err = filepath.Abs(ProjectFile); err != nil {
 		return "", "", err
 	}
 	switch _, err := os.Stat(path); {
 	case err == nil:
-		return path, configFromDir, nil
+		return path, FoundInDir, nil
 	case errors.Is(err, fs.ErrNotExist):
 		return "", "", nil
 	default:
-		return "", "", unreadableConfig(path, configFromDir, err)
+		return "", "", unreadableConfig(path, FoundInDir, err)
 	}
 }
 
-// readConfigFile returns the bytes of the config file configFile chose, or
+// readConfigFile returns the bytes of the config file FileOf chose, or
 // the error that says why it cannot be read. No other file is tried in its
 // place. The working directory's file must be a regular file once links are
 // followed: nobody named it, and a repository can make it a link to a device
@@ -276,13 +279,13 @@ func readConfigFile(path, source string) ([]byte, error) {
 	case err != nil:
 	case info.IsDir():
 		err = errIsDirectory
-	case source == configFromDir && !info.Mode().IsRegular():
+	case source == FoundInDir && !info.Mode().IsRegular():
 		err = errNotRegular
 	}
 	var data []byte
 	switch {
 	case err != nil:
-	case source == configFromDir:
+	case source == FoundInDir:
 		data, err = readProjectConfig(path)
 	default:
 		data, err = os.ReadFile(path)
@@ -296,7 +299,7 @@ func readConfigFile(path, source string) ([]byte, error) {
 			"cannot read config file %s (%s): %v", driver.EscapeOutside(path),
 			source, err)
 	}
-	if source == configFromDir {
+	if source == FoundInDir {
 		return nil, unreadableConfig(path, source, err)
 	}
 	shown := driver.EscapeOutside(path)
@@ -375,19 +378,19 @@ var errNotRegular = errors.New("not a regular file")
 // read; the reason is the operating system's. For a named file its source
 // follows "from", as in the other errors that name one.
 func unreadableConfig(path, source string, err error) error {
-	if source != configFromDir {
+	if source != FoundInDir {
 		source = "from " + source
 	}
 	return driver.Fixable("make it readable, or name another file with "+
 		"--config or WARDEN_CONFIG",
 		"cannot read config file %s (%s): %s", driver.EscapeOutside(path),
-		source, osReason(err))
+		source, OSReason(err))
 }
 
-// osReason is the operating system's reason for a failed file operation,
+// OSReason is the operating system's reason for a failed file operation,
 // without the operation and the path that *fs.PathError puts before it,
 // escaped for printing.
-func osReason(err error) string {
+func OSReason(err error) string {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		err = pe.Err
@@ -395,12 +398,12 @@ func osReason(err error) string {
 	return driver.EscapeOutside(err.Error())
 }
 
-// configLine says which config file a command read and how it was chosen.
+// FileLine says which config file a command read and how it was chosen.
 // Every command that reads configuration prints it, so that the working
 // directory's file is never used without a word. The path is escaped: a
 // directory whose name holds a newline or an escape sequence would
 // otherwise print a second line, or erase this one, in a terminal.
-func configLine(cfg *Config) string {
+func FileLine(cfg *Config) string {
 	if cfg.File == "" {
 		return "config: none (no --config, no WARDEN_CONFIG, no " +
 			"./warden.toml): defaults apply"
@@ -408,18 +411,18 @@ func configLine(cfg *Config) string {
 	return "config: " + driver.EscapeOutside(cfg.File) + " (" + cfg.FileSource + ")"
 }
 
-// LoadConfig reads the one config file (configFile) and applies the
+// Load reads the one config file (FileOf) and applies the
 // environment variables over it. It reads no other file and merges none.
 // WARDEN_UPSTREAM_CA_CERTS is not applied here: it replaces [relay]
 // upstream_ca_certs, and upstreamCAPaths reads both. given and flag are
-// configFile's.
-func LoadConfig(given bool, flag string) (*Config, error) {
-	path, source, err := configFile(given, flag)
+// FileOf's.
+func Load(given bool, flag string) (*Config, error) {
+	path, source, err := FileOf(given, flag)
 	if err != nil {
 		return nil, err
 	}
 	cfg := &Config{
-		Output: OutputConfig{Color: "auto"},
+		Output: OutputSettings{Color: "auto"},
 	}
 	var data []byte
 	if path != "" {
@@ -442,13 +445,13 @@ func LoadConfig(given bool, flag string) (*Config, error) {
 	// a container driver's, which it reads (DRV-C9). The build's input is
 	// resolved apart (inputFor.resolve).
 	if d := os.Getenv("WARDEN_DRIVER"); d != "" {
-		cfg.Runtime.Driver, cfg.Runtime.DriverSource = d, sourceEnv
+		cfg.Runtime.Driver, cfg.Runtime.DriverSource = d, SourceEnv
 	}
-	if g := os.Getenv(sourceGuestEnv); g != "" {
-		cfg.Runtime.Guest, cfg.Runtime.GuestSource = g, sourceGuestEnv
+	if g := os.Getenv(SourceGuestEnv); g != "" {
+		cfg.Runtime.Guest, cfg.Runtime.GuestSource = g, SourceGuestEnv
 	}
-	cfg.Drivers.EnvPrefer = os.Getenv(envDriverPrefer)
-	cfg.Drivers.EnvInstall = os.Getenv(envDriverInstall)
+	cfg.Drivers.EnvPrefer = os.Getenv(EnvDriverPrefer)
+	cfg.Drivers.EnvInstall = os.Getenv(EnvDriverInstall)
 	if os.Getenv("NO_COLOR") != "" {
 		cfg.Output.Color = "never"
 	}
@@ -469,7 +472,7 @@ func decodeConfig(file string, data []byte, cfg *Config) error {
 	if err != nil {
 		return driver.Fixable("fix the TOML syntax in "+path, "parsing %s: %v", path, err)
 	}
-	if _, err := toml.Decode(string(data), &cfg.tree); err != nil {
+	if _, err := toml.Decode(string(data), &cfg.Tree); err != nil {
 		return err
 	}
 	if cfg.Build.TeardownTimeout, err = teardownTimeout(file, data); err != nil {
@@ -548,7 +551,8 @@ func checkBuildLink(s string) (buildlink.Link, error) {
 	return link, nil
 }
 
-func validateCapture(c string) error {
+// ValidateCapture refuses a capture mode that is none of the three.
+func ValidateCapture(c string) error {
 	switch c {
 	case "", "none", "headers", "bodies", "all":
 		return nil
@@ -558,18 +562,18 @@ func validateCapture(c string) error {
 	}
 }
 
-// InputCfg is a build's input as a table of the config file sets it: [build],
+// InputSettings is a build's input as a table of the config file sets it: [build],
 // [build.guest.<os>] and [build.driver.<name>] each hold one.
-type InputCfg struct {
+type InputSettings struct {
 	Dockerfile string `toml:"dockerfile"`
 	Script     string `toml:"script"`
 	Image      string `toml:"image"`
 }
 
-// resolveBuildLink returns the build link and where it came from: the flag,
+// ResolveBuildLink returns the build link and where it came from: the flag,
 // then [vm] build_link (already checked at load), then the default. The flag
 // is checked here, before any driver work.
-func resolveBuildLink(cfg *Config, flag string) (buildlink.Link, string, error) {
+func ResolveBuildLink(cfg *Config, flag string) (buildlink.Link, string, error) {
 	if flag != "" {
 		link, err := checkBuildLink(flag)
 		if err != nil {
@@ -591,9 +595,9 @@ func resolveBuildLink(cfg *Config, flag string) (buildlink.Link, string, error) 
 	return buildlink.Default(), "default", nil
 }
 
-// absConfigFile is the absolute path of the config file warden read, or ""
+// AbsFile is the absolute path of the config file warden read, or ""
 // when it read none.
-func absConfigFile(cfg *Config) string {
+func AbsFile(cfg *Config) string {
 	if cfg.File == "" {
 		return ""
 	}
@@ -606,16 +610,27 @@ func absConfigFile(cfg *Config) string {
 // The flags, the variables and the keys that name a driver and a guest, as the
 // lines and the errors give what named one.
 const (
-	sourceFlag        = "--driver"
-	sourceEnv         = "WARDEN_DRIVER"
-	sourceConfig      = "config"
-	sourceGuestFlag   = "--guest"
-	sourceGuestEnv    = "WARDEN_GUEST"
-	sourceGuestConfig = "[runtime] guest"
+	SourceFlag        = "--driver"
+	SourceEnv         = "WARDEN_DRIVER"
+	SourceFile        = "config"
+	SourceGuestFlag   = "--guest"
+	SourceGuestEnv    = "WARDEN_GUEST"
+	SourceGuestConfig = "[runtime] guest"
 )
 
 // The variables that replace keys of [drivers].
 const (
-	envDriverPrefer  = "WARDEN_DRIVER_PREFER"
-	envDriverInstall = "WARDEN_DRIVER_INSTALL"
+	EnvDriverPrefer  = "WARDEN_DRIVER_PREFER"
+	EnvDriverInstall = "WARDEN_DRIVER_INSTALL"
 )
+
+// Key is what the config file holds at key of the dotted table, as it is
+// spelt there, for a key that is not warden's to read.
+func (cfg *Config) Key(table, key string) (any, bool) {
+	at := cfg.Tree
+	for _, part := range strings.Split(table, ".") {
+		at, _ = at[part].(map[string]any)
+	}
+	v, ok := at[key]
+	return v, ok
+}

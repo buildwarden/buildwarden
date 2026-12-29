@@ -7,6 +7,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 // Host commands, the same shape for every driver:
@@ -54,39 +57,50 @@ See "warden doctor --driver <name> --help" for what a driver does and takes.`,
 		cfg, err := resolveConfig()
 		out := cmd.OutOrStdout()
 		if cfg != nil {
-			fmt.Fprintln(out, configLine(cfg))
+			fmt.Fprintln(out, config.FileLine(cfg))
 		}
 		if err != nil {
 			return err
 		}
-		c, err := driverFlags.selectDriver(cfg, reachRegistry)
+		c, err := driverFlags.SelectDriver(cfg, drivers.ReachRegistry)
 		if err != nil {
 			return err
 		}
-		if c.sd.offer != nil {
-			return c.notInstalledDoctor(cfg)
+		if c.Driver.Offer != nil {
+			return c.NotInstalledDoctor(cfg)
 		}
-		c.reportUnnamed(cfg.Output.Verbose, func(l string) { fmt.Fprintln(out, l) })
-		sd := c.sd
-		if err := checkOldSettings(cfg, sd.name()); err != nil {
+		c.ReportUnnamed(cfg.Output.Verbose, func(l string) { fmt.Fprintln(out, l) })
+		sd := c.Driver
+		if err := drivers.CheckOldSettings(cfg, sd.Name()); err != nil {
 			return err
 		}
-		if flagBuild.buildLink != "" && !sd.caps().vm() {
+		if flagBuild.BuildLink != "" && !sd.Caps().VM() {
 			return driver.Fixable("", "--build-link requires a driver that "+
 				"runs virtual machines")
 		}
-		blocked, err := doctorUpstreamCAs(out, cfg)
+		blocked, err := config.DoctorUpstreamCAs(out, cfg)
 		if err != nil {
 			return err
 		}
-		if sd.caps().vm() {
-			if err := doctorUpstreamAllow(out, cfg, flagBuild.buildLink); err != nil {
+		if sd.Caps().VM() {
+			if err := config.DoctorUpstreamAllow(
+				out,
+				cfg,
+				flagBuild.BuildLink,
+			); err != nil {
 				return err
 			}
 		}
-		doctorTrailing(out, cfg)
-		failed, err := hostCall{cfg: cfg, sd: sd, args: driverFlags.driverArgs,
-			buildLink: flagBuild.buildLink}.doctor(out, blocked)
+		config.DoctorTrailing(out, cfg)
+		failed, err := drivers.HostCall{
+			Config:    cfg,
+			Driver:    sd,
+			Args:      driverFlags.TypedFlags,
+			BuildLink: flagBuild.BuildLink,
+		}.Doctor(
+			out,
+			blocked,
+		)
 		if failed {
 			os.Exit(1)
 		}
@@ -111,12 +125,16 @@ See "warden setup --driver <name> --help" for what a driver does and takes.`,
 		if err != nil {
 			return err
 		}
-		c, err := driverFlags.selectDriver(cfg, reachInstall)
+		c, err := driverFlags.SelectDriver(cfg, drivers.ReachInstall)
 		if err != nil {
 			return err
 		}
-		c.reportUnnamed(cfg.Output.Verbose, log.Info)
-		return hostCall{cfg: cfg, sd: c.sd, args: driverFlags.driverArgs}.setup()
+		c.ReportUnnamed(cfg.Output.Verbose, console.Log.Info)
+		return drivers.HostCall{
+			Config: cfg,
+			Driver: c.Driver,
+			Args:   driverFlags.TypedFlags,
+		}.Setup()
 	},
 }
 

@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"context"
@@ -8,24 +8,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/buildwarden/buildwarden/driver/registry"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers/registry"
 )
 
 // The registries: BuildWarden's when the variable is not set, none when it is set
 // and empty.
 func TestDefaultRegistry(t *testing.T) {
 	t.Setenv(envRegistries, "") // restored when the test ends
-	m := &driverManager{}
-	if err := m.withRegistries(); err == nil || err.Error() !=
+	m := &Manager{}
+	if err := m.WithRegistries(); err == nil || err.Error() !=
 		"no driver registry is configured" {
 		t.Errorf("set and empty: %v", err)
 	}
 	if err := os.Unsetenv(envRegistries); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.withRegistries(); err != nil || len(m.regs) != 1 ||
-		m.regs[0].String() != "https://buildwarden.github.io/buildwarden-registry" {
-		t.Errorf("not set: %v, %v", m.regs, err)
+	if err := m.WithRegistries(); err != nil || len(m.Regs) != 1 ||
+		m.Regs[0].String() != "https://buildwarden.github.io/buildwarden-registry" {
+		t.Errorf("not set: %v, %v", m.Regs, err)
 	}
 }
 
@@ -67,9 +68,9 @@ func TestInstallHint(t *testing.T) {
 		{"windows/arm64", "vm:windows/arm64", "", nil},
 		{"windows/arm64", "container:linux/arm64", "", nil},
 	} {
-		c := &driverChoice{guest: statedGuest(tc.guest)}
+		c := &Choice{Guest: config.StatedGuest(tc.guest)}
 		for _, n := range builtinPrefer {
-			c.candidates = append(c.candidates, driverCandidate{Name: n})
+			c.Candidates = append(c.Candidates, Candidate{Name: n})
 		}
 		if got := c.installHint(facts(tc.platform, tc.missing...)); got != tc.want {
 			t.Errorf("%+v: %q", tc, got)

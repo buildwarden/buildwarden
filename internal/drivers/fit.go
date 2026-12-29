@@ -1,4 +1,4 @@
-package main
+package drivers
 
 import (
 	"errors"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/drivercmd"
+	"github.com/buildwarden/buildwarden/internal/config"
 )
 
 // The rule that selects a driver (specs/driver-contract/v1.md, Selection). It
@@ -21,7 +22,7 @@ import (
 // list for every host: what a driver states does the work a list per host
 // would.
 var builtinPrefer = append([]string{"vz", "hyperv", "firecracker", "qemu"},
-	runtimeDrivers...)
+	RuntimeNames...)
 
 // driverStatement is what a driver states of itself that selection reads.
 type driverStatement struct {
@@ -33,8 +34,8 @@ type driverStatement struct {
 
 // hostFacts is what selection reads of the host.
 type hostFacts struct {
-	// platform is warden's own, <os>/<arch>.
-	platform string
+	// Platform is warden's own, <os>/<arch>.
+	Platform string
 	// onPath reports whether a program is found on PATH.
 	onPath func(program string) bool
 	// registered reports whether a Windows service is registered, running or
@@ -42,9 +43,9 @@ type hostFacts struct {
 	registered func(service string) (bool, error)
 }
 
-// thisHost is the facts of the host warden runs on. Tests replace it.
-var thisHost = func() hostFacts {
-	return hostFacts{platform: runtime.GOOS + "/" + runtime.GOARCH,
+// ThisHost is the facts of the host warden runs on. Tests replace it.
+var ThisHost = func() hostFacts {
+	return hostFacts{Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		onPath: func(program string) bool {
 			_, err := exec.LookPath(program)
 			return err == nil
@@ -63,19 +64,19 @@ const orName = ", or name another driver with --driver"
 // It returns nil when the driver fits, else the first thing that does not
 // hold. The error is a host that could not be read, which is not a misfit:
 // passing the driver over for it would be a fall-through on a failure.
-func (s driverStatement) fit(guest guestSpec, h hostFacts) (*misfit, error) {
+func (s driverStatement) fit(guest config.GuestSpec, h hostFacts) (*misfit, error) {
 	// A driver of another contract version may state its host and its guests
 	// in a form this one cannot read; they are then left out, and the version
 	// is the reason.
-	if s.host != "" && s.host != h.platform {
-		return &misfit{fmt.Sprintf("runs on %s, not %s", s.host, h.platform),
-			"install the driver's file for " + h.platform + orName, ""}, nil
+	if s.host != "" && s.host != h.Platform {
+		return &misfit{fmt.Sprintf("runs on %s, not %s", s.host, h.Platform),
+			"install the driver's file for " + h.Platform + orName, ""}, nil
 	}
 	if len(s.guests) > 0 && !slices.Contains(s.guests, guest.String()) {
 		return &misfit{fmt.Sprintf("runs %s, not %s", strings.Join(s.guests, ", "), guest),
 			"ask for a guest it runs with --guest" + orName, ""}, nil
 	}
-	if !slices.Contains(s.versions, contractVersion) {
+	if !slices.Contains(s.versions, ContractVersion) {
 		return &misfit{s.otherVersions(),
 			"update the driver, or warden, so they share a contract version", ""}, nil
 	}
@@ -126,19 +127,19 @@ func (s driverStatement) otherVersions() string {
 		vs = append(vs, fmt.Sprint(v))
 	}
 	return fmt.Sprintf("speaks driver contract %s, and warden speaks %d",
-		strings.Join(vs, ", "), contractVersion)
+		strings.Join(vs, ", "), ContractVersion)
 }
 
 // The states of a candidate, as driver which --json gives them.
 const (
-	candidateSelected      = "selected"
-	candidatePassedOver    = "passed-over"
+	CandidateSelected      = "selected"
+	CandidatePassedOver    = "passed-over"
 	candidateNotConsidered = "not-considered"
 )
 
-// driverCandidate is one name of the preference list, or the named driver,
+// Candidate is one name of the preference list, or the named driver,
 // and what became of it.
-type driverCandidate struct {
+type Candidate struct {
 	Name string `json:"name"`
 	// Path and Found are where the lookup found it, empty when it did not.
 	Path  string `json:"path"`
@@ -159,7 +160,7 @@ type driverCandidate struct {
 // metDriver is what the lookup and describe of a name gave: the driver and
 // its statement, or why it is absent.
 type metDriver struct {
-	sd     *selectedDriver
+	sd     *Selected
 	stated driverStatement
 	absent string
 	// skipped and byNumber are a candidate's.
@@ -171,11 +172,11 @@ type metDriver struct {
 // looks one up and describes it; it is not called for a name after the
 // selected one. An error of meet, a candidate that is there and broken, stops
 // the selection there.
-func pickDriver(names []string, guest guestSpec, h hostFacts,
-	meet func(name string) (*metDriver, error)) (*selectedDriver, []driverCandidate, error) {
-	cands := make([]driverCandidate, len(names))
+func pickDriver(names []string, guest config.GuestSpec, h hostFacts,
+	meet func(name string) (*metDriver, error)) (*Selected, []Candidate, error) {
+	cands := make([]Candidate, len(names))
 	for i, n := range names {
-		cands[i] = driverCandidate{Name: n, State: candidateNotConsidered}
+		cands[i] = Candidate{Name: n, State: candidateNotConsidered}
 	}
 	for i, n := range names {
 		c := &cands[i]
@@ -185,20 +186,20 @@ func pickDriver(names []string, guest guestSpec, h hostFacts,
 			return nil, cands, err
 		}
 		if met.absent != "" {
-			c.State, c.Reason, c.skipped = candidatePassedOver, met.absent, met.skipped
+			c.State, c.Reason, c.skipped = CandidatePassedOver, met.absent, met.skipped
 			continue
 		}
-		c.Path, c.Found = met.sd.found.Path, met.sd.found.Found
+		c.Path, c.Found = met.sd.Found.Path, met.sd.Found.Found
 		why, err := met.stated.fit(guest, h)
 		if err != nil {
 			c.Reason = firstLine(err)
 			return nil, cands, err
 		}
 		if why != nil {
-			c.State, c.Reason, c.install = candidatePassedOver, why.reason, why.install
+			c.State, c.Reason, c.install = CandidatePassedOver, why.reason, why.install
 			continue
 		}
-		c.State = candidateSelected
+		c.State = CandidateSelected
 		return met.sd, cands, nil
 	}
 	return nil, cands, nil
@@ -208,7 +209,7 @@ func pickDriver(names []string, guest guestSpec, h hostFacts,
 // not found is absent; every other failure of the lookup or of describe is an
 // error, but for a driver that speaks other contract versions only, which
 // does not fit.
-func meetDriver(name string, env lookupEnv) (*metDriver, error) {
+func meetDriver(name string, env LookupEnv) (*metDriver, error) {
 	fd, err := findByName(name, env)
 	if err != nil && fd != nil {
 		skipped := passedOver(fd.Skipped)
@@ -217,10 +218,10 @@ func meetDriver(name string, env lookupEnv) (*metDriver, error) {
 	if err != nil {
 		return nil, err
 	}
-	sd, err := describeFound(fd)
+	sd, err := DescribeFound(fd)
 	var other *otherContractError
 	if errors.As(err, &other) {
-		return &metDriver{sd: &selectedDriver{found: fd}, stated: other.stated}, nil
+		return &metDriver{sd: &Selected{Found: fd}, stated: other.stated}, nil
 	}
 	if err != nil {
 		return nil, err

@@ -1,4 +1,4 @@
-package main
+package build
 
 import (
 	"context"
@@ -11,28 +11,30 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
 // A VM driver's request carries the list and the build prints it. The
 // container driver ignores it, as it does the rest of [vm].
 func TestBuildRequestUpstreamAllowForVMDriversOnly(t *testing.T) {
-	proj := inConfigFiles(t, upstreamAllowFile(`"10.20.0.80", "192.168.7.0/24"`))
-	cfg, err := LoadConfig(configFlag())
+	proj := wardentest.InConfigFiles(t, wardentest.UpstreamAllowFile(`"10.20.0.80", "192.168.7.0/24"`))
+	cfg, err := config.Load(wardentest.ConfigFlag())
 	if err != nil {
 		t.Fatal(err)
 	}
 	const line = "[warden] Builds may reach 10.20.0.80, 192.168.7.0/24 through the " +
 		"relay ([vm] upstream_allow in warden.toml)\n"
 	for _, kind := range guestKinds {
-		stderr := captureLog(t)
-		req, err := unflagged().newRequest(cfg, fakeSel(t, kind), scriptIn(proj))
+		stderr := wardentest.CaptureLog(t)
+		req, err := unflagged().NewRequest(cfg, fakeSel(t, kind), scriptIn(proj))
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
 		var want []string
 		printed := ""
-		if kind == kindVM {
+		if kind == config.KindVM {
 			want, printed = cfg.VM.UpstreamAllow, line
 		}
 		if !slices.Equal(req.UpstreamAllow, want) || stderr.String() != printed {

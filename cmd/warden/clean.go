@@ -11,6 +11,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/build"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var cleanCmd = &cobra.Command{
@@ -51,36 +55,36 @@ func runClean(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := driverFlags.chosen(cfg, reachInstalled)
-	if errors.Is(err, errNoneFits) {
+	c, err := driverFlags.Chosen(cfg, drivers.ReachInstalled)
+	if errors.Is(err, drivers.ErrNoneFits) {
 		// No driver could have run a build here, or it was removed since: there
 		// is none to call, and the cache is warden's own.
-		log.Info(fmt.Sprintf("no installed driver fits %s (%s), so there are no "+
+		console.Log.Info(fmt.Sprintf("no installed driver fits %s (%s), so there are no "+
 			"builds to clean up after; name a driver to clean up after its builds",
-			c.guest, c.guestSource))
+			c.Guest, c.GuestSource))
 		finishClean(0)
 		return nil
 	}
-	var missing *notInstalledError
+	var missing *drivers.NotInstalledError
 	if errors.As(err, &missing) {
-		return driver.Fixable("`warden driver install "+missing.name+"`, then clean again",
+		return driver.Fixable("`warden driver install "+missing.Name+"`, then clean again",
 			"%s", missing.Error())
 	}
 	if err != nil {
-		return c.explain(err, sourceGuestEnv)
+		return c.Explain(err, config.SourceGuestEnv)
 	}
-	c.reportUnnamed(cfg.Output.Verbose, log.Info)
-	sd := c.sd
-	if err := checkOldSettings(cfg, sd.name()); err != nil {
+	c.ReportUnnamed(cfg.Output.Verbose, console.Log.Info)
+	sd := c.Driver
+	if err := drivers.CheckOldSettings(cfg, sd.Name()); err != nil {
 		return err
 	}
-	tempDir, err := resolveTempDir(cfg, "")
+	tempDir, err := build.ResolveTempDir(cfg, "")
 	if err != nil {
 		return err
 	}
-	removed, err := cleanBuilds(cfg, sd, map[string]any{"cache": flagCleanCache,
-		"tmpdir": tempDir, "args": driverFlags.argsFor("clean")})
-	var dead *deadBuildsError
+	removed, err := drivers.Clean(cfg, sd, map[string]any{"cache": flagCleanCache,
+		"tmpdir": tempDir, "args": driverFlags.ArgsFor("clean")})
+	var dead *drivers.DeadBuildsError
 	if err != nil && !errors.As(err, &dead) {
 		return err
 	}
@@ -112,12 +116,12 @@ func finishClean(removed int) {
 // directory whether or not WARDEN_DRIVER_DIR names another.
 func installedFolders() []string {
 	var keep []string
-	h := thisFolderHost()
-	if f, err := h.folder(); err == nil && f.dir != "" {
-		keep = append(keep, f.dir)
+	h := drivers.ThisFolderHost()
+	if f, err := h.Folder(); err == nil && f.Dir != "" {
+		keep = append(keep, f.Dir)
 	}
-	if f := h.defaultFolder(); f.dir != "" {
-		keep = append(keep, f.dir)
+	if f := h.DefaultFolder(); f.Dir != "" {
+		keep = append(keep, f.Dir)
 	}
 	return keep
 }

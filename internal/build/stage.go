@@ -1,10 +1,11 @@
-package main
+package build
 
 import (
 	"fmt"
 	"os"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 // stageBuild creates the output directory and writes dj there as
@@ -13,12 +14,12 @@ import (
 // altered input in the output directory (ORCH-02), before any driver work. It
 // sets the request's BuildScript, the staged script's absolute path. The
 // returned function removes the stage directory.
-func stageBuild(req *driver.BuildRequest, id string, dj *driverJSON) (func(), error) {
+func stageBuild(req *driver.BuildRequest, id string, dj *drivers.JSON) (func(), error) {
 	if err := os.MkdirAll(req.OutputDir, 0o755); err != nil {
 		return nil, fmt.Errorf("creating output dir: %w", err)
 	}
 	if dj != nil {
-		if err := dj.write(req.OutputDir); err != nil {
+		if err := dj.Write(req.OutputDir); err != nil {
 			return nil, fmt.Errorf("writing driver.json: %w", err)
 		}
 	}
@@ -47,7 +48,7 @@ func makeStageDir(tmpdir, id string) (string, error) {
 			return "", fmt.Errorf("creating temp dir %s: %w", tmpdir, err)
 		}
 	}
-	dir := stageDir(tmpdir, id)
+	dir := drivers.StageDir(tmpdir, id)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return "", fmt.Errorf("creating stage dir: %w", err)
 	}

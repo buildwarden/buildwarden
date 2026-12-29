@@ -1,6 +1,6 @@
 //go:build !windows
 
-package main
+package drivers
 
 // serviceRegistered reports false: a Windows service is registered on Windows
 // alone.

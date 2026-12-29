@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var flagDriverListJSON bool
@@ -48,18 +50,18 @@ func init() {
 
 func runDriverList(cmd *cobra.Command, _ []string) error {
 	sel, notes := listedSelection()
-	env, err := hostLookupEnv()
+	env, err := drivers.HostLookupEnv()
 	if err != nil {
 		return err
 	}
 	var splitErr error
 	if sel != nil {
 		// A name that is refused marks no row, and the line below says why.
-		if *sel, splitErr = sel.split(); splitErr != nil {
+		if *sel, splitErr = sel.Split(); splitErr != nil {
 			sel = nil
 		}
 	}
-	list, selErr := listDrivers(env, sel)
+	list, selErr := drivers.List(env, sel)
 	if splitErr != nil {
 		selErr = splitErr
 	}
@@ -69,9 +71,9 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 		notes = append(notes, "no driver is named: `warden driver which` shows the one a "+
 			"build would use")
 	}
-	askVersions(list)
-	if selErr == nil && sel != nil && !isPathSelection(sel.value, env.windows) {
-		if note := selectedNote(*sel, env, list); note != "" {
+	drivers.AskVersions(list)
+	if selErr == nil && sel != nil && !drivers.IsPath(sel.Value, env.Windows) {
+		if note := drivers.SelectedNote(*sel, env, list); note != "" {
 			notes = append(notes, note)
 		}
 	}
@@ -79,7 +81,7 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 		return printDriverListJSON(cmd.OutOrStdout(), list)
 	}
 	printDriverList(cmd.OutOrStdout(), list)
-	for _, n := range append([]string{folderNote(env.installDir)}, notes...) {
+	for _, n := range append([]string{folderNote(env.InstallDir)}, notes...) {
 		fmt.Fprintln(cmd.OutOrStdout(), driver.EscapeOutside(n))
 	}
 	return nil
@@ -88,14 +90,14 @@ func runDriverList(cmd *cobra.Command, _ []string) error {
 // folderNote is the line that names the folder dir.
 func folderNote(dir string) string {
 	if dir == "" {
-		return "there is no folder to install drivers in: set " + envDriverDir
+		return "there is no folder to install drivers in: set " + drivers.EnvDir
 	}
 	return "warden driver install puts drivers in " + dir
 }
 
-func printDriverListJSON(w io.Writer, list []listedDriver) error {
+func printDriverListJSON(w io.Writer, list []drivers.Listed) error {
 	if list == nil {
-		list = []listedDriver{}
+		list = []drivers.Listed{}
 	}
 	data, err := json.Marshal(map[string]any{"drivers": list})
 	if err != nil {
@@ -106,11 +108,11 @@ func printDriverListJSON(w io.Writer, list []listedDriver) error {
 }
 
 // foundLabel is how the table's FOUND column says where a driver was found.
-func foundLabel(d listedDriver) string {
+func foundLabel(d drivers.Listed) string {
 	switch d.Found {
-	case foundBeside:
+	case drivers.FoundBeside:
 		return "beside warden"
-	case foundPath:
+	case drivers.FoundByPath:
 		return "path (" + d.Source + ")"
 	case "":
 		return "not found"
@@ -118,7 +120,7 @@ func foundLabel(d listedDriver) string {
 	return d.Found
 }
 
-func printDriverList(w io.Writer, list []listedDriver) {
+func printDriverList(w io.Writer, list []drivers.Listed) {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\t\tVERSION\tRUNS\tFOUND")
 	for _, d := range list {
@@ -142,9 +144,9 @@ func printDriverList(w io.Writer, list []listedDriver) {
 		for _, s := range d.Shadowed {
 			where := ""
 			switch s.Found {
-			case foundBeside:
+			case drivers.FoundBeside:
 				where = " (beside warden)"
-			case foundInstalled:
+			case drivers.FoundInstalled:
 				where = " (installed)"
 			}
 			fmt.Fprintf(tw, "\t\t\t  shadows %s%s\t\n", driver.EscapeOutside(s.Path),
@@ -161,27 +163,30 @@ func printDriverList(w io.Writer, list []listedDriver) {
 // listedSelection is the driver that is named, nil when none is, and the lines on a
 // config file that cannot be read or has a key that is refused: the list is shown
 // all the same.
-func listedSelection() (*selection, []string) {
+func listedSelection() (*drivers.Selection, []string) {
 	var notes []string
 	cfg, err := resolveConfig()
 	if err != nil {
 		notes = append(notes, "the config file was not read: "+err.Error())
 	}
 	if cfg != nil {
-		if err := checkDriverKeys(cfg); err != nil {
+		if err := drivers.CheckKeys(cfg); err != nil {
 			notes = append(notes, err.Error())
 		}
 	}
 	if err != nil {
 		if flagDriver != "" {
-			return &selection{value: flagDriver, source: sourceFlag}, notes
+			return &drivers.Selection{
+				Value:  flagDriver,
+				Source: config.SourceFlag,
+			}, notes
 		}
-		if v := os.Getenv(sourceEnv); v != "" {
-			return &selection{value: v, source: sourceEnv}, notes
+		if v := os.Getenv(config.SourceEnv); v != "" {
+			return &drivers.Selection{Value: v, Source: config.SourceEnv}, notes
 		}
 		return nil, notes
 	}
-	if s, ok := namedDriver(cfg); ok {
+	if s, ok := drivers.Named(cfg); ok {
 		return &s, notes
 	}
 	return nil, notes
