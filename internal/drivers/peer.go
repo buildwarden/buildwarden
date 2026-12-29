@@ -19,8 +19,7 @@ import (
 // A driver's run (specs/driver-contract/v1.md, The build): its messages over the pipes
 // of the process, and the probe that comes before it.
 
-// Peer is a driver binary's run, over its pipes: the build sequence's
-// runPeer for the exec transport.
+// Peer is the run of one build's driver, over its pipes.
 type Peer struct {
 	d   *Exec
 	rec Record

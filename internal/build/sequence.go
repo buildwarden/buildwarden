@@ -35,6 +35,12 @@ type runPeer interface {
 	Events() <-chan drivers.RunEvent
 	// Stop asks the driver to tear down, once; later calls do nothing.
 	Stop(reason, detail string)
+	// Kill is a further signal: the driver's process group is killed and its
+	// build reaped (DRV-52).
+	Kill()
+	// HasLeftovers reports, once the run ended, whether a driver that was killed
+	// left something its reap did not remove.
+	HasLeftovers() bool
 }
 
 // buildSession is the collector's side of a build: driver.Session, which
@@ -74,10 +80,6 @@ type buildOutcome struct {
 	// did not remove what the build left: the record and lock stay.
 	Leftovers bool
 }
-
-// killer is a runPeer that a further signal can kill: a driver binary, whose
-// process group is killed and its build reaped (DRV-52).
-type killer interface{ Kill() }
 
 // attachResult is how an attach ended: the shell's exit code, or the
 // attach's own failure.
@@ -165,9 +167,7 @@ func (s *buildSequence) run() buildOutcome {
 		select {
 		case ev := <-s.peer.Events():
 			if st.onEvent(ev) {
-				if l, ok := s.peer.(interface{ HasLeftovers() bool }); ok {
-					st.out.Leftovers = l.HasLeftovers()
-				}
+				st.out.Leftovers = s.peer.HasLeftovers()
 				return st.out
 			}
 		case err := <-st.claimDone:
@@ -360,12 +360,10 @@ func (st *seqState) onEnd(ev drivers.RunEvent) {
 }
 
 // onSignal stops the build on the first SIGINT or SIGTERM. A further one
-// kills a driver binary, and then its reap.
+// kills the driver, and then its reap.
 func (st *seqState) onSignal(sig os.Signal) {
 	if st.stopped {
-		if k, ok := st.peer.(killer); ok {
-			k.Kill()
-		}
+		st.peer.Kill()
 		return
 	}
 	if sig == syscall.SIGTERM {

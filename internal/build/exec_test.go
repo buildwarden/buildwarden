@@ -64,7 +64,7 @@ func TestGuestsDecideOSAndVM(t *testing.T) {
 	}
 }
 
-// A build over the exec transport: the claim at the reported endpoint,
+// A build by a driver process: the claim at the reported endpoint,
 // claimed and environment-started, stop on completion and stopped.
 func TestExecBuild(t *testing.T) {
 	e := newExecTest(t)
@@ -182,7 +182,7 @@ func TestExecAttach(t *testing.T) {
 	}
 }
 
-// execTest is a build sequence over the exec transport with the test driver.
+// execTest is a build sequence with the test driver, run as a process.
 type execTest struct {
 	*sequenceTest
 	peer *drivers.Peer

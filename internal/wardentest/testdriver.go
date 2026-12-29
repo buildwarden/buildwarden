@@ -17,7 +17,7 @@ import (
 	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
-// The test binary doubles as a driver binary for the exec transport's
+// The test binary doubles as a driver binary for the
 // tests: copied as warden-driver-tst and run with WARDEN_TEST_DRIVER set, it
 // plays the variant the WARDEN_TEST_* variables name.
 //

@@ -155,6 +155,10 @@ func (p *stubPeer) Stop(reason, _ string) {
 	p.once.Do(func() { p.stopped <- reason; close(p.stopping) })
 }
 
+// Nothing kills the stub, so it leaves nothing.
+func (p *stubPeer) Kill()              {}
+func (p *stubPeer) HasLeftovers() bool { return false }
+
 func (p *stubPeer) ClaimRelay(_ context.Context, r driver.RelayStarted) error {
 	reply := make(chan error, 1)
 	p.ev <- drivers.RunEvent{Kind: drivers.EvRelayStarted, Relay: r, Reply: reply}

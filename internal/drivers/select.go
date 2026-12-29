@@ -13,8 +13,8 @@ import (
 	"github.com/buildwarden/buildwarden/internal/console"
 )
 
-// Selected is the driver an invocation runs: a binary reached through the
-// exec transport, or one that can be installed: one of bin and offer is set.
+// Selected is the driver an invocation runs: a described binary,
+// or one that can be installed: one of Bin and Offer is set.
 type Selected struct {
 	Found *Found
 	Bin   *Exec

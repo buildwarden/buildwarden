@@ -19,8 +19,8 @@ import (
 	"github.com/buildwarden/buildwarden/internal/console"
 )
 
-// The exec transport (specs/driver-contract/v1.md, Commands): warden runs a
-// driver binary's commands as processes. describe and run own the driver's
+// How warden calls a driver (specs/driver-contract/v1.md, Commands): each of a
+// driver's commands is a process. describe and run own the driver's
 // standard output; every other command inherits the terminal and writes its
 // result to the file WARDEN_DRIVER_RESULT names. The request is on standard
 // input, or for attach and ext in the file WARDEN_DRIVER_REQUEST names.
