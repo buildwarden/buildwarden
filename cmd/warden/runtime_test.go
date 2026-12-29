@@ -12,25 +12,6 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// tomlString writes v as a TOML basic string.
-func tomlString(v string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range v {
-		switch {
-		case r == '"' || r == '\\':
-			b.WriteRune('\\')
-			b.WriteRune(r)
-		case r < 0x20 || r == 0x7f:
-			fmt.Fprintf(&b, `\u%04x`, r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
-}
-
 func cliFile(v string) string { return "[runtime]\ncli = " + tomlString(v) + "\n" }
 
 // writeScript writes an executable shell script.

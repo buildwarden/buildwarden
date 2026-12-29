@@ -34,17 +34,3 @@ func TestErrorWithFixHasRemedyAndNoIssueLink(t *testing.T) {
 		t.Errorf("a fixable error printed the issue link: %q", out)
 	}
 }
-
-func TestInputErrorsAreFixable(t *testing.T) {
-	for name, err := range map[string]error{
-		"driver":  checkDriverName("kvm-x"),
-		"capture": validateCapture("everything"),
-		"guest": namedChoice(fakeSel(t, kindVM)).requireFit(
-			&Config{Runtime: RuntimeConfig{Guest: "plan9"}}, thisHost()),
-	} {
-		var fe *driver.FixableError
-		if !errors.As(err, &fe) {
-			t.Errorf("%s: %v is not a FixableError", name, err)
-		}
-	}
-}

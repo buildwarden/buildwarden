@@ -57,21 +57,6 @@ func e2eBinaries(t *testing.T) string {
 	return e2eBin.dir
 }
 
-func exeName(name string) string {
-	if isWindows {
-		return name + ".exe"
-	}
-	return name
-}
-
-// goCommand is the go command on PATH, which make test runs under.
-func goCommand() string {
-	if p, err := exec.LookPath("go"); err == nil {
-		return p
-	}
-	return "go"
-}
-
 // e2e is one end-to-end test's sandbox: its own temporary, cache and home
 // directories, so that its locks, records, stage directories and the fake's
 // work are its own, and a build context.

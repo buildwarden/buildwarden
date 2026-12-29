@@ -10,11 +10,11 @@ import (
 func TestRelayImageNotCheckedUnderAVMDriver(t *testing.T) {
 	inConfigFiles(t, "[runtime]\nrelay_image = \"--volume=/:/host\"\n")
 	captureLog(t)
-	cfg, err := resolveConfig()
+	cfg, err := LoadConfig(configFlag())
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = flagBuild.newRequest(cfg, fakeSel(t, kindVM), buildProject(t))
+	_, err = unflagged().newRequest(cfg, fakeSel(t, kindVM), buildProject(t))
 	if err != nil && strings.Contains(err.Error(), "relay_image") {
 		t.Errorf("a VM driver's build checked the relay image: %v", err)
 	}

@@ -101,43 +101,6 @@ func (f *fakeSession) result() (error, bool) {
 
 func (f *fakeSession) close() {}
 
-// fakeClock hands out timers the test fires.
-type fakeClock struct {
-	mu     sync.Mutex
-	timers map[time.Duration]chan time.Time
-	asked  chan time.Duration
-}
-
-func newFakeClock() *fakeClock {
-	return &fakeClock{timers: map[time.Duration]chan time.Time{},
-		asked: make(chan time.Duration, 4)}
-}
-
-func (c *fakeClock) after(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	ch := make(chan time.Time, 1)
-	c.timers[d] = ch
-	c.mu.Unlock()
-	c.asked <- d
-	return ch
-}
-
-func (c *fakeClock) fire(t *testing.T, d time.Duration) {
-	t.Helper()
-	select {
-	case got := <-c.asked:
-		if got != d {
-			t.Fatalf("timer of %s asked for, want %s", got, d)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("no timer of %s was asked for", d)
-	}
-	c.mu.Lock()
-	ch := c.timers[d]
-	c.mu.Unlock()
-	ch <- time.Now()
-}
-
 // fakeRun is the driver side of a test: it is given the host and the start
 // message and plays its part, logging what it does to the trace.
 type fakeRun func(tr *trace, st *driver.Start, h driver.Host) ([]string, error)
@@ -692,17 +655,17 @@ func TestNewStart(t *testing.T) {
 	req := &driver.BuildRequest{ContextDir: "/c", OutputDir: "out", CPUs: 8,
 		GuestOS: "linux", BuildScript: "/t/warden-stage-k3v9x2ab/build.sh", KeepVMs: true}
 	vmCaps := capabilities{Guests: []string{"vm:linux/amd64"}, Keep: keepRunning, Exited: true}
-	vm := newStart(cfg, &flagBuild, req, vmCaps, "k3v9x2ab", "tok", "/s")
+	vm := newStart(cfg, unflagged(), req, vmCaps, "k3v9x2ab", "tok", "/s")
 	if vm.VM == nil || vm.VM.CPUs != 8 || vm.GuestOS != "linux" || !vm.Keep ||
 		vm.DiagnosticsDir == "" || vm.ClaimToken != "tok" || vm.StateFile != "/s" {
 		t.Errorf("the VM driver's start %+v", vm)
 	}
-	ctr := newStart(cfg, &flagBuild, req, capabilities{Guests: []string{"container:linux/amd64"},
+	ctr := newStart(cfg, unflagged(), req, capabilities{Guests: []string{"container:linux/amd64"},
 		Shell: true, Keep: keepNone, Exited: true}, "k3v9x2ab", "tok", "/s")
 	if ctr.VM != nil || ctr.Keep {
 		t.Errorf("the container driver's start %+v carries the VM settings or keep", ctr)
 	}
-	probe := newStart(cfg, &flagBuild, &driver.BuildRequest{ContextDir: "/c"}, vmCaps, "", "", "")
+	probe := newStart(cfg, unflagged(), &driver.BuildRequest{ContextDir: "/c"}, vmCaps, "", "", "")
 	if probe.BuildID != "" || probe.ClaimToken != "" || probe.BuildScript != "" ||
 		probe.DiagnosticsDir != "" || probe.StateFile != "" {
 		t.Errorf("a probe's start %+v", probe)

@@ -83,12 +83,6 @@ func caLines(dir string, verbose bool) []string {
 			"from 2 files; 1 file skipped; 1 other entry not read")
 }
 
-// buildProject is the input of a build in a context of its own.
-func buildProject(t *testing.T) *buildInput {
-	t.Helper()
-	return scriptIn(t.TempDir())
-}
-
 // buildLine is the arguments of a build or shell of the container driver in a
 // context of its own, whose input is named in the environment.
 func buildLine(t *testing.T) []string {
@@ -96,63 +90,6 @@ func buildLine(t *testing.T) []string {
 	dir := t.TempDir()
 	nameInput(t, dir, "container")
 	return []string{dir}
-}
-
-func caKeyFile(paths ...string) string {
-	return "[relay]\nupstream_ca_certs = [" + strings.Join(quoteAll(paths), ", ") + "]\n"
-}
-
-func quoteAll(ss []string) []string {
-	out := make([]string, len(ss))
-	for i, s := range ss {
-		out[i] = tomlString(s)
-	}
-	return out
-}
-
-// The variable replaces the key, split on the operating system's path-list
-// separator; LoadConfig no longer adds it to the key. (This was
-// TestLoadConfig_UpstreamCACertsEnv, which asserted the variable's paths
-// appended to LoadConfig's result.)
-func TestUpstreamCAPaths(t *testing.T) {
-	sep := string(os.PathListSeparator)
-	t.Run("the variable alone", func(t *testing.T) {
-		inConfigFiles(t, "")
-		t.Setenv(driver.CAFromEnv, "/path/to/ca.pem"+sep+"/other/ca.crt")
-		cfg, err := loadConfig()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(cfg.Relay.UpstreamCACerts) != 0 {
-			t.Errorf("LoadConfig put the variable in the key: "+
-				"%q", cfg.Relay.UpstreamCACerts)
-		}
-		paths, source, err := upstreamCAPaths(cfg)
-		if err != nil || source != driver.CAFromEnv ||
-			strings.Join(paths, "|") != "/path/to/ca.pem|/other/ca.crt" {
-			t.Errorf("got %q from %s, %v", paths, source, err)
-		}
-	})
-	t.Run("the key alone", func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, err := loadConfig()
-		if err != nil {
-			t.Fatal(err)
-		}
-		paths, source, err := upstreamCAPaths(cfg)
-		if err != nil || source != driver.CAFromConfig ||
-			strings.Join(paths, "|") != "/my/corp-ca.pem" {
-			t.Errorf("got %q from %s, %v", paths, source, err)
-		}
-	})
-	t.Run("an empty variable is not set", func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, _ := loadConfig()
-		_, source, err := upstreamCAPaths(cfg)
-		if err != nil || source != driver.CAFromConfig {
-			t.Errorf("source %s, %v", source, err)
-		}
-	})
 }
 
 // Both set is the transitional error where the paths are used, build,
@@ -388,42 +325,6 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 				t.Errorf("the work directory was made: %v", entries)
 			}
 		})
-	}
-}
-
-// No configured path: nothing is printed, and the request carries no
-// configured certificate, only the host's; with system_ca_bundle = false not
-// those either, which --verbose says.
-func TestNoUpstreamCAPath(t *testing.T) {
-	inConfigFiles(t, "")
-	stderr := captureLog(t)
-	cfg, err := resolveConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	req, err := flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if req.UpstreamCACerts != nil || req.HostRoots == nil || stderr.Len() != 0 {
-		t.Errorf("request %q, %v, printed %q", req.UpstreamCACerts, req.HostRoots,
-			stderr)
-	}
-
-	inConfigFiles(t, "[relay]\nsystem_ca_bundle = false\n")
-	flagVerbose = true
-	t.Cleanup(func() { flagVerbose = false })
-	if cfg, err = resolveConfig(); err != nil {
-		t.Fatal(err)
-	}
-	stderr.Reset()
-	req, err = flagBuild.newRequest(cfg, fakeSel(t, kindContainer), buildProject(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if req.HostRoots != nil || req.UpstreamSystemCA || !strings.Contains(stderr.String(),
-		"host CA certificates: not sent (system_ca_bundle = false)") {
-		t.Errorf("system_ca_bundle = false: %+v, printed %q", req.HostRoots, stderr)
 	}
 }
 

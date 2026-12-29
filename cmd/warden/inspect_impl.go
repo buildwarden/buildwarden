@@ -780,3 +780,17 @@ func readLedger(path string) ([]byte, error) {
 	}
 	return data, nil
 }
+
+func resolveLedgerPath(path string) string {
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return path
+	}
+	for _, name := range []string{"ledger.zst", "ledger"} {
+		candidate := filepath.Join(path, name)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	return path
+}

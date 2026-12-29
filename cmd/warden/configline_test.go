@@ -8,93 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fatih/color"
-
 	"github.com/buildwarden/buildwarden/driver"
 )
-
-// captureLog collects what warden prints through its logger, which is its
-// own lines on stderr, until the test ends. Colors are off, so the prefix is
-// the plain "[warden]".
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var buf bytes.Buffer
-	out, noColor := log.out, color.NoColor
-	prefix := prefixWarden
-	log.out, color.NoColor, prefixWarden = &buf, true, "[warden]"
-	t.Cleanup(func() { log.out, color.NoColor, prefixWarden = out, noColor, prefix })
-	return &buf
-}
-
-// captureStdout runs fn with the process's stdout going to a file, and
-// returns what was written there.
-func captureStdout(t *testing.T, fn func()) string {
-	t.Helper()
-	f, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	orig := os.Stdout
-	os.Stdout = f
-	defer func() { os.Stdout = orig }()
-	fn()
-	os.Stdout = orig
-	data, err := os.ReadFile(f.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
-// The config: line has four forms, the path absolute.
-func TestConfigLineForms(t *testing.T) {
-	const none = "config: none (no --config, no WARDEN_CONFIG, no ./warden.toml): " +
-		"defaults apply"
-	for _, tc := range []struct {
-		name  string
-		setup func(t *testing.T) (want string)
-	}{
-		{"--config", func(t *testing.T) string {
-			inConfigFiles(t, "")
-			path := write(t, t.TempDir(), "ci.toml", "")
-			giveConfigFlag(t, path)
-			return "config: " + path + " (--config)"
-		}},
-		{"WARDEN_CONFIG", func(t *testing.T) string {
-			inConfigFiles(t, "")
-			path := write(t, t.TempDir(), "ci.toml", "")
-			t.Setenv("WARDEN_CONFIG", path)
-			return "config: " + path + " (WARDEN_CONFIG)"
-		}},
-		{"a relative --config is printed absolute", func(t *testing.T) string {
-			wd := inConfigFiles(t, "")
-			write(t, wd, "ci.toml", "")
-			giveConfigFlag(t, "ci.toml")
-			return "config: " + filepath.Join(filepath.Dir(configPath(t)), "ci.toml") +
-				" (--config)"
-		}},
-		{"./warden.toml", func(t *testing.T) string {
-			inConfigFiles(t, "[output]\nverbose = false\n")
-			return "config: " + configPath(t) + " (found in the working directory)"
-		}},
-		{"none", func(t *testing.T) string {
-			inConfigFiles(t, "")
-			return none
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			want := tc.setup(t)
-			cfg, err := loadConfig()
-			if err != nil {
-				t.Fatalf("LoadConfig: %v", err)
-			}
-			if got := configLine(cfg); got != want {
-				t.Errorf("got  %q\nwant %q", got, want)
-			}
-		})
-	}
-}
 
 // A path that holds a newline or an escape sequence is printed escaped, so
 // the config: line stays one line and cannot forge or erase another, on
@@ -131,7 +46,7 @@ func TestConfigLineEscapesThePath(t *testing.T) {
 	})
 	t.Run("an error", func(t *testing.T) {
 		path := setup(t, notTOML)
-		_, err := loadConfig()
+		_, err := LoadConfig(configFlag())
 		if err == nil || !strings.Contains(err.Error(), "parsing "+path+":") {
 			t.Fatalf("got %v, want it to name %s", err, path)
 		}
