@@ -46,7 +46,7 @@ type Config struct {
 	SchemaDoc SchemaDoc `yaml:"schema_doc"`
 	Seams     []Seam    `yaml:"seams"`
 	Surface   struct {
-		Dir  string   `yaml:"dir"`
+		Dirs []string `yaml:"dirs"`
 		Docs []string `yaml:"docs"`
 	} `yaml:"surface"`
 }

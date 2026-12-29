@@ -127,5 +127,5 @@ seams:
 
 # UX-01, ORCH-03, UX-03: the user-facing surface and its reference docs.
 surface:
-  dir: cmd/warden/
+  dirs: [cmd/warden/, internal/]
   docs: [docs/book/src/guide/cli.md, docs/book/src/guide/configuration.md]

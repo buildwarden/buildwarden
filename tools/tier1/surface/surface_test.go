@@ -86,7 +86,7 @@ func TestCheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := Check(d, "cmd/warden/", []string{"docs/book/src/guide/cli.md"}, sev)
+		got, err := Check(d, []string{"cmd/warden/", "internal/"}, []string{"docs/book/src/guide/cli.md"}, sev)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,6 +99,30 @@ func TestCheck(t *testing.T) {
 			if got[i].Rule != rule || !strings.Contains(got[i].Message, msg) {
 				t.Errorf("%s: %+v, want %s", tc.name, got[i], w)
 			}
+		}
+	}
+}
+
+// The surface is every directory's together: a key that moves from one to a
+// package of another is no change, and one dropped on the way is removed.
+func TestCheckAcrossDirectories(t *testing.T) {
+	const from, to = "cmd/warden/main.go", "internal/config/config.go"
+	for name, tc := range map[string]struct {
+		head string
+		want int
+	}{
+		"moved":   {base, 0},
+		"dropped": {strings.Replace(base, `toml:"runtime"`, `toml:"-"`, 1), 2},
+	} {
+		r := gittest.New(t, map[string]string{from: base})
+		r.Commit("change", map[string]string{from: "package main\n", to: tc.head})
+		d, err := diff.Load(r.Dir, "origin/main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Check(d, []string{"cmd/warden/", "internal/"}, nil, sev)
+		if err != nil || len(got) != tc.want {
+			t.Errorf("%s: %+v, %v; want %d findings", name, got, err, tc.want)
 		}
 	}
 }
@@ -221,7 +245,7 @@ func TestCheckDrivers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := Check(d, "cmd/warden/", []string{"docs/book/src/guide/cli.md"}, sev)
+		got, err := Check(d, []string{"cmd/warden/", "internal/"}, []string{"docs/book/src/guide/cli.md"}, sev)
 		if err != nil {
 			t.Fatal(err)
 		}
