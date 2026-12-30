@@ -22,6 +22,8 @@ import (
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
+// Config is warden's configuration: what the one config file sets, by its
+// tables, with what the environment and the flags set in place of it.
 type Config struct {
 	Runtime RuntimeSettings `toml:"runtime"`
 	Relay   RelayConfig     `toml:"relay"`
@@ -75,6 +77,8 @@ type VMConfig struct {
 	AutoUpdate  *bool `toml:"auto_update"`
 }
 
+// RelayConfig is the [relay] table: the CA certificates the relay is sent to
+// trust upstream, and how long it waits for downloads as a build completes.
 type RelayConfig struct {
 	UpstreamCACerts []string `toml:"upstream_ca_certs"`
 	SystemCABundle  *bool    `toml:"system_ca_bundle"`
