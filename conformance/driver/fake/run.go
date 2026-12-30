@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"os/exec"
@@ -171,6 +173,9 @@ func build(st *start, cfg *config, relayPath string, in <-chan map[string]any) i
 				"detail": "the stub relay exited"})
 		}
 	}()
+	// What an earlier build left there, if the output directory is used again.
+	caPath := filepath.Join(st.DiagnosticsDir, "ca.cert.pem")
+	earlier, _ := os.ReadFile(caPath)
 	reported := st.GuestOS
 	if fault == faultReportLinux {
 		reported = "linux"
@@ -179,11 +184,30 @@ func build(st *start, cfg *config, relayPath string, in <-chan map[string]any) i
 		"claim":        map[string]any{"network": "tcp", "address": addr},
 		"claim_values": map[string]any{}, "guest_os": reported,
 		"old_relay_fix": "rebuild stubrelay beside warden-driver-fake"})
-	stopped := false
-messages:
+	stopped, broken := environment(st, cfg, in, caPath, earlier)
+	for !stopped && fault == faultIgnoreEOF {
+		time.Sleep(time.Hour)
+	}
+	close(stopping)
+	if broken != nil {
+		_ = relay.Process.Kill()
+		_ = os.RemoveAll(dir)
+		return failed(broken)
+	}
+	return teardown(st, relay, dir)
+}
+
+// environment starts the environment once claimed is read, and takes the messages
+// until stop, which it reports, or the end of input. Its error is a claimed that
+// came without this build's certificate.
+func environment(st *start, cfg *config, in <-chan map[string]any, caPath string,
+	earlier []byte) (stopped bool, err error) {
 	for m := range in {
 		switch m["type"] {
 		case "claimed":
+			if err := checkCertificate(caPath, earlier); err != nil {
+				return false, err
+			}
 			g := cfg.greeting
 			if cfg.shout {
 				g = strings.ToUpper(g)
@@ -194,15 +218,28 @@ messages:
 			}
 			send(map[string]any{"type": "environment-started"})
 		case "stop":
-			stopped = true
-			break messages
+			return true, nil
 		}
 	}
-	for !stopped && fault == faultIgnoreEOF {
-		time.Sleep(time.Hour)
+	return false, nil
+}
+
+// checkCertificate checks, as a driver that needs it does, that the relay's
+// certificate is at path once claimed was read, and is not the one that an earlier
+// build left there (DRV-92). It holds the suite and warden, which both run the
+// fake, to their side of it.
+func checkCertificate(path string, earlier []byte) error {
+	got, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("claimed came with no relay's certificate: %w", err)
 	}
-	close(stopping)
-	return teardown(st, relay, dir)
+	if block, _ := pem.Decode(got); block == nil || bytes.Equal(got, earlier) {
+		return fmt.Errorf("claimed came with %s not this build's", path)
+	}
+	if fault == faultChangeCertificate {
+		return os.WriteFile(path, nil, 0o600)
+	}
+	return nil
 }
 
 // teardown stops the relay and removes the build's work, writing its log

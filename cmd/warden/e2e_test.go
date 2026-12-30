@@ -272,6 +272,26 @@ func TestE2EBuild(t *testing.T) {
 	})
 }
 
+// Two builds into one output directory, whose certificate the first leaves there
+// uncompressed: with the second's claimed comes the second relay's, which the fake
+// refuses a build without (DRV-92).
+func TestE2EOutputDirectoryUsedAgain(t *testing.T) {
+	e := newE2E(t)
+	var got [2]string
+	for i := range got {
+		_, stderr, code := e.run("", nil, e.buildArgs("--no-compress")...)
+		wantExit(t, code, 0, stderr)
+		data, err := os.ReadFile(filepath.Join(e.out(), "ca.cert.pem"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[i] = string(data)
+	}
+	if got[0] == got[1] {
+		t.Error("both builds have one certificate")
+	}
+}
+
 // A driver named by its path runs from there, and driver.json says so and
 // names the copy it shadowed (DRV-4, DRV-7).
 func TestE2EDriverByPath(t *testing.T) {

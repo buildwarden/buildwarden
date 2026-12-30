@@ -185,7 +185,8 @@ run (one process per build):
     VM drivers: refuse a build link a host interface holds, and a launcher
                 asset whose link-channel stamp is missing or old
     relay := start the relay, unconfigured, with the claim token # per driver
-    -> relay-started; wait for claimed
+    -> relay-started; wait for claimed, which also says that the
+        relay's certificate is <output>/ca.cert.pem
     isolate the build environment                          # per driver
     deliver warden-io into it                              # per driver
     start it                                               # per driver
@@ -247,7 +248,8 @@ ClaimRelay(addr, token, link, oldRelayFix):
         upstream_dns): a fix naming oldRelayFix
     # the relay answers only once its build segment is configured
     wait for the relay's POST /v1/ready
-    write identity.CACert to <output>/ca.cert.pem
+    write identity.CACert to <output>/ca.cert.pem, in place of an earlier
+        build's: a driver that needs it reads it there after `claimed`
 
 collector, for the life of the build:
     PUT  /v1/ledger, /v1/artifacts/*, /v1/captures/*, /v1/environment  -> land on disk

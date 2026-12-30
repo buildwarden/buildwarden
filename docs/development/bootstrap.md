@@ -72,7 +72,7 @@ needs only the change that removes it. Adding one is a model change (BOOT-07).
 | ID | Driver | Invariants | Deviation | Plan |
 |---|---|---|---|---|
 | D2 | vz | BOOT-02, BOOT-06 | `warden-io` and its launchd daemon are baked into the prepared image, so the executor version is the one from the last prepare, and a stale one lacks newer baseline steps. | Tracked |
-| D4 | vz | BOOT-02, BOOT-03, BOOT-05 | The driver writes the relay's CA, by its fingerprint, issuer and serial number, into macOS's trust settings (`/private/var/protected/trustd/private/Admin.plist`) on the build's own clone of the disk, after the claim and before the guest starts. macOS 27.2.1 lets nothing in a guest without a user change them. `initialize` still fetches the CA from the relay, checks that the system trusts it, and stops when it does not (INIT-21). The file is undocumented. | Until there is a supported way: the idea `macos-supported-root-trust` |
+| D4 | vz | BOOT-02, BOOT-03, BOOT-05 | The driver writes the relay's CA, by its fingerprint, issuer and serial number, into macOS's trust settings (`/private/var/protected/trustd/private/Admin.plist`) on the build's own clone of the disk, after the claim and before the guest starts. It reads the CA where the driver contract has warden put it (DRV-92). macOS 27.2.1 lets nothing in a guest without a user change them. `initialize` still fetches the CA from the relay, checks that the system trusts it, and stops when it does not (INIT-21). The file is undocumented. | Until there is a supported way: the idea `macos-supported-root-trust` |
 
 D1 (the container driver's host-driven setup) and D3 (setup material on the
 container driver only) were removed.

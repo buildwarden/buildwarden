@@ -520,6 +520,7 @@
           "type": "string"
         },
         "diagnostics_dir": {
+          "description": "The build's output directory. From claimed on, ca.cert.pem in it is the relay's certificate (DRV-92).",
           "$ref": "#/$defs/abs-path"
         },
         "state_file": {

@@ -108,11 +108,12 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 // ClaimRelay connects to the relay's claim endpoint at addr (retrying until
 // the relay is up), opens the collector tunnel, pushes the build's
 // configuration, waits for the relay to report ready, and writes its CA
-// certificate to <output>/ca.cert.pem. env is the optional environment record
-// (the container driver's base image manifest). The upstream CA certificates
-// it sends are the request's, read before the build started; it opens no
-// file for them, and writes them to <output>/upstream-roots.pem just before
-// the claim.
+// certificate to <output>/ca.cert.pem, where a driver may read it once warden has
+// sent claimed (DRV-92): without the file the claim has failed. env is the
+// optional environment record (the container driver's base image manifest). The
+// upstream CA certificates it sends are the request's, read before the build
+// started; it opens no file for them, and writes them to
+// <output>/upstream-roots.pem just before the claim.
 //
 // link is the build link the relay configures its build segment from (nil
 // sends none: the container driver, and a claimant whose relay is already
