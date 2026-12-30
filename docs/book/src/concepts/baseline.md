@@ -15,8 +15,26 @@ orchestrator chooses the mode and sends it in the build's bootstrap config
 
 | Mode | Guests | Effect |
 |------|--------|--------|
-| `exclusive` | Linux (every driver) | The warden CA becomes the only trusted root: `/etc/ssl/certs` holds just it, and other known system bundles (`/etc/pki/...`, `/etc/ssl/cert.pem`) are replaced. A `ca-certificates` update hook restores this if the build reinstalls `ca-certificates`. |
+| `exclusive` | Linux (every driver) | The warden CA becomes the only trusted root, in `/etc/ssl/certs` and in every other system bundle the image has (`/etc/ssl/cert.pem`, `/etc/pki/...`). It stays so when the build installs, upgrades or reinstalls `ca-certificates`, or runs the system's update tool. |
 | `append` | Windows, macOS | The warden CA is added to the existing roots (the Windows `Root` store, the macOS System keychain and bundle). |
+
+Exclusive trust lasts because it goes through each system's own certificate
+tools. On Debian and Alpine an `update-ca-certificates` hook restores it. On
+Red Hat style systems one p11-kit configuration file,
+`/etc/pkcs11/modules/p11-kit-trust.module`, makes the warden CA the only source
+that `update-ca-trust` reads. `initialize` does not run `update-ca-trust` itself,
+so until a build does, the Java and EDK2 stores under
+`/etc/pki/ca-trust/extracted` are the image's own. It does not hold for a program
+that carries its own roots (Node, Python's `certifi`, a JDK's `cacerts`), which
+the variables below are for, or against a build that changes trust on purpose
+as root.
+
+A guest that has no way to do what a mode says stops the build. So does any step
+of the installation that fails: a store that does not take the CA, a bundle that
+cannot be written, or one that does not hold the CA afterwards. The line in the
+build's output names it, `warden-io: setup: CA install: ...`, and the build exits
+with code 1. A Linux image without `ca-certificates` is no such case: the bundle
+is made.
 
 Exclusive trust loses nothing. Every TLS connection the build makes is
 intercepted by the relay, so no other root could ever validate a real

@@ -151,7 +151,8 @@ build inputs in `cmd/warden-io/`.
 `initialize` applies a fixed baseline (trust-store and build-system
 integrations, best-practice defaults) from the relay's CA, plus the trust policy
 the orchestrator sends as a declarative config over the relay (`GET /bootstrap`,
-package `bootstrap`). One part of the baseline, the Java trust store, is fetched
+package `bootstrap`). A step of it that fails stops the build before its script
+and is reported through the relay. One part of the baseline, the Java trust store, is fetched
 from the relay (`GET /ca.jks`), which makes it from its CA; `initialize` saves it
 unchanged, makes none of its own, and fails the build when the relay does not
 serve it. It is data, a public certificate in the form Java reads, and no setup

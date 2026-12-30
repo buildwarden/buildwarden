@@ -5,6 +5,7 @@
 # directive. Run it through make:
 #
 #   make pin-specs SPECS="relay-claim@v0.2.0 collector-outputs@v0.1.1"
+#   make pin-specs SPECS="relay-claim@<commit>" # for a program trunk alone
 #   make pin-specs SPECS="ledger@v0.1.0"   # the ten of the ledger's format
 #   make pin-specs SPECS="ledger@<commit>" # the same, for a program trunk
 #   make pin-specs SPECS=latest     # every one at its newest release
@@ -19,15 +20,16 @@
 # commit too. latest and newest move nothing while one of the ten has no tag.
 #
 # A version named in SPECS may be a pre-release, vX.Y.Z-dev.N or -rc.N, which
-# a program trunk may pin; main pins only releases without a
-# suffix, which check-pins.sh holds it to.
+# a program trunk may pin, and so may a commit, for a specification that is not
+# tagged yet; main pins only releases without a suffix, which check-pins.sh
+# holds it to. A pin that SPECS does not name stays as it is, at a commit too.
 #
 # It is given SPECS or REF, never both and never neither: it has no default.
 #
 # A module of a suite that it moves is written from nothing (the module line,
 # the go line of the pinned specification's own go.mod, the tool directive and
 # the one requirement) and then tidied, because go get in place keeps the harness
-# version of the old pin. With REF, a specification's go.mod may name a
+# version of the old pin. At a commit, a specification's go.mod may name a
 # harness version that has no tag yet; the module then gets one replace line
 # pointing the harness at the same commit. Whether the version has its tag is
 # asked before the module is written, not found out from a failed build.
@@ -84,6 +86,13 @@ is_dir() {
 is_ledger() {
 	case " $ledger " in *" $1 "*) return 0 ;; esac
 	return 1
+}
+
+# is_pin reports whether SPECS may name a version so: a release, a pre-release
+# or a commit, by its hash or as the pseudo-version a go.mod names it by, which
+# is what check-pins.sh gives.
+is_pin() {
+	echo "$1" | grep -Eq "$version_re" || echo "$1" | grep -q -e "$commit_re" -e "$pseudo_re"
 }
 
 # plan_one adds "$1 $2", a directory and what to move it to, to the plan.
@@ -180,9 +189,7 @@ else
 		v=${s#*@}
 		[ "$d@$v" = "$s" ] || die "$s is not <directory>@<version>"
 		if [ "$d" = ledger ] || is_ledger "$d"; then
-			# A commit is taken by its hash, or as the pseudo-version a go.mod
-			# names it by, which is what check-pins.sh gives.
-			echo "$v" | grep -Eq "$version_re" || echo "$v" | grep -q -e "$commit_re" -e "$pseudo_re" ||
+			is_pin "$v" ||
 				die "$s: $v is not a release version vX.Y.Z, a pre-release vX.Y.Z-dev.N or -rc.N, or a commit"
 			if [ "$d" = ledger ]; then
 				for one in $ledger; do plan_one "$one" "$v"; done
@@ -193,20 +200,21 @@ else
 		fi
 		is_dir "$d" ||
 			die "$d is not a specification; they are: $dirs; and of the ledger's format, together as ledger: $ledger"
-		echo "$v" | grep -Eq "$version_re" ||
-			die "$s: $v is not a release version vX.Y.Z or a pre-release vX.Y.Z-dev.N or -rc.N"
+		is_pin "$v" ||
+			die "$s: $v is not a release version vX.Y.Z, a pre-release vX.Y.Z-dev.N or -rc.N, or a commit"
 		plan_one "$d" "$v"
 	done
-	# A suite's module that is left as it is must already be on a release:
-	# after REF, the move back names all eight or is SPECS=latest. The
-	# ledger's pins may stay at a commit.
+	# A suite's module that is left as it is must be on a release, or at a
+	# commit, where check-pins.sh says what it may replace. A release with a
+	# replace line is neither.
 	for d in $dirs; do
 		grep -q "^$d " "$plan" && continue
 		mod="$root/$d/go.mod"
 		[ -f "$mod" ] || die "$mod is missing; name $d in SPECS too"
 		v=$(require_version "$mod" "$repo/$d")
+		! echo "$v" | grep -q "$pseudo_re" || continue
 		if ! echo "$v" | grep -Eq "$version_re" || grep -q '^replace' "$mod"; then
-			die "$d is pinned at $v, not a release; name it in SPECS too, or give SPECS=latest"
+			die "$d is pinned at $v, neither a release nor a commit, or replaces a module; name it in SPECS too, or give SPECS=latest"
 		fi
 	done
 fi
@@ -222,7 +230,10 @@ while read -r d q <&3; do
 	out=$(resolve "$mod" "$q")
 	v=$(echo "$out" | sed -n 1p)
 	gomod=$(echo "$out" | sed -n 2p)
-	if [ -z "$REF" ] && ! echo "$v" | grep -Eq "$version_re"; then
+	commit="" # the one it is pinned at, if it is asked for at one
+	if echo "$q" | grep -q -e "$commit_re" -e "$pseudo_re"; then
+		commit=${q##*-}
+	elif ! echo "$v" | grep -Eq "$version_re"; then
 		die "$mod@$q is $v, not a release"
 	fi
 	goline=$(sed -n 's/^go[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/p' "$gomod")
@@ -242,9 +253,9 @@ while read -r d q <&3; do
 		echo "require $mod $v"
 	} >"$w/go.mod"
 	if ! harness_tagged "$hv"; then
-		[ -n "$REF" ] ||
+		[ -n "$commit" ] ||
 			die "$mod@$v names harness $hv, which has no tag; a release names a released harness"
-		hpin=$(resolve "$harness" "$REF" | sed -n 1p)
+		hpin=$(resolve "$harness" "$commit" | sed -n 1p)
 		(cd "$w" && go mod edit -replace="$harness@$hv=$harness@$hpin")
 	fi
 	echo "pin-specs: $d at $v (harness $hv, go $goline)"

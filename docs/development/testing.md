@@ -63,7 +63,7 @@ Where each tier runs today:
   (`gh workflow run integration.yml --ref <branch>`). The `conformance`
   workflow (TEST-05) is tier 1 too: it runs the seams' suites on hosted
   runners, on PRs and on pushes to a branch other than `main` that change
-  a package the disk collector or `warden` is built from, a file their builds
+  a package the disk collector, `warden` or `warden-io` is built from, a file their builds
   read, the pins of the specification releases and the target files
   (`tools/conformance/`) or the workflow itself; weekly on `main`; and on
   demand.
@@ -143,7 +143,8 @@ of the GLOBAL-08 versioned seams) are specified in the specs repository,
 conformance suites, so a substitute written in any language has something
 to verify against. Each specification there is released under its own
 version, and a release carries the suite that checks it. This repository
-pins a tagged release of each specification in
+pins a tagged release of each specification (on a program trunk, a commit until
+there is a tag) in
 `tools/conformance/<specification>/go.mod` and runs those releases'
 suites against the components it holds, in the `conformance` workflow
 (TEST-02):
@@ -153,20 +154,21 @@ suites against the components it holds, in the `conformance` workflow
   its claimant, and of the bootstrap config as it is produced;
 - against `warden` as a client of driver registries, built as a release: the
   suite of `driver-registry`, which is no numbered seam and runs against
-  nothing else here.
+  nothing else here;
+- against `warden-io` as the executor of Linux guests, on Linux with Docker: the
+  suite of `executor-initialize`, and of `bootstrap-config` as it is read
+  (EXEC-04). Its macOS and Windows guests are held by its own tests, with their
+  commands replaced, and by builds on native hosts.
 
 The relay is held to its seams, with the same suites and the RELAY-02
 byte-exact round-trip (sent equals recorded), in its own repository.
 
 The contract tests of a seam specified there are added to the suite of
-its specification in the specs repository, not to this repository. Two
-contracts stay as tests
-here until a suite covers them: the ledger format's signature round-trip and reader
+its specification in the specs repository, not to this repository. One
+contract stays as tests
+here until a suite covers it: the ledger format's signature round-trip and reader
 backward-compatibility (`ledger/`, and the live tests against the released
-relay), and EXEC-04's protocol
-conformance (`cmd/warden-io/`, `bootstrap/`), whose specifications
-(`executor-initialize`, and `bootstrap-config` as the executor reads it)
-have no cases yet.
+relay).
 
 The automated part is the `conformance` workflow and `make test`; the
 agent part judges whether a seam change added its cases to the suite.

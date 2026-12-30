@@ -9,7 +9,9 @@
 # the workflow does not run this on a branch push. A pull request to a
 # program trunk (GITHUB_BASE_REF program/...) may also pin a pre-release,
 # vX.Y.Z-dev.N or -rc.N, of a specification and of the harness; one to main
-# may not.
+# may not. There, and nowhere else, a specification may be at a commit too,
+# before it is tagged; the harness it names has then no tag either, and one
+# replace line may take that version of the harness from the same commit.
 #
 # The ledger's format has one file for its ten directories,
 # tools/conformance/ledger/go.mod, held to the same, and to naming all ten. It
@@ -50,10 +52,9 @@ for d in $dirs; do
 		continue
 	fi
 	json=$(go mod edit -json "$mod")
-	replaces=$(echo "$json" | jq -r '.Replace // [] | .[] | .Old.Path')
-	[ -z "$replaces" ] || bad "$mod carries a replace line for $replaces"
 	pin=""
 	hv=""
+	commit="" # the one the specification is pinned at, if it is at one
 	for line in $(echo "$json" | jq -r '.Require // [] | .[] | "\(.Path)@\(.Version)"'); do
 		p=${line%@*}
 		v=${line##*@}
@@ -65,14 +66,28 @@ for d in $dirs; do
 	done
 	if [ -z "$pin" ]; then
 		bad "$mod does not require $repo/$d"
-	elif ! is_release "$pin"; then
+	elif is_release "$pin"; then
+		:
+	elif [ -z "$commits_allowed" ] || ! echo "$pin" | grep -Eq "$pseudo_re"; then
 		bad "$mod pins $d at $pin, not a release tag"
+	else
+		commit=${pin##*-}
 	fi
 	if [ -z "$hv" ]; then
 		bad "$mod does not require the harness, $harness"
 	elif ! is_release "$hv"; then
 		bad "$mod names the harness at $hv, not a release tag"
 	fi
+	replaces=$(echo "$json" | jq -r '.Replace // [] | .[] | "\(.Old.Path)@\(.Old.Version // "")=\(.New.Path)@\(.New.Version // "")"')
+	for r in $replaces; do
+		to=${r#*=}
+		if [ -z "$commit" ]; then
+			bad "$mod carries a replace line for ${r%%@*}"
+		elif [ "${r%%=*}" != "$harness@$hv" ] || [ "${to%%@*}" != "$harness" ] ||
+			! echo "$to" | grep -Eq "$pseudo_re" || [ "${to##*-}" != "$commit" ]; then
+			bad "$mod replaces ${r%%=*} by $to: with $d at commit $commit, only $harness@$hv may be replaced, by the harness at that commit"
+		fi
+	done
 	specs="$specs $d@$pin"
 done
 

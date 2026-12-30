@@ -1,0 +1,16 @@
+# warden-io, the executor for Linux guests, as make conformance builds it into
+# dist/conformance/warden-io: static, as a driver builds the one it delivers.
+# The path is relative to this file's directory.
+#
+# The harness runs it as root in containers of several Linux systems, each
+# beside a stand-in relay on a network with no way out, so the host needs
+# docker, and the network for the first run, which prepares the systems'
+# images. It is for Linux guests alone: what warden-io does on macOS and
+# Windows, its own tests and the native hosts check.
+name = "warden-io"
+role = "executor"
+os = ["linux"]
+
+[executor]
+binary = "../../../dist/conformance/warden-io"
+runtime = "docker"

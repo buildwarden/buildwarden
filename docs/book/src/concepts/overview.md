@@ -373,17 +373,27 @@ environment up from the relay, then runs your build.
 
 ```
 initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
-    point DNS (and on VMs, the address and route) at the relay
+    stop at an unknown argument, a flag without its value, no gateway or one
+        that is no IPv4 address, or --ip on Linux and macOS
+    point DNS (and with --ip, on Windows, the address and route) at the relay;
+        stop if a file or a setting does not take it
     wait for GET http://<relay>:8300/health
 
-    ca  := GET http://artifacts/ca.pem
-    cfg := GET http://artifacts/bootstrap     # 404 => empty config
-    reject cfg if it has an unknown version, field or value
+    from here to the script, a step that fails stops the build: its line to
+        POST http://<relay>:8300/v1/output, then
+        POST http://<relay>:8300/v1/complete?code=1 (not with --hold); exit 1
 
-    install the CA as a system root:
-        exclusive (Linux default) -> the warden CA becomes the ONLY root, and a
-                                     ca-certificates update hook keeps it so
-        append                    -> add it to the existing roots
+    ca  := GET http://artifacts/ca.pem
+    cfg := GET http://artifacts/bootstrap     # 404 or empty => empty config
+    reject cfg if it has an unknown version, field or value, a name in another
+        case or twice, or anything after it
+
+    install the CA as a system root, and check that it is one:
+        exclusive (what warden sends to Linux guests) -> the warden CA becomes
+            the ONLY root in every bundle the system has; a hook of
+            update-ca-certificates, or p11-kit's configuration for
+            update-ca-trust, keeps it so. macOS and Windows -> stop
+        append (the others) -> add it to the existing roots
 
     baseline, always (from the CA alone, in the forms the relay serves it):
         /etc/warden/certs.jks            Java truststore, saved as served:

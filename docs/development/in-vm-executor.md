@@ -29,8 +29,11 @@ The automated part cross-builds every executor target in CI.
 **Check:** agent-judgment
 
 The executor runs in a stripped guest and assumes nothing about which tools,
-interpreters, or paths exist beyond what it carries itself. Failures produce a
-structured exit reported back through the relay, never a silent death.
+interpreters, or paths exist beyond what it carries itself. A step of the setup
+has failed when its result is not there afterwards, not when a tool on the way
+complained. A failed step stops the build: once the relay has answered, its line
+goes to the build's output and the build completes with code 1 (INIT-43), never a
+silent death and never a build with trust or network half set up.
 
 ---
 
@@ -40,12 +43,15 @@ structured exit reported back through the relay, never a silent death.
 **Check:** automated + agent-judgment
 
 CA trust installation behaves equivalently across supported guest OSes
-(`certutil -addstore Root` on Windows, the system store on Linux/darwin). A new
+(`certutil -addstore Root` on Windows, the system store on Linux/darwin), and on
+each the executor confirms it or stops. Exclusive trust is for Linux guests; on the
+others the executor refuses it and never applies append in its place. A new
 platform's trust path is not "done" until it is implemented for all supported
 guests, or the gap is explicitly deferred and tracked.
 
 This is security-boundary work, so GLOBAL-06 fires. The parity logic is unit-tested
-via stubs on every platform; the actual CA install is validated per-guest in the
+via stubs on every platform; the actual CA install is validated on Linux by the
+suite of `executor-initialize` (TEST-05), and per-guest in the
 tier-2 tests (TEST-03), which is how contribution stays un-gated on owning every
 platform.
 
@@ -69,7 +75,8 @@ The executor exposes a versioned public interface under GLOBAL-08:
 Changes follow the pre/post-1.0 seam posture and change the specification
 first (GLOBAL-08): `executor-initialize`, `bootstrap-config` and
 `relay-guest-api` in the specs repository, each released under its own
-version. The automated part requires a change to the contract surface,
+version. A launcher passes a flag only to an executor that knows it: an argument
+the executor does not know is an error. The automated part requires a change to the contract surface,
 as `tools/tier1/rules.yaml` lists it, to also change the pin of the
 specification it is listed under
 (`tools/conformance/<specification>/go.mod`).

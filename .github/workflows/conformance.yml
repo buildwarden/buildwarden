@@ -2,9 +2,10 @@ name: conformance
 
 # Tier 1 (TEST-02): the seam specifications' suites, each built from the release
 # of buildwarden/buildwarden-specs that tools/conformance/<directory>/ pins,
-# against the disk collector and warden, a client of driver registries, built
-# from this repository. Its paths are every package the two are built from (go
-# list -deps ./cmd/collector ./cmd/warden), so a change to a shared package runs
+# against the disk collector, warden, a client of driver registries, and
+# warden-io, the executor of Linux guests, built
+# from this repository. Its paths are every package the three are built from (go
+# list -deps ./cmd/collector ./cmd/warden ./cmd/warden-io), so a change to a shared package runs
 # the suites (the TEST-02 caveat); and the pins, the target files and this file.
 #
 # It runs on pull requests and on pushes to any branch but main that reach
@@ -23,6 +24,7 @@ on:
       - 'ledger/**'
       - 'cmd/collector/**'
       - 'cmd/warden/**'
+      - 'cmd/warden-io/**'
       - 'driver/*.go'
       - 'driver/buildlink/**'
       - 'driver/drivercmd/**'
@@ -46,6 +48,7 @@ on:
       - 'ledger/**'
       - 'cmd/collector/**'
       - 'cmd/warden/**'
+      - 'cmd/warden-io/**'
       - 'driver/*.go'
       - 'driver/buildlink/**'
       - 'driver/drivercmd/**'
@@ -66,8 +69,8 @@ permissions:
 
 jobs:
   # On a pull request and on main every pin is a release with no replace
-  # line, as make pin-specs writes it (Decision 7); to a program trunk the
-  # ledger's ten may be at a commit until they are tagged. A branch push may pin an
+  # line, as make pin-specs writes it (Decision 7); to a program trunk one may be
+  # at a commit until it is tagged. A branch push may pin an
   # unreleased commit of the specifications, so this job does not run there.
   pin:
     if: github.event_name != 'push'
@@ -140,5 +143,29 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: conformance-client-${{ matrix.os }}
+          path: dist/conformance/reports/
+          if-no-files-found: ignore
+
+  # warden-io as the executor of Linux guests: Debian, Alpine, Enterprise Linux
+  # and Fedora, each a container of the runner's docker. Preparing them takes
+  # the images' registries and the systems' package mirrors, and is done anew in
+  # each run. A driver starts the same program in a VM, which changes how it
+  # arrives and not what it does.
+  executor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make conformance TARGETS=warden-io
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-executor
           path: dist/conformance/reports/
           if-no-files-found: ignore

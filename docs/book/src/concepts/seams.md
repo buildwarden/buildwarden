@@ -24,8 +24,8 @@ specification is the contract.
 | 2, the inputs and signals a collector serves | The relay and the collector | [collector-inputs](https://github.com/buildwarden/buildwarden-specs/blob/collector-inputs/v0.1.0/collector-inputs/v1.md) ([OpenAPI](https://github.com/buildwarden/buildwarden-specs/blob/collector-inputs/v0.1.0/collector-inputs/v1.openapi.json)) | `collector/` (`cmd/collector`); the relay is [buildwarden-relay](https://github.com/buildwarden/buildwarden-relay) | [collector-inputs cases](https://github.com/buildwarden/buildwarden-specs/tree/collector-inputs/v0.1.0/collector-inputs/cases) | `collector-inputs@v0.1.0` |
 | 3, the relay's guest API | The relay and the build environment | [relay-guest-api](https://github.com/buildwarden/buildwarden-specs/blob/relay-guest-api/v0.1.0/relay-guest-api/v1.md) (OpenAPI: [artifacts](https://github.com/buildwarden/buildwarden-specs/blob/relay-guest-api/v0.1.0/relay-guest-api/v1.artifacts.openapi.json), [context](https://github.com/buildwarden/buildwarden-specs/blob/relay-guest-api/v0.1.0/relay-guest-api/v1.cwd.openapi.json), [control](https://github.com/buildwarden/buildwarden-specs/blob/relay-guest-api/v0.1.0/relay-guest-api/v1.control.openapi.json)) | The build environment's side, `cmd/warden-io/`; the relay is [buildwarden-relay](https://github.com/buildwarden/buildwarden-relay) | [relay-guest-api cases](https://github.com/buildwarden/buildwarden-specs/tree/relay-guest-api/v0.1.0/relay-guest-api/cases) | `relay-guest-api@v0.1.0` |
 | 4, the ledger | The relay and every reader | [build-ledger](https://github.com/buildwarden/buildwarden-specs/blob/25ff1761548e/build-ledger/v1.md), the wire format, and the nine schemas [below](#the-ledgers-schemas) | The reader, `ledger/`; the relay is [buildwarden-relay](https://github.com/buildwarden/buildwarden-relay) | None yet: `ledger/`'s own tests, and the live tests of a released relay in `driver/relaysource/` | `build-ledger@v0.0.0-20261229215650-25ff1761548e` |
-| 5, the executor's `initialize` | The launcher and the executor | [executor-initialize](https://github.com/buildwarden/buildwarden-specs/blob/executor-initialize/v0.1.0/executor-initialize/v1.md) | `cmd/warden-io/` | None yet: its own tests hold it | `executor-initialize@v0.1.0` |
-| 6, the bootstrap config | Its producer and the executor, carried by the relay | [bootstrap-config](https://github.com/buildwarden/buildwarden-specs/blob/bootstrap-config/v0.1.0/bootstrap-config/v1.md) | `bootstrap/` | [bootstrap-config cases](https://github.com/buildwarden/buildwarden-specs/tree/bootstrap-config/v0.1.0/bootstrap-config/cases) | `bootstrap-config@v0.1.0` |
+| 5, the executor's `initialize` | The launcher and the executor | [executor-initialize](https://github.com/buildwarden/buildwarden-specs/blob/5c258e76d5cc/executor-initialize/v1.md) | `cmd/warden-io/` | [executor-initialize cases](https://github.com/buildwarden/buildwarden-specs/tree/5c258e76d5cc/executor-initialize/cases) for Linux guests; its own tests for macOS and Windows | `executor-initialize@v0.1.1-0.20261230012521-5c258e76d5cc` |
+| 6, the bootstrap config | Its producer and the executor, carried by the relay | [bootstrap-config](https://github.com/buildwarden/buildwarden-specs/blob/5c258e76d5cc/bootstrap-config/v1.md) | `bootstrap/` | [bootstrap-config cases](https://github.com/buildwarden/buildwarden-specs/tree/5c258e76d5cc/bootstrap-config/cases) | `bootstrap-config@v0.2.0-dev.5.0.20261230012521-5c258e76d5cc` |
 | 8, a relay's release | Whoever publishes a relay and the driver that runs it | [relay-release-forms](https://github.com/buildwarden/buildwarden-specs/blob/relay-release-forms/v0.1.0-dev.2/relay-release-forms/v1.md) | The driver's side, `driver/relaysource/` | `driver/relaysource/`'s own tests; the specification's suite judges a release, and the relay's repository publishes them | `relay-release-forms@v0.1.0-dev.2` |
 | 9, the driver contract | `warden` and a driver binary | [Driver contract v1](../specs/driver-contract/v1.md) and its schema, in this repository until phase K2. It also states seam 7, the build-link guarantee every driver keeps (DRV-79 to DRV-83) | `internal/drivers/` and `internal/build/` (warden's side); `driver/drivercmd/` (the kit). Each driver is in its own repository | `conformance/driver/` (`make driver-conformance`) | Not pinned: it is in this repository |
 | The driver registry (not one of the numbered seams) | Whoever serves a registry and the client that installs drivers from it | [driver-registry](https://github.com/buildwarden/buildwarden-specs/blob/driver-registry/v0.1.0-dev.1/driver-registry/v1.md) | The client's side, `internal/drivers/` and `internal/drivers/registry/` | [driver-registry cases](https://github.com/buildwarden/buildwarden-specs/tree/driver-registry/v0.1.0-dev.1/driver-registry/cases) | `driver-registry@v0.1.0-dev.1` |
@@ -58,8 +58,10 @@ pins them all, `tools/conformance/ledger/go.mod`. The last column above is that 
 `<directory>@<version>`, and every link in a row names the ref the pin is at:
 the tag `<directory>/vX.Y.Z` for a release, or, for a branch in progress that
 pins an unreleased commit of the specifications, that commit. `main` pins
-releases only. A pull request to a program trunk may pin the ledger's directories
-at a commit, one for all that are at a commit, until they are tagged.
+releases only. A pull request to a program trunk may pin a specification at a
+commit until it is tagged, with the harness it names taken from the same commit
+by a `replace` line; the ledger's directories that are at a commit are all at
+one.
 
 In three things the claim that `warden` and `cmd/collector` send is ahead of the
 version of `relay-claim` pinned here. It always has `upstream_ca_certs`, `null`
@@ -67,17 +69,18 @@ where there are none, as `relay-claim/v0.2.0-dev.2` defines it. And it has
 `upstream_allow` where the build sets one, which the release after that defines
 (CLAIM-56), and `trailing_download_timeout_seconds` where the build sets a wait,
 which a later one defines (CLAIM-57, with the relay's part in `relay-guest-api`
-GUEST-61). An older relay refuses the last two as unknown fields. `warden-io` is ahead
-in one: it saves the relay's Java truststore and makes none, as INIT-27 of
-`executor-initialize`'s next version asks; the bytes are those the pinned version
-asks for.
+GUEST-61). An older relay refuses the last two as unknown fields.
 
 The `conformance` workflow builds each pinned command and runs its suite against
 the disk collector and `warden`, as a client of driver registries, built from
 this repository, each described by a target file in
 `tools/conformance/targets/`, on Linux and Windows. On macOS a maintainer runs the
 same suites. The suite of `driver-registry` runs against `warden` alone, and
-`warden` is given no other. The relay is held to its suites in its own repository.
+`warden` is given no other. On Linux it also runs the suites of
+`executor-initialize` and `bootstrap-config` against `warden-io`, in containers of
+Debian, Alpine, Enterprise Linux 9 and 10 and Fedora, which needs Docker. What
+`warden-io` does in macOS and Windows guests is held by its own tests and by
+builds on native hosts. The relay is held to its suites in its own repository.
 `make conformance` runs the same locally. A pin is
 moved with `make pin-specs`, which rewrites the module and the refs on this
 page together (and the copies of two schemas: the manifest's of
@@ -86,6 +89,7 @@ page together (and the copies of two schemas: the manifest's of
 
 ```sh
 make pin-specs SPECS="relay-claim@v0.2.0"   # the named specifications, to releases
+make pin-specs SPECS="relay-claim@<commit>" # the same, to a commit, on a program trunk
 make pin-specs SPECS="ledger@v0.1.0"        # the ledger's ten directories, to that release of each
 make pin-specs SPECS="ledger@<commit>"      # the same, to one commit
 make pin-specs SPECS=latest                 # every one, to its newest release

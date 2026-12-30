@@ -90,14 +90,14 @@ tidy:
 
 # Moves the pins of the seam specifications, the go.mod of each
 # tools/conformance/<directory>/, and of the ledger's format, ledger/ there.
-# Give SPECS="<directory>@<version> ...", SPECS="ledger@<version or commit>",
+# Give SPECS="<directory>@<version or commit> ...", ledger for the ten,
 # SPECS=latest or REF=<commit>; it has no default. A pin is moved by this
 # target and never by go get, which keeps the old pin's harness version.
 pin-specs:
 	SPECS='$(SPECS)' REF='$(REF)' sh tools/conformance/pin-specs.sh
 
-# The seam specifications' suites against the disk collector and warden built
-# from this checkout. Each suite's command is built from the release its
+# The seam specifications' suites against the disk collector, warden and
+# warden-io built from this checkout. Each suite's command is built from the release its
 # own module tools/conformance/<directory>/ pins, with that release's harness,
 # and runs against each target in tools/conformance/targets/; one table is
 # printed per target. With TARGETS unset it runs every target whose file

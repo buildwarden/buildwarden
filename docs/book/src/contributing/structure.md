@@ -35,7 +35,8 @@ buildwarden/
 │   │   ├── main.go            # Subcommands: initialize, fetch, post, trust
 │   │   ├── initialize.go      # Full init: network, CA + bootstrap config, baseline, script, heartbeats
 │   │   ├── baseline.go        # Always-on baseline: the relay's Java truststore, bazelrc, CA and default env
-│   │   ├── trust_linux.go     # Exclusive system trust, OpenSSL subject hash
+│   │   ├── trust_linux.go     # Exclusive and appended system trust, OpenSSL subject hash
+│   │   ├── command.go         # Running a system's own tool, on macOS and Windows
 │   │   ├── platform_darwin.go # macOS: keychain CA install, network config
 │   │   ├── platform_linux.go  # Linux: CA install, resolv.conf
 │   │   └── platform_windows.go # Windows: cert store, network config
@@ -114,10 +115,10 @@ buildwarden/
 │   ├── conformance/          # Pins of the seam specifications (buildwarden/buildwarden-specs)
 │   │   ├── <directory>/          # One Go module per specification: go.mod pins it, a tool directive names its command
 │   │   ├── ledger/               # One Go module for the ledger format's ten directories: no command
-│   │   ├── targets/              # Target files: the disk collector, warden as a registry client
+│   │   ├── targets/              # Target files: the disk collector, warden as a registry client, warden-io
 │   │   ├── conformance.sh        # make conformance: every pinned suite against each target
 │   │   ├── pin-specs.sh          # make pin-specs: moves the pins and the seams page's refs together
-│   │   └── check-pins.sh         # The conformance workflow's pin job: which versions a pin may be at, no replace line
+│   │   └── check-pins.sh         # The conformance workflow's pin job: which versions and commits a pin may be at, and what it may replace
 │   └── tier1/                # Tier-1 static checks, run by make lint (own Go module; LINT-02)
 │       ├── cmd/tier1/            # Entry point: flags, stages, exit codes
 │       ├── diff/                 # Base, changed paths and lines, Tier1-Allow trailers
@@ -165,7 +166,7 @@ buildwarden/
 - **`ledger/`** — Shared wire format library. Binary ledger types, reader, verifier. Used by `warden inspect`, the drivers and the tests. The relay writes the format and shares no code with it.
 - **`specs/`** — Documents, not code: the driver contract's, above, and an index that says where every other specification is. `docs/book/src/specs/` mirrors it with one-line includes. Its only Go files are tests.
 - **`specs/specs_test.go`** — Besides the driver contract, holds the seams page to the pins: a tier-0 test fails when a row of `docs/book/src/concepts/seams.md` links a specification at a ref other than the version its module in `tools/conformance/` pins.
-- **`tools/conformance/`** — Not part of any binary. Eight Go modules, one per specification with a conformance command kept in [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs), each pinning one version of that specification and naming its conformance command, and a ninth, `ledger/`, that pins the ledger format's ten directories, which have none; the root module requires none of them. The pins are moved with `make pin-specs` and never with `go get`, and `make conformance` builds each pinned command from its own module and runs it against each target file in `tools/conformance/targets/`, which the `conformance` workflow does on every change to the disk collector, `warden` or a pin. See [Component seams](../concepts/seams.md).
+- **`tools/conformance/`** — Not part of any binary. Eight Go modules, one per specification with a conformance command kept in [buildwarden/buildwarden-specs](https://github.com/buildwarden/buildwarden-specs), each pinning one version of that specification and naming its conformance command, and a ninth, `ledger/`, that pins the ledger format's ten directories, which have none; the root module requires none of them. The pins are moved with `make pin-specs` and never with `go get`, and `make conformance` builds each pinned command from its own module and runs it against each target file in `tools/conformance/targets/`, which the `conformance` workflow does on every change to the disk collector, `warden`, `warden-io` or a pin. See [Component seams](../concepts/seams.md).
 
 ## Key Patterns
 
