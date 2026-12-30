@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/sha1" // the fingerprint that security prints, not a signature
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/buildwarden/buildwarden/bootstrap"
 )
@@ -94,10 +96,11 @@ func wardenDataDir() string { return "/etc/warden" }
 // bazelSystemRC is the system-wide bazelrc Bazel reads on macOS.
 func bazelSystemRC() string { return "/etc/bazel.bazelrc" }
 
-// installCA adds the relay CA to the System keychain as a trusted root, and to
-// /etc/ssl/cert.pem for the programs that read that. There is no exclusive trust
-// on macOS guests.
-func installCA(pem []byte, _ *x509.Certificate, mode string) error {
+// installCA checks that the system trusts the relay CA, then puts it where
+// programs look for certificates: the System keychain and /etc/ssl/cert.pem. The
+// check comes first, so that a guest without the trust is left as it was. There
+// is no exclusive trust on macOS guests.
+func installCA(pem []byte, cert *x509.Certificate, mode string) error {
 	if mode == bootstrap.TrustExclusive {
 		return errors.New("exclusive trust is not supported on macOS guests: use append")
 	}
@@ -105,7 +108,10 @@ func installCA(pem []byte, _ *x509.Certificate, mode string) error {
 		return named(tempCA, err)
 	}
 	defer os.Remove(tempCA)
-	if err := trustRoot(tempCA); err != nil {
+	if err := checkTrust(tempCA); err != nil {
+		return err
+	}
+	if err := addToKeychain(tempCA, cert); err != nil {
 		return err
 	}
 	existing, err := os.ReadFile(systemCertPEM)
@@ -119,36 +125,41 @@ func installCA(pem []byte, _ *x509.Certificate, mode string) error {
 	return nil
 }
 
-// trustRight is the authorization that a change of the system's trust settings
-// needs. macOS gives it by a dialog, which a guest without a user cannot answer,
-// root or not.
-const trustRight = "com.apple.trust-settings.admin"
+// checkTrust reports a certificate that macOS does not trust. The launcher gives
+// it that trust before the guest starts (INIT-21): macOS 27.2.1 lets no program in
+// a guest without a user do it, root or not. A supported way to do it here would
+// replace both halves; it is the idea macos-supported-root-trust.
+func checkTrust(file string) error {
+	if _, err := runCommand("", "security", "verify-cert", "-c", file); err != nil {
+		return fmt.Errorf("macOS does not trust the relay's certificate, which this "+
+			"guest's driver makes trusted before the guest starts: "+
+			"security verify-cert: %w", err)
+	}
+	return nil
+}
 
-// trustRoot makes the certificate in the file a trusted root of the system. For
-// that one command it allows the right without a dialog, and then puts back what
-// the right was: a guest whose right is left open is a failure too.
-func trustRoot(file string) (err error) {
-	was, authErr := runCommand("", "security", "authorizationdb", "read", trustRight)
-	if authErr == nil {
-		defer func() {
-			if _, e := runCommand(was, "security", "authorizationdb", "write",
-				trustRight); e != nil {
-				err = errors.Join(err, fmt.Errorf("security authorizationdb: "+
-					"putting %s back: %w", trustRight, e))
-			}
-		}()
-		_, authErr = runCommand("", "security", "authorizationdb", "write",
-			trustRight, "allow")
+// systemKeychain is where macOS's own calls look a trusted certificate up: the
+// trust settings name one only by its issuer and serial number.
+const systemKeychain = "/Library/Keychains/System.keychain"
+
+// addToKeychain puts the certificate in the System keychain, with no trust
+// setting. The keychain's own list decides, since adding one that is there, as
+// "warden-io trust" does in a build, is an error of the tool's.
+func addToKeychain(file string, cert *x509.Certificate) error {
+	_, addErr := runCommand("", "security", "add-certificates", "-k", systemKeychain, file)
+	held, err := runCommand("", "security", "find-certificate", "-a", "-Z", systemKeychain)
+	hash := fmt.Sprintf("SHA-1 hash: %X", sha1.Sum(cert.Raw))
+	if err == nil && strings.Contains(held, hash) {
+		return nil
 	}
-	_, err = runCommand("", "security", "add-trusted-cert", "-d", "-r", "trustRoot",
-		"-k", "/Library/Keychains/System.keychain", file)
-	if err != nil {
-		err = fmt.Errorf("security add-trusted-cert: %w", err)
-		if authErr != nil {
-			err = fmt.Errorf("%w (and security authorizationdb: %w)", err, authErr)
-		}
+	if addErr != nil {
+		err = addErr // it says why the certificate is not there
 	}
-	return err
+	if err == nil {
+		err = errors.New("it does not hold the relay's certificate after " +
+			"security added it")
+	}
+	return named(systemKeychain, err)
 }
 
 // relayWaitDiagnostic adds nothing to a failed relay wait here: the launcher

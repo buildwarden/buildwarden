@@ -44,8 +44,9 @@ silent death and never a build with trust or network half set up.
 **Check:** automated + agent-judgment
 
 CA trust installation behaves equivalently across supported guest OSes
-(`certutil -addstore Root` on Windows, the system store on Linux/darwin), and on
-each the executor confirms it or stops. Exclusive trust is for Linux guests; on the
+(`certutil -addstore Root` on Windows, the system store on Linux; on darwin the
+driver writes the trust before the guest starts, D4 of
+[`bootstrap.md`](./bootstrap.md)), and on each the executor confirms it or stops. Exclusive trust is for Linux guests; on the
 others the executor refuses it and never applies append in its place. A new
 platform's trust path is not "done" until it is implemented for all supported
 guests, or the gap is explicitly deferred and tracked.

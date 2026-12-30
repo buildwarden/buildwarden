@@ -3,7 +3,10 @@
 package main
 
 import (
+	"crypto/sha1"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -103,42 +106,47 @@ func TestConfigureNetwork(t *testing.T) {
 	}
 }
 
-// The certificate goes into the keychain with the right opened for that one
-// command and put back, whatever came of it.
+// The system's trust is checked before anything is changed, and never changed:
+// no command writes a trust setting or a right. Then the certificate goes into
+// the keychain and cert.pem.
 func TestInstallCA(t *testing.T) {
-	read := "security authorizationdb read " + trustRight + "|"
-	allow := "security authorizationdb write " + trustRight + " allow|"
-	restore := "security authorizationdb write " + trustRight + "|<what it was>"
-	const add = "security add-trusted-cert"
+	cert := &x509.Certificate{Raw: []byte("der")}
+	hash := fmt.Sprintf("SHA-256 hash: 00\nSHA-1 hash: %X\n", sha1.Sum(cert.Raw))
+	const verify, add, find = "security verify-cert -c ",
+		"security add-certificates -k " + systemKeychain,
+		"security find-certificate -a -Z " + systemKeychain
 	for _, tc := range []struct {
 		name string
 		fail string // the command line's start that fails
+		held string // what the keychain lists
 		want string // a part of the error; "" for none
 		ran  []string
 	}{
-		{name: "taken", ran: []string{read, allow, add, restore}},
-		{name: "refused", fail: add, want: "security add-trusted-cert: exit status 1",
-			ran: []string{read, allow, add, restore}},
-		// The keychain decides: where it takes the certificate without the
-		// right, nothing failed.
-		{name: "the right cannot be read", fail: strings.TrimSuffix(read, "|"),
-			ran: []string{read, add}},
-		{name: "the right stays open", fail: strings.TrimSuffix(restore, "|<what it was>") + "$",
-			want: "putting com.apple.trust-settings.admin back",
-			ran:  []string{read, allow, add, restore}},
+		{name: "trusted", held: hash, ran: []string{verify, add, find}},
+		// A guest whose driver gave it no trust, as an older driver's.
+		{name: "not trusted", fail: verify, held: hash,
+			want: "macOS does not trust the relay's certificate", ran: []string{verify}},
+		// The keychain decides: security refuses a certificate that is there.
+		{name: "there already", fail: add, held: hash, ran: []string{verify, add, find}},
+		{name: "not taken", fail: add, held: "SHA-1 hash: 00\n",
+			want: systemKeychain + ": exit status 1", ran: []string{verify, add, find}},
+		{name: "not there after all",
+			want: systemKeychain + ": it does not hold", ran: []string{verify, add, find}},
+		{name: "keychain not read", fail: find, held: hash,
+			want: systemKeychain + ": exit status 1", ran: []string{verify, add, find}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			guestFiles(t)
 			ran := commands(t, func(_, line string) (string, error) {
-				if tc.fail != "" && strings.HasPrefix(line+"$", tc.fail) {
+				if tc.fail != "" && strings.HasPrefix(line, tc.fail) {
 					return "", errors.New("exit status 1")
 				}
-				if strings.Contains(line, " read ") {
-					return "<what it was>", nil
+				if strings.HasPrefix(line, find) {
+					return tc.held, nil
 				}
 				return "", nil
 			})
-			err := installCA([]byte("pem\n"), nil, bootstrap.TrustAppend)
+			err := installCA([]byte("pem\n"), cert, bootstrap.TrustAppend)
 			if tc.want == "" && err != nil ||
 				tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 				t.Errorf("got %v, want %q", err, tc.want)
@@ -146,7 +154,7 @@ func TestInstallCA(t *testing.T) {
 			if !slices.EqualFunc(*ran, tc.ran, strings.HasPrefix) {
 				t.Errorf("ran %q, want %q", *ran, tc.ran)
 			}
-			// cert.pem no longer stands in for the keychain.
+			// cert.pem no longer stands in for the system's trust.
 			if _, statErr := os.Stat(systemCertPEM); (statErr == nil) != (err == nil) {
 				t.Errorf("cert.pem: %v, after %v", statErr, err)
 			}

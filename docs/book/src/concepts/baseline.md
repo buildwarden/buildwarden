@@ -16,7 +16,7 @@ orchestrator chooses the mode and sends it in the build's bootstrap config
 | Mode | Guests | Effect |
 |------|--------|--------|
 | `exclusive` | Linux (every driver) | The warden CA takes the place of the system's roots, in `/etc/ssl/certs` and in every other system bundle the image has (`/etc/ssl/cert.pem`, `/etc/pki/...`). The distribution's roots do not come back when the build installs, upgrades or reinstalls `ca-certificates`, or runs the system's update tool. |
-| `append` | Windows, macOS | The warden CA is added to the existing roots (the Windows `Root` store, the macOS System keychain and bundle). |
+| `append` | Windows, macOS | The warden CA is added to the existing roots (the Windows `Root` store, the macOS System keychain and bundle). On macOS the driver gives the CA its trust before the guest starts ([below](#macos-guests)). |
 
 Exclusive trust lasts because it goes through each system's own certificate
 tools. What it means for a certificate authority of your own depends on the
@@ -65,6 +65,39 @@ Exclusive trust loses nothing. Every TLS connection the build makes is
 intercepted by the relay, so no public root could ever validate a real
 connection. It also makes it obvious when a tool ignores the system store: that
 tool fails loudly instead of quietly trusting something else.
+
+### macOS guests
+
+macOS keeps its own list of the certificate authorities that an administrator
+trusts, and Go programs, Swift, `nscurl` and everything built on Apple's
+networking ask it. macOS 27.2.1 does not let a guest without a user change that
+list, root or not. So the vz driver writes the list's file into the build's own
+copy of the disk, before the guest starts:
+`/private/var/protected/trustd/private/Admin.plist`, with the warden CA in it.
+`initialize` then checks that macOS trusts the CA (`security verify-cert`), changes
+no trust itself, and stops the build when it does not:
+
+```
+warden-io: setup: CA install: macOS does not trust the relay's certificate, which this guest's driver makes trusted before the guest starts: security verify-cert: ...
+```
+
+What to know about it:
+
+- **The file is Apple's and undocumented.** An update of macOS may move it or
+  change its form. The build then stops, with the line above or with the driver's
+  own error that it could not write the file. An image whose `warden-io` is older
+  than this check goes on instead, and the programs that ask macOS refuse every
+  HTTPS server. A supported way is being looked for.
+- **The environment record does not cover the file.** `environment.json` names the
+  disk that was prepared, by its digest, and is signed before the CA exists. The CA
+  that the file names is the build's own, `ca.cert.pem` in the output.
+- **Apple's own requests are in the ledger.** With the CA trusted, macOS's
+  background services reach Apple through the relay too. Their channels stand beside
+  the build's, and some may still be open when it ends: `warden inspect` then
+  reports them as unclosed.
+
+The vz driver's [guide](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md)
+has the rest.
 
 ## The baseline
 

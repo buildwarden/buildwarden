@@ -37,7 +37,7 @@ buildwarden/
 │   │   ├── baseline.go        # Always-on baseline: the relay's Java truststore, bazelrc, CA and default env
 │   │   ├── trust_linux.go     # Exclusive and appended system trust, OpenSSL subject hash
 │   │   ├── command.go         # Running a system's own tool, on macOS and Windows
-│   │   ├── platform_darwin.go # macOS: keychain CA install, network config
+│   │   ├── platform_darwin.go # macOS: trust check, keychain and cert.pem, network config
 │   │   ├── platform_linux.go  # Linux: CA install, resolv.conf
 │   │   └── platform_windows.go # Windows: cert store, network config
 │   └── driver-release/     # What every driver's release does alike: the tag, a file's registry entry, licence texts

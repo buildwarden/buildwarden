@@ -359,7 +359,9 @@ start:     boot the VM. Its launcher runs warden-io initialize:
            Linux   -> cloud-init runcmd (Firecracker: ending in reboot -f), or
                       the direct-boot launcher's exec of initialize
            Windows -> the warden-run startup task in the prepared image
-           macOS   -> a launchd daemon
+           macOS   -> a launchd daemon; before the boot, with the relay
+                      claimed, the driver writes the relay's CA into macOS's
+                      trust settings on the build's copy of the disk
 
 watch:     wait for the session's completion
            firecracker: the build VM's process exiting allows a 10 s grace for
@@ -399,7 +401,10 @@ initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
             every other root, or by p11-kit's configuration for
             update-ca-trust, which still takes those that the build or its
             image adds. macOS and Windows -> stop
-        append (the others) -> add it to the existing roots
+        append (the others) -> add it to the existing roots. On macOS the
+            driver has made the CA trusted before the guest started: check
+            that the system trusts it, or stop; change no trust setting; then
+            add it to the System keychain and /etc/ssl/cert.pem
 
     baseline, always (from the CA alone, in the forms the relay serves it):
         /etc/warden/certs.jks            Java truststore, saved as served:
