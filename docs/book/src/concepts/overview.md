@@ -185,7 +185,8 @@ run (one process per build):
     VM drivers: refuse a build link a host interface holds, and a launcher
                 asset whose link-channel stamp is missing or old
     relay := start the relay, unconfigured, with the claim token # per driver
-    -> relay-started; wait for claimed
+    -> relay-started; wait for claimed, which also says that the
+        relay's certificate is <output>/ca.cert.pem
     isolate the build environment                          # per driver
     deliver warden-io into it                              # per driver
     start it                                               # per driver
@@ -247,7 +248,8 @@ ClaimRelay(addr, token, link, oldRelayFix):
         upstream_dns): a fix naming oldRelayFix
     # the relay answers only once its build segment is configured
     wait for the relay's POST /v1/ready
-    write identity.CACert to <output>/ca.cert.pem
+    write identity.CACert to <output>/ca.cert.pem, in place of an earlier
+        build's: a driver that needs it reads it there after `claimed`
 
 collector, for the life of the build:
     PUT  /v1/ledger, /v1/artifacts/*, /v1/captures/*, /v1/environment  -> land on disk
@@ -359,7 +361,9 @@ start:     boot the VM. Its launcher runs warden-io initialize:
            Linux   -> cloud-init runcmd (Firecracker: ending in reboot -f), or
                       the direct-boot launcher's exec of initialize
            Windows -> the warden-run startup task in the prepared image
-           macOS   -> a launchd daemon
+           macOS   -> a launchd daemon; before the boot, with the relay
+                      claimed, the driver writes the relay's CA into macOS's
+                      trust settings on the build's copy of the disk
 
 watch:     wait for the session's completion
            firecracker: the build VM's process exiting allows a 10 s grace for
@@ -373,17 +377,36 @@ environment up from the relay, then runs your build.
 
 ```
 initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
-    point DNS (and on VMs, the address and route) at the relay
-    wait for GET http://<relay>:8300/health
+    stop at an unknown argument, a flag without its value, no gateway or one
+        that is no IPv4 address, --ip on Linux and macOS, or on Windows an
+        --ip that is none
+    point DNS (and with --ip, on Windows, the address and route) at the relay;
+        stop if a file or a setting does not take it, reported as below
+    wait for GET http://<relay>:8300/health, 60 s at most
+
+    a step from the network's to the script's that fails stops the build. Once
+        the relay has answered (a failed network step waits for that too), its
+        line goes to POST http://<relay>:8300/v1/output, then
+        POST http://<relay>:8300/v1/complete?code=1 (not with --hold); exit 1.
+        A relay that never answers is told nothing: the line is on the
+        guest's console alone
 
     ca  := GET http://artifacts/ca.pem
-    cfg := GET http://artifacts/bootstrap     # 404 => empty config
-    reject cfg if it has an unknown version, field or value
+    cfg := GET http://artifacts/bootstrap     # 404 or empty => empty config
+    reject cfg if it has an unknown version, field or value, a name in another
+        case or twice, or anything after it
 
-    install the CA as a system root:
-        exclusive (Linux default) -> the warden CA becomes the ONLY root, and a
-                                     ca-certificates update hook keeps it so
-        append                    -> add it to the existing roots
+    install the CA as a system root, and check that it is one:
+        exclusive (what warden sends to Linux guests) -> the warden CA becomes
+            the ONLY root in every bundle the system has. The distribution's
+            roots stay out: by a hook of update-ca-certificates, which drops
+            every other root, or by p11-kit's configuration for
+            update-ca-trust, which still takes those that the build or its
+            image adds. macOS and Windows -> stop
+        append (the others) -> add it to the existing roots. On macOS the
+            driver has made the CA trusted before the guest started: check
+            that the system trusts it, or stop; change no trust setting; then
+            add it to the System keychain and /etc/ssl/cert.pem
 
     baseline, always (from the CA alone, in the forms the relay serves it):
         /etc/warden/certs.jks            Java truststore, saved as served:

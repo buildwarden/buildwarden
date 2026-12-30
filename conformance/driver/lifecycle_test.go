@@ -57,6 +57,7 @@ func TestLifecycleSelfTest(t *testing.T) {
 		"die-on-closed-stderr":   "orphaned",
 		"reap-without-looking":   "kill",
 		"orphan-counts-as-alive": "clean",
+		"change-certificate":     "diagnostics",
 	} {
 		t.Run(fault, func(t *testing.T) {
 			s := fakeSuite(t)

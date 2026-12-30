@@ -135,7 +135,8 @@ disks it names. Absent when the build recorded no environment.
 The ephemeral CA certificate generated for this build's TLS interception. The
 private key existed only in the relay's memory and was destroyed on teardown;
 the orchestrator receives only the public certificate when it claims the relay,
-and writes it here.
+and writes it here, before the build environment starts and in place of an earlier
+build's. A driver that has to know the certificate, as `vz` does, reads it here.
 
 ### build-output.log
 

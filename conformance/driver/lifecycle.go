@@ -77,7 +77,7 @@ var lifecycleCases = []lifecycleCase{
 	{"orphaned", []string{"DRV-51"}, (*lifecycle).caseOrphaned},
 	{"kill", []string{"DRV-24", "DRV-61", "DRV-C10"}, (*lifecycle).caseKill},
 	{"reap", []string{"DRV-24"}, (*lifecycle).caseReap},
-	{"diagnostics", []string{"DRV-45"}, (*lifecycle).caseDiagnostics},
+	{"diagnostics", []string{"DRV-45", "DRV-92"}, (*lifecycle).caseDiagnostics},
 	{"two at once", []string{"DRV-45"}, (*lifecycle).caseTwoAtOnce},
 	{"clean", []string{"DRV-27", "DRV-55", "DRV-58"}, (*lifecycle).caseClean},
 	{"keep", []string{"DRV-24", "DRV-49"}, (*lifecycle).caseKeep},
@@ -330,6 +330,7 @@ type buildRun struct {
 	// within drainWait of the exit.
 	outDone, errDone, exited chan struct{}
 	tunnel                   io.Closer // under l.mu
+	ca                       string    // the relay's certificate, written to caFile
 	released                 sync.Once
 }
 
@@ -632,8 +633,12 @@ func (b *buildRun) expect(want string, d time.Duration) (map[string]any, error) 
 	}
 }
 
+// caFile is the relay's certificate in diagnostics_dir (DRV-92).
+const caFile = "ca.cert.pem"
+
 // claim claims the relay relay-started reports, with the claim values it
-// gives, and sends claimed (DRV-42, DRV-43).
+// gives, writes its certificate for a driver that needs it, and only then sends
+// claimed (DRV-42, DRV-43, DRV-92).
 func (b *buildRun) claim(started map[string]any) error {
 	c, _ := started["claim"].(map[string]any)
 	addr, _ := c["address"].(string)
@@ -655,8 +660,13 @@ func (b *buildRun) claim(started map[string]any) error {
 		_ = json.Unmarshal(data, &cfg)
 	}
 	cfg.CollectorURL, cfg.CollectorToken = relaycfg.TunnelURL, b.token
-	if _, err := relaycfg.Claim(ctx, addr, b.token, cfg); err != nil {
+	id, err := relaycfg.Claim(ctx, addr, b.token, cfg)
+	if err != nil {
 		return fmt.Errorf("claiming the relay at %s: %w", addr, err)
+	}
+	b.ca = id.CACert
+	if err := os.WriteFile(filepath.Join(b.diag, caFile), []byte(b.ca), 0o644); err != nil {
+		return err
 	}
 	return b.send(map[string]any{"type": "claimed"})
 }
@@ -1154,6 +1164,8 @@ func (l *lifecycle) caseReap() (string, string) {
 	return "", ""
 }
 
+// caseDiagnostics checks that the driver wrote its two logs and nothing else into
+// diagnostics_dir, and left the relay's certificate there as the suite wrote it.
 func (l *lifecycle) caseDiagnostics() (string, string) {
 	b, _, failure := l.success(0)
 	if failure != "" {
@@ -1161,9 +1173,14 @@ func (l *lifecycle) caseDiagnostics() (string, string) {
 	}
 	entries, _ := os.ReadDir(b.diag)
 	for _, e := range entries {
-		if e.Name() != "relay.log" && e.Name() != "console.log" {
+		if e.Name() != "relay.log" && e.Name() != "console.log" && e.Name() != caFile {
 			return "", "diagnostics_dir holds " + e.Name()
 		}
+	}
+	if got, err := os.ReadFile(filepath.Join(b.diag, caFile)); err != nil ||
+		string(got) != b.ca {
+		return "", fmt.Sprintf("the driver changed %s, the relay's certificate: it "+
+			"holds %q (%v)", caFile, got, err)
 	}
 	return "", ""
 }

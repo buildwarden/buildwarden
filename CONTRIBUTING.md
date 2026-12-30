@@ -144,9 +144,11 @@ specification at it.
 ```sh
 make conformance                                   # Every pinned suite against every target this OS can run
 make conformance TARGETS="collector-disk"          # Exactly those targets
+make conformance TARGETS=warden-io                 # The build environment's agent, in Docker containers, on Linux
 make conformance SUITES="collector-outputs"        # Exactly those specifications' suites
 make conformance SPECS_DIR=../buildwarden-specs    # Suites from a specs checkout, not the pins
 make pin-specs SPECS="relay-claim@v0.2.0"          # Move named pins to those releases
+make pin-specs SPECS="relay-claim@<commit>"        # The same to a commit, for a program trunk only
 make pin-specs SPECS="ledger@v0.1.0"               # Move the ledger's ten pins to that release of each
 make pin-specs SPECS="ledger@<commit>"             # The same to one commit, for a program trunk only
 make pin-specs SPECS=latest                        # Move every pin to its newest release
@@ -154,12 +156,12 @@ make pin-specs REF=<commit>                        # Pin every one at one commit
 ```
 
 - **`make conformance`** runs the seam specifications' suites against
-  the disk collector and `warden` built from this checkout. It builds each pinned
+  the disk collector, `warden` and `warden-io` built from this checkout. It builds each pinned
   specification's command, `bw-conformance-<directory>`, from its own module
   with `GOWORK=off`, so each runs with the harness its own release names, and
-  builds what the targets run into `dist/conformance/`: `collector` and
-  `warden-client` (a `warden` stamped as version 1.0.0). A target is a file in
-  `tools/conformance/targets/` (`collector-disk`, `warden-client`) that declares the operating systems it runs on. With `TARGETS` unset it runs
+  builds what the targets run into `dist/conformance/`: `collector`,
+  `warden-client` (a `warden` stamped as version 1.0.0) and `warden-io`. A target is a file in
+  `tools/conformance/targets/` (`collector-disk`, `warden-client`, `warden-io`) that declares the operating systems it runs on. With `TARGETS` unset it runs
   every target that declares this host's, and prints a line for each one it
   leaves out; a target named in `TARGETS` that cannot run here is an error.
   The relay runs its suites in its own repository. It prints one table per
@@ -168,8 +170,12 @@ make pin-specs REF=<commit>                        # Pin every one at one commit
   case is not retried. `SPECS_DIR` runs the suites from a local checkout of
   the specifications instead, and says so. The `conformance` workflow runs it
   on pull requests and on pushes to branches other than `main` that change a
-  path on its list, weekly and on demand: both targets on Linux and Windows. `warden-client` runs
-  with the suite of `driver-registry` alone, and that suite with no other target. On macOS a maintainer runs it
+  path on its list, weekly and on demand: `warden-io` on
+  Linux, the others on Linux and Windows. `warden-client` runs
+  with the suite of `driver-registry` alone, and that suite with no other target.
+  `warden-io` runs with those of `executor-initialize` and `bootstrap-config`, in
+  containers of several Linux systems: it needs Docker, and the first run on a
+  host prepares their images from the systems' package mirrors. On macOS a maintainer runs it
   ([`testing.md`](https://github.com/buildwarden/buildwarden/blob/main/docs/development/testing.md)).
 - **`make pin-specs`** is the only way a pin moves. It takes `SPECS` or `REF`,
   never both and never neither. It writes each module it moves from nothing,
@@ -177,14 +183,20 @@ make pin-specs REF=<commit>                        # Pin every one at one commit
   files into place and rewrites the refs on the seams page, so a failure changes
   nothing. Never move a pin with `go get`: it keeps the old pin's harness
   version. `main` pins releases only; the workflow's `pin` job fails a pull
-  request whose pins name a commit or carry a `replace` line. A pull request
+  request to it whose pins name a commit or carry a `replace` line. A pull request
   to a program trunk (`program/componentization`) may also pin a
-  pre-release, `vX.Y.Z-dev.N` or `-rc.N`, named in `SPECS`; `SPECS=newest`
+  pre-release, `vX.Y.Z-dev.N` or `-rc.N`, or a commit of a specification that is
+  not tagged yet, named in `SPECS`; the module then takes the harness from the same
+  commit, by a `replace` line, as that may have no tag either. Tagging the
+  harness or the specification on a later commit leaves such a pin good on the
+  trunk. A tag of the harness on the pinned commit itself does not: Go then gives
+  that commit by its tag, `make pin-specs` writes no `replace` line, and the `pin`
+  job fails until the pin is written again. Name the tag in `SPECS` before the
+  trunk goes to `main`. `SPECS=newest`
   pins each specification at its highest version, pre-releases included, and
   is refused on `main`. `SPECS` also takes each of the ledger's ten directories
-  by its name, and `ledger` for all ten. To a program trunk these may be at a
-  commit too, named by its hash and one for all that are at a commit; a move of
-  other specifications leaves them there. `SPECS=latest` and `SPECS=newest`
+  by its name, and `ledger` for all ten; those at a commit are all at one. A move
+  of other specifications leaves a pin at a commit where it is. `SPECS=latest` and `SPECS=newest`
   change nothing while one of the ten has no tag, and name it.
 
 ## Pull requests

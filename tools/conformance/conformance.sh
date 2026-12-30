@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs the seam specifications' suites against the disk collector and warden, a
-# client of driver registries, built from this checkout. Run it through make:
+# Runs the seam specifications' suites against the disk collector, warden, a
+# client of driver registries, and warden-io, the executor of Linux guests,
+# built from this checkout. Run it through make:
 #
 #   make conformance                                  # every target this host's OS can run
 #   make conformance TARGETS="collector-disk warden-client"
@@ -15,14 +16,18 @@
 # says so and does not fail. A client target is the exception, both ways: the
 # suite of driver-registry runs against it alone, and it is given no other. The
 # harnesses the other suites carry are older than the role client and refuse its
-# target file.
+# target file. An executor target is the second, one way: it is given the two
+# suites that have cases for an executor, executor-initialize's and
+# bootstrap-config's, for the same reason. It needs docker, and says so without
+# it.
 #
 # Each suite's command, bw-conformance-<directory>, is built from its own pin
 # module, tools/conformance/<directory>/, with GOWORK=off, so it carries the
 # harness its own release names; with SPECS_DIR it is built from that
-# checkout's workspace instead. What the targets run is built into
-# dist/conformance/: collector (collector.exe on Windows) and warden-client
-# (.exe there too). Every suite runs against every target before the run
+# checkout's workspace instead. It is built without cgo, as its release is: the
+# harness runs a copy of it in a container beside an executor. What the targets run is built into
+# dist/conformance/: collector (collector.exe on Windows), warden-client
+# (.exe there too) and warden-io. Every suite runs against every target before the run
 # fails; no case is retried. One table is printed for each target.
 set -eu
 
@@ -69,6 +74,8 @@ suits() {
 	case "$1 $2" in
 	"driver-registry client") return 0 ;;
 	"driver-registry "* | *" client") return 1 ;;
+	"executor-initialize executor" | "bootstrap-config executor") return 0 ;;
+	*" executor") return 1 ;;
 	esac
 	return 0
 }
@@ -127,10 +134,10 @@ for d in $run_suites; do
 	bin="$root/$out/bin/bw-conformance-$d$exe"
 	pkg=$repo/$d/cmd/bw-conformance-$d
 	if [ -n "$SPECS_DIR" ]; then
-		(cd "$SPECS_DIR/$d" && GOWORK="$specs_work" go build -buildvcs=false -o "$bin" ./cmd/bw-conformance-$d) ||
+		(cd "$SPECS_DIR/$d" && GOWORK="$specs_work" CGO_ENABLED=0 go build -buildvcs=false -o "$bin" ./cmd/bw-conformance-$d) ||
 			die "bw-conformance-$d does not build from $SPECS_DIR"
 	else
-		(cd "tools/conformance/$d" && go build -buildvcs=false -o "$bin" "$pkg") ||
+		(cd "tools/conformance/$d" && CGO_ENABLED=0 go build -buildvcs=false -o "$bin" "$pkg") ||
 			die "bw-conformance-$d does not build from its pin module tools/conformance/$d"
 	fi
 done
@@ -138,11 +145,13 @@ done
 # What the targets run.
 need_collector=0
 need_client=0
+need_executor=0
 for t in $run_targets; do
 	f="$targets_dir/$t.toml"
 	case "$(key "$f" role)" in
 	collector) need_collector=1 ;;
 	client) need_client=1 ;;
+	executor) need_executor=1 ;;
 	esac
 done
 if [ "$need_collector" = 1 ]; then
@@ -153,6 +162,9 @@ if [ "$need_client" = 1 ]; then
 	# a released client may not (REG-32).
 	CGO_ENABLED=0 go build -buildvcs=false -ldflags "-X main.version=1.0.0" \
 		-o "$out/warden-client$exe" ./cmd/warden || die "warden does not build"
+fi
+if [ "$need_executor" = 1 ]; then
+	CGO_ENABLED=0 go build -buildvcs=false -o "$out/warden-io" ./cmd/warden-io || die "warden-io does not build"
 fi
 
 # The runs.

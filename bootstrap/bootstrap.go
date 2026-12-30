@@ -8,7 +8,10 @@ package bootstrap
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -19,9 +22,10 @@ const Version = 1
 const (
 	// TrustAppend adds the warden CA to the system's existing roots.
 	TrustAppend = "append"
-	// TrustExclusive makes the warden CA the only system root. Every TLS
-	// connection from the guest goes through the relay's MITM, so no other
-	// root can validate a real connection.
+	// TrustExclusive puts the warden CA in the place of the system's own
+	// roots. Every TLS connection from the guest goes through the relay's
+	// MITM, so no other root can validate a real connection. On Red Hat style
+	// systems a build may add a root of its own beside it.
 	TrustExclusive = "exclusive"
 )
 
@@ -64,30 +68,93 @@ func (c Config) Marshal() []byte {
 	return data
 }
 
-// Parse decodes and validates a config strictly: an unknown field, version or
-// trust mode is an error, so an executor never guesses at a newer config. An
-// empty body is the empty config.
+// Parse decodes and validates a config strictly (bootstrap-config BOOTCFG-10,
+// -12, -13): what is not exactly a config of this version is an error, so an
+// executor never guesses at a newer one. A body of JSON white space, or none,
+// is the empty config.
+//
+// It reads the members itself: encoding/json matches names without regard to
+// case, merges a member given twice, and stops at the object's end.
 func Parse(data []byte) (Config, error) {
-	var c Config
-	if len(bytes.TrimSpace(data)) == 0 {
+	if len(bytes.Trim(data, jsonSpace)) == 0 {
+		return Config{}, nil
+	}
+	top, err := members("the config", data, "version", "trust")
+	if err != nil {
+		return Config{}, err
+	}
+	v, ok := top["version"]
+	if !ok {
+		return Config{}, errors.New(`"version" is missing`)
+	}
+	// The token itself: 1.0 and 1e0 are not how a producer writes it.
+	if string(v) != strconv.Itoa(Version) {
+		return Config{}, fmt.Errorf(
+			`"version" is %s, and this executor reads version %d`, v, Version)
+	}
+	c := Config{Version: Version}
+	trust, ok := top["trust"]
+	if !ok || string(trust) == "null" {
 		return c, nil
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
-		return Config{}, fmt.Errorf("bootstrap config: %w", err)
+	in, err := members(`"trust"`, trust, "mode")
+	if err != nil {
+		return Config{}, err
 	}
-	if dec.More() {
-		return Config{}, fmt.Errorf("bootstrap config: trailing data")
+	mode, ok := in["mode"]
+	if !ok || string(mode) == "null" {
+		return c, nil
 	}
-	if c.Version != Version {
-		return Config{}, fmt.Errorf("bootstrap config: unsupported version %d", c.Version)
+	if err := json.Unmarshal(mode, &c.Trust.Mode); err != nil {
+		return Config{}, fmt.Errorf(`"mode" of "trust" is %s, not a string`, mode)
 	}
 	switch c.Trust.Mode {
 	case "", TrustAppend, TrustExclusive:
-	default:
-		return Config{}, fmt.Errorf("bootstrap config: unknown trust mode %q",
-			c.Trust.Mode)
+		return c, nil
 	}
-	return c, nil
+	return Config{}, fmt.Errorf(`"mode" of "trust" is %q, not %q or %q`,
+		c.Trust.Mode, TrustAppend, TrustExclusive)
+}
+
+// jsonSpace is JSON's white space, which is less than Unicode's.
+const jsonSpace = " \t\r\n"
+
+// members are the members of the one JSON object that data is, by name: each
+// of the known names at most once, and no other. What is what the object is
+// called in an error.
+func members(what string, data []byte, known ...string) (map[string]json.RawMessage, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, fmt.Errorf("%s is not a JSON object: %w", what, err)
+	}
+	if tok != json.Delim('{') {
+		return nil, fmt.Errorf("%s is not a JSON object", what)
+	}
+	out := map[string]json.RawMessage{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		name, _ := tok.(string) // the decoder takes nothing else as a name
+		if !slices.Contains(known, name) {
+			return nil, fmt.Errorf("%s has the unknown member %q", what, name)
+		}
+		if _, ok := out[name]; ok {
+			return nil, fmt.Errorf("%s has the member %q twice", what, name)
+		}
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return nil, fmt.Errorf("%s: the member %q: %w", what, name, err)
+		}
+		out[name] = v
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	if rest := data[dec.InputOffset():]; len(bytes.Trim(rest, jsonSpace)) > 0 {
+		return nil, fmt.Errorf("%s is followed by more data", what)
+	}
+	return out, nil
 }

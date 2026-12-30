@@ -42,7 +42,9 @@ type Start struct {
 	// TempDir is where work directories are made; empty is the system's.
 	TempDir string `json:"tmpdir"`
 	// DiagnosticsDir is the build's output directory, where the driver may
-	// write relay.log and console.log and nothing else.
+	// write relay.log and console.log and nothing else. Once ClaimRelay has
+	// returned, ca.cert.pem there is the relay's certificate; what has that name
+	// before is an earlier build's (DRV-92).
 	DiagnosticsDir string `json:"diagnostics_dir,omitempty"`
 	// StateFile is the driver's to write for this build; attach and reap are
 	// given the same path.

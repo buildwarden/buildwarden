@@ -176,15 +176,83 @@ func TestCheckPinsLedger(t *testing.T) {
 	}
 }
 
-// Another specification is held to a release or a pre-release still: only the
-// ledger's may be at a commit.
+// pinSuite writes dir's pin module of one specification: at version, naming the
+// harness at v0.3.0-dev.11, with the lines after it.
+func pinSuite(t *testing.T, dir, d, version, after string) {
+	t.Helper()
+	write(t, filepath.Join(dir, "tools", "conformance", d, "go.mod"),
+		"module github.com/buildwarden/buildwarden/tools/conformance/"+d+
+			"\n\ngo 1.26\n\nrequire (\n\t"+specsRepo+"/conformance v0.3.0-dev.11"+
+			"\n\t"+specsRepo+"/"+d+" "+version+"\n)\n"+after)
+}
+
+// A specification may be at a commit to a program trunk alone, with at most the
+// harness it names taken from the same commit. This test once held every
+// specification but the ledger's to a release on a program trunk too; since
+// then a suite may be pinned there before its tag, as the ledger's ten could.
+// What it was for holds: no commit reaches main, nor any other replace line.
 func TestCheckPinsSuiteAtACommit(t *testing.T) {
-	dir, path := pinTree(t, commitPin)
-	out, err := script(t, dir, "check-pins.sh", "PATH="+path,
-		"GITHUB_BASE_REF=program/componentization")
-	if err == nil || !strings.Contains(out, "pins relay-claim at "+commitPin) ||
-		strings.Contains(out, "pins build-ledger") {
-		t.Fatalf("%v\n%s", err, out)
+	const (
+		trunk   = "program/componentization"
+		harness = specsRepo + "/conformance"
+		replace = "\nreplace " + harness + " v0.3.0-dev.11 => "
+	)
+	for _, tc := range []struct {
+		name, base, version, after string
+		want                       string // in the refusal; empty when the pins pass
+	}{
+		{"with the harness at the commit", trunk, commitPin,
+			replace + harness + " " + commitPin + "\n", ""},
+		{"with a harness that is tagged", trunk, commitPin, "", ""},
+		{"to main", "main", commitPin, replace + harness + " " + commitPin + "\n",
+			"pins relay-claim at " + commitPin + ", not a release tag"},
+		// The workflow's scheduled run has no base, and is on main.
+		{"and no base", "", commitPin, "", "pins relay-claim at " + commitPin},
+		{"with the harness at another commit", trunk, commitPin,
+			replace + harness + " v0.0.0-20261117000050-0123456789ab\n",
+			"may be replaced, by the harness at that commit"},
+		{"with the harness in a directory", trunk, commitPin, replace + "../conformance\n",
+			"may be replaced, by the harness at that commit"},
+		{"with another module replaced", trunk, commitPin,
+			"\nreplace example.com/x => " + harness + " " + commitPin + "\n",
+			"may be replaced, by the harness at that commit"},
+		{"a release with a replace line", trunk, "v1.2.0",
+			replace + harness + " " + commitPin + "\n",
+			"carries a replace line for " + harness},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, path := pinTree(t, "v1.2.0")
+			pinSuite(t, dir, "relay-claim", tc.version, tc.after)
+			out, err := script(t, dir, "check-pins.sh", "PATH="+path,
+				"GITHUB_BASE_REF="+tc.base)
+			if tc.want == "" && err != nil {
+				t.Fatalf("refused: %v\n%s", err, out)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(out, tc.want)) {
+				t.Fatalf("want a refusal with %q, got %v\n%s", tc.want, err, out)
+			}
+		})
+	}
+}
+
+// A suite's pin at a commit stays as it is while another specification moves,
+// and one that is neither at a commit nor on a release stops the move.
+func TestPinSpecsLeavesASuiteAtACommit(t *testing.T) {
+	const replace = "\nreplace " + specsRepo + "/conformance v0.3.0-dev.11 => " +
+		specsRepo + "/conformance " + commitPin + "\n"
+	for version, stops := range map[string]bool{commitPin: false, "v1.2.0": true} {
+		dir, path := pinTree(t, "v0.1.0")
+		pinSuite(t, dir, "relay-claim", version, replace)
+		before := readTree(t, dir)
+		out, err := script(t, dir, "pin-specs.sh", append(ledgerProxy(t, ""),
+			"PATH="+path, "REF=", "SPECS=metadata-artifact@v0.2.0")...)
+		if stops != (err != nil) || stops && !strings.Contains(out, "relay-claim is pinned at v1.2.0") {
+			t.Fatalf("relay-claim at %s with a replace line: %v\n%s", version, err, out)
+		}
+		const mod = "tools/conformance/relay-claim/go.mod"
+		if after := readTree(t, dir); after[mod] != before[mod] {
+			t.Errorf("relay-claim's pin at %s changed:\n%s", version, after[mod])
+		}
 	}
 }
 
@@ -197,8 +265,6 @@ func ledgerProxy(t *testing.T, untagged string) []string {
 	t.Helper()
 	proxy := t.TempDir()
 	for _, d := range ledgerSpecs {
-		mod := specsRepo + "/" + d
-		at := filepath.Join(proxy, filepath.FromSlash(mod), "@v")
 		tags := []string{"v0.1.0"}
 		switch d {
 		case untagged:
@@ -206,34 +272,81 @@ func ledgerProxy(t *testing.T, untagged string) []string {
 		case "metadata-artifact":
 			tags = append(tags, "v0.2.0")
 		}
-		write(t, filepath.Join(at, "list"), strings.Join(tags, "\n")+"\n")
-		info := `{"Version": "%s", "Time": "2026-11-16T00:00:50Z"}`
-		write(t, filepath.Join(at, "bc03f6fdc96e.info"), fmt.Sprintf(info, commitPin))
-		for _, v := range append(tags, commitPin) {
-			gomod := "module " + mod + "\n\ngo 1.26\n"
-			write(t, filepath.Join(at, v+".info"), fmt.Sprintf(info, v))
-			write(t, filepath.Join(at, v+".mod"), gomod)
-			var buf bytes.Buffer
-			z := zip.NewWriter(&buf)
-			for name, text := range map[string]string{"go.mod": gomod,
-				"spec.go": "package spec\n"} {
-				w, err := z.Create(mod + "@" + v + "/" + name)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := w.Write([]byte(text)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := z.Close(); err != nil {
+		proxyModule(t, proxy, d, tags, "", map[string]string{"spec.go": "package spec\n"})
+	}
+	return proxyEnv(t, proxy)
+}
+
+// proxyModule puts a module of the specs repository, the directory d with the
+// files, in a proxy: at each of tags and at commitPin.
+func proxyModule(t *testing.T, proxy, d string, tags []string, require string, files map[string]string) {
+	t.Helper()
+	mod := specsRepo + "/" + d
+	at := filepath.Join(proxy, filepath.FromSlash(mod), "@v")
+	write(t, filepath.Join(at, "list"), strings.Join(tags, "\n")+"\n")
+	info := `{"Version": "%s", "Time": "2026-11-16T00:00:50Z"}`
+	write(t, filepath.Join(at, "bc03f6fdc96e.info"), fmt.Sprintf(info, commitPin))
+	files = maps.Clone(files)
+	files["go.mod"] = "module " + mod + "\n\ngo 1.26\n" + require
+	for _, v := range append(tags, commitPin) {
+		write(t, filepath.Join(at, v+".info"), fmt.Sprintf(info, v))
+		write(t, filepath.Join(at, v+".mod"), files["go.mod"])
+		var buf bytes.Buffer
+		z := zip.NewWriter(&buf)
+		for name, text := range files {
+			w, err := z.Create(mod + "@" + v + "/" + name)
+			if err != nil {
 				t.Fatal(err)
 			}
-			write(t, filepath.Join(at, v+".zip"), buf.String())
+			if _, err := w.Write([]byte(text)); err != nil {
+				t.Fatal(err)
+			}
 		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(at, v+".zip"), buf.String())
 	}
+}
+
+func proxyEnv(t *testing.T, proxy string) []string {
+	t.Helper()
 	return []string{"GOPROXY=file://" + filepath.ToSlash(proxy), "GOSUMDB=off",
 		"GOPRIVATE=", "GONOPROXY=", "GOFLAGS=-modcacherw", "GOTOOLCHAIN=local",
 		"GOMODCACHE=" + t.TempDir()}
+}
+
+// A suite's pin at a commit takes the harness from that commit whether or not the
+// harness's version has its tag on another commit. The pin job writes every pin
+// again and wants no change, so a pin that depended on the tag would fail each
+// pull request from the moment somebody pushed one.
+func TestPinSpecsSuiteOutlastsTheHarnessTag(t *testing.T) {
+	const (
+		mod     = "tools/conformance/relay-claim/go.mod"
+		harness = specsRepo + "/conformance"
+		replace = "replace " + harness + " v0.3.0-dev.11 => " + harness + " " + commitPin + "\n"
+	)
+	for name, tags := range map[string][]string{"no tag": nil, "tagged": {"v0.3.0-dev.11"}} {
+		t.Run(name, func(t *testing.T) {
+			dir, path := pinTree(t, "v0.1.0")
+			write(t, filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md"),
+				"| `relay-claim@v0.1.0` |\n")
+			proxy := t.TempDir()
+			proxyModule(t, proxy, "conformance", tags, "",
+				map[string]string{"c.go": "package conformance\n"})
+			proxyModule(t, proxy, "relay-claim", nil, "\nrequire "+harness+" v0.3.0-dev.11\n",
+				map[string]string{"cmd/bw-conformance-relay-claim/main.go": "package main\n\nimport _ \"" +
+					harness + "\"\n\nfunc main() {}\n"})
+			out, err := script(t, dir, "pin-specs.sh", append(proxyEnv(t, proxy),
+				"PATH="+path, "REF=", "SPECS=relay-claim@bc03f6fdc96e")...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if got := readTree(t, dir)[mod]; !strings.Contains(got, replace) {
+				t.Errorf("the pin does not take the harness from the commit:\n%s", got)
+			}
+		})
+	}
 }
 
 // readTree is every file under dir, by its path.
