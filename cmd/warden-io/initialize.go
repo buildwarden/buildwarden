@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,19 +35,22 @@ type initArgs struct {
 //  3. Apply the baseline (the relay's Java truststore, bazelrc, CA and default env)
 //  4. Enter the workdir; with --hold, stop here
 //  5. Fetch the build script, run it with heartbeats, report its exit
+//
+// A step that fails before the script ends it. Once the relay has answered, the
+// failure is also reported there, so that the build says what went wrong.
 func runInitialize(args []string) int {
-	a := parseInitArgs(args)
-	if a.gateway == "" {
-		a.gateway = os.Getenv("WARDEN_GATEWAY")
-	}
-	if a.selfIP == "" {
-		a.selfIP = os.Getenv("WARDEN_IP")
+	a, err := parseInitArgs(args)
+	if err != nil {
+		return fail("initialize", err)
 	}
 	if a.script == "" {
 		a.script = defaultScriptName()
 	}
 
 	logStep("configuring network")
+	if err := addresses(&a); err != nil {
+		return fail("network config", err)
+	}
 	if err := configureNetwork(a.gateway, a.selfIP); err != nil {
 		return fail("network config", err)
 	}
@@ -53,10 +58,17 @@ func runInitialize(args []string) int {
 	if err := waitForRelay(a.gateway); err != nil {
 		return fail("relay not ready", err)
 	}
+	// From here the relay answers. With --hold there is no build to report on.
+	stop := func(what string, err error) int {
+		if !a.hold {
+			reportFailure(a.gateway, failLine(what, err))
+		}
+		return fail(what, err)
+	}
 
 	env, err := setUp(a.workdir)
 	if err != nil {
-		return fail("setup", err)
+		return stop("setup", err)
 	}
 	if a.hold {
 		return holdForShell(env, a.workdir)
@@ -68,7 +80,7 @@ func runInitialize(args []string) int {
 	logStep("fetching build script")
 	scriptPath := scriptDestPath(a.script)
 	if err := fetchBuildScript(scriptPath); err != nil {
-		return fail("fetch script", err)
+		return stop("fetch script", err)
 	}
 	os.Chmod(scriptPath, 0755) //nolint:errcheck
 
@@ -115,9 +127,59 @@ func setUp(workdir string) (map[string]string, error) {
 	return env, nil
 }
 
+// failLine is the one line that says which step failed, and how. An error of
+// several, one to a line, is one line here too.
+func failLine(what string, err error) string {
+	return fmt.Sprintf("warden-io: %s: %s\n", what,
+		strings.ReplaceAll(err.Error(), "\n", "; "))
+}
+
 func fail(what string, err error) int {
-	fmt.Fprintf(os.Stderr, "warden-io: %s: %s\n", what, err)
+	fmt.Fprint(os.Stderr, failLine(what, err))
 	return 1
+}
+
+// addresses completes a's gateway and build address from the environment, and
+// refuses what this guest could only ignore: no gateway, one that is not an IPv4
+// address, and a build address where the launcher or the relay's lease sets it.
+func addresses(a *initArgs) error {
+	from := "--gateway"
+	if a.gateway == "" {
+		a.gateway, from = os.Getenv("WARDEN_GATEWAY"), "WARDEN_GATEWAY"
+	}
+	if a.gateway == "" {
+		return errors.New("no gateway: pass --gateway=<address> or set WARDEN_GATEWAY")
+	}
+	if ip, err := netip.ParseAddr(a.gateway); err != nil || !ip.Is4() {
+		return fmt.Errorf("%s %q is not an IPv4 address", from, a.gateway)
+	}
+	if !takesBuildAddress && a.selfIP != "" {
+		return errors.New("--ip is for Windows guests only: remove it")
+	}
+	if a.selfIP == "" {
+		a.selfIP = os.Getenv("WARDEN_IP")
+	}
+	if !takesBuildAddress && a.selfIP != "" {
+		return errors.New("WARDEN_IP is for Windows guests only: unset it")
+	}
+	return nil
+}
+
+// reportFailure gives the relay the line of a step that failed before the
+// script, as the build's output, and completes the build with code 1. It asks the
+// gateway's address, since the step may be the one that makes names resolve. The
+// failure stands whatever comes of the report.
+func reportFailure(gateway, line string) {
+	client := &http.Client{Timeout: 10 * time.Second}
+	relay := fmt.Sprintf("http://%s:8300/v1/", gateway)
+	for _, r := range []struct{ path, body string }{
+		{"output", line}, {"complete?code=1", ""},
+	} {
+		resp, err := client.Post(relay+r.path, "text/plain", strings.NewReader(r.body))
+		if err == nil {
+			resp.Body.Close()
+		}
+	}
 }
 
 // holdForShell records the build environment for an interactive shell to
@@ -143,13 +205,7 @@ func shellEnvPath() string { return filepath.Join(wardenDataDir(), "shell.env") 
 // (a Windows NIC with no lease from the relay) reads as that, not as a relay
 // that did not answer.
 func waitForRelay(gateway string) error {
-	relay := "artifacts"
-	healthURL := "http://artifacts/health"
-	if gateway != "" {
-		relay = gateway
-		healthURL = fmt.Sprintf("http://%s:8300/health", gateway)
-	}
-
+	healthURL := fmt.Sprintf("http://%s:8300/health", gateway)
 	client := &http.Client{Timeout: 2 * time.Second}
 	deadline := time.Now().Add(60 * time.Second)
 
@@ -163,7 +219,7 @@ func waitForRelay(gateway string) error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	err := fmt.Errorf("relay at %s not reachable within 60s", relay)
+	err := fmt.Errorf("relay at %s not reachable within 60s", gateway)
 	if diag := relayWaitDiagnostic(); diag != "" {
 		err = fmt.Errorf("%w: %s", err, diag)
 	}
@@ -427,7 +483,10 @@ func reportComplete(code int) {
 	}
 }
 
-func parseInitArgs(args []string) initArgs {
+// parseInitArgs reads initialize's arguments. One it does not know is an error,
+// so that a misspelt flag never takes effect as an absent one. A flag given with
+// an empty value counts as not given.
+func parseInitArgs(args []string) (initArgs, error) {
 	var a initArgs
 	str := map[string]*string{
 		"--gateway": &a.gateway, "--ip": &a.selfIP,
@@ -442,16 +501,16 @@ func parseInitArgs(args []string) initArgs {
 		name, val, hasVal := strings.Cut(arg, "=")
 		dst, ok := str[name]
 		if !ok {
-			continue
+			return a, fmt.Errorf("unknown argument %q", arg)
 		}
 		if !hasVal {
 			i++
 			if i >= len(args) {
-				break
+				return a, fmt.Errorf("%s needs a value", name)
 			}
 			val = args[i]
 		}
 		*dst = val
 	}
-	return a
+	return a, nil
 }

@@ -3,11 +3,16 @@
 package main
 
 import (
+	"crypto/sha1" //nolint:gosec // the name certutil finds a certificate by
 	"crypto/x509"
+	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/buildwarden/buildwarden/bootstrap"
@@ -27,73 +32,133 @@ func wardenCABundlePath() string {
 	return filepath.Join(wardenCADir(), "warden-ca.pem")
 }
 
-// configureNetwork points the guest at the relay. Two modes:
-//   - selfIP set (e.g. "192.0.2.2/30"): assign a static IP + default route via
-//     the relay gateway and set DNS. This is for an orchestrator that passes
-//     --ip; warden's own launcher (warden-run.ps1) does not.
-//   - selfIP empty: rely on relay-provided DHCP for IP, best-effort set DNS.
-//     The NIC keeps the lease the vm-mode relay serves on the build link.
+// takesBuildAddress: a launcher may give a Windows guest's address with --ip.
+const takesBuildAddress = true
+
+// configureNetwork points the guest at the relay: the relay's own names in the
+// hosts file, and the relay as the DNS server of every interface. With selfIP
+// ("192.0.2.2/30") it also gives the first physical interface that is up that
+// address and a default route through the gateway; without, the NIC keeps the
+// lease the relay serves on the build link, which is what warden's own launcher
+// (warden-run.ps1) relies on.
 //
-// The build VM's sole NIC faces the relay, so operating on all interfaces is
-// safe. Steps are best-effort and non-fatal individually so a partially
-// pre-configured image still proceeds.
+// The step is judged by what is there afterwards, not by each command: a setting
+// that an interface which is down, or already right, refuses is no failure.
 func configureNetwork(gateway, selfIP string) error {
-	if gateway == "" {
-		return nil // nothing to point at
+	ip, prefix := "", ""
+	if selfIP != "" {
+		var err error
+		if ip, prefix, err = splitCIDR(selfIP); err != nil {
+			return err
+		}
 	}
 
 	// The relay serves its control endpoints on the magic hostnames
 	// "artifacts" (ca.pem, heartbeat, exit, artifact POST) and "cwd"
-	// (build script + context). On Linux the container gets these via
-	// `--add-host artifacts:<relay>`; Windows has no such mechanism, so map
-	// them in the hosts file to the relay/gateway IP. The relay VM's iptables
-	// then transparently redirects the resulting port-80 traffic to the relay
-	// process. Without this, warden-io fails with "lookup artifacts: no such
-	// host" before it can fetch the CA or the build script.
+	// (build script + context). They are looked up here before the DNS client
+	// has taken the servers below.
 	if err := writeRelayHostsEntries(gateway); err != nil {
-		fmt.Fprintf(os.Stderr,
-			"warden-io: hosts entries: %s (continuing)\n", err)
+		return named(hostsFilePath(), err)
 	}
 
-	var ps strings.Builder
-	if selfIP != "" {
-		ip, prefix := splitCIDR(selfIP)
-		// Assign the static address and a default route via the gateway on
-		// the first up, non-loopback IPv4 interface.
-		fmt.Fprintf(&ps,
-			"$if = Get-NetAdapter -Physical | "+
-				"Where-Object Status -eq 'Up' | Select-Object -First 1; "+
-				"if (-not $if) { $if = Get-NetAdapter | "+
-				"Select-Object -First 1 }; "+
-				"New-NetIPAddress -InterfaceIndex $if.ifIndex "+
-				"-IPAddress '%s' -PrefixLength %s "+
-				"-DefaultGateway '%s' -ErrorAction SilentlyContinue | Out-Null; "+
-				"Set-DnsClientServerAddress -InterfaceIndex $if.ifIndex "+
-				"-ServerAddresses '%s' -ErrorAction SilentlyContinue; ",
-			ip, prefix, gateway, gateway)
-	} else {
-		fmt.Fprintf(&ps,
-			"Get-DnsClientServerAddress -AddressFamily IPv4 | "+
-				"ForEach-Object { Set-DnsClientServerAddress "+
-				"-InterfaceIndex $_.InterfaceIndex "+
-				"-ServerAddresses '%s' -ErrorAction SilentlyContinue }",
-			gateway)
+	set := fmt.Sprintf("Get-DnsClientServerAddress -AddressFamily IPv4 | "+
+		"ForEach-Object { Set-DnsClientServerAddress "+
+		"-InterfaceIndex $_.InterfaceIndex "+
+		"-ServerAddresses '%s' -ErrorAction SilentlyContinue }; ", gateway)
+	if ip != "" {
+		set = fmt.Sprintf("$if = Get-NetAdapter -Physical | "+
+			"Where-Object Status -eq 'Up' | Select-Object -First 1; "+
+			"if (-not $if) { $if = Get-NetAdapter | "+
+			"Select-Object -First 1 }; "+
+			"New-NetIPAddress -InterfaceIndex $if.ifIndex "+
+			"-IPAddress '%s' -PrefixLength %s "+
+			"-DefaultGateway '%s' -ErrorAction SilentlyContinue | Out-Null; ",
+			ip, prefix, gateway) + set
 	}
+	_, setErr := powershell(set)
+	out, err := powershell(interfacesQuery)
+	if err != nil {
+		return fmt.Errorf("reading the interfaces' settings: %w", err)
+	}
+	if err := checkInterfaces(parseInterfaces(out), gateway, ip, prefix); err != nil {
+		if setErr != nil {
+			err = fmt.Errorf("%w (powershell.exe: %w)", err, setErr)
+		}
+		return err
+	}
+	return nil
+}
 
-	cmd := exec.Command("powershell.exe",
-		"-NoProfile", "-NonInteractive", "-Command", ps.String())
-	cmd.Stderr = os.Stderr
-	_ = cmd.Run() // non-fatal: provisioning may also configure the NIC
+// powershell runs the script and returns what it writes.
+func powershell(script string) (string, error) {
+	return runCommand("", "powershell.exe", "-NoProfile", "-NonInteractive",
+		"-Command", script)
+}
+
+// interfacesQuery prints each interface that is up, one to a line: its name, its
+// IPv4 DNS servers, its addresses and the next hops of its default routes,
+// separated by tabs, each list by commas. Get-NetAdapter leaves out loopback. A
+// cmdlet that is missing fails the query, and is not read as no interface.
+const interfacesQuery = "$ErrorActionPreference = 'Stop'; " +
+	"Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { " +
+	"$q = @{ InterfaceIndex = $_.ifIndex; ErrorAction = 'SilentlyContinue' }; " +
+	"$dns = (Get-DnsClientServerAddress -AddressFamily IPv4 @q).ServerAddresses; " +
+	"$ip = Get-NetIPAddress -AddressFamily IPv4 @q | " +
+	"ForEach-Object { '{0}/{1}' -f $_.IPAddress, $_.PrefixLength }; " +
+	"$via = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' @q).NextHop; " +
+	"($_.Name, ($dns -join ','), ($ip -join ','), ($via -join ',')) -join [char]9 }"
+
+// netInterface is one interface as interfacesQuery prints it.
+type netInterface struct {
+	name            string
+	dns, addrs, via []string
+}
+
+func parseInterfaces(out string) []netInterface {
+	var ifs []netInterface
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(f) != 4 {
+			continue
+		}
+		ifs = append(ifs, netInterface{name: f[0], dns: strings.Split(f[1], ","),
+			addrs: strings.Split(f[2], ","), via: strings.Split(f[3], ",")})
+	}
+	return ifs
+}
+
+// checkInterfaces holds the interfaces that are up to what configureNetwork is
+// to leave: the gateway as each one's DNS server, and, given an address, one that
+// holds it with a default route through the gateway. With none up it says
+// nothing: the relay wait that follows then fails, and names the addresses.
+func checkInterfaces(ifs []netInterface, gateway, ip, prefix string) error {
+	placed := ip == "" || len(ifs) == 0
+	for _, i := range ifs {
+		if !slices.Equal(i.dns, []string{gateway}) {
+			return fmt.Errorf("DNS server of %s: it is %q and not %s", i.name,
+				strings.Join(i.dns, ","), gateway)
+		}
+		placed = placed || slices.Contains(i.addrs, ip+"/"+prefix) &&
+			slices.Contains(i.via, gateway)
+	}
+	if !placed {
+		return fmt.Errorf("address %s/%s: no interface has it with a default route "+
+			"through %s", ip, prefix, gateway)
+	}
 	return nil
 }
 
 // splitCIDR splits "192.0.2.2/30" into ("192.0.2.2", "30"). A bare address
 // without a prefix defaults to /24.
-func splitCIDR(cidr string) (ip, prefix string) {
-	if i := strings.IndexByte(cidr, '/'); i >= 0 {
-		return cidr[:i], cidr[i+1:]
+func splitCIDR(cidr string) (ip, prefix string, err error) {
+	if !strings.Contains(cidr, "/") {
+		cidr += "/24"
 	}
-	return cidr, "24"
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil || !p.Addr().Is4() {
+		return "", "", fmt.Errorf("the build address %q is not an IPv4 address", cidr)
+	}
+	return p.Addr().String(), strconv.Itoa(p.Bits()), nil
 }
 
 // relayHostnames are the magic hosts the relay serves the build agent on.
@@ -124,11 +189,13 @@ func writeRelayHostsEntries(gateway string) error {
 	}
 
 	var b strings.Builder
-	for _, line := range strings.Split(string(existing), "\n") {
+	// Lines gives no empty line after a file's last newline, so a rewrite adds
+	// none (INIT-14); a last line without a newline is given one.
+	for line := range strings.Lines(string(existing)) {
 		if strings.Contains(line, marker) {
 			continue // drop a prior managed entry
 		}
-		b.WriteString(line)
+		b.WriteString(strings.TrimSuffix(line, "\n"))
 		b.WriteString("\n")
 	}
 	for _, name := range relayHostnames {
@@ -148,31 +215,26 @@ func bazelSystemRC() string {
 
 // installCA writes the relay's per-build CA to a known path (for tools that
 // read an explicit bundle) and imports it into the machine Root store via
-// certutil so Schannel-based tooling trusts the MITM CA. The certutil step
-// requires administrative rights; it is non-fatal because the explicit-bundle
-// environment variables cover openssl-based tools regardless.
-func installCA(pem []byte, _ *x509.Certificate, mode string) error {
+// certutil so Schannel-based tooling trusts the MITM CA. What counts is that the
+// store then holds the certificate. There is no exclusive trust on Windows
+// guests.
+func installCA(pem []byte, cert *x509.Certificate, mode string) error {
 	if mode == bootstrap.TrustExclusive {
-		logStep("exclusive trust is not supported on Windows; adding the CA instead")
+		return errors.New("exclusive trust is not supported on Windows guests: use append")
 	}
-	dir := wardenCADir()
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("creating CA dir: %w", err)
-	}
-
 	bundle := wardenCABundlePath()
-	if err := os.WriteFile(bundle, pem, 0644); err != nil {
-		return fmt.Errorf("writing CA bundle: %w", err)
+	if err := writeFileMkdir(bundle, pem, 0o644); err != nil {
+		return named(bundle, err)
 	}
-
-	// Import into the LocalMachine\Root store.
-	cmd := exec.Command("certutil.exe", "-addstore", "-f", "Root", bundle)
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr,
-			"warden-io: certutil -addstore Root: %s (continuing)\n", err)
+	_, addErr := runCommand("", "certutil.exe", "-addstore", "-f", "Root", bundle)
+	id := fmt.Sprintf("%x", sha1.Sum(cert.Raw)) //nolint:gosec // how certutil names one
+	if _, err := runCommand("", "certutil.exe", "-store", "Root", id); err != nil {
+		if addErr != nil {
+			err = addErr
+		}
+		return fmt.Errorf("certutil.exe: the machine's Root store does not hold the "+
+			"certificate: %w", err)
 	}
-
 	return nil
 }
 
@@ -220,12 +282,11 @@ func relayWaitDiagnostic() string {
 	const query = "Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { " +
 		"'{0}{3}{1}{3}{2}' -f $_.InterfaceAlias, $_.IPAddress, $_.PrefixOrigin, " +
 		"[char]9 }"
-	out, err := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive",
-		"-Command", query).Output()
+	out, err := powershell(query)
 	if err != nil {
 		return fmt.Sprintf("IPv4 addresses unavailable: %s", err)
 	}
-	return renderNICAddrs(parseNICAddrs(string(out)))
+	return renderNICAddrs(parseNICAddrs(out))
 }
 
 // parseNICAddrs reads relayWaitDiagnostic's tab-separated query output,

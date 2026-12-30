@@ -3,79 +3,383 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha1" //nolint:gosec // OpenSSL's subject hash is SHA-1 by definition
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
+	"encoding/pem"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
 
-// wardenCAPath is where the relay CA is kept on Linux guests; the exclusive
-// trust hook re-applies it from here.
+// wardenCAPath is where the relay CA is kept on Linux guests; the systems' own
+// certificate tools take it from here.
 const wardenCAPath = "/usr/local/share/ca-certificates/warden-ca.crt"
 
-// otherBundles are system CA bundles outside /etc/ssl/certs that some
-// distributions (RHEL, Fedora, Alpine's cert.pem) read directly.
+// Where Linux systems keep trusted roots. OpenSSL reads a directory by the
+// certificates' hash-named links; on Red Hat style systems /etc/ssl/certs is a
+// link to pkiCerts, or holds links to the extracted bundles.
+const (
+	sslCerts  = "/etc/ssl/certs"
+	pkiCerts  = "/etc/pki/tls/certs"
+	caTrust   = "/etc/pki/ca-trust"
+	hashedPEM = caTrust + "/extracted/pem/directory-hash"
+)
+
+// otherBundles are the bundles outside those directories, as patterns. Each that
+// exists is given the relay CA alone.
 var otherBundles = []string{
-	"/etc/pki/tls/certs/ca-bundle.crt",
-	"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
 	"/etc/ssl/cert.pem",
+	"/etc/pki/tls/cert.pem",
+	pkiCerts + "/ca-bundle.crt",
+	caTrust + "/extracted/pem/*-ca-bundle.pem",
+	caTrust + "/extracted/openssl/ca-bundle.trust.crt",
 }
 
-// trustHook is installed as a ca-certificates update hook, so a build that
-// reinstalls ca-certificates (apt, apk) gets exclusive trust back. It runs
-// last (99) and touches only what installExclusiveCA does.
-const trustHook = `#!/bin/sh
-# Installed by warden-io: the warden CA is the only trusted root.
-rm -rf /etc/ssl/certs
-mkdir -p /etc/ssl/certs
-cp %[1]s /etc/ssl/certs/warden.crt
-cp %[1]s /etc/ssl/certs/ca-certificates.crt
-ln -s warden.crt /etc/ssl/certs/%[2]s.0
-`
+// bundleNames are the bundles that a directory of certificates may hold links to.
+var bundleNames = []string{"ca-bundle.crt", "ca-bundle.trust.crt", "ca-certificates.crt"}
 
-// installExclusiveCA makes the warden CA the only system root: every TLS
-// connection goes through the relay's MITM, so no other root can validate a
-// real connection. pemData has already been written to wardenCAPath.
-func installExclusiveCA(pemData []byte, cert *x509.Certificate) error {
+// p11kitModule makes the relay CA p11-kit's only trust source, so that every
+// file update-ca-trust makes, Java's included, holds it alone. No package owns
+// the file, and it takes the place of the packaged one of the same name
+// (pkcs11.conf(5)), so it outlasts a reinstall of either.
+const (
+	p11kitModulePath = "/etc/pkcs11/modules/p11-kit-trust.module"
+
+	p11kitModule = `# Installed by warden-io: the relay's certificate is the only trusted root.
+module: p11-kit-trust.so
+priority: 1
+trust-policy: yes
+x-trust-lookup: pkcs11:library-description=PKCS%2311%20Kit%20Trust%20Module
+disable-in: p11-kit-proxy
+x-init-reserved: paths='` + wardenCAPath + `'
+`
+)
+
+// trustHook does again, in shell, what exclusive does to the certificate files,
+// after an update-ca-certificates (Debian's, Alpine's) has put the system's
+// roots back. It is told the CA's subject hash and touches nothing else.
+const (
+	trustHookPath = "/etc/ca-certificates/update.d/99warden"
+	trustHook     = `#!/bin/sh
+# Installed by warden-io: the relay's certificate is the only trusted root.
+set -e
+ca=` + wardenCAPath + `
+put() { # the certificate alone in a file, through its links
+	f=$(readlink -f "$1") || f=$1
+	rm -f "$f"
+	cp "$ca" "$f"
+	chmod 644 "$f"
+}
+fill() { # the certificate alone in a directory of certificates
+	for f in "$1"/* "$1"/.[!.]*; do
+		if [ -L "$f" ]; then
+			case ${f##*/} in %[3]s) put "$f"; continue ;; esac
+		fi
+		rm -rf "$f"
+	done
+	cp "$ca" "$1/warden.crt"
+	ln -s warden.crt "$1/%[1]s.0"
+}
+pki=
+if [ -d ` + pkiCerts + ` ]; then
+	pki=$(readlink -f ` + pkiCerts + `)
+	h='[0-9a-f][0-9a-f]'
+	for f in "$pki"/$h$h$h$h.[0-9]*; do
+		[ ! -L "$f" ] || rm -f "$f"
+	done
+	ln -s "$ca" "$pki/%[1]s.0"
+fi
+mkdir -p ` + sslCerts + `
+certs=$(readlink -f ` + sslCerts + `)
+if [ "$certs" != "$pki" ]; then
+	fill "$certs"
+	put "$certs/ca-certificates.crt"
+fi
+[ ! -d ` + hashedPEM + ` ] || fill ` + hashedPEM + `
+for f in %[2]s; do
+	if [ -e "$f" ] || [ -L "$f" ]; then put "$f"; fi
+done
+`
+)
+
+// guestFS is a guest's file system as the trust step sees it: the guest's own,
+// with an empty root, or a directory that stands for one in a test. Every path
+// given to it, and every link in it, is absolute from that root.
+type guestFS struct{ root string }
+
+var guest guestFS
+
+func (g guestFS) at(p string) string { return g.root + p }
+
+// real is p with its symbolic links followed, those of its directories too. What
+// it leads to need not exist.
+func (g guestFS) real(p string) (string, error) { return g.follow(p, 40) }
+
+func (g guestFS) follow(p string, links int) (string, error) {
+	p = path.Clean(p)
+	if p == "/" {
+		return p, nil
+	}
+	dir, err := g.follow(path.Dir(p), links)
+	if err != nil {
+		return "", err
+	}
+	p = path.Join(dir, path.Base(p))
+	to, err := os.Readlink(g.at(p))
+	if err != nil {
+		return p, nil // no link, or nothing there
+	}
+	if links == 0 {
+		return "", fmt.Errorf("%s: too many symbolic links", p)
+	}
+	if !path.IsAbs(to) {
+		to = path.Join(dir, to)
+	}
+	return g.follow(to, links-1)
+}
+
+// write makes data the content of the file p, through its links, which it
+// keeps: a package that owns a link refuses, or undoes, what replaces it.
+func (g guestFS) write(p string, data []byte, mode os.FileMode) error {
+	to, err := g.real(p)
+	if err != nil {
+		return err
+	}
+	// A new file where that can be, since the extracted bundles are read-only;
+	// one that cannot be removed, as a mount, is written in place.
+	_ = os.Remove(g.at(to))
+	if err := writeFileMkdir(g.at(to), data, mode); err != nil {
+		return named(p, err)
+	}
+	return nil
+}
+
+func (g guestFS) isDir(p string) bool {
+	fi, err := os.Stat(g.at(p))
+	return err == nil && fi.IsDir()
+}
+
+// bundle is the system's bundle of roots, "" when it has none.
+func (g guestFS) bundle() string {
+	for _, p := range systemBundles {
+		to, err := g.real(p)
+		if err != nil {
+			continue
+		}
+		if _, err := os.Stat(g.at(to)); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+// exclusive makes the relay CA the only system root: every TLS connection goes
+// through the relay's MITM, so no other root can validate a real connection. It
+// writes the files that programs read now, and sets each system's own tool to
+// produce the same when the build runs it.
+func (g guestFS) exclusive(ca []byte, cert *x509.Certificate) error {
 	hash, err := subjectHash(cert)
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll("/etc/ssl/certs"); err != nil {
-		return fmt.Errorf("clearing /etc/ssl/certs: %w", err)
-	}
-	if err := os.MkdirAll("/etc/ssl/certs", 0o755); err != nil {
+	if err := g.exclusiveDirs(ca, hash); err != nil {
 		return err
 	}
-	const certs = "/etc/ssl/certs"
-	for _, name := range []string{"warden.crt", "ca-certificates.crt"} {
-		if err := os.WriteFile(filepath.Join(certs, name), pemData, 0o644); err != nil {
+	for _, pattern := range otherBundles {
+		found, err := filepath.Glob(g.at(pattern))
+		if err != nil {
 			return err
 		}
-	}
-	if err := os.Symlink("warden.crt", filepath.Join(certs, hash+".0")); err != nil {
-		return err
-	}
-	for _, b := range otherBundles {
-		if _, err := os.Lstat(b); err == nil {
-			_ = os.Remove(b) // may be a symlink into the old /etc/ssl/certs
-			if err := os.WriteFile(b, pemData, 0o644); err != nil {
-				return fmt.Errorf("writing %s: %w", b, err)
+		for _, f := range found {
+			if err := g.write(strings.TrimPrefix(f, g.root), ca, 0o644); err != nil {
+				return err
 			}
 		}
 	}
-	hookDir := "/etc/ca-certificates/update.d"
-	if err := os.MkdirAll(hookDir, 0o755); err != nil {
+	// A system without any certificates gets the bundle the baseline names.
+	if g.bundle() == "" {
+		if err := g.write(systemBundles[0], ca, 0o644); err != nil {
+			return err
+		}
+	}
+	if g.isDir(caTrust) {
+		if err := g.write(p11kitModulePath, []byte(p11kitModule), 0o644); err != nil {
+			return err
+		}
+	}
+	return g.write(trustHookPath,
+		fmt.Appendf(nil, trustHook, hash, strings.Join(otherBundles, " "),
+			strings.Join(bundleNames, "|")), 0o755)
+}
+
+// exclusiveDirs leaves the relay CA the only certificate in the directories
+// OpenSSL reads.
+func (g guestFS) exclusiveDirs(ca []byte, hash string) error {
+	certs, err := g.real(sslCerts)
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(hookDir, "99warden"),
-		fmt.Appendf(nil, trustHook, wardenCAPath, hash), 0o755)
+	pki := ""
+	if g.isDir(pkiCerts) {
+		if pki, err = g.real(pkiCerts); err != nil {
+			return err
+		}
+		if err := g.clearHashLinks(pki); err != nil {
+			return err
+		}
+		if err := g.link(wardenCAPath, path.Join(pki, hash+".0")); err != nil {
+			return err
+		}
+	}
+	// Where the two are one directory it holds other files too, as a server's
+	// own certificate, and its bundles are otherBundles'.
+	if certs != pki {
+		if err := g.fill(certs, ca, hash); err != nil {
+			return err
+		}
+		if err := g.write(path.Join(certs, "ca-certificates.crt"), ca, 0o644); err != nil {
+			return err
+		}
+	}
+	if g.isDir(hashedPEM) {
+		return g.fill(hashedPEM, ca, hash)
+	}
+	return nil
+}
+
+// hashLink is the name of a link OpenSSL looks a certificate up by.
+var hashLink = regexp.MustCompile(`^[0-9a-f]{8}\.[0-9]+$`)
+
+func (g guestFS) clearHashLinks(dir string) error {
+	entries, err := os.ReadDir(g.at(dir))
+	if err != nil {
+		return named(dir, err)
+	}
+	for _, e := range entries {
+		if e.Type()&fs.ModeSymlink == 0 || !hashLink.MatchString(e.Name()) {
+			continue
+		}
+		p := path.Join(dir, e.Name())
+		if err := os.Remove(g.at(p)); err != nil {
+			return named(p, err)
+		}
+	}
+	return nil
+}
+
+// fill makes the relay CA the only certificate in dir, which holds nothing but
+// certificates. Its links to a bundle stay, and are written through.
+func (g guestFS) fill(dir string, ca []byte, hash string) error {
+	if err := os.MkdirAll(g.at(dir), 0o755); err != nil {
+		return named(dir, err)
+	}
+	entries, err := os.ReadDir(g.at(dir))
+	if err != nil {
+		return named(dir, err)
+	}
+	for _, e := range entries {
+		p := path.Join(dir, e.Name())
+		if e.Type()&fs.ModeSymlink != 0 && slices.Contains(bundleNames, e.Name()) {
+			err = g.write(p, ca, 0o644)
+		} else if err = os.RemoveAll(g.at(p)); err != nil {
+			err = named(p, err)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := g.write(path.Join(dir, "warden.crt"), ca, 0o644); err != nil {
+		return err
+	}
+	return g.link("warden.crt", path.Join(dir, hash+".0"))
+}
+
+func (g guestFS) link(to, p string) error {
+	if err := os.Symlink(to, g.at(p)); err != nil {
+		return named(p, err)
+	}
+	return nil
+}
+
+// updateTool is Debian's and Alpine's own tool, which adds what wardenCAPath's
+// directory holds to the system's roots.
+const updateTool = "update-ca-certificates"
+
+// appendCA adds the relay CA, already at wardenCAPath, to the system's roots:
+// with the system's tool, or, where there is none, at the end of its bundle.
+func (g guestFS) appendCA(ca []byte, cert *x509.Certificate) error {
+	how := updateTool
+	if _, err := exec.LookPath(updateTool); err == nil {
+		cmd := exec.Command(updateTool)
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s: %w", updateTool, err)
+		}
+	} else {
+		b := g.bundle()
+		if b == "" {
+			return fmt.Errorf("the system has no CA bundle to append to: none of %s",
+				strings.Join(systemBundles, ", "))
+		}
+		how = "the append"
+		if err := g.appendTo(b, ca); err != nil {
+			return named(b, err)
+		}
+	}
+	b := g.bundle()
+	if b == "" {
+		return fmt.Errorf("the system has no CA bundle after %s", how)
+	}
+	to, err := g.real(b)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(g.at(to))
+	if err != nil {
+		return named(b, err)
+	}
+	if !holds(data, cert) {
+		return fmt.Errorf("%s: it does not hold the relay's certificate after %s", b, how)
+	}
+	return nil
+}
+
+func (g guestFS) appendTo(p string, ca []byte) error {
+	to, err := g.real(p)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(g.at(to), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append([]byte("\n"), ca...))
+	return errors.Join(err, f.Close())
+}
+
+// holds says whether cert is one of the PEM certificates in bundle.
+func holds(bundle []byte, cert *x509.Certificate) bool {
+	for {
+		var block *pem.Block
+		if block, bundle = pem.Decode(bundle); block == nil {
+			return false
+		}
+		if bytes.Equal(block.Bytes, cert.Raw) {
+			return true
+		}
+	}
 }
 
 type asn1UTF8Value struct {
