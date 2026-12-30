@@ -31,8 +31,11 @@
 # the one requirement) and then tidied, because go get in place keeps the harness
 # version of the old pin. At a commit, a specification's go.mod may name a
 # harness version that has no tag yet; the module then gets one replace line
-# pointing the harness at the same commit. Whether the version has its tag is
-# asked before the module is written, not found out from a failed build.
+# pointing the harness at the same commit. It gets it whether or not that tag is
+# there, so that a tag pushed later leaves the pin as it was written, and
+# check-pins.sh, which writes it again, does not fail for it. A release's harness
+# has its tag; that is asked before the module is written, not found out from a
+# failed build.
 #
 # Every module is written and its command built in a scratch directory first,
 # and only when all of them build are the files moved into place and the refs
@@ -252,11 +255,12 @@ while read -r d q <&3; do
 		echo
 		echo "require $mod $v"
 	} >"$w/go.mod"
-	if ! harness_tagged "$hv"; then
-		[ -n "$commit" ] ||
-			die "$mod@$v names harness $hv, which has no tag; a release names a released harness"
+	if [ -n "$commit" ]; then
 		hpin=$(resolve "$harness" "$commit" | sed -n 1p)
-		(cd "$w" && go mod edit -replace="$harness@$hv=$harness@$hpin")
+		# The same only when the tag is on that very commit.
+		[ "$hpin" = "$hv" ] || (cd "$w" && go mod edit -replace="$harness@$hv=$harness@$hpin")
+	elif ! harness_tagged "$hv"; then
+		die "$mod@$v names harness $hv, which has no tag; a release names a released harness"
 	fi
 	echo "pin-specs: $d at $v (harness $hv, go $goline)"
 	(cd "$w" && go mod tidy) || die "go mod tidy failed for $d"

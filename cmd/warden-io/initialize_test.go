@@ -149,6 +149,39 @@ func TestShellEnvScript(t *testing.T) {
 	}
 }
 
+// A failed network step is reported although it comes before the wait for the
+// relay: once that answers, so that a relay still starting does not lose it, and
+// never with --hold, which has no build to report on.
+func TestNetworkFailureIsReported(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		hold bool
+		want []string
+	}{
+		{name: "a build", want: []string{"GET /health", "GET /health",
+			"POST /v1/output warden-io: network config: hosts: denied\n", "POST /v1/complete?code=1"}},
+		{name: "--hold", hold: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			atRelay(t, func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				got = append(got, strings.TrimSuffix(r.Method+" "+r.RequestURI+" "+string(body), " "))
+				if len(got) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			})
+			a := initArgs{gateway: "192.0.2.1", hold: tc.hold}
+			if code := networkFailed(a, errors.New("hosts: denied")); code != 1 {
+				t.Errorf("exit status %d, want 1", code)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("the relay was asked %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // A failure before the script reaches the relay as the build's output, and then
 // as its completion; a relay that refuses the first is still told the second.
 func TestReportFailure(t *testing.T) {

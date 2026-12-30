@@ -265,8 +265,6 @@ func ledgerProxy(t *testing.T, untagged string) []string {
 	t.Helper()
 	proxy := t.TempDir()
 	for _, d := range ledgerSpecs {
-		mod := specsRepo + "/" + d
-		at := filepath.Join(proxy, filepath.FromSlash(mod), "@v")
 		tags := []string{"v0.1.0"}
 		switch d {
 		case untagged:
@@ -274,34 +272,81 @@ func ledgerProxy(t *testing.T, untagged string) []string {
 		case "metadata-artifact":
 			tags = append(tags, "v0.2.0")
 		}
-		write(t, filepath.Join(at, "list"), strings.Join(tags, "\n")+"\n")
-		info := `{"Version": "%s", "Time": "2026-11-16T00:00:50Z"}`
-		write(t, filepath.Join(at, "bc03f6fdc96e.info"), fmt.Sprintf(info, commitPin))
-		for _, v := range append(tags, commitPin) {
-			gomod := "module " + mod + "\n\ngo 1.26\n"
-			write(t, filepath.Join(at, v+".info"), fmt.Sprintf(info, v))
-			write(t, filepath.Join(at, v+".mod"), gomod)
-			var buf bytes.Buffer
-			z := zip.NewWriter(&buf)
-			for name, text := range map[string]string{"go.mod": gomod,
-				"spec.go": "package spec\n"} {
-				w, err := z.Create(mod + "@" + v + "/" + name)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := w.Write([]byte(text)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := z.Close(); err != nil {
+		proxyModule(t, proxy, d, tags, "", map[string]string{"spec.go": "package spec\n"})
+	}
+	return proxyEnv(t, proxy)
+}
+
+// proxyModule puts a module of the specs repository, the directory d with the
+// files, in a proxy: at each of tags and at commitPin.
+func proxyModule(t *testing.T, proxy, d string, tags []string, require string, files map[string]string) {
+	t.Helper()
+	mod := specsRepo + "/" + d
+	at := filepath.Join(proxy, filepath.FromSlash(mod), "@v")
+	write(t, filepath.Join(at, "list"), strings.Join(tags, "\n")+"\n")
+	info := `{"Version": "%s", "Time": "2026-11-16T00:00:50Z"}`
+	write(t, filepath.Join(at, "bc03f6fdc96e.info"), fmt.Sprintf(info, commitPin))
+	files = maps.Clone(files)
+	files["go.mod"] = "module " + mod + "\n\ngo 1.26\n" + require
+	for _, v := range append(tags, commitPin) {
+		write(t, filepath.Join(at, v+".info"), fmt.Sprintf(info, v))
+		write(t, filepath.Join(at, v+".mod"), files["go.mod"])
+		var buf bytes.Buffer
+		z := zip.NewWriter(&buf)
+		for name, text := range files {
+			w, err := z.Create(mod + "@" + v + "/" + name)
+			if err != nil {
 				t.Fatal(err)
 			}
-			write(t, filepath.Join(at, v+".zip"), buf.String())
+			if _, err := w.Write([]byte(text)); err != nil {
+				t.Fatal(err)
+			}
 		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(at, v+".zip"), buf.String())
 	}
+}
+
+func proxyEnv(t *testing.T, proxy string) []string {
+	t.Helper()
 	return []string{"GOPROXY=file://" + filepath.ToSlash(proxy), "GOSUMDB=off",
 		"GOPRIVATE=", "GONOPROXY=", "GOFLAGS=-modcacherw", "GOTOOLCHAIN=local",
 		"GOMODCACHE=" + t.TempDir()}
+}
+
+// A suite's pin at a commit takes the harness from that commit whether or not the
+// harness's version has its tag. The pin job writes every pin again and wants no
+// change, so a pin that depended on the tag would fail each pull request from the
+// moment somebody pushed one.
+func TestPinSpecsSuiteOutlastsTheHarnessTag(t *testing.T) {
+	const (
+		mod     = "tools/conformance/relay-claim/go.mod"
+		harness = specsRepo + "/conformance"
+		replace = "replace " + harness + " v0.3.0-dev.11 => " + harness + " " + commitPin + "\n"
+	)
+	for name, tags := range map[string][]string{"no tag": nil, "tagged": {"v0.3.0-dev.11"}} {
+		t.Run(name, func(t *testing.T) {
+			dir, path := pinTree(t, "v0.1.0")
+			write(t, filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md"),
+				"| `relay-claim@v0.1.0` |\n")
+			proxy := t.TempDir()
+			proxyModule(t, proxy, "conformance", tags, "",
+				map[string]string{"c.go": "package conformance\n"})
+			proxyModule(t, proxy, "relay-claim", nil, "\nrequire "+harness+" v0.3.0-dev.11\n",
+				map[string]string{"cmd/bw-conformance-relay-claim/main.go": "package main\n\nimport _ \"" +
+					harness + "\"\n\nfunc main() {}\n"})
+			out, err := script(t, dir, "pin-specs.sh", append(proxyEnv(t, proxy),
+				"PATH="+path, "REF=", "SPECS=relay-claim@bc03f6fdc96e")...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if got := readTree(t, dir)[mod]; !strings.Contains(got, replace) {
+				t.Errorf("the pin does not take the harness from the commit:\n%s", got)
+			}
+		})
+	}
 }
 
 // readTree is every file under dir, by its path.

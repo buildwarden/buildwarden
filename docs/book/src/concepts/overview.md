@@ -376,12 +376,15 @@ initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
     stop at an unknown argument, a flag without its value, no gateway or one
         that is no IPv4 address, or --ip on Linux and macOS
     point DNS (and with --ip, on Windows, the address and route) at the relay;
-        stop if a file or a setting does not take it
-    wait for GET http://<relay>:8300/health
+        stop if a file or a setting does not take it, reported as below
+    wait for GET http://<relay>:8300/health, 60 s at most
 
-    from here to the script, a step that fails stops the build: its line to
-        POST http://<relay>:8300/v1/output, then
-        POST http://<relay>:8300/v1/complete?code=1 (not with --hold); exit 1
+    a step from the network's to the script's that fails stops the build. Once
+        the relay has answered (a failed network step waits for that too), its
+        line goes to POST http://<relay>:8300/v1/output, then
+        POST http://<relay>:8300/v1/complete?code=1 (not with --hold); exit 1.
+        A relay that never answers is told nothing: the line is on the
+        guest's console alone
 
     ca  := GET http://artifacts/ca.pem
     cfg := GET http://artifacts/bootstrap     # 404 or empty => empty config

@@ -76,11 +76,15 @@ const (
 # Installed by warden-io: the relay's certificate is the only trusted root.
 set -e
 ca=` + wardenCAPath + `
+new() { rm -f "$1" || :; cat "$ca" > "$1" && chmod 644 "$1"; }
 put() { # the certificate alone in a file, through its links
 	f=$(readlink -f "$1") || f=$1
-	rm -f "$f"
-	cp "$ca" "$f"
-	chmod 644 "$f"
+	if [ -L "$1" ]; then
+		if [ "$f" != "$1" ] && new "$f" 2>/dev/null; then return; fi
+		rm "$1" # its target cannot be written, or it leads back to itself
+		f=$1
+	fi
+	new "$f"
 }
 fill() { # the certificate alone in a directory of certificates
 	for f in "$1"/* "$1"/.[!.]*; do
@@ -150,20 +154,42 @@ func (g guestFS) follow(p string, links int) (string, error) {
 	return g.follow(to, links-1)
 }
 
-// write makes data the content of the file p, through its links, which it
-// keeps: a package that owns a link refuses, or undoes, what replaces it.
-func (g guestFS) write(p string, data []byte, mode os.FileMode) error {
+// through makes the file or directory p what it is to be: put does it, at the
+// path it is given, which is where p's links lead. The links stay, since a
+// package that owns one refuses, or undoes, what replaces it. Only a link that
+// leads where put fails, as to a read-only mount, or back to itself, gives its
+// place to what put makes: an image that takes its roots from such a store
+// builds all the same.
+func (g guestFS) through(p string, put func(at string) error) error {
 	to, err := g.real(p)
-	if err != nil {
+	if err == nil {
+		err = put(to)
+	}
+	if err == nil {
+		return nil
+	}
+	dir, dirErr := g.real(path.Dir(p))
+	if dirErr != nil {
 		return err
 	}
-	// A new file where that can be, since the extracted bundles are read-only;
-	// one that cannot be removed, as a mount, is written in place.
-	_ = os.Remove(g.at(to))
-	if err := writeFileMkdir(g.at(to), data, mode); err != nil {
-		return named(p, err)
+	p = path.Join(dir, path.Base(p))
+	if _, notLink := os.Readlink(g.at(p)); notLink != nil || os.Remove(g.at(p)) != nil {
+		return err
 	}
-	return nil
+	return put(p)
+}
+
+// write makes data the content of the file p, through its links.
+func (g guestFS) write(p string, data []byte, mode os.FileMode) error {
+	return g.through(p, func(to string) error {
+		// A new file where that can be, since the extracted bundles are
+		// read-only; one that cannot be removed, as a mount, is written in place.
+		_ = os.Remove(g.at(to))
+		if err := writeFileMkdir(g.at(to), data, mode); err != nil {
+			return named(p, err)
+		}
+		return nil
+	})
 }
 
 func (g guestFS) isDir(p string) bool {
@@ -227,12 +253,9 @@ func (g guestFS) exclusive(ca []byte, cert *x509.Certificate) error {
 // exclusiveDirs leaves the relay CA the only certificate in the directories
 // OpenSSL reads.
 func (g guestFS) exclusiveDirs(ca []byte, hash string) error {
-	certs, err := g.real(sslCerts)
-	if err != nil {
-		return err
-	}
 	pki := ""
 	if g.isDir(pkiCerts) {
+		var err error
 		if pki, err = g.real(pkiCerts); err != nil {
 			return err
 		}
@@ -245,11 +268,13 @@ func (g guestFS) exclusiveDirs(ca []byte, hash string) error {
 	}
 	// Where the two are one directory it holds other files too, as a server's
 	// own certificate, and its bundles are otherBundles'.
-	if certs != pki {
-		if err := g.fill(certs, ca, hash); err != nil {
-			return err
-		}
-		if err := g.write(path.Join(certs, "ca-certificates.crt"), ca, 0o644); err != nil {
+	if certs, err := g.real(sslCerts); err != nil || certs != pki {
+		if err := g.through(sslCerts, func(certs string) error {
+			if err := g.fill(certs, ca, hash); err != nil {
+				return err
+			}
+			return g.write(path.Join(certs, "ca-certificates.crt"), ca, 0o644)
+		}); err != nil {
 			return err
 		}
 	}

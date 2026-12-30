@@ -29,6 +29,14 @@ that carries its own roots (Node, Python's `certifi`, a JDK's `cacerts`), which
 the variables below are for, or against a build that changes trust on purpose
 as root.
 
+A bundle that is a link into a store the build cannot write, such as a read-only
+mount, is replaced by a file with the warden CA; every other link stays.
+
+A script finds the system's bundle by the variables below, not by a fixed path.
+On Enterprise Linux 9 and 10 they name `/etc/pki/tls/certs/ca-bundle.crt`, and
+there is no `/etc/ssl/certs/ca-certificates.crt`, which earlier versions of
+`warden-io` left there.
+
 A guest that has no way to do what a mode says stops the build. So does any step
 of the installation that fails: a store that does not take the CA, a bundle that
 cannot be written, or one that does not hold the CA afterwards. The line in the

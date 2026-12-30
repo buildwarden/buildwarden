@@ -7,7 +7,7 @@ tool github.com/buildwarden/buildwarden-specs/executor-initialize/cmd/bw-conform
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
 	github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.11 // indirect
-	github.com/buildwarden/buildwarden-specs/executor-initialize v0.1.1-0.20261230012521-5c258e76d5cc // indirect
+	github.com/buildwarden/buildwarden-specs/executor-initialize v0.1.1-0.20261230022950-c3a761955cb6 // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/miekg/dns v1.1.73 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
@@ -19,4 +19,4 @@ require (
 	gvisor.dev/gvisor v0.0.0-20260907062237-d1e35511e5a4 // indirect
 )
 
-replace github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.11 => github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.10.0.20261230012521-5c258e76d5cc
+replace github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.11 => github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.10.0.20261230022950-c3a761955cb6

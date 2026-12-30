@@ -245,7 +245,8 @@ All drivers configure the build environment to use the relay as its DNS server:
   driver the resolvers its runtime gives the relay's container. No public
   resolver stands in, and the relay's
   own upstream lookups use the same list.
-- The build stops before its script when its resolver cannot be set to the relay
+- The build stops before its script when its resolver cannot be set to the relay,
+  and its output says so
 - IPv6 is disabled in VM drivers to prevent bypass via link-local addresses
 
 ## What Isolation Prevents

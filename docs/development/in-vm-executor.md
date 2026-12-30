@@ -31,8 +31,9 @@ The automated part cross-builds every executor target in CI.
 The executor runs in a stripped guest and assumes nothing about which tools,
 interpreters, or paths exist beyond what it carries itself. A step of the setup
 has failed when its result is not there afterwards, not when a tool on the way
-complained. A failed step stops the build: once the relay has answered, its line
-goes to the build's output and the build completes with code 1 (INIT-43), never a
+complained. A failed step stops the build: once the relay has answered, which a
+failed network step waits for too, its line goes to the build's output and the
+build completes with code 1 (INIT-43), never a
 silent death and never a build with trust or network half set up.
 
 ---

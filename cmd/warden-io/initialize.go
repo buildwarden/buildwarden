@@ -37,7 +37,8 @@ type initArgs struct {
 //  5. Fetch the build script, run it with heartbeats, report its exit
 //
 // A step that fails before the script ends it. Once the relay has answered, the
-// failure is also reported there, so that the build says what went wrong.
+// failure is also reported there, so that the build says what went wrong; a
+// failed network step waits for the relay for that alone.
 func runInitialize(args []string) int {
 	a, err := parseInitArgs(args)
 	if err != nil {
@@ -52,7 +53,7 @@ func runInitialize(args []string) int {
 		return fail("network config", err)
 	}
 	if err := configureNetwork(a.gateway, a.selfIP); err != nil {
-		return fail("network config", err)
+		return networkFailed(a, err)
 	}
 	logStep("waiting for relay")
 	if err := waitForRelay(a.gateway); err != nil {
@@ -137,6 +138,26 @@ func failLine(what string, err error) string {
 func fail(what string, err error) int {
 	fmt.Fprint(os.Stderr, failLine(what, err))
 	return 1
+}
+
+// networkFailed ends initialize for a network step that failed, whose line is on
+// the console at once. The step comes before the wait for the relay, which may
+// still be starting, as the guest may still be without its lease, so a report
+// made now could be lost: it is made when the relay answers, within the time a
+// build would have waited, and not at all when it does not.
+func networkFailed(a initArgs, err error) int {
+	const what = "network config"
+	code := fail(what, err)
+	if a.hold { // there is no build to report on
+		return code
+	}
+	logStep("waiting for relay, to report the failure")
+	if waitErr := waitForRelay(a.gateway); waitErr != nil {
+		logStep("the failure is not reported: " + waitErr.Error())
+		return code
+	}
+	reportFailure(a.gateway, failLine(what, err))
+	return code
 }
 
 // addresses completes a's gateway and build address from the environment, and

@@ -10,8 +10,9 @@
 # program trunk (GITHUB_BASE_REF program/...) may also pin a pre-release,
 # vX.Y.Z-dev.N or -rc.N, of a specification and of the harness; one to main
 # may not. There, and nowhere else, a specification may be at a commit too,
-# before it is tagged; the harness it names has then no tag either, and one
-# replace line may take that version of the harness from the same commit.
+# before it is tagged; one replace line then takes the version of the harness
+# that it names from the same commit, as that may have no tag either. The pin
+# stays good when both are tagged, but for a pull request to main.
 #
 # The ledger's format has one file for its ten directories,
 # tools/conformance/ledger/go.mod, held to the same, and to naming all ten. It
