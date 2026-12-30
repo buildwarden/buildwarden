@@ -15,19 +15,36 @@ orchestrator chooses the mode and sends it in the build's bootstrap config
 
 | Mode | Guests | Effect |
 |------|--------|--------|
-| `exclusive` | Linux (every driver) | The warden CA becomes the only trusted root, in `/etc/ssl/certs` and in every other system bundle the image has (`/etc/ssl/cert.pem`, `/etc/pki/...`). It stays so when the build installs, upgrades or reinstalls `ca-certificates`, or runs the system's update tool. |
+| `exclusive` | Linux (every driver) | The warden CA takes the place of the system's roots, in `/etc/ssl/certs` and in every other system bundle the image has (`/etc/ssl/cert.pem`, `/etc/pki/...`). The distribution's roots do not come back when the build installs, upgrades or reinstalls `ca-certificates`, or runs the system's update tool. |
 | `append` | Windows, macOS | The warden CA is added to the existing roots (the Windows `Root` store, the macOS System keychain and bundle). |
 
 Exclusive trust lasts because it goes through each system's own certificate
-tools. On Debian and Alpine an `update-ca-certificates` hook restores it. On
-Red Hat style systems one p11-kit configuration file,
-`/etc/pkcs11/modules/p11-kit-trust.module`, makes the warden CA the only source
-that `update-ca-trust` reads. `initialize` does not run `update-ca-trust` itself,
-so until a build does, the Java and EDK2 stores under
-`/etc/pki/ca-trust/extracted` are the image's own. It does not hold for a program
-that carries its own roots (Node, Python's `certifi`, a JDK's `cacerts`), which
-the variables below are for, or against a build that changes trust on purpose
-as root.
+tools. What it means for a certificate authority of your own depends on the
+system:
+
+- **Red Hat style systems: the warden CA, and what you add.** One p11-kit
+  configuration file, `/etc/pkcs11/modules/p11-kit-trust.module`, has
+  `update-ca-trust` read the warden CA and `/etc/pki/ca-trust/source`, and not
+  the distribution's roots. A build can add an authority as usual, with
+  `trust anchor --store corp.crt`, or with a file in
+  `/etc/pki/ca-trust/source/anchors` and `update-ca-trust`. The folder's content
+  counts, whoever put it there: an authority that the base image already has in it
+  is not in the bundles when your script starts, and is back in them once the
+  script runs either command.
+- **Debian and Alpine: the warden CA alone.** A hook restores it each time
+  `update-ca-certificates` runs, so an authority that the build or its image adds
+  in `/usr/local/share/ca-certificates` is dropped from the system's bundle. Give
+  it to the program that needs it.
+
+An authority of your own serves connections inside the build, as to a test
+server. It is no way around the relay, which is still the only endpoint that the
+build can reach.
+
+`initialize` does not run `update-ca-trust` itself, so until a build does, the
+Java and EDK2 stores under `/etc/pki/ca-trust/extracted` are the image's own.
+Exclusive trust does not hold for a program that carries its own roots (Node,
+Python's `certifi`, a JDK's `cacerts`), which the variables below are for, or
+against a build that, as root, undoes this configuration.
 
 A bundle that is a link into a store the build cannot write, such as a read-only
 mount, is replaced by a file with the warden CA; every other link stays.
@@ -45,7 +62,7 @@ with code 1. A Linux image without `ca-certificates` is no such case: the bundle
 is made.
 
 Exclusive trust loses nothing. Every TLS connection the build makes is
-intercepted by the relay, so no other root could ever validate a real
+intercepted by the relay, so no public root could ever validate a real
 connection. It also makes it obvious when a tool ignores the system store: that
 tool fails loudly instead of quietly trusting something else.
 

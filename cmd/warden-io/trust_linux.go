@@ -50,20 +50,24 @@ var otherBundles = []string{
 // bundleNames are the bundles that a directory of certificates may hold links to.
 var bundleNames = []string{"ca-bundle.crt", "ca-bundle.trust.crt", "ca-certificates.crt"}
 
-// p11kitModule makes the relay CA p11-kit's only trust source, so that every
-// file update-ca-trust makes, Java's included, holds it alone. No package owns
-// the file, and it takes the place of the packaged one of the same name
-// (pkcs11.conf(5)), so it outlasts a reinstall of either.
+// p11kitModule gives p11-kit two trust sources: the relay CA, and the folder
+// where an administrator puts roots, so that a build can add its own, with
+// `trust anchor` or a file there. The packaged file of the same name, whose
+// place this one takes (pkcs11.conf(5)), has the distribution's folder too,
+// /usr/share/pki/ca-trust-source. Without it no public root is in any file that
+// update-ca-trust makes, Java's included. No package owns this file, so it
+// outlasts a reinstall of either.
 const (
 	p11kitModulePath = "/etc/pkcs11/modules/p11-kit-trust.module"
 
-	p11kitModule = `# Installed by warden-io: the relay's certificate is the only trusted root.
+	p11kitModule = `# Installed by warden-io: the relay's certificate, and what this system's
+# administrator adds, are the trusted roots. The distribution's are not.
 module: p11-kit-trust.so
 priority: 1
 trust-policy: yes
 x-trust-lookup: pkcs11:library-description=PKCS%2311%20Kit%20Trust%20Module
 disable-in: p11-kit-proxy
-x-init-reserved: paths='` + wardenCAPath + `'
+x-init-reserved: paths='` + wardenCAPath + `:` + caTrust + `/source'
 `
 )
 
@@ -214,7 +218,7 @@ func (g guestFS) bundle() string {
 // exclusive makes the relay CA the only system root: every TLS connection goes
 // through the relay's MITM, so no other root can validate a real connection. It
 // writes the files that programs read now, and sets each system's own tool to
-// produce the same when the build runs it.
+// keep the distribution's roots out when the build runs it.
 func (g guestFS) exclusive(ca []byte, cert *x509.Certificate) error {
 	hash, err := subjectHash(cert)
 	if err != nil {

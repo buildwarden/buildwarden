@@ -393,9 +393,11 @@ initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
 
     install the CA as a system root, and check that it is one:
         exclusive (what warden sends to Linux guests) -> the warden CA becomes
-            the ONLY root in every bundle the system has; a hook of
-            update-ca-certificates, or p11-kit's configuration for
-            update-ca-trust, keeps it so. macOS and Windows -> stop
+            the ONLY root in every bundle the system has. The distribution's
+            roots stay out: by a hook of update-ca-certificates, which drops
+            every other root, or by p11-kit's configuration for
+            update-ca-trust, which still takes those that the build or its
+            image adds. macOS and Windows -> stop
         append (the others) -> add it to the existing roots
 
     baseline, always (from the CA alone, in the forms the relay serves it):
