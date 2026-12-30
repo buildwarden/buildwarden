@@ -22,9 +22,10 @@ const Version = 1
 const (
 	// TrustAppend adds the warden CA to the system's existing roots.
 	TrustAppend = "append"
-	// TrustExclusive makes the warden CA the only system root. Every TLS
-	// connection from the guest goes through the relay's MITM, so no other
-	// root can validate a real connection.
+	// TrustExclusive puts the warden CA in the place of the system's own
+	// roots. Every TLS connection from the guest goes through the relay's
+	// MITM, so no other root can validate a real connection. On Red Hat style
+	// systems a build may add a root of its own beside it.
 	TrustExclusive = "exclusive"
 )
 

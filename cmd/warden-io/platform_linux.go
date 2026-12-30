@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/x509"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 
@@ -41,7 +42,7 @@ func defaultScriptName() string { return "build.sh" }
 // address before initialize runs.
 const takesBuildAddress = false
 
-func configureNetwork(gateway, _ string) error {
+func configureNetwork(gateway string, _ netip.Prefix) error {
 	// Write resolv.conf pointing DNS at the relay gateway
 	resolv := fmt.Sprintf("nameserver %s\n", gateway)
 	if err := os.WriteFile("/etc/resolv.conf", []byte(resolv), 0644); err != nil {

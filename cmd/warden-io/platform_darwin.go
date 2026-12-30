@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,7 +57,7 @@ const dnsService = "State:/Network/Service/warden/DNS"
 // configureNetwork points name resolution at the relay: a resolver file for each
 // of the relay's own names, for the tools that bypass mDNSResponder, resolv.conf,
 // and the system's DNS setting, which it reads back.
-func configureNetwork(gateway, _ string) error {
+func configureNetwork(gateway string, _ netip.Prefix) error {
 	nameserver := []byte("nameserver " + gateway + "\n")
 	for _, p := range []string{
 		filepath.Join(resolverDir, "artifacts"),

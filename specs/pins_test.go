@@ -317,9 +317,9 @@ func proxyEnv(t *testing.T, proxy string) []string {
 }
 
 // A suite's pin at a commit takes the harness from that commit whether or not the
-// harness's version has its tag. The pin job writes every pin again and wants no
-// change, so a pin that depended on the tag would fail each pull request from the
-// moment somebody pushed one.
+// harness's version has its tag on another commit. The pin job writes every pin
+// again and wants no change, so a pin that depended on the tag would fail each
+// pull request from the moment somebody pushed one.
 func TestPinSpecsSuiteOutlastsTheHarnessTag(t *testing.T) {
 	const (
 		mod     = "tools/conformance/relay-claim/go.mod"

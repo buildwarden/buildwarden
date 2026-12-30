@@ -188,8 +188,11 @@ make pin-specs REF=<commit>                        # Pin every one at one commit
   pre-release, `vX.Y.Z-dev.N` or `-rc.N`, or a commit of a specification that is
   not tagged yet, named in `SPECS`; the module then takes the harness from the same
   commit, by a `replace` line, as that may have no tag either. Tagging the
-  harness or the specification leaves such a pin good on the trunk; name the
-  tag in `SPECS` before the trunk goes to `main`. `SPECS=newest`
+  harness or the specification on a later commit leaves such a pin good on the
+  trunk. A tag of the harness on the pinned commit itself does not: Go then gives
+  that commit by its tag, `make pin-specs` writes no `replace` line, and the `pin`
+  job fails until the pin is written again. Name the tag in `SPECS` before the
+  trunk goes to `main`. `SPECS=newest`
   pins each specification at its highest version, pre-releases included, and
   is refused on `main`. `SPECS` also takes each of the ledger's ten directories
   by its name, and `ledger` for all ten; those at a commit are all at one. A move

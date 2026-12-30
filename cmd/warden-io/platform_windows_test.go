@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/x509"
 	"errors"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -61,30 +62,6 @@ func TestWardenCABundlePath(t *testing.T) {
 	}
 }
 
-func TestSplitCIDR(t *testing.T) {
-	cases := []struct {
-		in         string
-		wantIP     string
-		wantPrefix string
-	}{
-		{"192.0.2.2/30", "192.0.2.2", "30"},
-		{"192.168.1.5/24", "192.168.1.5", "24"},
-		{"192.0.2.2", "192.0.2.2", "24"}, // bare address defaults to /24
-	}
-	for _, c := range cases {
-		ip, prefix, err := splitCIDR(c.in)
-		if err != nil || ip != c.wantIP || prefix != c.wantPrefix {
-			t.Errorf("splitCIDR(%q) = (%q, %q), want (%q, %q)",
-				c.in, ip, prefix, c.wantIP, c.wantPrefix)
-		}
-	}
-	for _, bad := range []string{"relay", "192.0.2.2/33", "2001:db8::1/64", "'; exit"} {
-		if _, _, err := splitCIDR(bad); err == nil {
-			t.Errorf("splitCIDR(%q) is no error", bad)
-		}
-	}
-}
-
 // A rewrite keeps the other lines as they are and adds no empty one, however
 // often it runs, and gives a last line without a newline one.
 func TestWriteRelayHostsEntries(t *testing.T) {
@@ -126,17 +103,21 @@ func TestCheckInterfaces(t *testing.T) {
 	}{
 		{"leased", ifLine("Ethernet", gw, "192.0.2.2/30", gw), "", ""},
 		{"no interface is up", "", "", ""},
-		{"no interface is up, with an address", "", "192.0.2.2", ""},
+		{"no interface is up, with an address", "", "192.0.2.2/30", ""},
 		{"another DNS server", ifLine("Ethernet", "8.8.8.8", "192.0.2.2/30", gw), "",
 			`DNS server of Ethernet: it is "8.8.8.8"`},
 		{"a second DNS server", ifLine("Ethernet", gw+",8.8.8.8", "", ""), "", "DNS server of Ethernet"},
 		{"one of two", ifLine("A", gw, "", "") + ifLine("B", "", "", ""), "", "DNS server of B"},
-		{"placed", ifLine("A", gw, "198.51.100.7/8", "") + ifLine("B", gw, "192.0.2.2/30", gw), "192.0.2.2", ""},
-		{"not placed", ifLine("Ethernet", gw, "198.51.100.7/8", gw), "192.0.2.2", "address 192.0.2.2/30"},
-		{"no route", ifLine("Ethernet", gw, "192.0.2.2/30", ""), "192.0.2.2", "address 192.0.2.2/30"},
+		{"placed", ifLine("A", gw, "198.51.100.7/8", "") + ifLine("B", gw, "192.0.2.2/30", gw), "192.0.2.2/30", ""},
+		{"not placed", ifLine("Ethernet", gw, "198.51.100.7/8", gw), "192.0.2.2/30", "address 192.0.2.2/30"},
+		{"no route", ifLine("Ethernet", gw, "192.0.2.2/30", ""), "192.0.2.2/30", "address 192.0.2.2/30"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkInterfaces(parseInterfaces(tc.out), gw, tc.ip, "30")
+			var self netip.Prefix
+			if tc.ip != "" {
+				self = netip.MustParsePrefix(tc.ip)
+			}
+			err := checkInterfaces(parseInterfaces(tc.out), gw, self)
 			if tc.want == "" && err != nil ||
 				tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 				t.Errorf("got %v, want %q", err, tc.want)
@@ -170,11 +151,11 @@ func TestConfigureNetwork(t *testing.T) {
 		return "", setErr
 	})
 	setErr = errors.New("an interface that is down refused")
-	if err := configureNetwork("192.0.2.1", "192.0.2.2/30"); err != nil {
+	if err := configureNetwork("192.0.2.1", netip.MustParsePrefix("192.0.2.2/30")); err != nil {
 		t.Errorf("everything is as it must be, and yet: %v", err)
 	}
 	state = ifLine("Ethernet", "", "", "")
-	if err := configureNetwork("192.0.2.1", ""); err == nil ||
+	if err := configureNetwork("192.0.2.1", netip.Prefix{}); err == nil ||
 		!strings.Contains(err.Error(), "Ethernet") || !strings.Contains(err.Error(), "refused") {
 		t.Errorf("%v, want the interface and why", err)
 	}
@@ -183,7 +164,7 @@ func TestConfigureNetwork(t *testing.T) {
 	if err := os.MkdirAll(hostsFilePath(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := configureNetwork("192.0.2.1", ""); err == nil ||
+	if err := configureNetwork("192.0.2.1", netip.Prefix{}); err == nil ||
 		!strings.HasPrefix(err.Error(), hostsFilePath()+": ") {
 		t.Errorf("%v, want an error of the hosts file", err)
 	}

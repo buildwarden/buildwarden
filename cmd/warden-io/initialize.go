@@ -21,6 +21,8 @@ import (
 // initArgs are initialize's flags. Everything else comes from the relay.
 type initArgs struct {
 	gateway, selfIP, script string
+	// self is selfIP as addresses reads it, on a guest that takes one.
+	self netip.Prefix
 	// workdir is created and entered before the script runs.
 	workdir string
 	// hold stops after setup, for an interactive shell (warden shell): it
@@ -49,10 +51,10 @@ func runInitialize(args []string) int {
 	}
 
 	logStep("configuring network")
-	if err := addresses(&a); err != nil {
+	if err := addresses(&a, takesBuildAddress); err != nil {
 		return fail("network config", err)
 	}
-	if err := configureNetwork(a.gateway, a.selfIP); err != nil {
+	if err := configureNetwork(a.gateway, a.self); err != nil {
 		return networkFailed(a, err)
 	}
 	logStep("waiting for relay")
@@ -161,9 +163,12 @@ func networkFailed(a initArgs, err error) int {
 }
 
 // addresses completes a's gateway and build address from the environment, and
-// refuses what this guest could only ignore: no gateway, one that is not an IPv4
-// address, and a build address where the launcher or the relay's lease sets it.
-func addresses(a *initArgs) error {
+// refuses what no wait would mend: no gateway, one that is not an IPv4 address,
+// and a build address that is none, or that is given where the launcher or the
+// relay's lease sets it (takesIP is false). All of it is refused here, before the
+// network step: what fails there is a step that failed, which waits for the relay
+// to report it.
+func addresses(a *initArgs, takesIP bool) error {
 	from := "--gateway"
 	if a.gateway == "" {
 		a.gateway, from = os.Getenv("WARDEN_GATEWAY"), "WARDEN_GATEWAY"
@@ -174,16 +179,40 @@ func addresses(a *initArgs) error {
 	if ip, err := netip.ParseAddr(a.gateway); err != nil || !ip.Is4() {
 		return fmt.Errorf("%s %q is not an IPv4 address", from, a.gateway)
 	}
-	if !takesBuildAddress && a.selfIP != "" {
+	if !takesIP && a.selfIP != "" {
 		return errors.New("--ip is for Windows guests only: remove it")
 	}
+	from = "--ip"
 	if a.selfIP == "" {
-		a.selfIP = os.Getenv("WARDEN_IP")
+		a.selfIP, from = os.Getenv("WARDEN_IP"), "WARDEN_IP"
 	}
-	if !takesBuildAddress && a.selfIP != "" {
+	if a.selfIP == "" {
+		return nil
+	}
+	if !takesIP {
 		return errors.New("WARDEN_IP is for Windows guests only: unset it")
 	}
+	self, err := buildAddress(a.selfIP)
+	if err != nil {
+		return fmt.Errorf("%s %w", from, err)
+	}
+	a.self = self
 	return nil
+}
+
+// buildAddress reads the address of the build, "192.0.2.2/30". One without a
+// prefix length has 24.
+func buildAddress(s string) (netip.Prefix, error) {
+	cidr := s
+	if !strings.Contains(cidr, "/") {
+		cidr += "/24"
+	}
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil || !p.Addr().Is4() {
+		return netip.Prefix{}, fmt.Errorf("%q is not an IPv4 address, alone or with "+
+			"its prefix length", s)
+	}
+	return p, nil
 }
 
 // reportFailure gives the relay the line of a step that failed before the

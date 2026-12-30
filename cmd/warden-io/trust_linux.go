@@ -80,37 +80,50 @@ const (
 # Installed by warden-io: the relay's certificate is the only trusted root.
 set -e
 ca=` + wardenCAPath + `
-new() { rm -f "$1" || :; cat "$ca" > "$1" && chmod 644 "$1"; }
+real() { # where a path leads, whether or not that is there; Busybox and GNU differ in readlink -f
+	p=$1 n=0
+	while [ -L "$p" ]; do
+		n=$((n + 1))
+		[ $n -le 40 ] || return 1 # it leads back to itself
+		to=$(readlink "$p")
+		case $to in /*) p=$to ;; *) p=${p%%/*}/$to ;; esac
+	done
+	echo "$p"
+}
+new() { mkdir -p "${1%%/*}" && { rm -f "$1" || :; cat "$ca" > "$1" && chmod 644 "$1"; }; }
 put() { # the certificate alone in a file, through its links
-	f=$(readlink -f "$1") || f=$1
 	if [ -L "$1" ]; then
-		if [ "$f" != "$1" ] && new "$f" 2>/dev/null; then return; fi
+		if f=$(real "$1") && new "$f" 2>/dev/null; then return; fi
 		rm "$1" # its target cannot be written, or it leads back to itself
-		f=$1
 	fi
-	new "$f"
+	new "$1"
+}
+bundle() { # whether it is a link by the name of a bundle, which stays
+	[ -L "$1" ] || return 1
+	case ${1##*/} in %[3]s) ;; *) return 1 ;; esac
 }
 fill() { # the certificate alone in a directory of certificates
-	for f in "$1"/* "$1"/.[!.]*; do
-		if [ -L "$f" ]; then
-			case ${f##*/} in %[3]s) put "$f"; continue ;; esac
-		fi
-		rm -rf "$f"
+	for l in "$1"/* "$1"/.[!.]*; do
+		bundle "$l" || rm -rf "$l"
 	done
-	cp "$ca" "$1/warden.crt"
+	for l in "$1"/*; do # last, since one may lead to a file of this directory
+		! bundle "$l" || put "$l"
+	done
+	new "$1/warden.crt"
 	ln -s warden.crt "$1/%[1]s.0"
 }
 pki=
 if [ -d ` + pkiCerts + ` ]; then
-	pki=$(readlink -f ` + pkiCerts + `)
+	pki=$(cd ` + pkiCerts + ` && pwd -P)
 	h='[0-9a-f][0-9a-f]'
 	for f in "$pki"/$h$h$h$h.[0-9]*; do
 		[ ! -L "$f" ] || rm -f "$f"
 	done
 	ln -s "$ca" "$pki/%[1]s.0"
 fi
-mkdir -p ` + sslCerts + `
-certs=$(readlink -f ` + sslCerts + `)
+certs=$(real ` + sslCerts + `)
+mkdir -p "$certs"
+certs=$(cd "$certs" && pwd -P)
 if [ "$certs" != "$pki" ]; then
 	fill "$certs"
 	put "$certs/ca-certificates.crt"
@@ -215,10 +228,11 @@ func (g guestFS) bundle() string {
 	return ""
 }
 
-// exclusive makes the relay CA the only system root: every TLS connection goes
-// through the relay's MITM, so no other root can validate a real connection. It
-// writes the files that programs read now, and sets each system's own tool to
-// keep the distribution's roots out when the build runs it.
+// exclusive puts the relay CA in the place of the system's own roots: every TLS
+// connection goes through the relay's MITM, so no other root can validate a real
+// connection. On Red Hat style systems a build may add one of its own beside it
+// (p11kitModule). It writes the files that programs read now, and sets each
+// system's own tool to keep the distribution's roots out when the build runs it.
 func (g guestFS) exclusive(ca []byte, cert *x509.Certificate) error {
 	hash, err := subjectHash(cert)
 	if err != nil {
@@ -318,14 +332,18 @@ func (g guestFS) fill(dir string, ca []byte, hash string) error {
 	if err != nil {
 		return named(dir, err)
 	}
+	var bundles []string
 	for _, e := range entries {
 		p := path.Join(dir, e.Name())
 		if e.Type()&fs.ModeSymlink != 0 && slices.Contains(bundleNames, e.Name()) {
-			err = g.write(p, ca, 0o644)
-		} else if err = os.RemoveAll(g.at(p)); err != nil {
-			err = named(p, err)
+			bundles = append(bundles, p)
+		} else if err := os.RemoveAll(g.at(p)); err != nil {
+			return named(p, err)
 		}
-		if err != nil {
+	}
+	// Last, since a link may lead to a file of this directory.
+	for _, p := range bundles {
+		if err := g.write(p, ca, 0o644); err != nil {
 			return err
 		}
 	}

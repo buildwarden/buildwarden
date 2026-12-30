@@ -214,12 +214,30 @@ func TestExclusiveLayouts(t *testing.T) {
 		{name: "a link to a directory that cannot be written",
 			files: map[string]string{"/etc/ssl/certs": "-> /store/certs", "/store/certs": "no directory"},
 			only:  []string{"/etc/ssl/certs/ca-certificates.crt"}, same: []string{"/store/certs"}},
+		// A link by a bundle's name may lead to a file beside it that goes first or
+		// last, or to a directory that is not there: the link stays and leads to
+		// the relay CA.
+		{name: "links to files of the same directory, and to none",
+			files: map[string]string{
+				"/etc/ssl/certs/ca-certificates.crt": "-> zz-roots.pem",
+				"/etc/ssl/certs/zz-roots.pem":        oldRoots,
+				"/etc/ssl/certs/ca-bundle.crt":       "-> aa-roots.pem",
+				"/etc/ssl/certs/aa-roots.pem":        oldRoots,
+				"/etc/ssl/certs/ca-bundle.trust.crt": "-> zz-trust.pem",
+				"/etc/ssl/certs/zz-trust.pem":        oldRoots,
+				"/etc/ssl/cert.pem":                  "-> ../store/not/there.pem",
+			},
+			links: []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs/ca-bundle.crt",
+				"/etc/ssl/certs/ca-bundle.trust.crt", "/etc/ssl/cert.pem"},
+			only: []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs/ca-bundle.crt",
+				"/etc/ssl/certs/ca-bundle.trust.crt", "/etc/ssl/cert.pem"}},
 		{name: "a directory's link to itself", files: map[string]string{"/etc/ssl/certs": "-> certs"},
 			only: []string{"/etc/ssl/certs/ca-certificates.crt"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := tree(t, tc.files)
-			// Twice: what the first run leaves must not stop a second.
+			// Twice, each held to the same: what the first run leaves must not stop a
+			// second, and a second must not be what mends the first.
 			for range 2 {
 				if err := g.write(wardenCAPath, ca, 0o644); err != nil {
 					t.Fatal(err)
@@ -227,36 +245,36 @@ func TestExclusiveLayouts(t *testing.T) {
 				if err := g.exclusive(ca, cert); err != nil {
 					t.Fatal(err)
 				}
-			}
-			for _, p := range tc.links {
-				if got := g.lookup(p); got != tc.files[p] {
-					t.Errorf("%s was %q and is %q", p, tc.files[p], got)
+				for _, p := range tc.links {
+					if got := g.lookup(p); got != tc.files[p] {
+						t.Errorf("%s was %q and is %q", p, tc.files[p], got)
+					}
 				}
-			}
-			for _, p := range tc.only {
-				to, err := g.real(p)
-				if err != nil {
-					t.Fatal(err)
+				for _, p := range tc.only {
+					to, err := g.real(p)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := g.lookup(to); got != string(ca) {
+						t.Errorf("%s holds %q", p, got)
+					}
 				}
-				if got := g.lookup(to); got != string(ca) {
-					t.Errorf("%s holds %q", p, got)
+				for _, p := range tc.same {
+					if got := g.lookup(p); got != tc.files[p] {
+						t.Errorf("%s was changed to %q", p, got)
+					}
 				}
-			}
-			for _, p := range tc.same {
-				if got := g.lookup(p); got != tc.files[p] {
-					t.Errorf("%s was changed to %q", p, got)
+				for _, d := range []string{sslCerts, pkiCerts, hashedPEM} {
+					if g.isDir(g.mustReal(t, d)) {
+						g.onlyHash(t, d, hash)
+					}
 				}
-			}
-			for _, d := range []string{sslCerts, pkiCerts, hashedPEM} {
-				if g.isDir(g.mustReal(t, d)) {
-					g.onlyHash(t, d, hash)
+				if b := g.bundle(); b == "" {
+					t.Error("the baseline finds no bundle")
 				}
-			}
-			if b := g.bundle(); b == "" {
-				t.Error("the baseline finds no bundle")
-			}
-			if has := g.lookup(p11kitModulePath) != ""; has != g.isDir(caTrust) {
-				t.Errorf("p11-kit's module written: %v", has)
+				if has := g.lookup(p11kitModulePath) != ""; has != g.isDir(caTrust) {
+					t.Errorf("p11-kit's module written: %v", has)
+				}
 			}
 		})
 	}
@@ -265,7 +283,10 @@ func TestExclusiveLayouts(t *testing.T) {
 // The hook, run as update-ca-certificates runs it but with the guest's root for
 // its own, makes every file that exclusive made what it was: that tool restores
 // other roots in /etc/ssl/certs alone, but a package may own any of them. The
-// links here are relative, since the shell has no guestFS to follow others.
+// links here are relative, since the shell has no guestFS to follow others, and
+// lead to files that the hook has removed, or that a build has, with their
+// directory. What this host's readlink does with those is not what Alpine's does:
+// the conformance suite runs the hook there.
 func TestTrustHookRestoresEveryFile(t *testing.T) {
 	ca, cert := testCA(t, "relay")
 	hash, err := subjectHash(cert)
@@ -286,6 +307,9 @@ func TestTrustHookRestoresEveryFile(t *testing.T) {
 		hashedPEM + "/Some_Root.pem":                          oldRoots,
 		hashedPEM + "/01419da9.0":                             "-> Some_Root.pem",
 		"/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem": oldRoots,
+		"/etc/ssl/certs/ca-bundle.crt":                        "-> zz-roots.pem",
+		"/etc/ssl/certs/zz-roots.pem":                         oldRoots,
+		hashedPEM + "/ca-bundle.trust.crt":                    "-> ../not/there.pem",
 	}
 	g := tree(t, files)
 	if err := errors.Join(g.write(wardenCAPath, ca, 0o644), g.exclusive(ca, cert)); err != nil {
@@ -296,6 +320,9 @@ func TestTrustHookRestoresEveryFile(t *testing.T) {
 		if err := os.RemoveAll(g.at(p)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.RemoveAll(g.at("/etc/pki/ca-trust/extracted/pem/not")); err != nil {
+		t.Fatal(err)
 	}
 	g.add(t, files)
 	g.add(t, map[string]string{"/store/roots/in": "the way"})
@@ -314,7 +341,8 @@ func TestTrustHookRestoresEveryFile(t *testing.T) {
 	for _, p := range []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs/" + hash + ".0",
 		"/etc/ssl/cert.pem", "/etc/pki/tls/cert.pem", "/etc/pki/tls/certs/ca-bundle.crt",
 		"/etc/pki/tls/certs/" + hash + ".0", tlsPEM, trustCRT, hashedPEM + "/" + hash + ".0",
-		"/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem"} {
+		"/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem", "/etc/ssl/certs/ca-bundle.crt",
+		hashedPEM + "/ca-bundle.trust.crt"} {
 		if got, err := os.ReadFile(g.at(p)); err != nil || !bytes.Equal(got, ca) {
 			t.Errorf("after the hook %s holds %q, %v", p, got, err)
 		}
@@ -325,7 +353,8 @@ func TestTrustHookRestoresEveryFile(t *testing.T) {
 			t.Errorf("after the hook %s is still there", p)
 		}
 	}
-	for _, p := range []string{"/etc/pki/tls/cert.pem", "/etc/pki/tls/certs/localhost.crt"} {
+	for _, p := range []string{"/etc/pki/tls/cert.pem", "/etc/pki/tls/certs/localhost.crt",
+		"/etc/ssl/certs/ca-bundle.crt", hashedPEM + "/ca-bundle.trust.crt"} {
 		if got := g.lookup(p); got != files[p] {
 			t.Errorf("the hook changed %s to %q", p, got)
 		}

@@ -32,10 +32,11 @@
 # version of the old pin. At a commit, a specification's go.mod may name a
 # harness version that has no tag yet; the module then gets one replace line
 # pointing the harness at the same commit. It gets it whether or not that tag is
-# there, so that a tag pushed later leaves the pin as it was written, and
-# check-pins.sh, which writes it again, does not fail for it. A release's harness
-# has its tag; that is asked before the module is written, not found out from a
-# failed build.
+# there, so that a tag pushed later, on another commit, leaves the pin as it was
+# written, and check-pins.sh, which writes it again, does not fail for it. On the
+# pinned commit itself it does: Go gives the commit by its tag, and the line goes.
+# A release's harness has its tag; that is asked before the module is written, not
+# found out from a failed build.
 #
 # Every module is written and its command built in a scratch directory first,
 # and only when all of them build are the files moved into place and the refs
@@ -257,7 +258,7 @@ while read -r d q <&3; do
 	} >"$w/go.mod"
 	if [ -n "$commit" ]; then
 		hpin=$(resolve "$harness" "$commit" | sed -n 1p)
-		# The same only when the tag is on that very commit.
+		# The same only when the tag is on that very commit, which needs no line.
 		[ "$hpin" = "$hv" ] || (cd "$w" && go mod edit -replace="$harness@$hv=$harness@$hpin")
 	elif ! harness_tagged "$hv"; then
 		die "$mod@$v names harness $hv, which has no tag; a release names a released harness"

@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,7 +86,7 @@ func TestConfigureNetwork(t *testing.T) {
 				}
 				return "", nil
 			})
-			err := configureNetwork("192.0.2.1", "")
+			err := configureNetwork("192.0.2.1", netip.Prefix{})
 			if tc.want == "" && err != nil ||
 				tc.want != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.want)) {
 				t.Fatalf("got %v, want %q", err, tc.want)

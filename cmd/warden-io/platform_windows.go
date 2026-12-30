@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/buildwarden/buildwarden/bootstrap"
@@ -36,23 +35,15 @@ func wardenCABundlePath() string {
 const takesBuildAddress = true
 
 // configureNetwork points the guest at the relay: the relay's own names in the
-// hosts file, and the relay as the DNS server of every interface. With selfIP
-// ("192.0.2.2/30") it also gives the first physical interface that is up that
+// hosts file, and the relay as the DNS server of every interface. With self
+// (192.0.2.2/30) it also gives the first physical interface that is up that
 // address and a default route through the gateway; without, the NIC keeps the
 // lease the relay serves on the build link, which is what warden's own launcher
 // (warden-run.ps1) relies on.
 //
 // The step is judged by what is there afterwards, not by each command: a setting
 // that an interface which is down, or already right, refuses is no failure.
-func configureNetwork(gateway, selfIP string) error {
-	ip, prefix := "", ""
-	if selfIP != "" {
-		var err error
-		if ip, prefix, err = splitCIDR(selfIP); err != nil {
-			return err
-		}
-	}
-
+func configureNetwork(gateway string, self netip.Prefix) error {
 	// The relay serves its control endpoints on the magic hostnames
 	// "artifacts" (ca.pem, heartbeat, exit, artifact POST) and "cwd"
 	// (build script + context). They are looked up here before the DNS client
@@ -65,22 +56,22 @@ func configureNetwork(gateway, selfIP string) error {
 		"ForEach-Object { Set-DnsClientServerAddress "+
 		"-InterfaceIndex $_.InterfaceIndex "+
 		"-ServerAddresses '%s' -ErrorAction SilentlyContinue }; ", gateway)
-	if ip != "" {
+	if self.IsValid() {
 		set = fmt.Sprintf("$if = Get-NetAdapter -Physical | "+
 			"Where-Object Status -eq 'Up' | Select-Object -First 1; "+
 			"if (-not $if) { $if = Get-NetAdapter | "+
 			"Select-Object -First 1 }; "+
 			"New-NetIPAddress -InterfaceIndex $if.ifIndex "+
-			"-IPAddress '%s' -PrefixLength %s "+
+			"-IPAddress '%s' -PrefixLength %d "+
 			"-DefaultGateway '%s' -ErrorAction SilentlyContinue | Out-Null; ",
-			ip, prefix, gateway) + set
+			self.Addr(), self.Bits(), gateway) + set
 	}
 	_, setErr := powershell(set)
 	out, err := powershell(interfacesQuery)
 	if err != nil {
 		return fmt.Errorf("reading the interfaces' settings: %w", err)
 	}
-	if err := checkInterfaces(parseInterfaces(out), gateway, ip, prefix); err != nil {
+	if err := checkInterfaces(parseInterfaces(out), gateway, self); err != nil {
 		if setErr != nil {
 			err = fmt.Errorf("%w (powershell.exe: %w)", err, setErr)
 		}
@@ -131,34 +122,21 @@ func parseInterfaces(out string) []netInterface {
 // to leave: the gateway as each one's DNS server, and, given an address, one that
 // holds it with a default route through the gateway. With none up it says
 // nothing: the relay wait that follows then fails, and names the addresses.
-func checkInterfaces(ifs []netInterface, gateway, ip, prefix string) error {
-	placed := ip == "" || len(ifs) == 0
+func checkInterfaces(ifs []netInterface, gateway string, self netip.Prefix) error {
+	placed := !self.IsValid() || len(ifs) == 0
 	for _, i := range ifs {
 		if !slices.Equal(i.dns, []string{gateway}) {
 			return fmt.Errorf("DNS server of %s: it is %q and not %s", i.name,
 				strings.Join(i.dns, ","), gateway)
 		}
-		placed = placed || slices.Contains(i.addrs, ip+"/"+prefix) &&
+		placed = placed || slices.Contains(i.addrs, self.String()) &&
 			slices.Contains(i.via, gateway)
 	}
 	if !placed {
-		return fmt.Errorf("address %s/%s: no interface has it with a default route "+
-			"through %s", ip, prefix, gateway)
+		return fmt.Errorf("address %s: no interface has it with a default route "+
+			"through %s", self, gateway)
 	}
 	return nil
-}
-
-// splitCIDR splits "192.0.2.2/30" into ("192.0.2.2", "30"). A bare address
-// without a prefix defaults to /24.
-func splitCIDR(cidr string) (ip, prefix string, err error) {
-	if !strings.Contains(cidr, "/") {
-		cidr += "/24"
-	}
-	p, err := netip.ParsePrefix(cidr)
-	if err != nil || !p.Addr().Is4() {
-		return "", "", fmt.Errorf("the build address %q is not an IPv4 address", cidr)
-	}
-	return p.Addr().String(), strconv.Itoa(p.Bits()), nil
 }
 
 // relayHostnames are the magic hosts the relay serves the build agent on.

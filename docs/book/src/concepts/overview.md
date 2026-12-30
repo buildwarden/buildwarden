@@ -374,7 +374,8 @@ environment up from the relay, then runs your build.
 ```
 initialize --gateway=<relay> [--ip=<static>] [--workdir=<dir>] [--hold]:
     stop at an unknown argument, a flag without its value, no gateway or one
-        that is no IPv4 address, or --ip on Linux and macOS
+        that is no IPv4 address, --ip on Linux and macOS, or on Windows an
+        --ip that is none
     point DNS (and with --ip, on Windows, the address and route) at the relay;
         stop if a file or a setting does not take it, reported as below
     wait for GET http://<relay>:8300/health, 60 s at most

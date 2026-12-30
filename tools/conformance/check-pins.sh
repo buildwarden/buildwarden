@@ -12,7 +12,9 @@
 # may not. There, and nowhere else, a specification may be at a commit too,
 # before it is tagged; one replace line then takes the version of the harness
 # that it names from the same commit, as that may have no tag either. The pin
-# stays good when both are tagged, but for a pull request to main.
+# stays good when both are tagged on a later commit, but for a pull request to
+# main. A tag of the harness on the pinned commit itself makes it stale: Go gives
+# the commit by that tag then, and pin-specs writes no replace line.
 #
 # The ledger's format has one file for its ten directories,
 # tools/conformance/ledger/go.mod, held to the same, and to naming all ten. It

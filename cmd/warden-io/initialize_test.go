@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -91,45 +92,93 @@ func TestParseInitArgsRefuses(t *testing.T) {
 	}
 }
 
+// A guest that takes a build address, a Windows one, is held to the same on every
+// host: what addresses refuses is refused before there is anything to wait for.
 func TestAddresses(t *testing.T) {
+	const gw = "192.0.2.1"
 	for _, tc := range []struct {
-		name           string
-		a              initArgs
-		envGW, envIP   string
-		gateway, posix string // the gateway taken, or the error where --ip is refused
-		err            string
+		name          string
+		a             initArgs
+		envGW, envIP  string
+		gateway, self string // what is taken
+		err, posix    string // the error, and the one where no build address is taken
 	}{
 		{name: "none", err: "no gateway: pass --gateway=<address> or set WARDEN_GATEWAY"},
-		{name: "the flag first", a: initArgs{gateway: "192.0.2.1"}, envGW: "192.0.2.9",
-			gateway: "192.0.2.1"},
+		{name: "the flag first", a: initArgs{gateway: gw}, envGW: "192.0.2.9", gateway: gw},
 		{name: "the variable", envGW: "192.0.2.9", gateway: "192.0.2.9"},
 		{name: "a name", a: initArgs{gateway: "relay"}, err: `--gateway "relay" is not an IPv4 address`},
 		{name: "IPv6", a: initArgs{gateway: "2001:db8::1"},
 			err: `--gateway "2001:db8::1" is not an IPv4 address`},
 		{name: "a bad variable", envGW: "relay", err: `WARDEN_GATEWAY "relay" is not an IPv4 address`},
-		{name: "--ip", a: initArgs{gateway: "192.0.2.1", selfIP: "192.0.2.2/30"},
-			gateway: "192.0.2.1", posix: "--ip is for Windows guests only: remove it"},
-		{name: "WARDEN_IP", a: initArgs{gateway: "192.0.2.1"}, envIP: "192.0.2.2/30",
-			gateway: "192.0.2.1", posix: "WARDEN_IP is for Windows guests only: unset it"},
+		{name: "--ip", a: initArgs{gateway: gw, selfIP: "192.0.2.2/30"}, envIP: "relay",
+			gateway: gw, self: "192.0.2.2/30", posix: "--ip is for Windows guests only: remove it"},
+		{name: "WARDEN_IP, with no prefix length", a: initArgs{gateway: gw}, envIP: "192.0.2.2",
+			gateway: gw, self: "192.0.2.2/24", posix: "WARDEN_IP is for Windows guests only: unset it"},
+		{name: "--ip, a name", a: initArgs{gateway: gw, selfIP: "relay"},
+			err:   `--ip "relay" is not an IPv4 address, alone or with its prefix length`,
+			posix: "--ip is for Windows guests only: remove it"},
+		{name: "--ip, a prefix too long", a: initArgs{gateway: gw, selfIP: "192.0.2.2/33"},
+			err:   `--ip "192.0.2.2/33" is not an IPv4 address, alone or with its prefix length`,
+			posix: "--ip is for Windows guests only: remove it"},
+		{name: "--ip, IPv6", a: initArgs{gateway: gw, selfIP: "2001:db8::1/64"},
+			err:   `--ip "2001:db8::1/64" is not an IPv4 address, alone or with its prefix length`,
+			posix: "--ip is for Windows guests only: remove it"},
+		// What would otherwise be PowerShell's to read.
+		{name: "WARDEN_IP, a command", a: initArgs{gateway: gw}, envIP: "'; exit",
+			err:   `WARDEN_IP "'; exit" is not an IPv4 address, alone or with its prefix length`,
+			posix: "WARDEN_IP is for Windows guests only: unset it"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("WARDEN_GATEWAY", tc.envGW)
-			t.Setenv("WARDEN_IP", tc.envIP)
-			want := tc.err
-			if tc.posix != "" && runtime.GOOS != "windows" {
-				want = tc.posix
-			}
-			err := addresses(&tc.a)
-			if want != "" {
-				if err == nil || err.Error() != want {
-					t.Errorf("%v, want %s", err, want)
+		for _, takesIP := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, takes an address %v", tc.name, takesIP), func(t *testing.T) {
+				t.Setenv("WARDEN_GATEWAY", tc.envGW)
+				t.Setenv("WARDEN_IP", tc.envIP)
+				want, a := tc.err, tc.a
+				if tc.posix != "" && !takesIP {
+					want = tc.posix
 				}
-				return
-			}
-			if err != nil || tc.a.gateway != tc.gateway {
-				t.Errorf("gateway %q, %v, want %q", tc.a.gateway, err, tc.gateway)
-			}
-		})
+				err := addresses(&a, takesIP)
+				if want != "" {
+					if err == nil || err.Error() != want {
+						t.Errorf("%v, want %s", err, want)
+					}
+					return
+				}
+				self := ""
+				if a.self.IsValid() {
+					self = a.self.String()
+				}
+				if err != nil || a.gateway != tc.gateway || self != tc.self {
+					t.Errorf("gateway %q, address %q, %v, want %q and %q", a.gateway, self, err,
+						tc.gateway, tc.self)
+				}
+			})
+		}
+	}
+}
+
+// An argument that is refused is no failed step: initialize ends at once, and
+// nothing is asked of a relay that would answer (INIT-43), on every system.
+func TestRefusedArgumentsAskNothing(t *testing.T) {
+	asked := 0
+	atRelay(t, func(http.ResponseWriter, *http.Request) { asked++ })
+	t.Setenv("SystemRoot", t.TempDir()) // the hosts file, should the network step run
+	t.Setenv("WARDEN_GATEWAY", "")
+	for _, tc := range []struct {
+		envIP string
+		args  []string
+	}{
+		{"", nil},
+		{"", []string{"--gateway=relay"}},
+		{"", []string{"--gateway=192.0.2.1", "--unknown"}},
+		{"", []string{"--gateway=192.0.2.1", "--workdir"}},
+		{"", []string{"--gateway=192.0.2.1", "--ip=relay"}},
+		{"relay", []string{"--gateway=192.0.2.1"}},
+	} {
+		t.Setenv("WARDEN_IP", tc.envIP)
+		if code := runInitialize(tc.args); code != 1 || asked != 0 {
+			t.Errorf("%q with WARDEN_IP=%q: exit status %d after %d requests, want 1 and none",
+				tc.args, tc.envIP, code, asked)
+		}
 	}
 }
 
