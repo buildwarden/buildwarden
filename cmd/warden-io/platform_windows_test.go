@@ -91,9 +91,9 @@ func TestWriteRelayHostsEntries(t *testing.T) {
 	const relay = "192.0.2.1\tartifacts # warden-io\n192.0.2.1\tcwd # warden-io\n"
 	for _, tc := range []struct{ name, was, want string }{
 		{"none", "", relay},
-		{"CRLF", "# a\r\n10.0.0.1 x\r\n", "# a\r\n10.0.0.1 x\r\n" + relay},
-		{"no newline at the end", "10.0.0.1 x", "10.0.0.1 x\n" + relay},
-		{"an earlier relay", "10.0.0.1 x\n\n192.0.2.9\tcwd # warden-io\n", "10.0.0.1 x\n\n" + relay},
+		{"CRLF", "# a\r\n198.51.100.7 x\r\n", "# a\r\n198.51.100.7 x\r\n" + relay},
+		{"no newline at the end", "198.51.100.7 x", "198.51.100.7 x\n" + relay},
+		{"an earlier relay", "198.51.100.7 x\n\n192.0.2.9\tcwd # warden-io\n", "198.51.100.7 x\n\n" + relay},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("SystemRoot", t.TempDir())
@@ -131,8 +131,8 @@ func TestCheckInterfaces(t *testing.T) {
 			`DNS server of Ethernet: it is "8.8.8.8"`},
 		{"a second DNS server", ifLine("Ethernet", gw+",8.8.8.8", "", ""), "", "DNS server of Ethernet"},
 		{"one of two", ifLine("A", gw, "", "") + ifLine("B", "", "", ""), "", "DNS server of B"},
-		{"placed", ifLine("A", gw, "10.0.0.1/8", "") + ifLine("B", gw, "192.0.2.2/30", gw), "192.0.2.2", ""},
-		{"not placed", ifLine("Ethernet", gw, "10.0.0.1/8", gw), "192.0.2.2", "address 192.0.2.2/30"},
+		{"placed", ifLine("A", gw, "198.51.100.7/8", "") + ifLine("B", gw, "192.0.2.2/30", gw), "192.0.2.2", ""},
+		{"not placed", ifLine("Ethernet", gw, "198.51.100.7/8", gw), "192.0.2.2", "address 192.0.2.2/30"},
 		{"no route", ifLine("Ethernet", gw, "192.0.2.2/30", ""), "192.0.2.2", "address 192.0.2.2/30"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
