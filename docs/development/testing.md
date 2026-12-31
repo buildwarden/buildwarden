@@ -143,8 +143,8 @@ of the GLOBAL-08 versioned seams) are specified in the specs repository,
 conformance suites, so a substitute written in any language has something
 to verify against. Each specification there is released under its own
 version, and a release carries the suite that checks it. This repository
-pins a tagged release of each specification (on a program trunk, a commit until
-there is a tag) in
+pins a tag of each specification, a release's or a pre-release's (on a program
+trunk, a commit until there is a tag), in
 `tools/conformance/<specification>/go.mod` and runs those releases'
 suites against the components it holds, in the `conformance` workflow
 (TEST-02):

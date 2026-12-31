@@ -77,7 +77,21 @@ tar xzf buildwarden_*_linux_amd64.tar.gz
 mv warden /usr/local/bin/
 ```
 
-This is the same binary the one-liner installs.
+This is the same binary the one-liner installs. The one-liner does not run on Windows.
+
+For Windows on x86-64, from v0.7.0-dev.11 on, a release has
+`buildwarden_<version>_windows_amd64.zip`, which holds `warden.exe`. Download it with
+`checksums.txt`, and compare the digest PowerShell prints with the file's line there:
+
+```powershell
+$zip = Get-Item buildwarden_*_windows_amd64.zip
+(Get-FileHash $zip).Hash.ToLower()
+Expand-Archive $zip -DestinationPath "$HOME\warden"
+& "$HOME\warden\warden.exe" --version
+```
+
+Add that directory to your `PATH`, or call `warden.exe` by its path. There is no file
+for Windows on Arm, where no driver runs.
 
 ## From Source
 

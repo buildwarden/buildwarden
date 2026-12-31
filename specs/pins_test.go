@@ -94,40 +94,86 @@ func script(t *testing.T, dir, name string, env ...string) (string, error) {
 	return string(out), err
 }
 
-// TestCheckPinsPreRelease: a pull request to a program trunk may pin a
-// pre-release of the specifications and the harness; one to main may not.
-func TestCheckPinsPreRelease(t *testing.T) {
-	dir, path := pinTree(t, "v1.2.0-dev.3")
-	if out, err := script(t, dir, "check-pins.sh", "PATH="+path,
-		"GITHUB_BASE_REF=program/componentization"); err != nil {
-		t.Fatalf("to the program trunk: %v\n%s", err, out)
-	}
-	out, err := script(t, dir, "check-pins.sh", "PATH="+path, "GITHUB_BASE_REF=main")
-	if err == nil || !strings.Contains(out, "not a release tag") {
-		t.Fatalf("to main: %v\n%s", err, out)
-	}
-	dir, path = pinTree(t, "v1.2.0")
-	if out, err := script(t, dir, "check-pins.sh", "PATH="+path,
-		"GITHUB_BASE_REF=main"); err != nil {
-		t.Fatalf("a release to main: %v\n%s", err, out)
+// A pull request to main, one to a program trunk and the weekly run on main,
+// which has no base, may pin a release or a pre-release of the specifications and
+// the harness, and no other suffix. main once took releases alone. What that was
+// for holds: a pin on main is a tag nobody can move, so no commit reaches it
+// (TestCheckPinsSuiteAtACommit, TestCheckPinsLedger).
+func TestCheckPinsTags(t *testing.T) {
+	for version, pinned := range map[string]bool{"v1.2.0": true, "v1.2.0-dev.3": true,
+		"v1.2.0-rc.1": true, "v1.2.0-beta.1": false, "v1.2.0-dev": false} {
+		dir, path := pinTree(t, version)
+		for _, base := range []string{"main", "program/componentization", ""} {
+			out, err := script(t, dir, "check-pins.sh", "PATH="+path, "GITHUB_BASE_REF="+base)
+			if pinned && err != nil {
+				t.Errorf("%s, base %q: %v\n%s", version, base, err, out)
+			}
+			if !pinned && (err == nil || !strings.Contains(out, "at "+version+", not a tag")) {
+				t.Errorf("%s, base %q: want a refusal, got %v\n%s", version, base, err, out)
+			}
+		}
 	}
 }
 
-// TestPinSpecsNewestNotOnMain: SPECS=newest takes pre-releases, so it is
-// refused on main.
-func TestPinSpecsNewestNotOnMain(t *testing.T) {
-	dir, path := pinTree(t, "v1.2.0")
-	for _, args := range [][]string{{"init", "-q", "-b", "main"},
-		{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
-			"-m", "x"}} {
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).
-			CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
+// SPECS=newest moves every pin to a pre-release where that is the highest
+// version, on the branch main as well, and the pin job of a pull request to main
+// takes what it wrote.
+func TestPinSpecsNewestOnMain(t *testing.T) {
+	const (
+		harness = specsRepo + "/conformance"
+		newest  = "v0.2.0-dev.1"
+	)
+	dir, path := pinTree(t, "v0.1.0")
+	if out, err := exec.Command("git", "-C", dir, "init", "-q", "-b", "main").
+		CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	proxy := t.TempDir()
+	proxyModule(t, proxy, "conformance", []string{"v0.3.0-dev.11"}, "",
+		map[string]string{"c.go": "package conformance\n"})
+	tags := []string{"v0.1.0", newest}
+	page := filepath.Join(dir, "docs", "book", "src", "concepts", "seams.md")
+	cells := readTree(t, dir)["docs/book/src/concepts/seams.md"]
+	for _, d := range pinDirs {
+		proxyModule(t, proxy, d, tags, "\nrequire "+harness+" v0.3.0-dev.11\n",
+			map[string]string{"cmd/bw-conformance-" + d + "/main.go": "package main\n\nimport _ \"" +
+				harness + "\"\n\nfunc main() {}\n",
+				"v1.manifest.schema.json": "{}\n", "v1.driver.schema.json": "{}\n"})
+		cells += "| `" + d + "@v0.1.0` |\n"
+	}
+	write(t, page, cells)
+	for _, d := range ledgerSpecs {
+		proxyModule(t, proxy, d, tags, "", map[string]string{"spec.go": "package spec\n"})
+	}
+	env := append(proxyEnv(t, proxy), "PATH="+path, "REF=")
+	if out, err := script(t, dir, "pin-specs.sh", append(env, "SPECS=newest")...); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	after := readTree(t, dir)
+	for _, d := range pinDirs {
+		mod := after["tools/conformance/"+d+"/go.mod"]
+		if !strings.Contains(mod, "/"+d+" "+newest) || strings.Contains(mod, "replace") {
+			t.Errorf("%s is not pinned at %s alone:\n%s", d, newest, mod)
 		}
 	}
-	out, err := script(t, dir, "pin-specs.sh", "PATH="+path, "SPECS=newest")
-	if err == nil || !strings.Contains(out, "main never pins") {
-		t.Fatalf("SPECS=newest on main: %v\n%s", err, out)
+	for _, d := range ledgerSpecs {
+		if mod := after["tools/conformance/ledger/go.mod"]; !strings.Contains(mod, "/"+d+" "+newest) {
+			t.Errorf("%s is not pinned at %s:\n%s", d, newest, mod)
+		}
+	}
+
+	// The job's own make pin-specs, which must change nothing.
+	self, err := filepath.Abs(filepath.Join("..", "tools", "conformance", "pin-specs.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "bin", "make"), `#!/bin/sh
+for a; do case "$a" in SPECS=*) SPECS=${a#SPECS=} ;; esac; done
+export SPECS
+exec sh '`+self+`'
+`)
+	if out, err := script(t, dir, "check-pins.sh", append(env, "GITHUB_BASE_REF=main")...); err != nil {
+		t.Errorf("the pin job: %v\n%s", err, out)
 	}
 }
 
@@ -153,9 +199,9 @@ func TestCheckPinsLedger(t *testing.T) {
 		{"a commit beside a release", "program/componentization",
 			but("metadata-artifact", "v0.1.0"), ""},
 		{"a commit to main", "main", but("", ""),
-			"pins build-ledger at " + commitPin + ", not a release tag"},
+			"pins build-ledger at " + commitPin + ", not a tag"},
 		// The workflow's scheduled run has no base, and is on main.
-		{"a commit and no base", "", but("", ""), "not a release tag"},
+		{"a commit and no base", "", but("", ""), "not a tag"},
 		{"one is missing", "program/componentization", but("metadata-artifact", ""),
 			"does not require " + specsRepo + "/metadata-artifact"},
 		{"two commits", "program/componentization", but("metadata-artifact", other),
@@ -188,7 +234,7 @@ func pinSuite(t *testing.T, dir, d, version, after string) {
 
 // A specification may be at a commit to a program trunk alone, with at most the
 // harness it names taken from the same commit. This test once held every
-// specification but the ledger's to a release on a program trunk too; since
+// specification but the ledger's to a tag on a program trunk too; since
 // then a suite may be pinned there before its tag, as the ledger's ten could.
 // What it was for holds: no commit reaches main, nor any other replace line.
 func TestCheckPinsSuiteAtACommit(t *testing.T) {
@@ -205,7 +251,7 @@ func TestCheckPinsSuiteAtACommit(t *testing.T) {
 			replace + harness + " " + commitPin + "\n", ""},
 		{"with a harness that is tagged", trunk, commitPin, "", ""},
 		{"to main", "main", commitPin, replace + harness + " " + commitPin + "\n",
-			"pins relay-claim at " + commitPin + ", not a release tag"},
+			"pins relay-claim at " + commitPin + ", not a tag"},
 		// The workflow's scheduled run has no base, and is on main.
 		{"and no base", "", commitPin, "", "pins relay-claim at " + commitPin},
 		{"with the harness at another commit", trunk, commitPin,
@@ -217,6 +263,12 @@ func TestCheckPinsSuiteAtACommit(t *testing.T) {
 			"\nreplace example.com/x => " + harness + " " + commitPin + "\n",
 			"may be replaced, by the harness at that commit"},
 		{"a release with a replace line", trunk, "v1.2.0",
+			replace + harness + " " + commitPin + "\n",
+			"carries a replace line for " + harness},
+		{"a pre-release with a replace line, to main", "main", "v1.2.0-dev.1",
+			replace + harness + " " + commitPin + "\n",
+			"carries a replace line for " + harness},
+		{"a pre-release with a replace line, and no base", "", "v1.2.0-dev.1",
 			replace + harness + " " + commitPin + "\n",
 			"carries a replace line for " + harness},
 	} {

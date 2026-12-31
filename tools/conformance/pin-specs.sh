@@ -10,7 +10,7 @@
 #   make pin-specs SPECS="ledger@<commit>" # the same, for a program trunk
 #   make pin-specs SPECS=latest     # every one at its newest release
 #   make pin-specs SPECS=newest     # every one at its highest version,
-#                                   # pre-releases included; not on main
+#                                   # pre-releases included
 #   make pin-specs REF=<commit>     # every one at one commit, on a branch only
 #
 # The ledger's format is ten directories there, each versioned by itself, with
@@ -20,9 +20,9 @@
 # commit too. latest and newest move nothing while one of the ten has no tag.
 #
 # A version named in SPECS may be a pre-release, vX.Y.Z-dev.N or -rc.N, which
-# a program trunk may pin, and so may a commit, for a specification that is not
-# tagged yet; main pins only releases without a suffix, which check-pins.sh
-# holds it to. A pin that SPECS does not name stays as it is, at a commit too.
+# main may pin until BuildWarden 1.0.0. It may be a commit, for a specification
+# that is not tagged yet, which a program trunk alone may pin: check-pins.sh holds
+# main to tags. A pin that SPECS does not name stays as it is, at a commit too.
 #
 # It is given SPECS or REF, never both and never neither: it has no default.
 #
@@ -54,7 +54,7 @@ dirs="bootstrap-config collector-inputs collector-outputs driver-registry execut
 ledger="build-ledger metadata-artifact metadata-environment metadata-environment-container metadata-http-body metadata-http-headers metadata-http-open metadata-redacted environment-oci-image environment-vm-disk-chain"
 root=tools/conformance
 page=docs/book/src/concepts/seams.md
-# A release, or a program trunk's pre-release.
+# A release or a pre-release.
 version_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$'
 pseudo_re='[0-9]\{14\}-[0-9a-f]\{12\}$'
 commit_re='^[0-9a-f]\{7,40\}$'
@@ -158,11 +158,6 @@ ref_of() {
 # What to move: one "<directory> <query>" line for each module.
 plan="$tmp/plan"
 : >"$plan"
-if [ "$SPECS" = newest ]; then
-	branch=$(git rev-parse --abbrev-ref HEAD)
-	[ "$branch" != main ] ||
-		die "SPECS=newest takes pre-releases, which main never pins"
-fi
 case "$SPECS" in
 latest | newest)
 	# Asked first, and of all ten, so that one run names every tag to push.

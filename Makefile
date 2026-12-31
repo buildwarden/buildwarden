@@ -14,7 +14,7 @@ test:
 
 # What a release compiles (.goreleaser.yaml): warden, for each target, without
 # cgo. Nothing is kept. A target added there is added here.
-RELEASE_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+RELEASE_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 release-build:
 	@for t in $(RELEASE_TARGETS); do \
 		echo "== $$t"; \

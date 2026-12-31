@@ -38,33 +38,51 @@ func inGit(t *testing.T, tags map[string][]string) {
 	}
 }
 
-// A tag of a release's form, on the branch its form names, gives its version.
+// A tag of a release's form, on a branch its form may be on, gives its version.
+// A pre-release is on the program's branch or on main: a driver pins the kit from
+// before its repository lands on main, and releases from there after it.
 func TestCheckTag(t *testing.T) {
 	inGit(t, map[string][]string{
 		"program/componentization": {"v1.0.0-dev.1", "v1.10.0-rc.12"},
-		"main":                     {"v1.0.0", "v12.0.3"},
+		"main":                     {"v1.0.0", "v12.0.3", "v1.0.0-dev.2", "v1.0.0-rc.1"},
 	})
 	for tag, want := range map[string]string{"v1.0.0-dev.1": "1.0.0-dev.1",
-		"v1.10.0-rc.12": "1.10.0-rc.12", "v1.0.0": "1.0.0", "v12.0.3": "12.0.3"} {
+		"v1.10.0-rc.12": "1.10.0-rc.12", "v1.0.0": "1.0.0", "v12.0.3": "12.0.3",
+		"v1.0.0-dev.2": "1.0.0-dev.2", "v1.0.0-rc.1": "1.0.0-rc.1"} {
 		if code, out, errs := call("check-tag", tag); code != 0 || out != want+"\n" {
 			t.Errorf("%s: exit %d, %q %s; want %s", tag, code, out, errs, want)
 		}
 	}
 }
 
-// A tag on the other form's branch, or on neither, releases nothing, and
-// neither does one this clone has not.
+// The program's branch is deleted some time after it lands: a tag on main needs
+// it no more, and a tag that is not on main is refused for the clone's want of it.
+func TestCheckTagWithoutTheProgramBranch(t *testing.T) {
+	inGit(t, map[string][]string{
+		"program/componentization": {"v1.0.0-dev.1"},
+		"main":                     {"v1.0.0-dev.2"},
+	})
+	if err := git("update-ref", "-d", "refs/remotes/origin/program/componentization"); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := call("check-tag", "v1.0.0-dev.2"); code != 0 || out != "1.0.0-dev.2\n" {
+		t.Errorf("on main: exit %d, %q %s", code, out, errs)
+	}
+	refused(t, "this clone has not the branch program/componentization of origin",
+		"check-tag", "v1.0.0-dev.1")
+}
+
+// A release that is not on main, a pre-release on neither branch, and a tag that
+// this clone has not release nothing.
 func TestCheckTagRefusesACommitOfAnotherBranch(t *testing.T) {
 	inGit(t, map[string][]string{
 		"program/componentization": {"v1.0.0"},
-		"main":                     {"v1.0.0-dev.1"},
 		"neither":                  {"v1.1.0", "v1.1.0-dev.1"},
 	})
 	for tag, want := range map[string]string{
 		"v1.0.0":       "the tag v1.0.0 is not on main: tag a commit of it",
-		"v1.0.0-dev.1": "the tag v1.0.0-dev.1 is not on program/componentization: tag a commit of it",
 		"v1.1.0":       "the tag v1.1.0 is not on main",
-		"v1.1.0-dev.1": "the tag v1.1.0-dev.1 is not on program/componentization",
+		"v1.1.0-dev.1": "the tag v1.1.0-dev.1 is not on main or program/componentization: tag a commit of it",
 		"v2.0.0":       "this clone has not the tag v2.0.0: fetch every branch and tag",
 	} {
 		refused(t, want, "check-tag", tag)
