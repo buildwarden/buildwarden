@@ -58,7 +58,8 @@ pins them all, `tools/conformance/ledger/go.mod`. The last column above is that 
 `<directory>@<version>`, and every link in a row names the ref the pin is at:
 the tag `<directory>/vX.Y.Z` for a release, or, for a branch in progress that
 pins an unreleased commit of the specifications, that commit. `main` pins
-releases only. A pull request to a program trunk may pin a specification at a
+tags only: releases and, until BuildWarden 1.0.0, pre-releases, `vX.Y.Z-dev.N` or
+`-rc.N`. A pull request to a program trunk may pin a specification at a
 commit until it is tagged, with the harness it names taken from the same commit
 by a `replace` line; the ledger's directories that are at a commit are all at
 one.
@@ -93,5 +94,6 @@ make pin-specs SPECS="relay-claim@<commit>" # the same, to a commit, on a progra
 make pin-specs SPECS="ledger@v0.1.0"        # the ledger's ten directories, to that release of each
 make pin-specs SPECS="ledger@<commit>"      # the same, to one commit
 make pin-specs SPECS=latest                 # every one, to its newest release
+make pin-specs SPECS=newest                 # every one, to its highest version, pre-releases included
 make pin-specs REF=<commit>                 # every one, to one unreleased commit
 ```

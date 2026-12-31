@@ -5,8 +5,12 @@ builds:
     main: ./cmd/warden
     binary: warden
     env: [CGO_ENABLED=0]
-    goos: [linux, darwin]
+    goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
+    # No driver runs on Windows on Arm, so warden could build nothing there.
+    ignore:
+      - goos: windows
+        goarch: arm64
     ldflags:
       - -s -w -X main.version={{.Version}}
 archives:
@@ -38,7 +42,7 @@ release:
   github:
     owner: buildwarden
     name: buildwarden
-  # A program trunk's vX.Y.Z-dev.N and -rc.N tags publish as pre-releases
+  # The tags vX.Y.Z-dev.N and vX.Y.Z-rc.N publish as pre-releases
   # that never become Latest.
   prerelease: auto
   make_latest: '{{ if .Prerelease }}false{{ else }}true{{ end }}'

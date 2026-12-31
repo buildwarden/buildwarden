@@ -152,6 +152,7 @@ make pin-specs SPECS="relay-claim@<commit>"        # The same to a commit, for a
 make pin-specs SPECS="ledger@v0.1.0"               # Move the ledger's ten pins to that release of each
 make pin-specs SPECS="ledger@<commit>"             # The same to one commit, for a program trunk only
 make pin-specs SPECS=latest                        # Move every pin to its newest release
+make pin-specs SPECS=newest                        # Move every pin to its highest version, pre-releases included
 make pin-specs REF=<commit>                        # Pin every one at one commit, on a branch only
 ```
 
@@ -182,22 +183,23 @@ make pin-specs REF=<commit>                        # Pin every one at one commit
   builds every command in a scratch directory first, and only then moves the
   files into place and rewrites the refs on the seams page, so a failure changes
   nothing. Never move a pin with `go get`: it keeps the old pin's harness
-  version. `main` pins releases only; the workflow's `pin` job fails a pull
-  request to it whose pins name a commit or carry a `replace` line. A pull request
-  to a program trunk (`program/componentization`) may also pin a
-  pre-release, `vX.Y.Z-dev.N` or `-rc.N`, or a commit of a specification that is
-  not tagged yet, named in `SPECS`; the module then takes the harness from the same
-  commit, by a `replace` line, as that may have no tag either. Tagging the
-  harness or the specification on a later commit leaves such a pin good on the
-  trunk. A tag of the harness on the pinned commit itself does not: Go then gives
-  that commit by its tag, `make pin-specs` writes no `replace` line, and the `pin`
-  job fails until the pin is written again. Name the tag in `SPECS` before the
-  trunk goes to `main`. `SPECS=newest`
-  pins each specification at its highest version, pre-releases included, and
-  is refused on `main`. `SPECS` also takes each of the ledger's ten directories
-  by its name, and `ledger` for all ten; those at a commit are all at one. A move
-  of other specifications leaves a pin at a commit where it is. `SPECS=latest` and `SPECS=newest`
-  change nothing while one of the ten has no tag, and name it.
+  version. A pin is a release or, until BuildWarden 1.0.0, a pre-release,
+  `vX.Y.Z-dev.N` or `-rc.N`. The workflow's `pin` job, which also runs weekly on
+  `main`, fails a pull request to `main` whose pins name a commit or carry a
+  `replace` line. A pull request to a program trunk (`program/componentization`)
+  may also pin a commit of a specification that is not tagged yet, named in
+  `SPECS`; the module then takes the harness from the same commit, by a
+  `replace` line, as that may have no tag either. Tagging the harness or the
+  specification on a later commit leaves such a pin good on the trunk. A tag of
+  the harness on the pinned commit itself does not: Go then gives that commit by
+  its tag, `make pin-specs` writes no `replace` line, and the `pin` job fails
+  until the pin is written again. Name the tag in `SPECS` before the trunk goes
+  to `main`. `SPECS=newest` pins each specification at its highest version,
+  pre-releases included. `SPECS` also takes each of the ledger's ten directories
+  by its name, and `ledger` for all ten; those at a commit are all at one. A
+  move of other specifications leaves a pin at a commit where it is.
+  `SPECS=latest` and `SPECS=newest` change nothing while one of the ten has no
+  tag, and name it.
 
 ## Pull requests
 
@@ -230,10 +232,10 @@ make pin-specs REF=<commit>                        # Pin every one at one commit
 3. GoReleaser, run by GitHub Actions, builds and publishes the binaries.
 
 A release without a suffix is cut from `main` by a maintainer, as above.
-While the componentization program runs, a maintainer may also tag
-pre-releases on a program trunk, `vX.Y.Z-dev.N` or `-rc.N`, when a consumer's
-pin needs one, where X.Y.Z is the next minor after the latest release without
-a suffix (`v0.1.0` when there is none). Each publishes as a GitHub
+Until BuildWarden 1.0.0 a maintainer may also tag pre-releases, `vX.Y.Z-dev.N` or
+`-rc.N`, when a consumer's pin needs one, on `main` or, while the componentization
+program runs, on its program trunk. X.Y.Z is the next minor after the latest
+release without a suffix (`v0.1.0` when there is none). Each publishes as a GitHub
 pre-release that never becomes Latest, and is never moved or deleted.
 
 ## Security
