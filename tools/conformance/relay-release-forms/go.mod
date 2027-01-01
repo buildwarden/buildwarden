@@ -6,8 +6,8 @@ tool github.com/buildwarden/buildwarden-specs/relay-release-forms/cmd/bw-conform
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
-	github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.3 // indirect
-	github.com/buildwarden/buildwarden-specs/relay-release-forms v0.1.0-dev.2 // indirect
+	github.com/buildwarden/buildwarden-specs/conformance v0.3.0-dev.11 // indirect
+	github.com/buildwarden/buildwarden-specs/relay-release-forms v0.1.0-dev.7 // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/miekg/dns v1.1.73 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect

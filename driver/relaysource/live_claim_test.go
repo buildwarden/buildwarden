@@ -56,7 +56,7 @@ import (
 // file: the ones a Windows host sends, where this relay has no binary.
 func TestLiveClaimWithHostRoots(t *testing.T) {
 	needLive(t)
-	relay := getHostRelay(t)
+	relay := hostRelay(t)
 	host := liveRoots(t)
 	unrelated := unrelatedCA(t)
 	for _, tc := range []struct {
@@ -99,7 +99,7 @@ func TestLiveClaimWithHostRoots(t *testing.T) {
 // certificates that Go does not read too.
 func TestLiveRelayRefusesMalformed(t *testing.T) {
 	needLive(t)
-	relay := getHostRelay(t)
+	relay := hostRelay(t)
 	for _, tc := range testcerts.All(t) {
 		t.Run(tc.Name, func(t *testing.T) {
 			_, malformed, _ := hostroots.ParseRoot(tc.DER)
@@ -119,11 +119,13 @@ func TestLiveRelayRefusesMalformed(t *testing.T) {
 	}
 }
 
-// getHostRelay is the published relay's program for this host.
-func getHostRelay(t *testing.T) string {
+// hostRelay is the relay program that runs on this host.
+func hostRelay(t *testing.T) string {
 	t.Helper()
-	version, entry := hostRelay()
-	return getPublished(t, version, entry, runtime.GOARCH, t.TempDir()).Files[RelayBinary].Path
+	if runtime.GOOS == "darwin" {
+		return getMacRelay(t).Files[RelayBinary].Path
+	}
+	return getPublished(t, runtime.GOARCH, t.TempDir()).Files[RelayBinary].Path
 }
 
 func liveRoots(t *testing.T) *hostroots.Roots {
@@ -289,7 +291,7 @@ func onLoopback() buildSide {
 		}}
 }
 
-// onFrames is host mode, which only the relays up to macRelay have: the relay
+// onFrames is host mode, which only relays as old as macRelayURL have: the relay
 // takes the build link's Ethernet frames from a socket, and the build has a
 // network stack of its own on the other end.
 func onFrames(t *testing.T) buildSide {
