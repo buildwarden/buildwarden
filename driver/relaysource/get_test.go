@@ -414,7 +414,9 @@ func TestGetRefusesManifests(t *testing.T) {
 		"two values":      {good + good, "is not JSON"},
 		"not UTF-8":       {strings.Replace(good, "test-relay", "\xff", 1), "UTF-8"},
 		"another version": {strings.Replace(good, `"manifest_version":1`, `"manifest_version":2`, 1), "version 1"},
-		"no binaries":     {change(func(m map[string]any) { delete(m, "binaries") }), "binaries"},
+		// The relay's releases before 1.0.0-dev.1 name it, and none since does.
+		"the mode host": {strings.Replace(good, `"modes":["vm"]`, `"modes":["host","vm"]`, 1), "modes"},
+		"no binaries":   {change(func(m map[string]any) { delete(m, "binaries") }), "binaries"},
 		"a platform twice": {change(func(m map[string]any) {
 			b, _ := m["binaries"].([]any)
 			m["binaries"] = append(b, b[0])

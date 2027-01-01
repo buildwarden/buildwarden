@@ -38,7 +38,7 @@ func TestLiveLedger(t *testing.T) {
 		}
 	}
 	chain, env := liveEnvironment(t)
-	s, guest := startPublished(t, getHostRelay(t),
+	s, guest := startPublished(t, hostRelay(t),
 		&driver.BuildRequest{ContextDir: src, Script: script}, env)
 
 	served := map[string][]byte{}
@@ -104,7 +104,7 @@ func TestLiveLedger(t *testing.T) {
 // on their bodies are with the collector, the same as the build got.
 func TestLiveLedgerOfDownloads(t *testing.T) {
 	needLive(t)
-	s, guest := startPublished(t, getHostRelay(t), &driver.BuildRequest{CaptureMode: "all",
+	s, guest := startPublished(t, hostRelay(t), &driver.BuildRequest{CaptureMode: "all",
 		UpstreamSystemCA: true, HostRoots: liveRoots(t)}, nil)
 	served := map[string][]byte{}
 	for _, url := range []string{"http://github.com/", "https://github.com/"} {

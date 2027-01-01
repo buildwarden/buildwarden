@@ -14,12 +14,11 @@
 # declare it is an error. With SUITES unset, every pinned specification's
 # suite runs against each target; a suite with no case for the target's role
 # says so and does not fail. A client target is the exception, both ways: the
-# suite of driver-registry runs against it alone, and it is given no other. The
-# harnesses the other suites carry are older than the role client and refuse its
-# target file. An executor target is the second, one way: it is given the two
-# suites that have cases for an executor, executor-initialize's and
-# bootstrap-config's, for the same reason. It needs docker, and says so without
-# it.
+# suite of driver-registry runs against it alone, and it is given no other: no
+# other suite has a case for a client. An executor target is the second, one way:
+# it is given the two suites that have cases for an executor,
+# executor-initialize's and bootstrap-config's. It needs docker, and says so
+# without it.
 #
 # Each suite's command, bw-conformance-<directory>, is built from its own pin
 # module, tools/conformance/<directory>/, with GOWORK=off, so it carries the

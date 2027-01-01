@@ -16,14 +16,14 @@ tool (
 )
 
 require (
-	github.com/buildwarden/buildwarden-specs/build-ledger v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/environment-oci-image v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/environment-vm-disk-chain v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-artifact v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-environment v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-environment-container v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-http-body v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-http-headers v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-http-open v0.0.0-20261229215650-25ff1761548e // indirect
-	github.com/buildwarden/buildwarden-specs/metadata-redacted v0.0.0-20261229215650-25ff1761548e // indirect
+	github.com/buildwarden/buildwarden-specs/build-ledger v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/environment-oci-image v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/environment-vm-disk-chain v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-artifact v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-environment v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-environment-container v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-http-body v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-http-headers v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-http-open v0.1.0-dev.1 // indirect
+	github.com/buildwarden/buildwarden-specs/metadata-redacted v0.1.0-dev.1 // indirect
 )

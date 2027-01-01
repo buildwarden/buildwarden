@@ -84,7 +84,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": {"type": "string", "enum": ["host", "container", "vm"]}
+          "items": {"type": "string", "enum": ["container", "vm"]}
         },
         "memory_mib": {
           "description": "The least memory, in mebibytes, the binary runs in (FORM-12).",

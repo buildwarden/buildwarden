@@ -455,7 +455,10 @@ set together with any of the three. So do the VM drivers, each of whose guides h
   one relay binary. It is used exclusively; a source that cannot be read is
   an error, and nothing an earlier source gave is used in its place. Unset,
   it is the driver's default source, which its key's help states. Your own
-  build of the relay, or a mirror, is a source like any other.
+  build of the relay, or a mirror, is a source like any other. A driver of
+  `1.0.0-dev.2` or later takes no release of BuildWarden's relay older than
+  `1.0.0-dev.1`, whose manifest names a mode, `host`, that a relay's release no
+  longer has; it still takes one binary of such a release, named by itself.
 - `relay_verify` is what is checked of the release: `none`, the default,
   checks nothing, not even the digests the release's own manifest states;
   `manifest` checks each file the driver uses against the size and digest
@@ -1059,7 +1062,7 @@ from the release that has this setting, `v1.0.0-dev.1`. The drivers
 [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
 [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay))
 run that release by default. With a relay that does not take the key, such as
-an older release in `relay_source`, a build that sets it stops before its build
+the binary of an older one in `relay_source`, a build that sets it stops before its build
 environment starts:
 
 ```

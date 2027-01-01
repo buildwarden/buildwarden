@@ -6,27 +6,24 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-// The published relay releases the live tests run. macRelay is the last one
-// with a program for macOS: newer relays run only on Linux, in the environment a
-// driver makes for them, so the tests that run a relay on a Mac stay on it.
-const (
-	publishedRelay = "1.0.0-dev.1"
-	macRelay       = "0.1.0-dev.2"
-)
+// publishedRelay is the relay release the live tests run.
+const publishedRelay = "1.0.0-dev.2"
 
-// hostRelay is the release and the entry whose program runs on this host.
-func hostRelay() (version, entry string) {
-	if runtime.GOOS == "darwin" {
-		return macRelay, "binary:darwin/native"
-	}
-	return publishedRelay, linuxNative
-}
+// The relay that the live tests run on a Mac: the last one with a program for
+// macOS, of 0.1.0-dev.2. Newer relays run only on Linux, in the environment a
+// driver makes for them. Its release's manifest names the mode host, which the
+// form of a release no longer has, so the kit refuses that manifest, and the
+// program is got by itself. Its digest is the one that manifest states.
+const (
+	macRelayURL = "https://github.com/buildwarden/buildwarden-relay/releases/" +
+		"download/v0.1.0-dev.2/relay_darwin_arm64"
+	macRelaySHA256 = "f89f4d8d8a570fa70f1a85e7ff78ecb155db43080427314398aea1aac8b6f71b"
+)
 
 // needLive skips a test that uses the network unless WARDEN_LIVE_TESTS=1:
 // the ci workflow's live steps and, on macOS, the host macos-any
@@ -38,28 +35,48 @@ func needLive(t *testing.T) {
 	}
 }
 
-// getPublished gets the binary for entry of the published relay version,
-// checked against its manifest.
-func getPublished(t *testing.T, version, entry, arch, cache string) *Relay {
+// getPublished gets the Linux binary of publishedRelay for arch, checked
+// against the release's manifest.
+func getPublished(t *testing.T, arch, cache string) *Relay {
 	t.Helper()
-	c, err := ParseCheck("manifest", "in the test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	r, err := Get(context.Background(), Request{Where: "in the test",
+	r := getLive(t, Request{
 		Source: "https://github.com/buildwarden/buildwarden-relay/releases/download/v" +
-			version,
-		Shapes:     Preference{Entries: []string{entry}, Where: "in the test"},
-		Compatible: []string{entry}, Arch: arch, Check: c, Dir: t.TempDir(), CacheDir: cache,
-		Log: func(l string) { t.Log(l) }})
+			publishedRelay,
+		Arch: arch, CacheDir: cache}, linuxNative, "manifest")
+	if r.Version != publishedRelay {
+		t.Errorf("version %q, want %q", r.Version, publishedRelay)
+	}
+	return r
+}
+
+// getMacRelay gets the program at macRelayURL, checked against its digest.
+func getMacRelay(t *testing.T) *Relay {
+	t.Helper()
+	return getLive(t, Request{Source: macRelayURL, Arch: "arm64", CacheDir: t.TempDir()},
+		"binary:darwin/native", "sha256:"+macRelaySHA256)
+}
+
+// getLive is Get for q with entry and check as the configuration, which must
+// give a file that is checked.
+func getLive(t *testing.T, q Request, entry, check string) *Relay {
+	t.Helper()
+	const where = "in the test"
+	c, err := ParseCheck(check, where)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Version != version || r.Files[RelayBinary].Want == "" {
-		t.Errorf("%+v", r)
+	q.Where, q.Check, q.Dir = where, c, t.TempDir()
+	q.Shapes, q.Compatible = Preference{Entries: []string{entry}, Where: where}, []string{entry}
+	q.Log = func(l string) { t.Log(l) }
+	start := time.Now()
+	r, err := Get(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("%s %s in %v", r.Version, entry, time.Since(start).Round(time.Millisecond))
+	if r.Files[RelayBinary].Want == "" {
+		t.Errorf("the binary was not checked: %+v", r)
+	}
+	t.Logf("%s in %v", entry, time.Since(start).Round(time.Millisecond))
 	return r
 }
 
@@ -70,12 +87,16 @@ func TestLivePublishedRelease(t *testing.T) {
 	needLive(t)
 	cache := t.TempDir()
 	for range 2 {
-		getPublished(t, publishedRelay, linuxNative, "amd64", cache)
+		getPublished(t, "amd64", cache)
 	}
-	if runtime.GOOS == "darwin" {
-		version, entry := hostRelay()
-		getPublished(t, version, entry, runtime.GOARCH, cache)
-	}
+}
+
+// The program that the live tests run on a Mac can still be downloaded, and is
+// the one they name. Every host asks, so that CI, which has no Mac, shows when
+// the kit no longer takes it.
+func TestLiveMacRelay(t *testing.T) {
+	needLive(t)
+	getMacRelay(t)
 }
 
 // pinnedSpec downloads the specification of directory dir at the version that
