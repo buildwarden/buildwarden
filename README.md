@@ -207,6 +207,12 @@ component as pseudocode, and [`docs/development/`](docs/development/README.md)
 holds the standards. The loop that develops BuildWarden lives in
 [`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow).
 
+## Sponsors
+
+BuildWarden is free and open source. Sponsorship supports its development and maintenance, its build and test infrastructure, and travel to share the work with the open source community.
+
+If your company relies on knowing what goes into its software, [become a sponsor](https://github.com/sponsors/buildwarden). Company sponsors are listed here with their logo.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
