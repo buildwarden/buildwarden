@@ -67,7 +67,9 @@ sha() {
 	if command -v sha256sum >/dev/null; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1
 }
 
-psh() { powershell.exe -NoProfile -Command "\$ErrorActionPreference='Stop'; $1" | tr -d '\r'; }
+# Windows' default policy loads no script module, which Expand-Archive is. Bypass
+# is for this one process: the machine's policy stays as it is.
+psh() { powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "\$ErrorActionPreference='Stop'; $1" | tr -d '\r'; }
 win() { cygpath -w "$1"; }
 
 # host <uname's systems> <machine>: this step runs there alone.
@@ -226,15 +228,27 @@ build() {
 
 # A container build that names no driver: warden takes the first of finch, podman
 # and docker whose runtime is here, so the case is the same on every machine.
-container() {
-	local rt
+# container_ready finds which, and is called before a step's VM builds: a runtime
+# that does not run would otherwise stop the step only after all of them.
+container_ready() {
 	run which-c "$WARDEN" driver which --guest container:linux || notrun "no container runtime is here"
-	rt=$(sed -n 's/^driver: \([a-z]*\) for container:linux.*/\1/p' which-c.log)
-	grep -qF "would download $DRIVERS from $REGISTRY" which-c.log || notrun "the registry does not give $rt $DRIVERS"
-	"$rt" info >/dev/null 2>&1 || notrun "$rt is installed and not running: start it"
+	RUNTIME=$(sed -n 's/^driver: \([a-z]*\) for container:linux.*/\1/p' which-c.log)
+	grep -qF "would download $DRIVERS from $REGISTRY" which-c.log || notrun "the registry does not give $RUNTIME $DRIVERS"
+	"$RUNTIME" info >/dev/null 2>&1 || notrun "$RUNTIME is installed and not running: start it"
+}
+
+container() {
 	build c --guest container:linux --image "$IMAGE" --script build.sh
-	downloaded build-c "$rt" out-c/driver.json
-	built c "$rt" https://example.com/
+	downloaded build-c "$RUNTIME" out-c/driver.json
+	built c "$RUNTIME" https://example.com/
+}
+
+# slots_back: setup, typed before linux-kvm-builds, made the machine's network slots
+# again with the round's driver. What puts its own back is owed however that step
+# ends, so this runs at its exit, and leaves the exit code as it was.
+slots_back() {
+	say "now, as root, whether the builds passed or not, for the machine's own slots:"
+	echo "sudo systemctl restart warden-firecracker.service"
 }
 
 # left: the VMs and switches builds make, which a build removes at its end.
@@ -307,9 +321,11 @@ linux-kvm)
 	;;
 linux-kvm-builds)
 	host Linux x86_64
+	trap slots_back EXIT
 	again linux-kvm
 	clean_environment
 	[ -x drivers/warden-driver-firecracker ] || notrun "$dir has no firecracker driver: run linux-kvm first"
+	container_ready
 	build fc --driver firecracker --script direct.sh
 	built fc firecracker http://example.com/
 	# This driver takes an image by its file, which image prepare prints.
@@ -323,8 +339,6 @@ linux-kvm-builds)
 	build qemu-image --driver qemu --image alpine:3.21 --script build.sh
 	built qemu-image qemu https://example.com/
 	container
-	say "now, as root, for the machine's own slots:"
-	echo "sudo systemctl restart warden-firecracker.service"
 	;;
 windows-service)
 	host 'MINGW*' x86_64
@@ -389,6 +403,7 @@ windows-hyperv)
 	get
 	has which "driver: hyperv for vm:windows/amd64" "a build that names no driver uses hyperv"
 	offered hyperv
+	container_ready
 	before=$(left)
 	# No driver is named: on Windows with nothing configured it is hyperv.
 	build hv --network "$NETWORK" --script build.ps1

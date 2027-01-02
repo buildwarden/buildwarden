@@ -154,11 +154,18 @@ distribution's image, over `https`.
 | `macos-vz` | `macos-vz`. The macOS image is prepared already | vz, with no driver named |
 | `macos-qemu` | `macos-qemu` | qemu, twice |
 | `macos-finch` | `macos-finch` | finch |
-| `linux-kvm` | `linux-kvm`; the `sudo` line it prints, which is `warden setup` with the driver by its path; `linux-kvm-builds`, with the same directory; the `sudo` line it prints, which puts the machine's own network slots back | firecracker and qemu, twice each, and a container |
+| `linux-kvm` | `linux-kvm`; the `sudo` line it prints, which is `warden setup` with the driver by its path; `linux-kvm-builds`, with the same directory; `sudo systemctl restart warden-firecracker.service`, always (below) | firecracker and qemu, twice each, and a container |
 | `windows-hyperv` | The service, below; then `windows-hyperv`, with a directory of its own, in Git Bash | hyperv, on the durable network `warden-dev`, and a container |
 
 The container build names no driver, so it uses the first of `finch`, `podman` and
-`docker` whose runtime the machine has; that runtime must be running.
+`docker` whose runtime the machine has; that runtime must be running, which is
+checked before the first VM build of the step.
+
+On `linux-kvm`, `warden setup` makes the machine's network slots again with the
+round's driver, and `sudo systemctl restart warden-firecracker.service` puts the
+machine's own back. It is owed from the moment `setup` was typed, whether the builds
+pass, fail or cannot run: `linux-kvm-builds` prints it at its end, whatever that end
+is. Type it also when `setup` failed or that step was never run.
 
 **The Hyper-V service.** The Windows machine's service is changed for the released
 one first, so its round is attended. No build may run from the first step to the
