@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
 // BuildRequest encapsulates everything a driver needs to run a build.
@@ -14,22 +15,21 @@ type BuildRequest struct {
 	Script string
 	// ContextDir is the absolute path to the build context on the host.
 	ContextDir string
-	// Image identifies the base environment (OCI ref, IPSW URL, disk path).
+	// Image is the image a VM guest boots, as the user named it (a disk path,
+	// or for vz a URL); empty is the driver's own.
 	Image string
 	// GuestOS selects the guest operating system family for VM drivers
 	// ("linux" (default) or "windows"). Ignored by the container driver.
 	GuestOS string
-	// Containerfile is the path to the original Dockerfile/Containerfile.
-	// warden empties it for a driver whose guest cannot run one (vz).
+	// Containerfile is the path of the Containerfile a container guest's build
+	// was given, empty for a build given a script.
 	Containerfile string
 	// BuildScript is the absolute path of the build script warden staged
 	// (driver.StageBuildScript), which the collector serves. A driver reads
 	// it to describe the environment and never stages one of its own.
 	BuildScript string
-	// BaseImage is the FROM image of Containerfile, as written there, also
-	// when the build script is the user's (--script); empty when there is no
-	// Containerfile, it cannot be parsed, or its FROM is scratch. The driver
-	// resolves it to what it boots or runs.
+	// BaseImage is the image a container guest's build runs in: the one named
+	// with the script, or the Containerfile's FROM. Empty for a VM guest.
 	BaseImage string
 	// OutputDir is the final output directory for the build.
 	OutputDir string
@@ -67,11 +67,20 @@ type BuildRequest struct {
 	// RelayImage specifies the relay container image (container driver only).
 	RelayImage string
 	// UpstreamCACerts is the PEM certificates the relay trusts for upstream
-	// TLS besides its own roots: the ones LoadUpstreamCAs read from the
-	// configured paths before anything was created, re-encoded, and nothing
-	// else. The claim carries them as they are; no file is read again.
-	UpstreamCACerts []byte
-	// UpstreamSystemCA controls whether the system cert pool is included.
+	// TLS besides the host's: the ones LoadUpstreamCAs read from the
+	// configured paths before the build started, and no other byte of those
+	// files. UpstreamCASource says where the paths were configured
+	// (CAFromConfig, CAFromEnv or CAFromFlag).
+	UpstreamCACerts  []byte
+	UpstreamCASource string
+	// UpstreamCALeftOut is the certificates under those paths that are not
+	// sent, malformed or not to be read by Go (CAReport.LeftOut).
+	UpstreamCALeftOut []hostroots.LeftOut
+	// HostRoots is the host's own CA certificates, which the relay trusts
+	// too; nil when they are not to be sent.
+	HostRoots *hostroots.Roots
+	// UpstreamSystemCA is false when the configured certificates are the
+	// only ones to trust ([relay] system_ca_bundle = false).
 	UpstreamSystemCA bool
 	// BuildLink is the VM drivers' relay-to-build link ([vm] build_link,
 	// --build-link). The zero value is the default (Link resolves it); the
@@ -83,6 +92,16 @@ type BuildRequest struct {
 	// selection) before claiming the relay, which takes it as upstream_dns.
 	// Empty sends no field (the container driver and cmd/collector).
 	DNS []netip.Addr
+	// UpstreamAllow is the private addresses and networks the build may reach
+	// through the relay, each as configured ([vm] upstream_allow, cmd/collector's
+	// -upstream-allow) and already checked (relaycfg.CheckUpstreamAllow). Only
+	// the Session reads it, for the claim; empty sends no field.
+	UpstreamAllow []string
+	// TrailingDownloadTimeout is how long the relay waits when the build
+	// completes for the downloads still in progress, in seconds ([relay]
+	// trailing_download_timeout_seconds): 0 not at all, -1 until every one has
+	// ended. Only the Session reads it, for the claim; 0 sends no field.
+	TrailingDownloadTimeout int64
 	// Env is extra environment variables for the build.
 	Env map[string]string
 	// Stdin/Stdout/Stderr for build output.

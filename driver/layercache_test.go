@@ -1,8 +1,12 @@
 package driver
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +142,39 @@ func TestLayerCacheVerify(t *testing.T) {
 	}
 }
 
+// Report prints image verify's line for each layer under the driver's name
+// and counts the ones that drifted; a cache never written has no layers.
+func TestLayerCacheReport(t *testing.T) {
+	dir := t.TempDir()
+	c := newTestCache(t, dir)
+	var out bytes.Buffer
+	if checked, drift, err := c.Report(&out, "vz"); err != nil || checked != 0 ||
+		drift != 0 || out.Len() != 0 {
+		t.Fatalf("no cache: %d checked, %d drifted, %v, output %q; want nothing",
+			checked, drift, err, out.String())
+	}
+	keep, gone := filepath.Join(dir, "keep.img"), filepath.Join(dir, "gone.img")
+	for _, p := range []string{keep, gone} {
+		writeFile(t, p, "same")
+		if err := c.Record(p, hashString(t, "same"), "", localSource); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.Remove(gone)
+	checked, drift, err := c.Report(&out, "vz")
+	if err != nil || checked != 2 || drift != 1 {
+		t.Fatalf("Report = %d checked, %d drifted, %v; want 2, 1, nil", checked, drift, err)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("%-7s %-8s %s\n", "vz", "ok", keep),
+		fmt.Sprintf("%-7s %-8s %s\n", "vz", "missing", gone),
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q lacks the line %q", out.String(), want)
+		}
+	}
+}
+
 // diskChainFixture is a base disk with a child, a seed dir and a build script.
 type diskChainFixture struct {
 	base, child, seed, script string
@@ -233,4 +270,33 @@ func hashString(t *testing.T, s string) string {
 		t.Fatal(err)
 	}
 	return sum
+}
+
+// A boot file the build wrote is described from its content on every build,
+// and leaves no trace in the layer cache, whose entry would outlive it.
+func TestDiskChainBootFile(t *testing.T) {
+	dir := t.TempDir()
+	c := newTestCache(t, dir)
+	kernel := filepath.Join(dir, "vmlinuz")
+	for _, content := range []string{"kernel", "another"} {
+		writeFile(t, kernel, content)
+		b := NewDiskChain(c, "qemu", "linux", "amd64", 0)
+		if err := b.AddBootFile(ledger.LayerRoleKernel, kernel); err != nil {
+			t.Fatal(err)
+		}
+		want := ledger.DiskLayer{Role: ledger.LayerRoleKernel, Name: "vmlinuz",
+			Path: kernel, SHA256: hashString(t, content), Size: int64(len(content)),
+			Source: localSource}
+		if got := b.Descriptor().Layers; len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+			t.Errorf("layers = %+v, want %+v", got, want)
+		}
+	}
+	if _, err := os.Stat(c.Path); !os.IsNotExist(err) {
+		t.Errorf("the layer cache was written: %v", err)
+	}
+	b := NewDiskChain(c, "qemu", "linux", "amd64", 0)
+	if err := b.AddBootFile(ledger.LayerRoleInitrd,
+		filepath.Join(dir, "none")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v", err)
+	}
 }

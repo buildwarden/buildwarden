@@ -23,6 +23,7 @@ import (
 
 	"github.com/buildwarden/buildwarden/bootstrap"
 	"github.com/buildwarden/buildwarden/collector"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 	"github.com/buildwarden/buildwarden/driver/script"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
@@ -107,17 +108,20 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 // ClaimRelay connects to the relay's claim endpoint at addr (retrying until
 // the relay is up), opens the collector tunnel, pushes the build's
 // configuration, waits for the relay to report ready, and writes its CA
-// certificate to <output>/ca.cert.pem. env is the optional environment record
-// (the container driver's base image manifest). The upstream CA certificates
-// it sends are the request's, read before the build started; it opens no
-// file for them.
+// certificate to <output>/ca.cert.pem, where a driver may read it once warden has
+// sent claimed (DRV-92): without the file the claim has failed. env is the
+// optional environment record (the container driver's base image manifest). The
+// upstream CA certificates it sends are the request's, read before the build
+// started; it opens no file for them, and writes them to
+// <output>/upstream-roots.pem just before the claim.
 //
 // link is the build link the relay configures its build segment from (nil
 // sends none: the container driver, and a claimant whose relay is already
 // addressed). req.DNS, when set, is sent as upstream_dns, in order. A relay
 // too old to know a claim field refuses the claim naming it; that refusal is
 // returned as a FixableError with oldRelayFix, before the caller boots any
-// build guest.
+// build guest. Two fields differ: upstream_allow is an UpstreamAllowError, and
+// trailing_download_timeout_seconds a TrailingDownloadTimeoutError.
 func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	req *BuildRequest, env *relaycfg.Environment,
 	link *relaycfg.BuildLink, oldRelayFix string) (relaycfg.Identity, error) {
@@ -127,16 +131,16 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 		CaptureMode:    req.CaptureMode,
 		Environment:    env,
 		BuildLink:      link,
+		UpstreamAllow:  req.UpstreamAllow,
+
+		TrailingDownloadTimeout: req.TrailingDownloadTimeout,
 	}
 	for _, a := range req.DNS {
 		cfg.UpstreamDNS = append(cfg.UpstreamDNS, a.String())
 	}
-	if len(req.UpstreamCACerts) > 0 {
-		cfg.UpstreamCACerts = []string{string(req.UpstreamCACerts)}
-		if !req.UpstreamSystemCA {
-			f := false
-			cfg.UpstreamSystemCA = &f
-		}
+	setUpstreamRoots(&cfg, req)
+	if err := writeUpstreamRoots(s.outputDir, req); err != nil {
+		return relaycfg.Identity{}, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, ClaimTimeout)
@@ -148,7 +152,18 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	s.tunnel, s.tunnelEnd = conn, end
 	id, err := relaycfg.Claim(ctx, addr, claimToken, cfg)
 	if err != nil {
-		if field := unknownClaimField(err); field != "" {
+		field := unknownClaimField(err)
+		if field == "upstream_allow" {
+			// Not claimed again without it: a listed address could then be
+			// refused, and an unlisted one reached, without a word.
+			return relaycfg.Identity{}, &UpstreamAllowError{Reply: err}
+		}
+		if field == "trailing_download_timeout_seconds" {
+			// Nor without this one: the downloads the user asked to wait for
+			// would be cut off without a word.
+			return relaycfg.Identity{}, &TrailingDownloadTimeoutError{Reply: err}
+		}
+		if field != "" {
 			return relaycfg.Identity{}, Fixable(oldRelayFix,
 				"the relay predates the claim field %s (%v)", field, err)
 		}
@@ -169,6 +184,11 @@ func (s *Session) ClaimRelay(ctx context.Context, addr, claimToken string,
 	}
 	return id, nil
 }
+
+// ErrRelayLost is a build whose relay's tunnel ended before the build
+// completed. It is a symptom: a driver that cannot go on stops its relay before
+// it says why.
+var ErrRelayLost = errors.New("build failed: lost the connection to the relay")
 
 // Wait blocks until the build completes, its guest stops heartbeating, the
 // relay's tunnel drops, or ctx ends. A non-zero exit code is an error.
@@ -201,7 +221,7 @@ func (s *Session) Wait(ctx context.Context) error {
 					" for the last thing the build printed",
 				"build failed: %v", err)
 		case tunnelLost.Load():
-			return fmt.Errorf("build failed: lost the connection to the relay")
+			return ErrRelayLost
 		}
 		return err
 	}
@@ -287,7 +307,13 @@ const (
 // the lines its caller prints: every block and file that was skipped, with
 // the reason, and one line per configured path with its counts.
 type CAReport struct {
-	lines []caLine
+	// LeftOut is the certificates that are not sent: the malformed, unless
+	// they stop the build, and those that Go cannot read. Each has its line too.
+	LeftOut []hostroots.LeftOut
+
+	lines     []caLine
+	malformed hostroots.Malformed
+	refused   []hostroots.LeftOut // the malformed that stop the build
 }
 
 type caLine struct {
@@ -327,7 +353,10 @@ func (r *CAReport) add(detail bool, format string, args ...any) {
 // What is not a valid PEM certificate is skipped, not refused, and the
 // report has a line for each skip: the run goes on with the certificates the
 // path does give. That is a continuation on failure, allowed because it is
-// said on every run (GLOBAL-10, GLOBAL-11). A configured path that does not
+// said on every run (GLOBAL-10, GLOBAL-11). What is done with a certificate
+// that is malformed is malformed's to
+// say: with RefuseMalformed the error, once every path is read, is a
+// *hostroots.MalformedError that names each. A configured path that does not
 // exist, cannot be read or gives no certificate at all is an error; the
 // paths are taken in order and the first error stops. The report is returned
 // with the error and holds the lines up to it.
@@ -340,8 +369,9 @@ func (r *CAReport) add(detail bool, format string, args ...any) {
 //
 // Every string in a line or an error that is not warden's own is escaped
 // (EscapeOutside): each can come from the repository being built.
-func LoadUpstreamCAs(paths []string, source string) ([]byte, *CAReport, error) {
-	report := &CAReport{}
+func LoadUpstreamCAs(paths []string, source string,
+	malformed hostroots.Malformed) ([]byte, *CAReport, error) {
+	report := &CAReport{malformed: malformed}
 	var certs []byte
 	for _, p := range paths {
 		got, err := report.loadPath(p, source)
@@ -349,6 +379,9 @@ func LoadUpstreamCAs(paths []string, source string) ([]byte, *CAReport, error) {
 			return nil, report, err
 		}
 		certs = append(certs, got...)
+	}
+	if len(report.refused) > 0 {
+		return nil, report, &hostroots.MalformedError{Certs: report.refused}
 	}
 	return certs, report, nil
 }
@@ -369,8 +402,10 @@ func (r *CAReport) loadPath(p, source string) ([]byte, error) {
 		name = abs
 	}
 	shown := EscapeOutside(name)
-	const noCertFix = "name a file or directory that holds at least one PEM " +
-		"certificate, or remove the path"
+	// "That warden can read": the file can hold a certificate all the same, one
+	// that Go's parser does not support, and its own line gives the reason.
+	const noCertFix = "name a file or directory that holds at least one " +
+		"well-formed PEM certificate that warden can read, or remove the path"
 	info, err := os.Stat(p)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -386,9 +421,12 @@ func (r *CAReport) loadPath(p, source string) ([]byte, error) {
 	if err != nil {
 		return nil, unreadableCAPath(shown, source, err)
 	}
-	file := scanCAFile(data)
-	r.blockLines(shown, file)
+	file := scanCAFile(data, r.malformed)
+	r.blockLines(name, file)
 	if file.certs == 0 {
+		if len(r.refused) > 0 {
+			return nil, nil // the error to give is that one
+		}
 		fix := noCertFix
 		if file.der {
 			fix = "convert it to PEM (" + derToPEM + ") and name the result, " +
@@ -414,7 +452,7 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 	var sent, gave, skipped, other int
 	for _, e := range entries {
 		entry := EscapeOutside(filepath.Join(name, e.Name()))
-		file, why := readCAEntry(p, e)
+		file, why := r.readCAEntry(p, e)
 		switch {
 		case why.notRead != "":
 			other++
@@ -424,14 +462,14 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 			r.add(false, "upstream CA %s: skipped: %s", entry, why.skipped)
 		case file.certs == 0:
 			skipped++
-			r.blockLines(entry, file)
+			r.blockLines(filepath.Join(name, e.Name()), file)
 			r.add(false, "upstream CA %s: skipped: %s", entry,
 				file.nothing("", "", "it holds "))
 		default:
 			gave++
 			sent += file.certs
 			certs = append(certs, file.pem...)
-			r.blockLines(entry, file)
+			r.blockLines(filepath.Join(name, e.Name()), file)
 			r.add(true, "upstream CA %s: %s", entry, file.toSend())
 		}
 	}
@@ -439,11 +477,14 @@ func (r *CAReport) loadDir(p, name, source string) ([]byte, error) {
 		counted(skipped, "file skipped", "files skipped"),
 		counted(other, "other entry not read", "other entries not read"))
 	if sent == 0 {
+		if len(r.refused) > 0 {
+			return nil, nil // the error to give is that one
+		}
 		if gave+skipped == 0 {
 			notSent = "it holds no .pem, .crt or .cer file"
 		}
-		return nil, Fixable("put at least one PEM certificate in a .pem, .crt "+
-			"or .cer file there, or remove the path",
+		return nil, Fixable("put at least one well-formed PEM certificate that "+
+			"warden can read in a .pem, .crt or .cer file there, or remove the path",
 			"upstream CA path %s (from %s) gives no certificate to send: %s",
 			shown, source, notSent)
 	}
@@ -466,7 +507,7 @@ type caEntryNote struct {
 // readCAEntry reads one entry of the CA directory dir when it is one of the
 // directory's CA files: its name ends in .pem, .crt or .cer, in any letter
 // case, and it is a regular file or a link to one.
-func readCAEntry(dir string, e fs.DirEntry) (caFile, caEntryNote) {
+func (r *CAReport) readCAEntry(dir string, e fs.DirEntry) (caFile, caEntryNote) {
 	const aDirectory = "a directory"
 	if e.IsDir() {
 		return caFile{}, caEntryNote{notRead: aDirectory}
@@ -494,7 +535,7 @@ func readCAEntry(dir string, e fs.DirEntry) (caFile, caEntryNote) {
 	if err != nil {
 		return caFile{}, caEntryNote{skipped: "cannot be read (" + osReason(err) + ")"}
 	}
-	return scanCAFile(data), caEntryNote{}
+	return scanCAFile(data, r.malformed), caEntryNote{}
 }
 
 func unreadableCAPath(shown, source string, err error) error {
@@ -514,7 +555,11 @@ type caFile struct {
 	certs  int
 	blocks int       // its PEM blocks, sent or not
 	skips  []caBlock // the blocks that are not sent
-	der    bool      // no PEM block, and the whole file is one DER certificate
+	// leftOut and refused are the certificates among those, as a CAReport has
+	// them, each without the file's name.
+	leftOut, refused []hostroots.LeftOut
+
+	der bool // no PEM block, and the whole file is one DER certificate
 }
 
 // caBlock is a block that is not sent: its number in the file, from 1, and
@@ -548,8 +593,17 @@ func (f caFile) nothing(beforeDER, beforeNoBlock, beforeBlocks string) string {
 		" and none is a certificate that can be sent"
 }
 
-// blockLines adds the line of each block of file that is not sent.
-func (r *CAReport) blockLines(shown string, file caFile) {
+// blockLines adds the line of each block that is not sent of the file name.
+func (r *CAReport) blockLines(name string, file caFile) {
+	for _, l := range file.leftOut {
+		l.From = name
+		r.LeftOut = append(r.LeftOut, l)
+	}
+	for _, l := range file.refused {
+		l.From = name
+		r.refused = append(r.refused, l)
+	}
+	shown := EscapeOutside(name)
 	for _, b := range file.skips {
 		if b.warning {
 			r.add(false, "warning: upstream CA %s: %s", shown, b.text)
@@ -568,15 +622,15 @@ var (
 // scanCAFile finds the certificates to send in one file's bytes and accounts
 // for every other PEM block in it.
 //
-// A block starts at each line that begins with "-----BEGIN " and runs to the
-// next such line or the end of the file. The definition does not lean on
-// encoding/pem's decoder, which passes over a damaged block without a word
-// and returns the next whole one: every BEGIN line is accounted for. A block
-// is whole when that decoder decodes it, and is sent when it is a
-// CERTIFICATE without PEM headers that parses, which are the conditions of
-// the relay's trust pool (x509.CertPool.AppendCertsFromPEM); so the
-// certificates sent are the ones the relay would take from the file.
-func scanCAFile(data []byte) caFile {
+// A block starts at each line that begins with "-----BEGIN " and runs to the next
+// such line or the end of the file. The definition does not lean on encoding/pem's
+// decoder, which passes over a damaged block without a word and returns the next
+// whole one: every BEGIN line is accounted for. A block is whole when that decoder
+// decodes it, and is sent when it is a CERTIFICATE without PEM headers that Go
+// parses, as x509.CertPool.AppendCertsFromPEM takes one, and is not malformed, or
+// malformed says to send it all the same. One that is well formed and that Go does
+// not parse is skipped whatever malformed says.
+func scanCAFile(data []byte, malformed hostroots.Malformed) caFile {
 	var f caFile
 	for _, segment := range pemSegments(data) {
 		f.blocks++
@@ -612,9 +666,22 @@ func scanCAFile(data []byte) caFile {
 			skip(false, "skipped: a CERTIFICATE block with PEM headers, which "+
 				"the relay's trust pool does not take")
 		default:
-			if _, err := x509.ParseCertificate(block.Bytes); err != nil {
-				skip(false, "skipped: a CERTIFICATE that does not parse (%s)",
-					EscapeOutside(err.Error()))
+			cert, bad, unread := hostroots.ParseRoot(block.Bytes)
+			out := hostroots.LeftOut{Cert: cert, Reason: bad + unread, // one of them
+				Name: hostroots.UnparsedName(block.Bytes,
+					fmt.Sprintf("block %d there", f.blocks))}
+			switch {
+			case bad != "" && malformed == hostroots.RefuseMalformed:
+				f.refused = append(f.refused, out)
+				skip(false, "refused: a malformed CERTIFICATE (%s)", bad)
+				continue
+			case bad != "" && (cert == nil || malformed != hostroots.AllowMalformed):
+				f.leftOut = append(f.leftOut, out)
+				skip(false, "skipped: a malformed CERTIFICATE (%s)", bad)
+				continue
+			case unread != "":
+				f.leftOut = append(f.leftOut, out)
+				skip(false, "skipped: a CERTIFICATE (%s)", EscapeOutside(unread))
 				continue
 			}
 			f.certs++
@@ -803,6 +870,34 @@ func RandomToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+// UpstreamAllowError is ClaimRelay's error when the relay does not know
+// upstream_allow. The caller words it, naming the setting its user gave.
+type UpstreamAllowError struct {
+	// Reply is the relay's refusal.
+	Reply error
+}
+
+func (e *UpstreamAllowError) Error() string {
+	return fmt.Sprintf("the relay does not take upstream_allow (%v)", e.Reply)
+}
+
+func (e *UpstreamAllowError) Unwrap() error { return e.Reply }
+
+// TrailingDownloadTimeoutError is ClaimRelay's error when the relay does not
+// know trailing_download_timeout_seconds. The caller words it, naming the
+// setting its user gave.
+type TrailingDownloadTimeoutError struct {
+	// Reply is the relay's refusal.
+	Reply error
+}
+
+func (e *TrailingDownloadTimeoutError) Error() string {
+	return fmt.Sprintf("the relay does not take trailing_download_timeout_seconds (%v)",
+		e.Reply)
+}
+
+func (e *TrailingDownloadTimeoutError) Unwrap() error { return e.Reply }
+
 // unknownFieldRE matches the decoder's refusal of a claim field the relay
 // does not know.
 var unknownFieldRE = regexp.MustCompile(`unknown field "([^"]+)"`)
@@ -848,42 +943,34 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-// StageBuildScript resolves the script a VM guest runs and writes it to
-// workDir, returning its path (served by the collector at /build-script).
-// Precedence, the same for every VM driver: --script; then, for Linux guests,
-// the Containerfile translated to a script; then build.sh / build.ps1 in the
-// context; then a no-op so the pipeline still runs end to end.
+// StageBuildScript writes the script the build's guest runs to workDir and
+// returns its path (served by the collector at /build-script): the request's
+// Script as given, or its Containerfile translated. A request with neither is
+// an error: a build runs what its user named, so nothing is looked for in the
+// context and no empty script stands in.
 func StageBuildScript(req *BuildRequest, workDir string) (string, error) {
-	windows := strings.EqualFold(req.GuestOS, "windows")
-	name, noop := "build.sh", "#!/bin/sh\ntrue\n"
-	if windows {
-		name, noop = "build.ps1", "exit 0\r\n"
+	name := "build.sh"
+	if strings.EqualFold(req.GuestOS, "windows") {
+		name = "build.ps1"
 	}
 	dst := filepath.Join(workDir, name)
-
-	if req.Script != "" {
+	switch {
+	case req.Script != "":
 		return dst, CopyFile(req.Script, dst)
+	case !translates(req):
+		return "", errors.New("the build has neither a script nor a Containerfile")
 	}
-	if translates(req) {
-		res, err := script.Translate(req.Containerfile, req.ContextDir)
-		if err != nil {
-			return "", fmt.Errorf("translating %s: %w", req.Containerfile, err)
-		}
-		return dst, os.WriteFile(dst, []byte(res.Script), 0o755)
+	res, err := script.Translate(req.Containerfile, req.ContextDir)
+	if err != nil {
+		return "", fmt.Errorf("translating %s: %w", req.Containerfile, err)
 	}
-	if req.ContextDir != "" {
-		if cand := filepath.Join(req.ContextDir, name); fileExists(cand) {
-			return dst, CopyFile(cand, dst)
-		}
-	}
-	return dst, os.WriteFile(dst, []byte(noop), 0o755)
+	return dst, os.WriteFile(dst, []byte(res.Script), 0o755)
 }
 
 // translates reports whether StageBuildScript builds the script by
 // translating the request's Containerfile, the one way it alters an input.
 func translates(req *BuildRequest) bool {
-	return req.Script == "" && !strings.EqualFold(req.GuestOS, "windows") &&
-		req.Containerfile != ""
+	return req.Script == "" && req.Containerfile != ""
 }
 
 // RecordInputs keeps an altered input next to what it became (ORCH-02): when
@@ -906,9 +993,4 @@ func RecordInputs(outputDir string, req *BuildRequest, script string) error {
 		return err
 	}
 	return CopyFile(script, filepath.Join(dir, "build.sh"))
-}
-
-func fileExists(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && !info.IsDir()
 }

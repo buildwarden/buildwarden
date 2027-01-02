@@ -1,7 +1,7 @@
 # Orchestrator Standards
 
-Standards for the orchestrator: `cmd/warden/`. The orchestrator is the host CLI,
-driver dispatch, config, inspect, and image lifecycle. It is the
+Standards for the orchestrator: `cmd/warden/` and `internal/`. The orchestrator
+is the host CLI, driver dispatch, config, inspect, and image lifecycle. It is the
 opinionated integrator (GLOBAL-08): it enforces strong security boundaries by
 default and treats the relay and executor as fixed, non-substitutable dependencies.
 
@@ -28,7 +28,7 @@ live under `driver/`; such a driver re-implements one only where its platform
 genuinely differs, and the design says why.
 
 The claim is the list of drivers the change's design names. The automated part
-runs the driver suite against each driver binary this repository builds
+runs the driver suite against the reference fake and a released driver
 (TEST-05); the agent part judges whether the diff reaches a `driver/*` tree
 the claim lacks, and whether shared code was altered in a driver-specific way.
 
@@ -52,8 +52,8 @@ build before anything runs.
 
 The `inputs/` namespace must not collide with the ledger filename or the relay's
 recorded-artifact layout in the output directory (currently `ledger.zst`,
-`ca.cert.pem.zst`, `build-output.log`, `relay.log`, `artifacts/`, `captures/`,
-`payloads/`). Keeping orchestrator-captured inputs in their own `inputs/` subtree
+`ca.cert.pem.zst`, `upstream-roots.pem`, `build-output.log`, `relay.log`,
+`artifacts/`, `captures/`, `payloads/`). Keeping orchestrator-captured inputs in their own `inputs/` subtree
 is the clean way to prevent accidental collision with relay-recorded artifacts.
 
 This intentionally requires an orchestrator change to create and populate
@@ -74,8 +74,7 @@ a reserved output name; the agent part judges new input-handling paths.
 `WARDEN_CONFIG` names, else `warden.toml` in the working directory when it
 exists. It reads no other file and merges none; a named file that cannot be
 read is an error. Configuration precedence stays `flag > environment variable >
-the config file > default`. Defaults are sane and changes are additive, except
-where UX-03 lets a change on the program trunk break a key. A new
+the config file > default`. Defaults are sane and changes are additive. A new
 or changed config key is documented in the same change; this is the config half
 of the docs-coupling rule (UX-01).
 
@@ -88,8 +87,8 @@ names as common to drivers live in `[driver]`; a driver's overrides of
 those, and its own keys, live in `[driver.<name>]`, which is read before
 `[driver]`.
 
-The automated part is a config-key diff against a docs diff, over `cmd/warden`
-and the drivers this repository builds.
+The automated part is a config-key diff against a docs diff, over `cmd/warden/`
+and `internal/`.
 
 ---
 

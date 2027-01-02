@@ -2,68 +2,91 @@
 
 ## Run a warden build
 
-The basic flow is the same regardless of driver:
+With no driver or guest named, `warden build` runs in a virtual machine of your machine's
+own system, with the first driver that fits it. To build a Dockerfile, ask for a
+container guest. What to build is always named: a script with `--script`, or a
+Dockerfile with `--dockerfile`. The basic flow is the same regardless of driver:
 
 ```sh
-warden build .                           # Container driver (default)
-warden build --driver qemu .             # QEMU driver
-warden build --driver vz --script ./build.sh .  # VZ driver
-warden build --driver hyperv .           # Hyper-V driver
-warden build --driver firecracker .      # Firecracker driver
+warden build --script build.sh                        # The first driver that fits this machine
+warden build --guest container:linux --dockerfile Dockerfile  # A container: Finch, Podman or Docker
+warden build --driver qemu --script build.sh          # QEMU driver
+warden build --driver vz --script build.sh            # VZ driver
+warden build --driver hyperv --guest windows --script build.ps1  # Hyper-V driver
+warden build --driver firecracker --script build.sh   # Firecracker driver
 ```
+
+To give it once, put it in `warden.toml`, and `warden build` alone runs it:
+
+```toml
+[build]
+script = "build.sh"            # Linux and macOS guests
+
+[build.guest.windows]
+script = "build.ps1"
+
+[build.driver.podman]          # warden build --guest container:linux, with Podman
+dockerfile = "Dockerfile"
+```
+
+A `Dockerfile` or a `build.sh` that nothing names is not used: the build stops
+with `nothing names what to build`, and says where to name it. Each build prints
+the input it uses. [The build
+input](../guide/configuration.md#the-build-input) has every place it can be set
+and which one wins.
+
+`warden driver which` says which driver a build would use, and why each other
+one was passed over; every build prints its choice too
+([how warden picks a driver](../guide/drivers.md#how-warden-picks-a-driver)).
+When the driver is not installed yet, the build says so and downloads it first
+([Drivers from a registry](./installation.md#drivers-from-a-registry)).
 
 The VM drivers need a one-time setup first; see
 [Installation](./installation.md) and the [drivers guide](../guide/drivers.md).
-For vz that starts with building `warden` from source on the Mac: a released
-`warden` has no vz driver.
 
-For the container driver you can also point at a specific Dockerfile:
-
-```sh
-warden build ./my-project/Dockerfile.prod
-```
-
-The container driver uses the first of `finch`, `podman` and `docker` that
-answers, so with both `docker` and `podman` running it uses `podman`. On
-macOS and Windows a finch whose VM is stopped is passed over for a runtime
-that is up, and used, its VM started, only when none is. To choose one,
-name it (`--runtime docker` for docker):
+A container also runs a script, in the image you name with it, and the directory
+a build may fetch files from, the working directory otherwise, is `warden
+build`'s argument:
 
 ```sh
-warden build --runtime podman .
+warden build --guest container:linux --script build.sh --image alpine:3.21
+warden build --guest container:linux --dockerfile ./my-project/Dockerfile.prod ./my-project
 ```
 
-Those three names are the only values the runtime takes, on the command
-line, in `WARDEN_CTR_CLI` and in a `warden.toml`. A build whose runtime
-setting holds anything else (a path, a wrapper script, another runtime)
-stops before it runs anything, and the error says where the value is set and
-what to change. When it is set in the `warden.toml` of a repository you
-cloned, `--runtime` with one of the three builds it without editing the
-file. A runtime you name must also be installed and running: one that is
-not on `PATH` stops the build before it makes an output directory, and one
-whose VM or daemon is stopped fails the build at its first call to the
-runtime, which leaves the output directory as any failed build does.
-`warden` does not pick another in its place. Start it, or name another;
-`warden doctor` checks that the runtime answers.
-[The container runtime](../guide/configuration.md#the-container-runtime)
-has the rules and the errors.
+Each container runtime has a driver of its own, `finch`, `podman` or `docker`
+([Container drivers](./installation.md#container-drivers-any-platform)). A
+container guest uses the first of the three whose driver and runtime are both
+installed, and says so; with no driver installed it downloads the first whose
+runtime is here, so with both Docker and Podman it takes `podman`. To
+choose one, name it:
+
+```sh
+warden build --driver docker --dockerfile Dockerfile
+```
+
+warden looks at what is installed, not at what runs. A runtime whose VM or daemon
+is stopped fails the build at its first call to the runtime, which leaves the
+output directory as any failed build does, and `warden` does not pick another in
+its place. Start it, or name another; `warden doctor --driver podman` checks that
+Podman answers. A driver you name whose runtime is not on `PATH` stops the build
+before it makes an output directory.
 
 finch on macOS and Windows is the exception: a build starts its stopped VM
 itself, at that first call, and says so before finch's own output:
 
 ```
-[warden] finch's VM is stopped; starting it (finch vm start), as [driver.container] start_finch_vm is true (the default)
+[warden] finch's VM is stopped; starting it (finch vm start), as [driver.finch] start_vm is true (the default)
 INFO[0000] Starting existing Finch virtual machine...
 ```
 
 The VM stays running after the build. To have finch's VM started only by
-hand, set `start_finch_vm = false` under `[driver.container]`; a build then
+hand, set `start_vm = false` under `[driver.finch]`; a build then
 fails with the fix to run `finch vm start`. [finch's
-VM](../guide/configuration.md#finchs-vm) has the details.
+VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm) has the details.
 
 Built from its own directory, a repository's `warden.toml` is the config
-file, and it chooses more than the runtime: the driver, the relay image and
-its trust roots. It must be a regular file of at most 1 MiB. To build a
+file, and it chooses a good deal: what is built, the driver, the guest, the relay
+image and its trust roots. It must be a regular file of at most 1 MiB. To build a
 repository you do not control, name your own file with `--config` or
 `WARDEN_CONFIG`; [Building a repository you do not
 control](../guide/configuration.md#building-a-repository-you-do-not-control)
@@ -101,16 +124,17 @@ warden-output/
 ├── ledger.zst              # Cryptographic ledger (ledger if --no-compress)
 ├── ca.cert.pem.zst         # Ephemeral CA cert (ca.cert.pem if --no-compress)
 ├── driver.json             # Which driver ran the build, and where it was found
+├── upstream-roots.pem      # The CA certificates the relay was told to trust
 ├── build-output.log        # Captured build console output
 ├── artifacts/              # Build outputs posted via warden-io post
 │   └── myapp.whl
 ├── captures/               # Captured payloads (only with --capture)
 ├── payloads/               # Content-addressed payload storage
-├── relay.log               # Relay event log (container and vz drivers)
+├── relay.log               # Relay log
 ├── inputs/                 # Only for a build from a Dockerfile (ORCH-02)
 │   ├── Containerfile       #   the Dockerfile you submitted, unchanged
 │   └── build.sh            #   the script it was translated to: what ran
-└── console.log             # Build container console (container driver only)
+└── console.log             # Build container console (container drivers only)
 ```
 
 ## Posting artifacts
@@ -137,6 +161,21 @@ warden-io fetch . -o /workspace
 
 This works in all drivers — the relay serves context files over HTTP regardless of whether the build environment is a container or VM.
 
+## A first build in a Linux VM
+
+With the separate
+[qemu driver](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md)
+installed, name a cloud image and a script:
+
+```sh
+warden build --driver qemu --guest linux --script build.sh --image ubuntu:24.04 ./src
+```
+
+The first build downloads the image and says so; later ones use that copy. The
+names are in [a VM's image](../guide/cli.md#a-vms-image), and [Preparing
+images](../guide/configuration.md#preparing-images) says how to prepare them ahead
+or to keep them new.
+
 ## A first Firecracker build
 
 On an x86_64 Linux host with KVM, after the
@@ -144,22 +183,16 @@ On an x86_64 Linux host with KVM, after the
 
 ```sh
 warden doctor --driver firecracker           # every check should pass
-warden image prepare --driver firecracker    # optional: caches ubuntu:24.04
-warden build --driver firecracker .          # a Dockerfile FROM ubuntu:24.04
+warden image prepare --driver firecracker ubuntu:24.04   # prints the image's file
+warden build --driver firecracker --script build.sh --image <that file> ./src
 ```
 
 Doctor's output includes the build link and its source, for example
-`build link 100.127.255.252/30 (default)`, then
-`build link: no host interface overlaps it` and
-`firecracker direct-boot launcher initramfs: link-channel stamp current`. A
-`BLOCKED` line names its fix; an initramfs built before the configurable
-build link is `missing` or `stale` until `tools/firecracker-vm/build-initramfs.sh`
-rebuilds it once.
+`build link 100.127.255.252/30 (default)`. A `BLOCKED` line names its fix.
 
-A Dockerfile whose `FROM` is `ubuntu:24.04`, `debian:bookworm` or
-`alpine:3.21` (or a build given `--image <path>`) boots that disk image, and
-the first build converts it once if you skipped `image prepare`. A
-`--script` build with no image boots straight from a small initramfs instead,
+`image prepare` takes `ubuntu:24.04`, `debian:bookworm`, `alpine:3.21` or a disk
+image file, converts it once and prints the file to give as `--image`, which the
+build boots. A `--script` build with no image boots straight from a small initramfs instead,
 which is faster but has only what your script brings:
 
 ```sh
@@ -174,9 +207,10 @@ link. The error says what to change: an off-host resolver on the host, or
 covers it; moving the link is in
 [Corporate Networks](../guide/corporate-networks.md#address-collisions-with-the-build-link).
 
-To look at the VMs after a build, add `--keep-vms`: both VMs keep running and
-warden prints their pids. Stop them, and any left by an interrupted build,
-with:
+To look at the VMs after a build, add `--keep-vms`: the relay VM keeps
+running and the network slot stays held. The build VM ends with its script, so
+after a finished build only its files are left, though warden prints both pids.
+Stop what still runs, and any VM left by an interrupted build, with:
 
 ```sh
 warden clean --driver firecracker
@@ -190,41 +224,37 @@ in Hyper-V Administrators (no elevation needed):
 
 ```sh
 warden doctor --driver hyperv                         # every check should pass
-warden build --driver hyperv --guest-os windows ./win-project
+warden build --driver hyperv --guest windows --script ./win-project/build.ps1 ./win-project
 ```
 
-Each build gets its own relay address on the NAT, its own claim token and one
-of the build switches `warden setup` made, so you can start several builds at
-once, up to the `--slots` you set up (4 by default). One more is refused
-before any VM boots, naming the VMs on each switch and `--slots`. A
-`--keep-vms` build keeps its switch until you remove its VMs with
-`warden clean --driver hyperv`; until then doctor lists the switch as
-`in use by` them. Clean never removes the build switches themselves.
+Each build gets a relay, a claim token and a network of its own, so you can start
+several builds at once. `warden clean --driver hyperv` removes the VMs that a
+`--keep-vms` build left.
 
 The Windows build VM takes its address from the relay's DHCP lease. A guest
 that gets no lease waits for the relay, fails, and powers off; its
 `warden-run.log` and COM1 console record the address its NIC ended on and
 where it came from (`WellKnown, no DHCP lease from the relay`).
 
-## Interactive debugging (container driver)
+## Interactive debugging (container drivers)
 
 ```sh
-warden shell .
+warden shell --guest container:linux --dockerfile Dockerfile
 # Drops into isolated container — all traffic still audited
 ```
 
 `warden clean` leaves an open shell session alone, as it does a running
-build, while its `warden-driver-container` runs; see
+build; see
 [warden clean](../guide/cli.md#warden-clean).
 
 ## Custom output location
 
 ```sh
-warden build -o ./my-custom-output .
+warden build --script build.sh -o ./my-custom-output
 ```
 
 ## Disabling compression
 
 ```sh
-warden build --no-compress .
+warden build --script build.sh --no-compress
 ```

@@ -22,7 +22,7 @@ Build systems pull hundreds of dependencies from dozens of registries. Today, if
 ### Install
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
+curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh -s -- v0.7.0-dev.11
 ```
 
 Or download from [Releases](https://github.com/buildwarden/buildwarden/releases), or build from source:
@@ -31,15 +31,15 @@ Or download from [Releases](https://github.com/buildwarden/buildwarden/releases)
 make build
 ```
 
-Requires a container runtime: [Finch](https://github.com/runfinch/finch), Podman, or Docker.
+A container build requires a container runtime, [Finch](https://github.com/runfinch/finch), Podman, or Docker. The VM drivers have [their own needs](docs/book/src/getting-started/installation.md). The driver itself, `warden` downloads on the first build that needs it, from [BuildWarden's driver registry](docs/book/src/getting-started/installation.md#drivers-from-a-registry).
 
 ### Build something
 
 ```sh
-warden build
+warden build --guest container:linux --dockerfile Dockerfile
 ```
 
-That's it. BuildWarden finds the Dockerfile in the current directory, runs the build inside a network-audited container, and writes results to `warden-output/`:
+That's it. BuildWarden runs the Dockerfile's build inside a network-audited container, and writes results to `warden-output/`:
 
 ```
 warden-output/
@@ -52,6 +52,10 @@ warden-output/
 ├── ca.cert.pem.zst         # Ephemeral CA (destroyed after build)
 └── relay.log               # Relay event log
 ```
+
+What to build is always named, never looked for: a Dockerfile, for a container, or a script with `--script`, for a container (with the `--image` it runs in) or a virtual machine. `[build]` in `warden.toml` names it once ([the build input](docs/book/src/guide/configuration.md#the-build-input)).
+
+Without `--guest`, a build runs in a virtual machine of your machine's own system, with the first driver that fits it; `warden driver which` says which one, and why ([how warden picks a driver](docs/book/src/guide/drivers.md#how-warden-picks-a-driver)).
 
 ### Inspect it
 
@@ -127,21 +131,26 @@ BuildWarden works transparently with all major package managers. CA trust is con
 ## Commands
 
 ```sh
-warden build [path]           # Run a build with full network auditing
-warden build -o ./my-output   # Custom output directory
+warden build --script build.sh    # Run a build with full network auditing
+warden build --guest container:linux --dockerfile Dockerfile  # A Dockerfile, in a container
+warden build -o ./my-output   # What [build] in warden.toml names; custom output directory
+warden build --guest windows  # The same, in a Windows VM (or container:linux, ...)
 warden build --capture all    # Save request/response payloads to disk
 warden inspect <path>         # Verify and display a ledger
 warden inspect --json <path>  # Machine-readable output
-warden shell [path]           # Interactive shell in audited environment
-warden clean                  # Remove orphaned containers/networks/volumes
+warden shell [directory]      # Interactive shell in audited environment (container guests)
+warden clean                  # Remove what interrupted builds of the driver left
 warden driver list            # Which driver binary each --driver name runs
+warden driver install qemu    # Install a driver ahead of the first build
+warden driver which           # Which driver a build would use here, and why
 ```
 
-A driver can be a binary of its own, `warden-driver-<name>`, which warden
-finds on `PATH` or beside itself, the way git finds its subcommands;
-`--driver` also takes a driver's path. The container driver is one,
-`warden-driver-container`, installed beside `warden`; the VM drivers are
-linked into `warden`. See
+A driver is a program of its own, `warden-driver-<name>`, which warden
+finds on `PATH`, among those it installed or beside
+itself, the way git finds its subcommands;
+`--driver` also takes a driver's path. One that a build needs and warden does not
+find is downloaded from BuildWarden's driver registry, or from one that
+`WARDEN_REGISTRIES` names; `WARDEN_DRIVER_INSTALL=never` turns that off. See
 [Drivers](docs/book/src/guide/drivers.md#where-a-driver-comes-from).
 
 ## Configuration
@@ -149,11 +158,15 @@ linked into `warden`. See
 ```toml
 # ./warden.toml, or the file --config or WARDEN_CONFIG names
 
-[driver.container]
-cli = "finch"                # container runtime (finch, podman, docker)
-relay_image = ""             # relay image override ("dev" = build from source)
+[runtime]
+guest = ""                   # what to build in, e.g. "container:linux"
+                             #   (default: this machine's own system as a VM)
+
+[driver.podman]              # and [driver.finch], [driver.docker]
+relay_image = ""             # an image to run as the relay
 
 [build]
+script = "build.sh"          # what to build: a script (and image), or a dockerfile
 output_dir = "warden-output" # where results are written
 compress = true              # zstd compression of ledger and payloads
 capture = ""                 # payload capture (none, headers, bodies, all)
@@ -163,19 +176,19 @@ color = "auto"               # auto, always, never
 verbose = false
 ```
 
-Environment overrides: `WARDEN_CONFIG`, `WARDEN_CTR_CLI`, `NO_COLOR`, `WARDEN_VERBOSE`.
+Environment overrides: `WARDEN_CONFIG`, `WARDEN_DOCKERFILE`, `WARDEN_SCRIPT`, `WARDEN_IMAGE`, `WARDEN_DRIVER`, `WARDEN_GUEST`, `WARDEN_DRIVER_PREFER`, `WARDEN_DRIVER_INSTALL`, `WARDEN_REGISTRIES`, `WARDEN_DRIVER_DIR`, `WARDEN_RELAY_IMAGE`, `NO_COLOR`, `WARDEN_VERBOSE`.
 
 A driver's settings live in `[driver]` and `[driver.<name>]`, and their keys
-are case-sensitive. The earlier `[runtime] cli` and `[runtime] relay_image`
-are still read, with a warning, until 1.0; see
-[Renamed keys](docs/book/src/guide/configuration.md#renamed-keys).
+are case-sensitive. The settings of the old container driver, such as
+`[driver.container] cli`, are refused by the three that replace it; see
+[Settings of the old container driver](docs/book/src/guide/configuration.md#settings-of-the-old-container-driver).
 
 ## Examples
 
 ```sh
-warden build examples/Dockerfile.simple
-warden build examples/Dockerfile.npm
-warden build examples/Dockerfile.cargo
+warden build --guest container:linux --dockerfile examples/Dockerfile.simple examples
+warden build --guest container:linux --dockerfile examples/Dockerfile.npm examples
+warden build --guest container:linux --dockerfile examples/Dockerfile.cargo examples
 ```
 
 See [`examples/`](examples/) for Dockerfiles covering Python, Node.js, Rust, Go, Java, Ruby, PHP, .NET, Nix, Elixir, and more.
@@ -189,13 +202,13 @@ The binary ledger is self-describing and compact:
 - **Payload direction**: positive = inbound (downloads), negative = outbound (uploads/artifacts)
 - **Metadata**: CBOR-encoded, not covered by signatures (freely redactable for privacy)
 
-Full specification: [Ledger Spec](https://buildwarden.github.io/buildwarden/specs/build-ledger/v1.html), with each metadata schema documented beside its JSON Schema under [`specs/`](specs/)
+Full specification: [Ledger Spec](https://github.com/buildwarden/buildwarden-specs/blob/main/build-ledger/v1.md), with each metadata schema documented beside its JSON Schema in [the same repository](https://github.com/buildwarden/buildwarden-specs/blob/main/build-ledger/README.md)
 
 ## Documentation
 
 Full documentation is available at **[buildwarden.github.io/buildwarden](https://buildwarden.github.io/buildwarden/)**.
 
-- [Ledger Specification](https://buildwarden.github.io/buildwarden/specs/build-ledger/v1.html) — Binary format, record types, signature scheme
+- [Ledger Specification](https://github.com/buildwarden/buildwarden-specs/blob/main/build-ledger/v1.md) — Binary format, record types, signature scheme
 - [Philosophy](https://buildwarden.github.io/buildwarden/design/philosophy.html) — Design principles and threat model
 - [Initial Proposal](https://buildwarden.github.io/buildwarden/design/initial-proposal.html) — Original problem statement
 

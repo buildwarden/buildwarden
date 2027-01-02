@@ -1,6 +1,9 @@
 package driver
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // FixableError is a failure whose cause is known and which the user can
 // fix: a missing privilege, an unprepared image, an absent tool, a bad flag.
@@ -25,4 +28,14 @@ func (e *FixableError) Error() string { return e.Msg }
 // args, with fix as the remedy.
 func Fixable(fix, format string, args ...any) error {
 	return &FixableError{Msg: fmt.Sprintf(format, args...), Fix: fix}
+}
+
+// OrList is the names in list as a message offers them: "a", "a or b", or
+// "a, b or c".
+func OrList(list []string) string {
+	last := len(list) - 1
+	if last < 1 {
+		return strings.Join(list, "")
+	}
+	return strings.Join(list[:last], ", ") + " or " + list[last]
 }

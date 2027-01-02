@@ -1,0 +1,21 @@
+Remove a driver that warden driver install installed. With a version it is
+removed only if that version is the one installed.
+
+It is not removed while a build of yours uses it, or while warden clean still
+needs it. The builds of other users, root's included, are not checked: in a
+folder that several users share, see first that nobody's build needs the driver.
+
+It says what builds use for the name from then on. It does not remove a driver on
+PATH or beside warden.
+
+Usage:
+  warden driver uninstall <name>[@<version>] [flags]
+
+Flags:
+  -h, --help   help for uninstall
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
+  -v, --verbose         verbose output

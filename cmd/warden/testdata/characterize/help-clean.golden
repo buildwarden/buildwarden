@@ -2,30 +2,34 @@ Remove containers, networks, and per-build images left behind by
 interrupted or crashed warden builds. Only removes resources that are not
 associated with a currently running warden process.
 
-With --driver firecracker it needs no container runtime: it kills VMMs left
-on a network slot by a warden that did not exit cleanly (or by --keep-vms)
-and removes the work dirs and per-build rootfs copies of builds that are no
-longer running. With --driver hyperv it likewise needs no container runtime:
-it removes the build and relay VMs, ephemeral build switch and work dir of
-each build that is no longer running (including VMs kept with --keep-vms).
+What is removed is the selected driver's: the one named (--driver,
+WARDEN_DRIVER or the config file), else the installed one a build would use. Name
+a driver to clean up after its builds. No driver is downloaded: with none
+installed that fits and none named, there is only --cache to do. The driver of a
+container runtime also removes what warden kept of the builds of the old
+container driver. A build of yours that is still running is kept, whatever its
+driver.
 
 Nothing that a later build would reuse is removed: prepared and downloaded
-VM images, the relay boot disk and the support images stay. --cache also
+VM images and the support images stay. --cache also
 removes warden's whole cache directory, so the next VM build downloads and
-prepares its images again.
+prepares its images again. The copies of what driver registries said go with it;
+the drivers that warden driver install installed stay.
+
+See "warden clean --driver <name> --help" for what a driver does and takes.
 
 Usage:
   warden clean [flags]
 
 Flags:
-      --cache   also remove the whole cache (prepared and downloaded VM images, relay boot disk)
+      --cache   also remove the whole cache (prepared and downloaded VM images)
   -h, --help    help for clean
 
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: container (default), qemu, vz, hyperv or firecracker, or the name or path of another driver binary
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output
 
-Flags of driver "container":
-      --runtime string   container runtime (finch, podman, docker)
+Flags of driver "fake":
+      --greeting string   the greeting to echo (default: [driver.fake] greeting, then hello)

@@ -10,6 +10,7 @@ warden-output/
 ├── ca.cert.pem.zst         # Ephemeral CA cert (compressed by default)
 ├── environment.json        # Signed environment descriptor (what the build ran on)
 ├── driver.json             # Which driver ran the build, and where it was found
+├── upstream-roots.pem      # The CA certificates the relay was told to trust
 ├── build-output.log        # Captured build console output
 ├── artifacts/              # Build outputs posted to the ledger
 │   └── myapp-1.0.0.whl
@@ -30,12 +31,11 @@ warden-output/
     └── build.sh            # The translated build script: what ran
 ```
 
-The container driver always builds from a Dockerfile, so its output always has
-`inputs/`; the qemu, hyperv and firecracker drivers write it for a Linux guest
-built from a Dockerfile. A `--script` or a `build.sh` / `build.ps1` from the context runs as
-given, so it is not copied. The container driver also writes `console.log`.
-The container and vz drivers, whose relay runs as a container or host process,
-also write `relay.log`.
+Only a container guest builds from a Dockerfile. A script, in either kind of
+guest, runs as given, so it is not copied and there is no `inputs/`. The
+`input:` line that every build prints says which one it used
+([the build input](configuration.md#the-build-input)). The container drivers also write `console.log`.
+Every driver also writes `relay.log`.
 
 ## File Details
 
@@ -43,21 +43,54 @@ also write `relay.log`.
 
 Written before the driver starts. It names the driver, its version and
 contract version, the file that ran and its SHA-256 digest, where it was found
-(`path` when `--driver` or `WARDEN_DRIVER` named the file, `PATH`,
-`beside-warden`, or `linked`, for a driver linked into warden, whose path and
-digest are warden's own), and the copies the lookup passed over:
+(`path` when `--driver` or `WARDEN_DRIVER` named the file, `PATH`, `installed`
+in the folder of `warden driver install`, or `beside-warden`), and the copies the lookup passed over:
 
 ```json
-{"name": "container", "version": "0.9.0", "contract": 1,
- "path": "/home/ana/bin/warden-driver-container", "sha256": "9f2c...",
+{"name": "podman", "version": "0.2.0", "contract": 1,
+ "path": "/home/ana/bin/warden-driver-podman", "sha256": "9f2c...",
  "found": "PATH",
- "shadowed": [{"path": "/home/ana/.local/bin/warden-driver-container",
-               "found": "beside-warden"}]}
+ "shadowed": [{"path": "/home/ana/.local/share/warden/drivers/warden-driver-podman",
+               "found": "installed"}]}
 ```
 
-A bundled driver was replaced exactly when `found` is `PATH` or `path` and
-`shadowed` holds a `beside-warden` or `linked` entry. The file is not signed
-and is not part of the ledger.
+A build that downloaded its driver also has where it came from; the builds after it,
+which use the installed file, do not:
+
+```json
+{"installed_from": {
+   "registry": "https://buildwarden.github.io/buildwarden-registry",
+   "location": "https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.2/warden-driver-qemu-linux-amd64",
+   "digest": "sha256:a2b44ef6..."}}
+```
+
+`digest` is the one the registry lists, empty when it lists none. The file is not
+signed and is not part of the ledger.
+
+### upstream-roots.pem
+
+The CA certificates the relay was told to trust for this build's HTTPS
+connections, exactly as they were sent: the host's own and those of
+`upstream_ca_certs` (see
+[Configuration](configuration.md#the-hosts-ca-certificates)). `warden` writes
+it just before it claims the relay, for every driver. Comment lines above each
+certificate give its subject, SHA-256 fingerprint, expiry and where it was
+read:
+
+```
+# Subject: CN=ISRG Root X1,O=Internet Security Research Group,C=US
+# SHA-256: 96BCEC06264976F37460779ACF28C5A7CFE8A3C0AAE11A8FFCEE05C0BDDF08C6
+# Expires: 2035-06-04T11:04:38Z
+# From: /etc/ssl/certs/ca-certificates.crt
+-----BEGIN CERTIFICATE-----
+```
+
+After them, as comments alone, come the host's certificates that were not
+sent, each with the reason, and those of `upstream_ca_certs` that
+`malformed_ca_certs` left out or that `warden` cannot read.
+A build that sent none says so, and one that warned that some could not be read
+or checked repeats the warning at the top. The
+file is not signed and is not part of the ledger.
 
 ### ledger.zst
 
@@ -85,7 +118,7 @@ bytes in the ledger when the guest fetched them.
 
 The build container's own console: `warden-io`'s setup steps followed by the
 build's output as the container printed it. It is the place to look when a
-build fails before the relay is reachable. Written by the container driver only.
+build fails before the relay is reachable. Written by the container drivers only.
 
 ### environment.json
 
@@ -102,7 +135,8 @@ disks it names. Absent when the build recorded no environment.
 The ephemeral CA certificate generated for this build's TLS interception. The
 private key existed only in the relay's memory and was destroyed on teardown;
 the orchestrator receives only the public certificate when it claims the relay,
-and writes it here.
+and writes it here, before the build environment starts and in place of an earlier
+build's. A driver that has to know the certificate, as `vz` does, reads it here.
 
 ### build-output.log
 
@@ -114,11 +148,21 @@ build printed.
 
 ### relay.log
 
-Application-level log from the relay process. Written by the container and vz
-drivers (on vz it is echoed to the terminal only with `-v`). Contains:
-- DNS resolution events
-- Artifact storage confirmations
-- Error messages (if any)
+The relay's log. With a VM driver it is echoed to the terminal only with `-v`, and it
+is the console of the relay's VM: the
+lines of its boot, then the relay's own, with the build's claim token replaced by
+`<claim token>` (The relay:
+[qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-relay),
+[vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
+[hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
+[firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
+On vz it lacks the kernel's first lines on most boots.
+
+The log contains:
+- What the relay was given at the claim, such as its DNS resolvers
+- Each connection it makes upstream, and why one failed or was refused
+- DNS resolvers that did not answer
+- The build's completion and its exit code
 
 ### artifacts/
 

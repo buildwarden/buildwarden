@@ -297,3 +297,24 @@ func (c *LayerCache) Forget(path string) error {
 	delete(f.Layers, key)
 	return c.save(f)
 }
+
+// Report is image verify for one driver's cache: it re-hashes every cached
+// layer in full (Verify) and prints a line per layer on w, under the
+// driver's name, and returns how many it checked and how many drifted. A
+// cache that does not exist yet has no layers.
+func (c *LayerCache) Report(w io.Writer, name string) (checked, drift int, err error) {
+	if _, err := os.Stat(c.Path); err != nil {
+		return 0, 0, nil
+	}
+	results, err := c.Verify()
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s: %w", name, err)
+	}
+	for _, r := range results {
+		fmt.Fprintf(w, "%-7s %-8s %s\n", name, r.Status, r.Path)
+		if r.Status != "ok" {
+			drift++
+		}
+	}
+	return len(results), drift, nil
+}

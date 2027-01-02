@@ -1,0 +1,37 @@
+Install each named driver from the first registry that has it: the newest
+version for this machine, or the one given. The registries are BuildWarden's own
+(https://buildwarden.github.io/buildwarden-registry), or those WARDEN_REGISTRIES
+names in its place.
+
+A build, a shell, warden setup and warden image prepare install the driver they
+need by themselves, unless [drivers] install or WARDEN_DRIVER_INSTALL is "never".
+
+A driver that is installed already is left as it is. A version given by number
+replaces it, and so does warden driver upgrade; neither does while a build of
+yours uses the driver, or while warden clean still needs it. The builds of other
+users, root's included, are not checked: in a folder that several users share,
+see first that nobody's build needs the driver.
+
+The driver's file is compared with the digest its registry lists, when it lists
+one, and is then run once, to compare what it says of itself with what the
+registry says. A file that differs is removed and is not installed. Installing a
+driver is trusting its registry: a driver runs on this machine with your rights.
+
+A released warden installs a pre-release only when it is given by number.
+
+Usage:
+  warden driver install <name>[@<version>]... [flags]
+
+Examples:
+  warden driver install qemu
+  warden driver install qemu@1.2.0 podman
+  WARDEN_REGISTRIES=https://example.com/drivers warden driver install qemu
+
+Flags:
+  -h, --help   help for install
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
+  -v, --verbose         verbose output

@@ -11,9 +11,20 @@ build-dir = "../../site"
 git-repository-url = "https://github.com/buildwarden/buildwarden"
 edit-url-template = "https://github.com/buildwarden/buildwarden/edit/main/docs/book/src/{path}"
 
-# The ledger spec moved to specs/ (RELAY-05); keep its old published URL.
-# specs/README.md renders as specs/index.html, but a link to it from an
+# The ledger format's documents are in buildwarden/buildwarden-specs; each
+# address they were published at here, and the older one of the wire format,
+# forwards there. specs/README.md renders as specs/index.html, but a link to it from an
 # included spec document renders as README.html, so that name forwards too.
 [output.html.redirect]
-"/design/ledger-spec.html" = "../specs/build-ledger/v1.html"
+"/design/ledger-spec.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/build-ledger/v1.md"
+"/specs/build-ledger/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/build-ledger/v1.md"
+"/specs/metadata-artifact/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-artifact/v1.md"
+"/specs/metadata-environment/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-environment/v1.md"
+"/specs/metadata-environment-container/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-environment-container/v1.md"
+"/specs/metadata-http-body/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-http-body/v1.md"
+"/specs/metadata-http-headers/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-http-headers/v1.md"
+"/specs/metadata-http-open/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-http-open/v1.md"
+"/specs/metadata-redacted/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/metadata-redacted/v1.md"
+"/specs/environment-oci-image/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/environment-oci-image/v1.md"
+"/specs/environment-vm-disk-chain/v1.html" = "https://github.com/buildwarden/buildwarden-specs/blob/main/environment-vm-disk-chain/v1.md"
 "/specs/README.html" = "index.html"

@@ -3,9 +3,10 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
+
+	"github.com/buildwarden/buildwarden/internal/inspect"
 )
 
 var (
@@ -56,9 +57,9 @@ func init() {
 }
 
 func runInspect(cmd *cobra.Command, args []string) error {
-	path := resolveLedgerPath(args[0])
+	path := inspect.LedgerPath(args[0])
 
-	err := runInspectImpl(path, inspectOptions{
+	err := inspect.Run(path, inspect.Options{
 		JSON:      inspectJSON,
 		Verbosity: inspectVerbose,
 		Writer:    os.Stdout,
@@ -72,18 +73,4 @@ func runInspect(cmd *cobra.Command, args []string) error {
 		os.Exit(1)
 	}
 	return nil
-}
-
-func resolveLedgerPath(path string) string {
-	info, err := os.Stat(path)
-	if err != nil || !info.IsDir() {
-		return path
-	}
-	for _, name := range []string{"ledger.zst", "ledger"} {
-		candidate := filepath.Join(path, name)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-	}
-	return path
 }

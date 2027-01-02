@@ -8,9 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +42,8 @@ func TestMain(m *testing.M) {
 		Main(teardownDriver())
 	case "collected":
 		os.Exit(writeAfterCollect())
+	case "several":
+		MainOf(severalNames, severalDriver)
 	}
 	os.Exit(99)
 }
@@ -64,9 +70,12 @@ func kitDriver(t *testing.T) *Driver {
 	return &Driver{
 		Describe: Describe{Name: "kit", Version: "1.2.3", Vendor: "test",
 			BugURL: "https://example.invalid/bugs",
+			Guests: []string{"container:linux/arm64"},
 			Capabilities: Capabilities{Shell: true, Keep: "none", Exited: true,
-				Containerfile: "translate", GuestOS: []string{"linux"},
-				ImageOS: []string{"linux"}, DefaultImageOS: "linux"},
+				Containerfile: "translate", ImageOS: []string{"linux"},
+				DefaultImageOS: "linux",
+				Images: []Image{{Name: "a:1", OS: "linux"},
+					{Name: "nowhere", OS: "linux", Default: true}}},
 			Settings: []Setting{
 				{Name: "greeting", Type: String, Flag: "greeting",
 					Key:      "driver.kit.greeting",
@@ -102,12 +111,26 @@ func kitDriver(t *testing.T) *Driver {
 			return 4, nil
 		},
 		Doctor: func(_ context.Context, req *DoctorRequest) (bool, error) {
-			fmt.Fprintln(req.stdout(), "ok")
+			fmt.Fprintln(req.Stdout, "ok")
 			return true, nil
 		},
 		Setup: func(context.Context, *SetupRequest) error { return errors.New("boom") },
 		Prepare: func(_ context.Context, req *PrepareRequest) (string, error) {
+			switch {
+			case req.Update:
+				return "/images/updated/" + req.Source, nil
+			case req.ForBuild && req.Source == "nowhere":
+				return "", nil
+			case req.ForBuild:
+				return "/images/" + req.Source, nil
+			}
 			return "/images/" + req.OS, nil
+		},
+		PrepareProbe: func(_ context.Context, req *PrepareRequest) (string, error) {
+			if req.Source == "" {
+				return "/images/the default", nil
+			}
+			return "", nil
 		},
 		List: func(context.Context, *ListRequest) (int, error) { return 2, nil },
 		Verify: func(context.Context, *VerifyRequest) (int, int, error) {
@@ -120,7 +143,7 @@ func kitDriver(t *testing.T) *Driver {
 		Attach: func(context.Context, *AttachRequest) (int, error) { return 7, nil },
 		Ext: func(_ context.Context, req *ExtRequest, args []string) error {
 			v, _ := req.Settings.String("greeting")
-			fmt.Fprintln(req.stdout(), strings.Join(append([]string{v}, args...), " "))
+			fmt.Fprintln(req.Stdout, strings.Join(append([]string{v}, args...), " "))
 			return nil
 		},
 	}
@@ -181,6 +204,27 @@ func TestDispatch(t *testing.T) {
 			`{"error":{"code":"internal","msg":"boom"}}`, ""},
 		{"image-prepare", []string{CmdImagePrepare}, `{"contract":1,"os":"linux"}`, 0,
 			`{"path":"/images/linux"}`, ""},
+		// DRV-88 to DRV-90: a build's image, its probe, and its update. A probe
+		// with no for_build still does nothing.
+		{"image-prepare for a build", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","for_build":true}`, 0,
+			`{"path":"/images/a:1"}`, ""},
+		{"its update", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","for_build":true,"update":true}`, 0,
+			`{"path":"/images/updated/a:1"}`, ""},
+		{"its probe, not prepared", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","for_build":true,"probe":true}`, 0,
+			`{"path":""}`, ""},
+		{"its probe, the default prepared", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","for_build":true,"probe":true}`, 0,
+			`{"path":"/images/the default"}`, ""},
+		{"image-prepare for a build with no path", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"nowhere","for_build":true}`, 1,
+			`{"error":{"code":"internal","msg":"preparing the build's image gave no path"}}`,
+			""},
+		{"probe of image-prepare", []string{CmdImagePrepare},
+			`{"contract":1,"os":"linux","source":"a:1","probe":true}`, 0,
+			`{"path":""}`, ""},
 		{"image-list", []string{CmdImageList}, `{"contract":1}`, 0, `{"count":2}`, ""},
 		{"image-verify", []string{CmdImageVerify}, `{"contract":1}`, 0,
 			`{"checked":3,"drift":1}`, ""},
@@ -217,7 +261,7 @@ func TestDispatch(t *testing.T) {
 // cannot take, each with its error object.
 func TestRefusals(t *testing.T) {
 	d := kitDriver(t)
-	d.Setup, d.Prepare = nil, nil
+	d.Setup, d.Prepare, d.PrepareProbe = nil, nil, nil
 	for _, tc := range []struct {
 		name, command, request string
 		code                   int
@@ -296,8 +340,8 @@ func contractSchema(t *testing.T, def string) *jsonschema.Schema {
 func TestDescribeMatchesSchema(t *testing.T) {
 	sch := contractSchema(t, "describe")
 	minimal := &Driver{Describe: Describe{Name: "min", Version: "0",
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none"}},
 		Run: func(context.Context, *driver.Start, driver.Host) ([]string,
 			error) {
 			return nil, nil
@@ -317,6 +361,11 @@ func TestDescribeMatchesSchema(t *testing.T) {
 			}
 			if strings.Count(out1.String(), "\n") != 1 {
 				t.Errorf("describe prints %q, want one line", out1.String())
+			}
+			// Only a driver that still sets the capability prints it.
+			if got := strings.Contains(out1.String(), `"containerfile"`); got !=
+				(d.Describe.Capabilities.Containerfile != "") {
+				t.Errorf("describe prints containerfile: %v: %s", got, out1.String())
 			}
 			v, err := jsonschema.UnmarshalJSON(&out1)
 			if err != nil {
@@ -367,6 +416,30 @@ func TestDescribeRefuses(t *testing.T) {
 			d.Describe.Settings = d.Describe.Settings[:1]
 		},
 		"no reap": func(d *Driver) { d.Reap = nil },
+		// DRV-87, and an image that a build could not ask about first.
+		"an image of a system not in image_os": func(d *Driver) {
+			d.Describe.Capabilities.Images[0].OS = "windows"
+		},
+		"an image given twice": func(d *Driver) {
+			d.Describe.Capabilities.Images[1].Name = "a:1"
+		},
+		"two default images for a system": func(d *Driver) {
+			d.Describe.Capabilities.Images[0].Default = true
+		},
+		"an image's name that is a path": func(d *Driver) {
+			d.Describe.Capabilities.Images[0].Name = "./a:1"
+		},
+		"images without a probe": func(d *Driver) { d.PrepareProbe = nil },
+		"a compatible entry that is neither a shape nor a binary entry": func(d *Driver) {
+			d.Describe.Capabilities.RelayShapes = []string{"self-built"}
+		},
+		"a compatible entry of no architecture a binary entry names": func(d *Driver) {
+			d.Describe.Capabilities.RelayShapes = []string{"binary:linux/x86_64"}
+		},
+		"a compatible entry twice": func(d *Driver) {
+			d.Describe.Capabilities.RelayShapes = []string{"binary:linux/native",
+				"binary:linux/native"}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := kitDriver(t)
@@ -375,6 +448,128 @@ func TestDescribeRefuses(t *testing.T) {
 			if code := runMain(d, []string{CmdDescribe}, nil, nil, &out,
 				io.Discard); code == 0 {
 				t.Errorf("describe exit 0: %s", out.String())
+			}
+		})
+	}
+}
+
+// DRV-36, DRV-37: describe reports the contract versions the kit speaks, the
+// platform this binary is built for, and the driver's guests and external as
+// it gives them, with no external for a driver that gives none.
+func TestDescribeStatement(t *testing.T) {
+	d := kitDriver(t)
+	for want, external := range map[string]*External{
+		`[1] "` + runtime.GOOS + "/" + runtime.GOARCH +
+			`" ["container:linux/arm64"] {"executables":["finch"],` +
+			`"services":["WardenHyperV"],"instructions":"https://example.com/get"}`: {
+			Executables: []string{"finch"}, Services: []string{"WardenHyperV"},
+			Instructions: "https://example.com/get"},
+		`[1] "` + runtime.GOOS + "/" + runtime.GOARCH +
+			`" ["container:linux/arm64"] `: nil,
+	} {
+		d.Describe.External = external
+		var out bytes.Buffer
+		if code := runMain(d, []string{CmdDescribe}, nil, nil, &out, io.Discard); code != 0 {
+			t.Fatalf("describe exit %d", code)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		// As strings: how fmt prints an absent raw message differs between Go
+		// releases.
+		s := strings.Join([]string{string(got["spec_version"]), string(got["host"]),
+			string(got["guests"]), string(got["external"])}, " ")
+		if s != want {
+			t.Errorf("describe states %s\nwant %s", s, want)
+		}
+	}
+}
+
+// A driver's statement for the platform it runs on is what its describe
+// prints, member for member; asked for another platform it differs in host
+// alone; and a host that is no platform is refused. It is what a release takes
+// for a file its own machine cannot run.
+func TestStatementIsDescribes(t *testing.T) {
+	d := kitDriver(t)
+	d.Describe.External = &External{Executables: []string{"finch"},
+		Instructions: "https://example.com/get"}
+	own := runtime.GOOS + "/" + runtime.GOARCH
+	stated, err := d.Describe.Statement(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code := runMain(d, []string{CmdDescribe}, nil, nil, &out, io.Discard); code != 0 {
+		t.Fatalf("describe exit %d", code)
+	}
+	var described Statement
+	if err := json.Unmarshal(out.Bytes(), &described); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(&described, stated) {
+		t.Errorf("describe states %+v, the statement for %s is %+v", described, own, stated)
+	}
+	other, err := d.Describe.Statement("plan9/mips")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.Host != "plan9/mips" {
+		t.Errorf("host %q, want the one asked for", other.Host)
+	}
+	other.Host = own
+	if !reflect.DeepEqual(other, stated) {
+		t.Errorf("another host's statement is %+v, want %+v but for host", other, stated)
+	}
+	if _, err := d.Describe.Statement("linux"); err == nil ||
+		!strings.Contains(err.Error(), `host: "linux" is not a platform`) {
+		t.Errorf("the host linux gives %v, want its refusal", err)
+	}
+}
+
+// The kit refuses to describe a driver whose statement is not of the form
+// the contract gives, naming the field and the value.
+func TestDescribeRefusesStatement(t *testing.T) {
+	many := make([]string, maxStated+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("p%d", i)
+	}
+	guest := []string{"vm:linux/arm64"}
+	for name, tc := range map[string]struct {
+		guests   []string
+		external *External
+		want     string
+	}{
+		"no guest": {nil, nil, "guests is empty"},
+		"a guest twice": {[]string{"vm:linux/arm64", "vm:linux/arm64"}, nil,
+			`guests: "vm:linux/arm64" is given twice`},
+		"a guest with no kind": {[]string{"linux/arm64"}, nil, `guests: "linux/arm64" is not`},
+		"a guest with no architecture": {[]string{"vm:linux"}, nil,
+			`guests: "vm:linux" is not`},
+		"a guest of another kind": {[]string{"jail:freebsd/arm64"}, nil,
+			`guests: "jail:freebsd/arm64" is not`},
+		"a program's path": {guest, &External{Executables: []string{"/usr/bin/qemu-img"}},
+			`external.executables: "/usr/bin/qemu-img" is not`},
+		"a program twice": {guest, &External{Executables: []string{"finch", "finch"}},
+			`external.executables: "finch" is given twice`},
+		"a service with a space": {guest, &External{Services: []string{"Warden HyperV"}},
+			`external.services: "Warden HyperV" is not`},
+		"too many programs": {guest, &External{Executables: many},
+			"external.executables has 65 values"},
+		"an http URL": {guest, &External{Instructions: "http://example.com/get"},
+			`external.instructions: "http://example.com/get" is not`},
+		"a URL with no host": {guest, &External{Instructions: "https:///get"},
+			`external.instructions: "https:///get" is not`},
+		"a URL too long": {guest, &External{
+			Instructions: "https://example.com/" + strings.Repeat("a", maxInstructions)},
+			"external.instructions has 2068 bytes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := kitDriver(t)
+			d.Describe.Guests, d.Describe.External = tc.guests, tc.external
+			if _, err := d.Description(); err == nil ||
+				!strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Description() = %v, want an error with %q", err, tc.want)
 			}
 		})
 	}
@@ -532,12 +727,49 @@ func TestRunProbe(t *testing.T) {
 	}
 }
 
+// DRV-88, DRV-90, DRV-91: requests about a build's image that the orchestrator
+// may not send are invalid, and an image to come reaches the driver's checks.
+func TestBuildImageRequests(t *testing.T) {
+	d := kitDriver(t)
+	for name, request := range map[string]string{
+		"a name not listed":          `"os":"linux","source":"b:1","for_build":true`,
+		"a name of another system":   `"os":"windows","source":"a:1","for_build":true`,
+		"no default for the system":  `"os":"windows","for_build":true`,
+		"an update for no build":     `"os":"linux","source":"a:1","update":true`,
+		"a probe of an unlisted one": `"os":"linux","source":"b:1","for_build":true,"probe":true`,
+	} {
+		code, _, res := invoke(t, d, []string{CmdImagePrepare}, `{"contract":1,`+request+`}`)
+		if e, _ := res["error"].(map[string]any); code != 2 || e["code"] != CodeInvalidRequest {
+			t.Errorf("%s: exit %d, %v", name, code, res)
+		}
+	}
+
+	var pending bool
+	d.Preflight = func(_ context.Context, s *driver.Start) error {
+		pending = s.ImagePending
+		return nil
+	}
+	start := func(fields string) (int, string) {
+		var out bytes.Buffer
+		code := runMain(d, []string{CmdRun}, nil, strings.NewReader(`{"type":"start",`+
+			`"contract":1,"mode":"build","guest_os":"linux","context_dir":"/c",`+fields+
+			"}\n"), &out, io.Discard)
+		return code, out.String()
+	}
+	if code, out := start(`"probe":true,"image_pending":true`); code != 0 || !pending {
+		t.Errorf("a probe with an image to come: exit %d, pending %v, %s", code, pending, out)
+	}
+	if code, out := start(`"probe":true,"image":"/i","image_pending":true`); code != 2 {
+		t.Errorf("an image to come beside an image: exit %d, %s", code, out)
+	}
+}
+
 // strayDriver prints to its stdout, and starts a child that prints to the
 // stdout it inherits, during run.
 func strayDriver() *Driver {
 	return &Driver{Describe: Describe{Name: "stray", Version: "0",
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore"}},
 		Run: func(ctx context.Context, _ *driver.Start, host driver.Host) ([]string,
 			error) {
 			fmt.Println("stray line")
@@ -579,8 +811,8 @@ func TestRunRedirectsStdout(t *testing.T) {
 // done in the file DRIVERCMD_TEST_MARK names.
 func teardownDriver() *Driver {
 	return &Driver{Describe: Describe{Name: "teardown", Version: "0",
-		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore"}},
 		Run: func(ctx context.Context, _ *driver.Start, host driver.Host) ([]string,
 			error) {
 			_ = host.ClaimRelay(ctx, driver.RelayStarted{GuestOS: "linux",
@@ -655,5 +887,329 @@ func TestStateFile(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Dir(path))
 	if len(entries) != 1 {
 		t.Errorf("the directory holds %d files, want the state file only", len(entries))
+	}
+}
+
+// relayDriver is a driver with two compatible entries that lists the relay's
+// five common keys and offers a further check of its own.
+func relayDriver() *Driver {
+	return &Driver{Describe: Describe{Name: "rel", Version: "0",
+		Guests: []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "ignore",
+			RelayShapes: []string{"conformance-shape/v1", "binary:linux/native"}},
+		RelayChecks: []string{"cosign"},
+		Settings: []Setting{
+			{Name: "shapes", Type: StringList, Common: "relay_shapes",
+				Commands: []string{CmdRun},
+				Usage:    "default [\"binary:linux/native\"]"},
+			{Name: "source", Type: String, Common: "relay_source",
+				Commands: []string{CmdRun}, Usage: "default: the release"},
+			{Name: "verify", Type: String, Common: "relay_verify",
+				Commands: []string{CmdRun}, Usage: "none (default), manifest, " +
+					"sha256:<hex>, or cosign"},
+			{Name: "relay-memory", Type: Int, Common: "relay_memory_mb",
+				Commands: []string{CmdRun, CmdDoctor, CmdReap}, Usage: "MiB"},
+			{Name: "relay-cpus", Type: Int, Common: "relay_cpus",
+				Commands: []string{CmdRun, CmdDoctor, CmdReap}, Usage: "CPUs"},
+		}},
+		Doctor: func(context.Context, *DoctorRequest) (bool, error) { return false, nil },
+		Run: func(context.Context, *driver.Start, driver.Host) ([]string, error) {
+			return nil, nil
+		},
+		Reap: func(context.Context, *ReapRequest) (int, error) { return 0, nil }}
+}
+
+// describe reports the compatible entries and the five keys with the types
+// the contract gives them, and is valid against the schema (DRV-71, DRV-C4).
+func TestDescribeRelayShapes(t *testing.T) {
+	var out bytes.Buffer
+	if code := runMain(relayDriver(), []string{CmdDescribe}, nil, nil, &out,
+		io.Discard); code != 0 {
+		t.Fatalf("describe exit %d", code)
+	}
+	v, err := jsonschema.UnmarshalJSON(bytes.NewReader(out.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := contractSchema(t, "describe").Validate(v); err != nil {
+		t.Errorf("describe is not valid: %v", err)
+	}
+	var desc Description
+	if err := json.Unmarshal(out.Bytes(), &desc); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(desc.Capabilities.RelayShapes,
+		[]string{"conformance-shape/v1", "binary:linux/native"}) {
+		t.Errorf("relay_shapes %v", desc.Capabilities.RelayShapes)
+	}
+	types := map[string]string{}
+	for _, k := range desc.Keys {
+		types[k.Key] = k.Type
+	}
+	want := map[string]string{"driver.relay_shapes": "array",
+		"driver.relay_source": "string", "driver.relay_verify": "string",
+		"driver.relay_memory_mb": "integer", "driver.relay_cpus": "integer"}
+	if !maps.Equal(types, want) {
+		t.Errorf("keys %v, want %v", types, want)
+	}
+}
+
+// The relay's keys are read with every common key's precedence and checked
+// at DRV-C7's points: an entry that is not literally a compatible entry
+// (binary:linux/amd64 against a declared binary:linux/native), a repeat, a
+// relay_verify that is no check, and a value of the wrong type are each a
+// FixableError naming the file and the key (DRV-C13 to DRV-C15).
+func TestRelayKeys(t *testing.T) {
+	d := relayDriver()
+	relay := RelayKeys{Compatible: d.Describe.Capabilities.RelayShapes,
+		Checks: d.Describe.RelayChecks}
+	resolve := func(body string) (driver.Settings, error) {
+		return ResolveRelay("rel", d.Describe.Settings, relay, CmdRun, nil,
+			writeFile(t, body), nil)
+	}
+	set, err := resolve("[driver]\nrelay_shapes = [\"conformance-shape/v1\"]\n" +
+		"relay_verify = \"manifest\"\n[driver.rel]\n" +
+		"relay_shapes = [\"binary:linux/native\", \"conformance-shape/v1\"]\n" +
+		"relay_source = \"https://mirror.example/relay/\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shapes []string
+	if ok, err := set.Decode("shapes", &shapes); !ok || err != nil ||
+		!slices.Equal(shapes, []string{"binary:linux/native", "conformance-shape/v1"}) {
+		t.Errorf("relay_shapes %v, %v, %v: want the driver's own table's", shapes, ok, err)
+	}
+	if v, _ := set.String("verify"); v != "manifest" {
+		t.Errorf("relay_verify %q, want [driver]'s", v)
+	}
+	if v, _ := set.String("source"); v != "https://mirror.example/relay/" {
+		t.Errorf("relay_source %q", v)
+	}
+	// An unset relay_verify is not set at all, so a driver takes the
+	// default none without parsing a value.
+	unset, err := resolve("[driver]\nrelay_source = \"https://mirror.example/relay/\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := unset.String("verify"); ok {
+		t.Errorf("relay_verify unset reads as set to %q, want unset (none)", v)
+	}
+	for _, ok := range []string{"none", "cosign", "sha256:" + strings.Repeat("ab", 32)} {
+		if _, err := resolve("[driver]\nrelay_verify = \"" + ok + "\"\n"); err != nil {
+			t.Errorf("relay_verify %s: %v", ok, err)
+		}
+	}
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"an undeclared entry", "[driver]\nrelay_shapes = [\"other/v1\"]\n",
+			[]string{"[driver] relay_shapes", `"other/v1"`, "conformance-shape/v1",
+				"binary:linux/native"}},
+		{"a concrete architecture against native",
+			"[driver.rel]\nrelay_shapes = [\"binary:linux/amd64\"]\n",
+			[]string{"[driver.rel] relay_shapes", `"binary:linux/amd64"`,
+				"binary:linux/native"}},
+		{"a repeat", "[driver]\nrelay_shapes = [\"binary:linux/native\", " +
+			"\"binary:linux/native\"]\n",
+			[]string{"[driver] relay_shapes", "given twice"}},
+		{"a relay_verify that is no check", "[driver]\nrelay_verify = \"signature\"\n",
+			[]string{"[driver] relay_verify", `"signature"`}},
+		{"an empty relay_verify", "[driver]\nrelay_verify = \"\"\n",
+			[]string{"[driver] relay_verify", `""`}},
+		{"an empty relay_verify in the driver's table",
+			"[driver.rel]\nrelay_verify = \"\"\n",
+			[]string{"[driver.rel] relay_verify", `""`}},
+		{"a sha256 in upper case", "[driver]\nrelay_verify = \"sha256:" +
+			strings.Repeat("AB", 32) + "\"\n", []string{"[driver] relay_verify"}},
+		{"a relay_source that is not a string", "[driver]\nrelay_source = 7\n",
+			[]string{"[driver] relay_source", "want a string"}},
+		{"a relay_shapes that is not an array", "[driver]\nrelay_shapes = " +
+			"\"binary:linux/native\"\n",
+			[]string{"[driver] relay_shapes", "want an array of strings"}},
+		{"a relay_shapes holding a number", "[driver]\nrelay_shapes = [1]\n",
+			[]string{"[driver] relay_shapes", "want an array of strings"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolve(tc.body)
+			fixable(t, err, append(tc.want, "warden.toml")...)
+		})
+	}
+	// With no compatible entries declared, every entry is refused.
+	_, err = Resolve("rel", d.Describe.Settings, CmdRun, nil,
+		writeFile(t, "[driver]\nrelay_shapes = [\"binary:linux/native\"]\n"), nil)
+	fixable(t, err, "(none)")
+}
+
+// The relay VM's two sizes are read apart, each from the driver's own table
+// before [driver] (DRV-C8), and one nobody sets is not set at all, so that the
+// driver's default stands and 0 never means it.
+func TestRelayVMKeys(t *testing.T) {
+	d := relayDriver()
+	for _, tc := range []struct {
+		name, body               string
+		memory, cpus             int // 0 is not set
+		memorySource, cpusSource string
+	}{
+		{"[driver]", "[driver]\nrelay_memory_mb = 1024\nrelay_cpus = 4\n", 1024, 4,
+			"[driver] relay_memory_mb", "[driver] relay_cpus"},
+		{"the driver's own table", "[driver.rel]\nrelay_memory_mb = 1024\n" +
+			"relay_cpus = 4\n", 1024, 4,
+			"[driver.rel] relay_memory_mb", "[driver.rel] relay_cpus"},
+		{"one in each", "[driver]\nrelay_memory_mb = 1024\nrelay_cpus = 4\n" +
+			"[driver.rel]\nrelay_cpus = 2\n", 1024, 2,
+			"[driver] relay_memory_mb", "[driver.rel] relay_cpus"},
+		{"memory alone", "[driver]\nrelay_memory_mb = 1\n", 1, 0,
+			"[driver] relay_memory_mb", ""},
+		{"CPUs alone", "[driver]\nrelay_cpus = 1\n", 0, 1, "", "[driver] relay_cpus"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := writeFile(t, tc.body)
+			set, err := Resolve("rel", d.Describe.Settings, CmdRun, nil, file, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range []struct {
+				name, source string
+				want         int
+			}{{"relay-memory", tc.memorySource, tc.memory},
+				{"relay-cpus", tc.cpusSource, tc.cpus}} {
+				source := ""
+				if k.source != "" {
+					source = file + " " + k.source
+				}
+				if n, ok := set.Int(k.name); n != k.want || ok != (k.want != 0) ||
+					set.Source(k.name) != source {
+					t.Errorf("%s = %d, %v from %q; want %d from %q", k.name, n, ok,
+						set.Source(k.name), k.want, source)
+				}
+			}
+		})
+	}
+}
+
+// A size that is no whole number of at least 1 is refused in run's probe and
+// in doctor, before any function of the driver's (DRV-C15, DRV-C16, DRV-C7),
+// and never by reap, which a bad file must not stop (DRV-C10).
+func TestRelayVMKeysRefused(t *testing.T) {
+	const cpusFix = "set it to 1 or more, or remove it for the default"
+	const memoryFix = "set it to at least what the relay release states, or remove it " +
+		"to use that"
+	for _, tc := range []struct{ table, key, value, msg, fix string }{
+		{"driver", "relay_cpus", "0", "0 is below the floor of 1, the fewest CPUs a " +
+			"relay VM runs with", cpusFix},
+		{"driver.rel", "relay_cpus", "-2", "-2 is below the floor of 1, the fewest " +
+			"CPUs a relay VM runs with", cpusFix},
+		{"driver", "relay_cpus", `"4"`, "want an integer, not a string",
+			"set it to an integer"},
+		{"driver", "relay_memory_mb", "0", "0 is no amount of memory: it is in MiB, " +
+			"and at least what the relay release states", memoryFix},
+		{"driver.rel", "relay_memory_mb", "-512", "-512 is no amount of memory: it is " +
+			"in MiB, and at least what the relay release states", memoryFix},
+		{"driver.rel", "relay_memory_mb", `"1024"`, "want an integer, not a string",
+			"set it to an integer"},
+	} {
+		t.Run(tc.table+" "+tc.key+" "+tc.value, func(t *testing.T) {
+			file := writeFile(t, "["+tc.table+"]\n"+tc.key+" = "+tc.value+"\n")
+			d, called := relayDriver(), false
+			d.Preflight = func(context.Context, *driver.Start) error {
+				called = true
+				return nil
+			}
+			d.Doctor = func(context.Context, *DoctorRequest) (bool, error) {
+				called = true
+				return false, nil
+			}
+			call := func(command string) error {
+				_, err := Call(context.Background(), d, command, &Request{
+					Contract: 1, ConfigFile: file, Environ: []string{},
+					Start: &driver.Start{Contract: 1, Probe: true, GuestOS: "linux",
+						ConfigFile: file}}, nil)
+				return err
+			}
+			want := file + " [" + tc.table + "] " + tc.key + ": " + tc.msg
+			for _, command := range []string{CmdRun, CmdDoctor} {
+				var fe *driver.FixableError
+				if err := call(command); !errors.As(err, &fe) || fe.Msg != want ||
+					fe.Fix != tc.fix {
+					t.Errorf("%s: %#v, want %q and %q", command, err, want, tc.fix)
+				}
+			}
+			if called {
+				t.Error("the driver's function was called")
+			}
+			if err := call(CmdReap); err != nil {
+				t.Errorf("reap: %v", err)
+			}
+		})
+	}
+}
+
+// Listing one of the relay VM's keys without the other is the driver's own
+// defect, so describe fails and the error is not the user's to fix (DRV-72).
+func TestDescribeRelayVMKeysTogether(t *testing.T) {
+	for _, drop := range []string{"relay_memory_mb", "relay_cpus"} {
+		d := relayDriver()
+		d.Describe.Settings = slices.DeleteFunc(d.Describe.Settings,
+			func(s Setting) bool { return s.Common == drop })
+		_, err := d.Description()
+		var fe *driver.FixableError
+		if err == nil || errors.As(err, &fe) ||
+			!strings.Contains(err.Error(), "without the other") {
+			t.Errorf("without %s: %v", drop, err)
+		}
+	}
+}
+
+// DRV-84: a start whose guest_os the driver does not list, or that carries
+// none, is refused with a fixable error naming the value, in a probe and in
+// a build, before Preflight and Run are called; a listed one reaches them;
+// and a flag the driver does not declare is still reported first.
+func TestCallChecksGuest(t *testing.T) {
+	for _, tc := range []struct {
+		name, guest string
+		probe       bool
+		args        []string
+		want        string // "" when the driver's function is reached
+	}{
+		{"listed, probe", "linux", true, nil, ""},
+		{"listed, build", "linux", false, nil, ""},
+		{"unlisted, probe", "plan9", true, nil,
+			`guest_os "plan9" is not one this driver runs (linux)`},
+		{"unlisted, build", "plan9", false, nil,
+			`guest_os "plan9" is not one this driver runs (linux)`},
+		{"none, probe", "", true, nil, `guest_os "" is not one this driver runs (linux)`},
+		{"none, build", "", false, nil, `guest_os "" is not one this driver runs (linux)`},
+		{"a bad flag comes first", "plan9", true, []string{"--undeclared=1"},
+			"--undeclared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			d := kitDriver(t)
+			d.Preflight = func(context.Context, *driver.Start) error {
+				called = true
+				return nil
+			}
+			d.Run = func(context.Context, *driver.Start, driver.Host) ([]string, error) {
+				called = true
+				return nil, nil
+			}
+			req := &Request{Environ: []string{}, Start: &driver.Start{Contract: 1,
+				Probe: tc.probe, GuestOS: tc.guest, Args: tc.args}}
+			_, err := Call(context.Background(), d, CmdRun, req, &nullHost{})
+			if tc.want == "" {
+				if err != nil || !called {
+					t.Fatalf("Call = %v, the driver called: %v", err, called)
+				}
+				return
+			}
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, tc.want) {
+				t.Fatalf("Call = %v, want a fixable error holding %q", err, tc.want)
+			}
+			if called {
+				t.Error("the driver's function was called")
+			}
+		})
 	}
 }

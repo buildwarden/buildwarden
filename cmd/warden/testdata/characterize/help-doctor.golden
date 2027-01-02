@@ -1,38 +1,35 @@
-Read-only preflight for the selected driver (--driver, WARDEN_DRIVER or
-the config file). The report's first line says which config file was read
-and how it was chosen (--config, WARDEN_CONFIG, or ./warden.toml found in
-the working directory).
+Read-only preflight for the selected driver: the one named (--driver,
+WARDEN_DRIVER or the config file), else the one a build would use. The
+report's first line says which config file was read and how it was chosen
+(--config, WARDEN_CONFIG, or ./warden.toml found in the working directory).
+With no driver named, the next line says which driver was selected.
 
-  container  a container runtime (finch, podman, docker) is available
-  qemu       qemu-system-* and qemu-img are on PATH; relay VM assets exist
-  vz         Apple Silicon macOS; warden signed with the virtualization entitlement
-  hyperv     hypervisor and management stack present; which privilege tier this
-             process holds and which operations run, delegate, or are blocked
-  firecracker  /dev/kvm, the firecracker binary and boot assets, network slots
-             owned by this user and their sysctls, an off-host resolver,
-             reflink on the cache, orphaned VMMs; run as root it also checks
-             the bridge table, WARDEN-FC rules and FORWARD policy
+The driver checks what its builds need of the host.
 
-Every VM driver also reports its build link (the relay-to-build /30, from
---build-link, [vm] build_link or the default) and where it came from, whether
-a host interface overlaps it, and the state of each launcher asset's
-link-channel stamp (current, missing or stale, with the one-time rebuild).
-A missing or stale stamp fails doctor on the hyperv relay boot VHDX and the
-vz prepared image, which every build uses; on the qemu and firecracker
-direct-boot initramfs it is reported only. Each VM driver also prints the
-relay's upstream resolvers and their source ([vm] dns, or the host's), or
-the refusal a build would get, which fails doctor.
+A driver that runs virtual machines also reports its build link (the
+relay-to-build /30, from --build-link, [vm] build_link or the default) and
+where it came from, and whether a host interface overlaps it. It prints the
+relay's upstream resolvers and their source ([vm] dns, or the host's), or the
+refusal a build would get, which fails doctor. With [vm] upstream_allow set, it
+prints the private addresses builds may reach through the relay.
+With [relay] trailing_download_timeout_seconds set, every driver's doctor
+prints how long the relay waits at a build's completion for downloads.
 
 With upstream CA paths configured (WARDEN_UPSTREAM_CA_CERTS, else [relay]
 upstream_ca_certs), every driver's doctor reads them as a build would and
 prints the same lines: each block or file that is skipped, with its reason,
 and each path's count of certificates to send. A path a build would refuse
-(it does not exist, cannot be read or gives no certificate) is BLOCKED and
-fails doctor. With the container driver, a relay image that is not shaped
-like an image reference fails doctor with the error a build would get.
+(it does not exist, cannot be read, gives no certificate, or gives a malformed
+one unless [relay] malformed_ca_certs is "skip" or "allow") is BLOCKED and
+fails doctor. It also reads the host's own CA certificates, which each build
+sends to its relay, and prints how many are sent, from where, and how many
+were left out; a host that has none to read, or one that is malformed, fails
+doctor. So does a setting of the old container driver.
 
 Exits non-zero when a required capability is unmet, so it is usable as a CI
 or agent gate.
+
+See "warden doctor --driver <name> --help" for what a driver does and takes.
 
 Usage:
   warden doctor [flags]
@@ -44,8 +41,8 @@ Flags:
 Global Flags:
       --color string    color output (auto, always, never)
       --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
-      --driver string   driver to run: container (default), qemu, vz, hyperv or firecracker, or the name or path of another driver binary
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
   -v, --verbose         verbose output
 
-Flags of driver "container":
-      --runtime string   container runtime (finch, podman, docker)
+Flags of driver "fake":
+      --greeting string   the greeting to echo (default: [driver.fake] greeting, then hello)

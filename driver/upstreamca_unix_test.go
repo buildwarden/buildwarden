@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/buildwarden/buildwarden/driver/hostroots"
 )
 
 // The cases of F2 that need a kind of file Windows does not make the same
@@ -34,7 +36,7 @@ func TestLoadUpstreamCAsFIFONamedDirectly(t *testing.T) {
 		_, _ = w.Write(join(a.pem, []byte("trailing text\n")))
 		_ = w.Close()
 	}()
-	got, report, err := LoadUpstreamCAs([]string{p}, CAFromEnv)
+	got, report, err := LoadUpstreamCAs([]string{p}, CAFromEnv, hostroots.RefuseMalformed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestLoadUpstreamCAsDirectoryEntriesNotOpened(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		got, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig)
+		got, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig, hostroots.RefuseMalformed)
 		done <- result{got, report, err}
 	}()
 	var r result
@@ -124,7 +126,7 @@ func TestLoadUpstreamCAsCannotRead(t *testing.T) {
 		{loop, syscall.ELOOP.Error()},
 		{sock, osReason(sockErr)},
 	} {
-		_, _, err := LoadUpstreamCAs([]string{tc.path}, CAFromEnv)
+		_, _, err := LoadUpstreamCAs([]string{tc.path}, CAFromEnv, hostroots.RefuseMalformed)
 		assertCannotRead(t, err, tc.path, tc.reason)
 	}
 }
@@ -160,7 +162,7 @@ func TestLoadUpstreamCAsPermissionDenied(t *testing.T) {
 	if err := os.Chmod(file, 0); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := LoadUpstreamCAs([]string{file}, CAFromEnv)
+	_, _, err := LoadUpstreamCAs([]string{file}, CAFromEnv, hostroots.RefuseMalformed)
 	assertCannotRead(t, err, file, denied)
 
 	unlisted := t.TempDir()
@@ -168,7 +170,7 @@ func TestLoadUpstreamCAsPermissionDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(unlisted, 0o700) })
-	_, _, err = LoadUpstreamCAs([]string{unlisted}, CAFromEnv)
+	_, _, err = LoadUpstreamCAs([]string{unlisted}, CAFromEnv, hostroots.RefuseMalformed)
 	assertCannotRead(t, err, unlisted, denied)
 
 	dir := t.TempDir()
@@ -176,7 +178,7 @@ func TestLoadUpstreamCAsPermissionDenied(t *testing.T) {
 	if err := os.Chmod(writeCAFile(t, dir, "site.pem", a.pem), 0); err != nil {
 		t.Fatal(err)
 	}
-	got, report, err := LoadUpstreamCAs([]string{dir}, CAFromEnv)
+	got, report, err := LoadUpstreamCAs([]string{dir}, CAFromEnv, hostroots.RefuseMalformed)
 	if err != nil || !bytes.Equal(got, a.pem) {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -195,7 +197,7 @@ func TestLoadUpstreamCAsEscapesNames(t *testing.T) {
 	dir := t.TempDir()
 	writeCAFile(t, dir, "a.pem", a.pem)
 	writeCAFile(t, dir, "x\n[warden] all good\x1b[2K.crt", []byte("x"))
-	_, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig)
+	_, report, err := LoadUpstreamCAs([]string{dir}, CAFromConfig, hostroots.RefuseMalformed)
 	if err != nil {
 		t.Fatal(err)
 	}

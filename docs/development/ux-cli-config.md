@@ -44,11 +44,6 @@ The automated part checks TTY detection and the presence of a structured mode.
 
 Flags, subcommands, and config keys are additive. A rename or removal ships an alias
 plus a deprecation notice with a documented removal window, never a silent break.
-While the componentization program runs, a change on its program trunk may
-rename or remove one without the alias and window, only where the program's
-change needs it and its design names the break, and still never silently: a
-form a tagged release exposed is refused with an error that names its
-replacement (UX-04).
 Post-1.0 this tightens, consistent with the seam-stability posture (GLOBAL-08).
 
 The automated part flags a removed or renamed surface with no alias or deprecation.

@@ -81,15 +81,24 @@ not pass through the relay VM.
 No iptables are needed on the build VM — there is no other path. The hypervisor
 enforces the topology; the build VM cannot create new interfaces.
 
-### Relay VM iptables
+### The relay VM's firewall
 
-The relay VM uses iptables to ensure build traffic is processed by the relay
-process before reaching the internet:
+Every VM driver boots a relay release's image, whose init sets the same firewall on
+each of them, in the kernel's nf_tables
+([The appliance](https://github.com/buildwarden/buildwarden-relay/blob/main/docs/running.md#the-appliance)).
+It ensures build traffic is processed by the relay process before reaching the
+internet:
 
-- `PREROUTING`: redirects inbound build traffic to the local relay process
-- `FORWARD DROP`: prevents any unproxied egress from the build VM
-- `POSTROUTING MASQUERADE`: NAT for the relay's own upstream connections
-- `INPUT`: the build VM may reach the relay control plane (`:8300`) but is dropped from the claim port (`:8301`), so it cannot claim or re-claim the relay
+- Redirects inbound build traffic to the local relay process
+- Forwarding dropped: prevents any unproxied egress from the build VM
+- Masquerading: NAT for the relay's own upstream connections
+- Input from the build link: the build VM may reach the relay control plane (`:8300`) but is dropped from the claim port (`:8301`), so it cannot claim or re-claim the relay
+- Input on the upstream interface: established traffic (the replies to the relay's own connections, and their ICMP errors) and new connections to the claim port (`:8301`) are accepted; everything else is dropped, so from the upstream network a relay VM answers nothing but its claim port, and that only until the claim
+
+The relay itself, in vm mode, binds its DNS, proxy, interception and control
+plane ports at its build-link address alone, not on its upstream interface
+(GUEST-57 in `relay-guest-api`): either layer alone keeps another build's
+relay, reached through the upstream network, from answering.
 
 ## VZ Driver — Topological Isolation
 
@@ -99,11 +108,11 @@ entire network.
 
 ### How it works
 
-- The relay runs on the host and reads raw Ethernet frames from its end of the
-  socketpair via gvisor netstack
+- The socketpair's other end is a relay VM of the build's own, a relay release's
+  Linux VM image ([The build link](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link))
 - The VM sees one network interface connected to the relay — nothing else
-- SSRF filtering is active in host-mode relay (blocks connections to
-  loopback/link-local/metadata IPs)
+- The relay refuses loopback, private, link-local and metadata addresses, unless
+  the build's `upstream_allow` lists one
 - The VM cannot create additional network interfaces
   (Virtualization.framework constraint)
 
@@ -111,33 +120,39 @@ entire network.
 
 There is no software firewall to misconfigure or bypass. The isolation is
 structural: the only network device the VM possesses connects exclusively to
-the relay process. No amount of privilege inside the VM can change this.
+the relay VM. No amount of privilege inside the VM can change this.
 
 ## Hyper-V Driver — Topological Isolation
 
 Like QEMU, the Hyper-V driver uses two VMs and the hypervisor enforces the
-topology. The relay VM and build VM share a Private build switch (one per
-build: a slot switch `warden setup --driver hyperv` made for the durable
-strategy, or a per-build switch); the relay reaches upstream through an
-Internal NAT switch. Each relay takes its own address in the NAT prefix, read
-back from the host and allocated per build under a host lock, and gets it,
-with the gateway and a fresh claim token, from a per-build `WARDENRELAY` seed
-ISO. The build VM has one interface, on the relay's Private switch, so its
-only path is the relay; before it starts, the driver refuses a slot that holds
-any adapter but the relay's build NIC and its own.
+topology. The relay VM and build VM share a Private switch of the build's own,
+`warden-<build ID>`, which the driver's network service makes; the relay reaches
+upstream through an Internal NAT switch. The build VM has one interface, on that
+Private switch, so its only path is the relay, and it starts only on a segment
+that holds exactly those two VMs
+([The build link](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link)).
 
-The same relay-VM iptables rules apply (the init script is shared with QEMU):
-`PREROUTING` redirect, `FORWARD DROP`, `POSTROUTING MASQUERADE`, and an `INPUT`
-rule that lets the build VM reach the control plane but drops it from the claim
-port. The claim endpoint lives only on the host-only NAT switch, so the build
-VM cannot reach it even before iptables, and it accepts only the build's
-token.
+The relay VM boots a relay release's Hyper-V disk, with the firewall
+[above](#the-relay-vms-firewall). The claim endpoint lives only on the NAT switch, so
+the build VM cannot reach it even before the firewall, and it accepts only the
+build's token.
 
-## Firecracker Driver — Topological Isolation
+Every build's relay VM is on the one Internal NAT switch, so a build that sends
+a request through its own relay to another relay's NAT address would reach
+that relay's upstream interface. No relay serves anything there but its claim
+port until its claim: its services are bound at its build-link address, and
+its init drops every other new flow on the NAT interface. Such a request is
+answered `502 upstream unreachable` by the build's own relay.
 
-The Firecracker driver uses the same two VMs and the same relay init as QEMU,
-but the link between them is on the host: a network slot that `sudo warden
-setup --driver firecracker` makes once per boot, so builds need no privilege.
+## Firecracker Driver — Isolation by Configuration
+
+The build link's class, its parts and their checks are in the driver's guide, [The build link](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link).
+
+The Firecracker driver uses the same two VMs as QEMU, but the link between
+them is on the host: a network slot that `sudo warden setup --driver
+firecracker` makes once per boot, so builds need no privilege. Its relay VM
+boots a relay release's image
+([The relay](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay)).
 
 <a id="firecracker-slots"></a>
 
@@ -177,8 +192,8 @@ and `100.127.255.254`): each bridge is its own segment with no host route. The T
   `br_netfilter` is loaded.
 - `WARDEN-FC-NAT`: MASQUERADE from `100.64.88.0/22` out of the uplink.
 
-Inside the relay VM the same iptables rules as QEMU's apply. Setup refuses to
-run on a host whose filter FORWARD policy is ACCEPT, or whose firewalld or
+Inside the relay VM the image's own [firewall](#the-relay-vms-firewall) applies.
+Setup refuses to run on a host whose filter FORWARD policy is ACCEPT, or whose firewalld or
 nftables ruleset would drop the relays' traffic, because a DROP in WARDEN-FC
 is final but an ACCEPT there cannot override another table's drop.
 
@@ -193,20 +208,17 @@ bridge, a private switch, a socketpair), so the same two addresses repeat
 across builds without clashing, and no host interface holds one. The link
 reaches every component per build:
 
-- the relay, in its claim (`build_link`): in vm mode the relay addresses its
-  build interface over netlink before it answers the claim, refusing a link
-  another of its interfaces already uses; in host mode (vz) it builds its
-  netstack from it;
+- the relay, in its claim (`build_link`): it addresses its build interface before
+  it answers the claim, refusing a link another of its interfaces already uses;
 - the build VM, from its seed (cloud-init `network-config`), or by DHCP from
   the relay (Windows guests, whose `warden-run.ps1` passes `initialize` no
   `--ip`; the direct-boot inits, with the kernel command line's
   `warden.link_ip` and `warden.link_gw` as the cross-check and fallback;
   vz's `warden-boot`).
 
-**The relay's DHCP responder.** In vm and host modes the relay answers DHCP
-on the build link only: in vm mode on a UDP socket bound to the build
-interface (`SO_BINDTODEVICE`), so a request on the relay VM's upstream
-network never reaches it; in host mode inside its netstack. It makes one
+**The relay's DHCP responder.** A relay in a VM answers DHCP
+on the build link only, on a UDP socket bound to the build interface, so a
+request on the relay VM's upstream network never reaches it. It makes one
 fixed offer per build, from the claim: the guest address, the link's mask,
 the relay as router, DNS server and server identifier, and an infinite
 lease. It keeps no per-client state, so a flood of requests exhausts
@@ -214,14 +226,11 @@ nothing, and it never answers a BOOTREPLY, so a forged server message from
 the guest is ignored.
 
 **The link block.** Inside the relay the link is a connected route, so an
-upstream address inside it would be sent to the build VM. In vm and host
-modes the relay's upstream dialer refuses every address inside the link
-(whether or not host mode's SSRF filter is on), it refuses a claim whose
-`upstream_dns` names a resolver there, and its `resolv.conf` default skips a
-nameserver there. warden refuses a link that holds a host interface address,
+upstream address inside it would be sent to the build VM. The relay refuses every
+upstream address inside the link, and a claim whose `upstream_dns` names a
+resolver there. warden refuses a link that holds a host interface address,
 every VM driver leaves out host resolvers inside it (and refuses a `[vm] dns`
-entry there), and Hyper-V refuses a NAT prefix that overlaps it, at setup and
-at every build.
+entry there), and Hyper-V refuses a NAT prefix that overlaps it.
 
 ## Common DNS Behavior
 
@@ -231,11 +240,13 @@ All drivers configure the build environment to use the relay as its DNS server:
   context transfer and artifact upload)
 - All other queries are forwarded to the relay's upstream resolvers, asked in
   order, and logged in the ledger. The list is fixed at the claim: its
-  `upstream_dns`, which every VM driver sends (`[vm] dns` when set, used
-  exclusively, else the host's resolvers the driver can reach), or, when the
-  claim has none (the container driver), the usable nameservers of the
-  relay's own `resolv.conf`. No public resolver stands in, and the relay's
+  `upstream_dns`, which every driver sends: a VM driver `[vm] dns` when set, used
+  exclusively, else the host's resolvers the driver can reach; a container
+  driver the resolvers its runtime gives the relay's container. No public
+  resolver stands in, and the relay's
   own upstream lookups use the same list.
+- The build stops before its script when its resolver cannot be set to the relay,
+  and its output says so
 - IPv6 is disabled in VM drivers to prevent bypass via link-local addresses
 
 ## What Isolation Prevents
@@ -244,7 +255,7 @@ All drivers configure the build environment to use the relay as its DNS server:
 |--------|-------------------|
 | Direct internet access bypassing the relay | All traffic forced through relay by topology or iptables |
 | DNS tunneling to external servers | All DNS queries go through the relay |
-| Metadata service access (169.254.169.254) | Blocked by SSRF filter in host mode; unreachable in VM modes |
+| Metadata service access (169.254.169.254) | Blocked by the relay VM of every VM driver, unless the build's [`upstream_allow`](../guide/configuration.md#private-addresses-a-build-may-reach-vm-upstream_allow) lists it (The build link: [qemu](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/driver.md#the-build-link), [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-build-link), [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-build-link), [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link)) |
 | Build environment modifying its own network | No CAP_NET_ADMIN (container); no additional interfaces (VM) |
 
 ## What Isolation Does NOT Prevent

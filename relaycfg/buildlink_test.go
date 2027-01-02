@@ -178,12 +178,11 @@ func TestClaimWithoutBuildLink(t *testing.T) {
 // oldConfig is Config as it was before build_link, decoded the way an old
 // relay decodes it.
 type oldConfig struct {
-	CollectorURL     string       `json:"collector_url"`
-	CollectorToken   string       `json:"collector_token"`
-	CaptureMode      string       `json:"capture_mode,omitempty"`
-	UpstreamCACerts  []string     `json:"upstream_ca_certs,omitempty"`
-	UpstreamSystemCA *bool        `json:"upstream_system_ca,omitempty"`
-	Environment      *Environment `json:"environment,omitempty"`
+	CollectorURL    string       `json:"collector_url"`
+	CollectorToken  string       `json:"collector_token"`
+	CaptureMode     string       `json:"capture_mode,omitempty"`
+	UpstreamCACerts []string     `json:"upstream_ca_certs,omitempty"`
+	Environment     *Environment `json:"environment,omitempty"`
 }
 
 // TestOldRelayRefusesBuildLink is the old relay, new orchestrator row: the

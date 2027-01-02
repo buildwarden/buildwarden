@@ -20,12 +20,11 @@ import (
 // oldRelayConfig is relaycfg.Config as a relay that predates build_link
 // decodes it.
 type oldRelayConfig struct {
-	CollectorURL     string                `json:"collector_url"`
-	CollectorToken   string                `json:"collector_token"`
-	CaptureMode      string                `json:"capture_mode,omitempty"`
-	UpstreamCACerts  []string              `json:"upstream_ca_certs,omitempty"`
-	UpstreamSystemCA *bool                 `json:"upstream_system_ca,omitempty"`
-	Environment      *relaycfg.Environment `json:"environment,omitempty"`
+	CollectorURL    string                `json:"collector_url"`
+	CollectorToken  string                `json:"collector_token"`
+	CaptureMode     string                `json:"capture_mode,omitempty"`
+	UpstreamCACerts []string              `json:"upstream_ca_certs,omitempty"`
+	Environment     *relaycfg.Environment `json:"environment,omitempty"`
 }
 
 // preDNSRelayConfig is relaycfg.Config as a relay that knows build_link but
@@ -208,4 +207,89 @@ func TestClaimRelayLinks(t *testing.T) {
 		"build_link is required") {
 		t.Fatalf("err = %v, want the relay's build_link is required refusal", err)
 	}
+}
+
+// TestClaimRelayUpstreamAllow: the list reaches a relay that knows the field.
+// One that does not is an UpstreamAllowError for the caller to word, not the
+// old-relay fix, and it is not claimed again without the list.
+func TestClaimRelayUpstreamAllow(t *testing.T) {
+	type knows struct {
+		relaycfg.Config
+		UpstreamAllow []string `json:"upstream_allow"`
+	}
+	want := []string{"10.20.0.80", "192.168.7.0/24"}
+	req := &BuildRequest{UpstreamAllow: want}
+
+	got := make(chan *knows, 1)
+	addr := oldRelayDecoding(t, func() any {
+		c := &knows{}
+		got <- c
+		return c
+	})
+	// The fake refuses every claim once it has decoded it.
+	_, err := newSession(t).ClaimRelay(context.Background(), addr, "", req, nil, nil, "fix")
+	var refused *UpstreamAllowError
+	if err == nil || errors.As(err, &refused) {
+		t.Errorf("a relay that knows the field: err = %v", err)
+	}
+	if c := <-got; !slices.Equal(c.UpstreamAllow, want) {
+		t.Errorf("relay received upstream_allow %v, want %v", c.UpstreamAllow, want)
+	}
+
+	claims := make(chan struct{}, 2)
+	addr = oldRelayDecoding(t, func() any {
+		claims <- struct{}{}
+		return &relaycfg.Config{}
+	})
+	_, err = newSession(t).ClaimRelay(context.Background(), addr, "", req, nil, nil, "fix")
+	if !errors.As(err, &refused) || !errors.Is(err, relaycfg.ErrRejected) ||
+		!strings.Contains(err.Error(), `unknown field "upstream_allow"`) {
+		t.Errorf("a relay that does not: err = %#v", err)
+	}
+	if len(claims) != 1 {
+		t.Errorf("claimed %d times, want once", len(claims))
+	}
+}
+
+// TestClaimRelayTrailingDownloadTimeout: a wait reaches a relay that knows the
+// field, and none sends no field. A relay that does not know it is a
+// TrailingDownloadTimeoutError, and is not claimed again without the wait.
+func TestClaimRelayTrailingDownloadTimeout(t *testing.T) {
+	const field = "trailing_download_timeout_seconds"
+	for seconds, want := range map[int64]string{0: "", 30: "30", -1: "-1"} {
+		var claims []map[string]json.RawMessage
+		addr := oldRelayDecoding(t, func() any {
+			return &rawClaim{func(m map[string]json.RawMessage) error {
+				claims = append(claims, m)
+				if _, ok := m[field]; ok {
+					return fmt.Errorf("json: unknown field %q", field)
+				}
+				return nil
+			}}
+		})
+		_, err := newSession(t).ClaimRelay(context.Background(), addr, "",
+			&BuildRequest{TrailingDownloadTimeout: seconds, UpstreamSystemCA: true}, nil,
+			nil, "fix")
+		var refused *TrailingDownloadTimeoutError
+		if errors.As(err, &refused) != (seconds != 0) || err == nil ||
+			!errors.Is(err, relaycfg.ErrRejected) {
+			t.Errorf("%d: err = %#v", seconds, err)
+		}
+		if len(claims) != 1 || string(claims[0][field]) != want {
+			t.Errorf("%d: the claims %v, want one with %s %q", seconds, claims, field, want)
+		}
+	}
+}
+
+// rawClaim is a claim as its JSON members, for a relay that refuses some.
+type rawClaim struct {
+	take func(map[string]json.RawMessage) error
+}
+
+func (r *rawClaim) UnmarshalJSON(b []byte) error {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	return r.take(m)
 }

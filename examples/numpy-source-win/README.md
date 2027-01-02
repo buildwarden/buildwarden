@@ -22,14 +22,16 @@ the entire build — *including acquiring the compiler itself*.
 ## Run it
 
 ```sh
-warden build --driver hyperv --guest-os windows examples/numpy-source-win
+warden build --driver hyperv --guest windows \
+  --script examples/numpy-source-win/build.ps1 examples/numpy-source-win
 ```
 
 The build VM needs more than the default 4 GB / 4 vCPU for the VS install +
 parallel MSVC compile:
 
 ```
-warden build --driver hyperv --guest-os windows --memory 8192 --cpus 6 examples/numpy-source-win
+warden build --driver hyperv --guest windows --memory 8192 --cpus 6 \
+  --script examples/numpy-source-win/build.ps1 examples/numpy-source-win
 ```
 
 ## Measured result (2026-09-30, Hyper-V driver)

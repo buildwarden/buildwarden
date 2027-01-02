@@ -87,16 +87,3 @@ func gunzip(t *testing.T, b []byte) []byte {
 	}
 	return out
 }
-
-func TestFindAllFromOnePlace(t *testing.T) {
-	dir := t.TempDir()
-	a := filepath.Join(dir, "a")
-	_ = os.WriteFile(a, nil, 0o644)
-	at := func(x Asset) string { return filepath.Join(dir, x.Release) }
-	if got, ok := findIn([]Asset{{Release: "a"}}, at); !ok || got[0] != a {
-		t.Fatalf("findIn = %v, %v", got, ok)
-	}
-	if _, ok := findIn([]Asset{{Release: "a"}, {Release: "missing"}}, at); ok {
-		t.Fatal("findIn accepted a set with a missing asset")
-	}
-}

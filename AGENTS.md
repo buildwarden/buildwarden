@@ -19,9 +19,8 @@ tamper-evident ledger and streams all of its outputs to a host-side
 | The package layout | [`docs/book/src/contributing/structure.md`](docs/book/src/contributing/structure.md) |
 | The bootstrap model every driver follows | [`docs/development/bootstrap.md`](docs/development/bootstrap.md) |
 | Designs of open work (draft or active), and the template of what a design states | [`docs/design/`](docs/design/) |
-| The componentization program: where it ends, the seams, the phases and their order | `docs/program/componentization.md` in [`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow), while the program runs; how its items run is the loop's `LOOP.md`, "Program items" |
-| The seam specifications (the claim, the collector, the relay guest API, `initialize`, the bootstrap config), the version of each this repository pins, and their conformance suites | [`docs/book/src/concepts/seams.md`](docs/book/src/concepts/seams.md); the pins in `tools/conformance/<directory>/go.mod`, moved only by `make pin-specs` |
-| The ledger wire format and its metadata schemas, and the driver contract | [`specs/`](specs/README.md): `build-ledger/v1.md`, each schema's `v<N>.md` beside its `v<N>.schema.json`, and `driver-contract/v1.md`, with its suite in `conformance/driver/` |
+| The seam specifications (the claim, the collector, the relay guest API, the ledger format and its metadata schemas, `initialize`, the bootstrap config) and the driver registry's, the version of each this repository pins, and their conformance suites | [`docs/book/src/concepts/seams.md`](docs/book/src/concepts/seams.md); the pins in `tools/conformance/<directory>/go.mod`, the ledger's ten in `tools/conformance/ledger/go.mod`, moved only by `make pin-specs` |
+| The driver contract | [`specs/`](specs/README.md): `driver-contract/v1.md` beside its `v1.schema.json`, with its suite in `conformance/driver/` |
 | The static checks `make lint` runs on a change (tier 1) | [`docs/development/tier1.md`](docs/development/tier1.md); `tools/tier1/` |
 | Setup, commands, tests, releases | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | User-facing behavior (CLI, config, output) | [`docs/book/src/guide/`](docs/book/src/guide/) |
@@ -53,8 +52,22 @@ readings of it decide most cases:
 - Before pushing: `make test` and `make lint`, the latter once more with
   `GOOS=<os>` for each other platform whose build-tagged files you touched.
   If `go` misbehaves, run it through `mise exec -- go ...`.
+- CI does not run on macOS. The host `macos-any` runs the commands in
+  [`testing.md`](docs/development/testing.md), "macOS", on a Mac.
+- A host that validates a round's released files runs the steps of
+  [`testing.md`](docs/development/testing.md), "A round's released files".
 - Work on a feature branch and push it at each green checkpoint; never push
-  `main` or a program trunk, force-push, or delete a remote branch. Merging a
+  `main`, force-push, or delete a remote branch. Merging a
   pull request is the human's call.
 - A user-facing change updates its reference docs in the same change (UX-01), and
   a change to a component's flow updates its pseudocode in `overview.md`.
+- No driver's code and no relay's is here. BuildWarden's drivers are developed
+  in their own repositories,
+  [`buildwarden-driver-container`](https://github.com/buildwarden/buildwarden-driver-container)
+  (`finch`, `podman` and `docker`),
+  [`buildwarden-driver-firecracker`](https://github.com/buildwarden/buildwarden-driver-firecracker),
+  [`buildwarden-driver-hyperv`](https://github.com/buildwarden/buildwarden-driver-hyperv),
+  [`buildwarden-driver-qemu`](https://github.com/buildwarden/buildwarden-driver-qemu) and
+  [`buildwarden-driver-vz`](https://github.com/buildwarden/buildwarden-driver-vz), and the relay in
+  [`buildwarden-relay`](https://github.com/buildwarden/buildwarden-relay). `driver/` is the kit
+  the drivers import, so a name it exports is theirs too.

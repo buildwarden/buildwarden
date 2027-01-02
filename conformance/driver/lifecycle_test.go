@@ -1,9 +1,11 @@
 package driverconformance
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,12 +27,23 @@ func hermetic(t *testing.T) {
 func TestLifecycleFake(t *testing.T) {
 	hermetic(t)
 	s := fakeSuite(t)
-	for _, r := range s.Lifecycle(LifecycleOptions{StubRelay: true,
-		Teardown: 20 * time.Second, CaseDeadline: 2 * time.Minute}) {
+	results, verdicts := s.Lifecycle(LifecycleOptions{StubRelay: true,
+		Teardown: 20 * time.Second, CaseDeadline: 2 * time.Minute})
+	for _, r := range results {
 		if r.Failure != "" {
 			t.Errorf("%s (%s): %s", r.Check, strings.Join(r.Requirements, ", "),
 				r.Failure)
 		}
+		if r.Guest != "linux" {
+			t.Errorf("%s ran for guest %q, want linux", r.Check, r.Guest)
+		}
+	}
+	if len(results) != len(lifecycleCases) {
+		t.Errorf("%d cases ran, want every one of %d", len(results), len(lifecycleCases))
+	}
+	if want := []Verdict{{Guest: "linux", Verdict: VerdictPass}}; !slices.Equal(verdicts,
+		want) {
+		t.Errorf("verdicts %v, want %v", verdicts, want)
 	}
 }
 
@@ -44,6 +57,7 @@ func TestLifecycleSelfTest(t *testing.T) {
 		"die-on-closed-stderr":   "orphaned",
 		"reap-without-looking":   "kill",
 		"orphan-counts-as-alive": "clean",
+		"change-certificate":     "diagnostics",
 	} {
 		t.Run(fault, func(t *testing.T) {
 			s := fakeSuite(t)
@@ -57,13 +71,43 @@ func TestLifecycleSelfTest(t *testing.T) {
 					skip = append(skip, c.name)
 				}
 			}
-			for _, r := range s.Lifecycle(LifecycleOptions{StubRelay: true, Skip: skip,
-				Teardown: 3 * time.Second, CaseDeadline: time.Minute}) {
+			results, _ := s.Lifecycle(LifecycleOptions{StubRelay: true, Skip: skip,
+				Teardown: 3 * time.Second, CaseDeadline: time.Minute})
+			for _, r := range results {
 				if r.Check == check && r.Failure == "" {
 					t.Errorf("%s passed under fault %s", check, fault)
 				}
 			}
 		})
+	}
+}
+
+// The suite's start for a build is valid against the schema's start, so its
+// claim token has the form DRV-85 gives, and each build has a token of its own.
+func TestStartClaimToken(t *testing.T) {
+	l := &lifecycle{s: &Suite{desc: &description{}, tmp: t.TempDir()},
+		guest: "linux", dir: t.TempDir()}
+	tokens := map[string]bool{}
+	for range 2 {
+		b, err := l.newBuild(l.guest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// What startFor sets once the build's directories and lock exist.
+		b.diag, b.stateFile = filepath.Join(l.dir, "diag"), filepath.Join(l.dir, "state")
+		msg := l.startMessage(b, "build", false, false)
+		msg["build_script"] = filepath.Join(l.dir, "build.sh")
+		data, err := json.Marshal(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := validate("start", data); err != nil {
+			t.Errorf("the suite's start: %v", err)
+		}
+		if tokens[b.token] {
+			t.Errorf("two builds were given the claim token %s", b.token)
+		}
+		tokens[b.token] = true
 	}
 }
 
@@ -123,11 +167,12 @@ func TestKillHeldReaps(t *testing.T) {
 		t.Fatal(failure)
 	}
 	l := &lifecycle{s: s, o: LifecycleOptions{StubRelay: true, Teardown: 3 * time.Second},
-		dir: filepath.Join(s.scratch, "context"), held: map[string]*buildRun{}}
-	if err := l.prepare(); err != nil {
+		guest: "linux", dir: filepath.Join(s.scratch, "context"),
+		held: map[string]*buildRun{}}
+	if err := prepareContext(l.dir); err != nil {
 		t.Fatal(err)
 	}
-	b, err := l.start(script(0, true), "build", false)
+	b, err := l.start(l.script(0, true), "build", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,13 +188,45 @@ func TestKillHeldReaps(t *testing.T) {
 	if left := l.leftIn(b); left != "" {
 		t.Errorf("after killHeld, %s", left)
 	}
-	if ids := heldLocks(s.name); len(ids) != 0 {
+	if ids := heldLocks(); len(ids) != 0 {
 		t.Errorf("after killHeld, the suite still holds the locks of %v", ids)
 	}
 	if len(l.held) != 0 {
 		t.Errorf("after killHeld, the suite still holds %d builds", len(l.held))
 	}
 	b.end() // the hung case's own end, should it wake: a no-op now
+}
+
+// The suite's clean spares the user's live builds of every driver, not of the
+// one under test alone: two drivers can share one container runtime, and the
+// clean of one would remove the other's build. A build that ended is not kept
+// (DRV-58).
+func TestHeldIDsAreOfEveryDriver(t *testing.T) {
+	hermetic(t)
+	take := func(name, id string) *heldLock {
+		lock, err := takeLock(name, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(lock.release)
+		return lock
+	}
+	take("fake", "own00001")
+	take("podman", "other002")
+	// The lock file of a build whose orchestrator died is there, and not held.
+	dead := filepath.Join(lockDir(), "build-podman-dead0003.lock")
+	if err := os.WriteFile(dead, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	take("docker", "ended004").release()
+
+	l := &lifecycle{s: &Suite{name: "fake"},
+		held: map[string]*buildRun{"own00001": nil}}
+	ids := l.heldIDs()
+	slices.Sort(ids)
+	if want := []string{"other002", "own00001"}; !slices.Equal(ids, want) {
+		t.Errorf("heldIDs = %v, want the live builds of both drivers, %v", ids, want)
+	}
 }
 
 // stopStubRelays kills the stub relays, and the waiters, the fake's builds

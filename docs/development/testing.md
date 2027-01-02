@@ -51,26 +51,38 @@ Where each tier runs today:
   `docs/development/**`, `docs/book/src/specs/**` and
   `docs/book/src/SUMMARY.md`, and top-level `*.md`, with Go source and module files
   (`*.go`, `go.mod`, `go.sum`, `go.work`) never docs-only wherever they are.
-  `main.yml`'s `changes` job is that set's implementation.
+  `main.yml`'s `changes` job is that set's implementation. It runs on Linux
+  and Windows; on macOS, on the host `macos-any` ([macOS](#macos)).
 - Tier 1: the `integration` workflow (`make integration-test` on a hosted
-  Ubuntu runner with Docker). It runs on PRs that reach `driver/container/`,
-  the `driver/` root, a shared package (`relay/`, `ledger/`, `collector/`),
-  `cmd/`, `test-integration.sh`, a `Dockerfile` or `go.mod`; weekly on
-  `main`; and on demand for a branch that has the workflow
+  Ubuntu runner with Docker), whose builds use a separate driver that its own
+  repository released. It runs on PRs that reach `cmd/`, `internal/`, the
+  `driver/` root, a package `warden` shares with the drivers (`ledger/`,
+  `collector/`, `relaycfg/`, `driver/relaysource/` and the like),
+  `test-integration.sh`, the `Dockerfile` or `go.mod`; weekly on `main`; and
+  on demand for a branch that has the workflow
   (`gh workflow run integration.yml --ref <branch>`). The `conformance`
   workflow (TEST-05) is tier 1 too: it runs the seams' suites on hosted
   runners, on PRs and on pushes to a branch other than `main` that change
-  a package the relay or the disk collector is built from, a file their
-  builds read, the pins of the specification releases and the target
-  files (`tools/conformance/`) or the workflow itself; weekly on `main`;
-  and on demand.
+  a package the disk collector, `warden` or `warden-io` is built from, a file their builds
+  read, the pins of the specification releases and the target files
+  (`tools/conformance/`) or the workflow itself; weekly on `main`; and on
+  demand.
   `conformance.yml`'s `paths` list is that set's implementation.
+  The `ci` workflow's `test` job also runs, after `make test`, the tests that
+  need a real host and the network (`WARDEN_LIVE_TESTS=1`): the CA
+  certificates of the Linux and Windows runner, and the published
+  relay claimed with them, and with one certificate of each malformed
+  kind, which it must refuse as `warden` does, and of each kind that Go cannot
+  read and the relay takes. On macOS the host `macos-any` runs them, with the
+  Mac's own CA certificates.
 - Tier 2: native sessions on the development loop's native machines, with
-  the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
+  the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml). A round
+  of releases is then run from its released files alone ([A round's released
+  files](#a-rounds-released-files)).
 
 **Caveat, baked into the rule:** scoping tests to touched paths is where tiering can
-quietly fail. A change that looks container-only can break VZ through a shared
-package (`relay/`, `ledger/`, `driver/`). So the scoping must be conservative: a
+quietly fail. A change made for one driver can break another through a shared
+package (`relaycfg/`, `ledger/`, `driver/`). So the scoping must be conservative: a
 change to a shared package triggers all dependent tiers, and the release full-matrix
 is the backstop that catches whatever the per-PR scoping missed.
 
@@ -89,6 +101,94 @@ tracked. A gap is tracked by naming it in the change's design and filing it in t
 development loop's queue. This is the concrete resolution of the EXEC-03 trust-install-parity
 concern: the parity logic is unit-tested on every platform, and the actual CA
 install is validated per-guest in tier 2.
+
+#### macOS
+
+CI has no macOS job, because GitHub's macOS runners are often not available.
+A change that can reach macOS is tested on a maintainer's Mac before it
+merges. That run is the host `macos-any`: from the change's checkout, each of
+these exits 0, with no `sudo` and no container runtime. The last one reads the
+Mac's own CA certificates from its keychains, and needs the network: it
+downloads the published relay and claims it with them, and reads BuildWarden's
+driver registry.
+
+```sh
+make build
+./dist/warden --help
+make test
+make conformance TARGETS="collector-disk warden-client"
+WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
+```
+
+#### A round's released files
+
+After a round of releases, which ends with the drivers' entries in the registry,
+each native host builds with what a user downloads: `warden` from its release,
+alone in a new directory, the driver from the published registry, and the relay
+that driver downloads. Nothing of a source tree is used.
+[`tools/native/released-files.sh`](../../tools/native/released-files.sh) is the
+whole of it:
+
+```sh
+tools/native/released-files.sh v0.7.0-dev.11 <new directory> <step>
+```
+
+It holds the versions of the drivers, the relay and the Hyper-V network service
+that the round released, at its top: a new round moves them there. It unsets every
+`WARDEN_*` variable and refuses to start with a `warden-driver-*` on `PATH`. The
+directory keeps the output of each command. It exits 0 for a pass and 3 when the
+host could not run the case, which is neither a pass nor a fail: the message says
+what is missing. That is also its answer while a driver of the round is not in the
+registry yet, so the hosts need not wait for each other.
+
+A build passes when it exits 0; the driver of the round was downloaded and, for the
+build that downloaded it, `driver.json` has `installed_from` with the digest of the
+file that ran; `driver.json` and `relay.log` name the round's versions; and `warden
+inspect` finds every signature valid and lists the address the script fetched. That
+is an `https` address, but where a VM driver boots its own small Linux, which has
+no client for one: that build fetches over `http`, and a second one, in a
+distribution's image, over `https`.
+
+| Host | Steps, and what is typed between them | Builds |
+|---|---|---|
+| `macos-vz` | `macos-vz`. The macOS image is prepared already | vz, with no driver named |
+| `macos-qemu` | `macos-qemu` | qemu, twice |
+| `macos-finch` | `macos-finch` | finch |
+| `linux-kvm` | `linux-kvm`; the `sudo` line it prints, which is `warden setup` with the driver by its path; `linux-kvm-builds`, with the same directory; `sudo systemctl restart warden-firecracker.service`, always (below) | firecracker and qemu, twice each, and a container |
+| `windows-hyperv` | The service, below; then `windows-hyperv`, with a directory of its own, in Git Bash | hyperv, on the durable network `warden-dev`, and a container |
+
+The container build names no driver, so it uses the first of `finch`, `podman` and
+`docker` whose runtime the machine has; that runtime must be running, which is
+checked before the first VM build of the step.
+
+On `linux-kvm`, `warden setup` makes the machine's network slots again with the
+round's driver, and `sudo systemctl restart warden-firecracker.service` puts the
+machine's own back. It is owed from the moment `setup` was typed, whether the builds
+pass, fail or cannot run: `linux-kvm-builds` prints it at its end, whatever that end
+is. Type it also when `setup` failed or that step was never run.
+
+**The Hyper-V service.** The Windows machine's service is changed for the released
+one first, so its round is attended. No build may run from the first step to the
+last. All three run from the root of the loop's checkout, whose
+`.dev\hyperv-service-installed` records which service is installed
+([the driver's `AGENTS.md`](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/AGENTS.md)).
+
+1. `windows-service`, with a new directory: downloads the service, checks it against
+   its `.sha256`, unpacks it, and copies the installed one and its record to
+   `before`, since `uninstall` deletes the installed file.
+2. In an elevated PowerShell, the two lines it prints: the new file's `uninstall`,
+   then its `install`.
+3. `windows-service-record`, with the same directory: checks that the installed file
+   is the released one and answers with its version, and writes the record. The
+   released service stays installed.
+
+To undo it: in an elevated PowerShell, `before\warden-hyperv-service.exe uninstall`,
+then the same file's `install`; then the step `windows-service-undo`, with the same
+directory, which puts the old record back. If `install` says that the service is
+marked for deletion, close the Services console and run it again. A build that ended
+between the two commands leaves its switch, `warden-<id>`: once the service answers,
+`warden clean --driver hyperv` removes it with what else is left of the build, or, when
+nothing else is, `warden-hyperv-service.exe request teardown_network --build-id <id>`.
 
 ---
 
@@ -115,29 +215,31 @@ of the GLOBAL-08 versioned seams) are specified in the specs repository,
 conformance suites, so a substitute written in any language has something
 to verify against. Each specification there is released under its own
 version, and a release carries the suite that checks it. This repository
-pins a tagged release of each specification in
+pins a tag of each specification, a release's or a pre-release's, in
 `tools/conformance/<specification>/go.mod` and runs those releases'
 suites against the components it holds, in the `conformance` workflow
 (TEST-02):
 
-- against the Go relay in each of its modes (RELAY-04) and as its OCI
-  image: the suites of the claim protocol, of both specifications of the
-  collector protocol (its outputs, and its inputs and signals) as the
-  relay is their client, of the relay guest API, with the RELAY-02
-  byte-exact round-trip (sent equals recorded), and of the bootstrap
-  config as the relay carries it;
 - against the disk collector (`cmd/collector`): the suites of both
   specifications of the collector protocol, of the claim protocol as
-  its claimant, and of the bootstrap config as it is produced.
+  its claimant, and of the bootstrap config as it is produced;
+- against `warden` as a client of driver registries, built as a release: the
+  suite of `driver-registry`, which is no numbered seam and runs against
+  nothing else here;
+- against `warden-io` as the executor of Linux guests, on Linux with Docker: the
+  suite of `executor-initialize`, and of `bootstrap-config` as it is read
+  (EXEC-04). Its macOS and Windows guests are held by its own tests, with their
+  commands replaced, and by builds on native hosts.
+
+The relay is held to its seams, with the same suites and the RELAY-02
+byte-exact round-trip (sent equals recorded), in its own repository.
 
 The contract tests of a seam specified there are added to the suite of
-its specification in the specs repository, not to this repository. Two
-contracts stay as tests
-here until a suite covers them: RELAY-05's signature round-trip and reader
-backward-compatibility (`relay/`, `ledger/`), and EXEC-04's protocol
-conformance (`cmd/warden-io/`, `bootstrap/`), whose specifications
-(`executor-initialize`, and `bootstrap-config` as the executor reads it)
-have no cases yet.
+its specification in the specs repository, not to this repository. One
+contract stays as tests
+here until a suite covers it: the ledger format's signature round-trip and reader
+backward-compatibility (`ledger/`, and the live tests against the released
+relay).
 
 The automated part is the `conformance` workflow and `make test`; the
 agent part judges whether a seam change added its cases to the suite.
@@ -145,8 +247,21 @@ agent part judges whether a seam change added its cases to the suite.
 The driver contract carries a conformance suite that runs against a driver
 binary (`conformance/driver/`), so a driver written by anyone, in any
 language, has something to verify against. Its static tier runs in tier 0
-against every driver binary this repository builds; its lifecycle tier runs
+against the reference fake; its lifecycle tier runs
 real builds on a host that can run the driver (TEST-02).
+
+A run of both has two tiers of its own, named as the relay's are. The
+**smoke** tier (`--smoke`) is for a pull request: the static tier, whose
+`guests` check probes every guest OS the driver lists without booting
+anything, and five lifecycle cases (probe, sequence, success, stop, kill)
+for the first guest the driver lists. The **qualification** tier, the
+default, is for a release: the static tier and every lifecycle case, once
+for each guest the driver lists. A guest the host cannot run is reported
+`not run`, neither a pass nor a fail, and the command exits 3; a release
+needs a pass for every listed guest, combined across the hosts that can run
+them. Both tiers run in tier 0 against the reference fake; the `integration`
+workflow runs the smoke tier and then the qualification tier against the
+container driver.
 
 ---
 

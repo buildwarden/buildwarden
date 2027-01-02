@@ -16,7 +16,7 @@ import (
 	"github.com/buildwarden/buildwarden/driver"
 )
 
-// The bundled drivers' declarations as the design's settings table gives
+// BuildWarden's drivers' declarations as the design's settings table gives
 // them, which the kit's configuration cases are written against.
 var (
 	containerSettings = []Setting{
@@ -25,7 +25,7 @@ var (
 			Commands: EveryCommand,
 			Usage:    "container runtime (finch, podman, docker)"},
 		{Name: "relay-image", Type: String, Key: "driver.container.relay_image",
-			Aliases: []string{"runtime.relay_image"}, Env: "WARDEN_IMAGE",
+			Aliases: []string{"runtime.relay_image"}, Env: "WARDEN_RELAY_IMAGE",
 			Commands: []string{CmdRun}, Usage: "relay image reference, or dev"},
 	}
 	ageSettings = func() []Setting {
@@ -121,7 +121,7 @@ func TestResolvePrecedenceContainer(t *testing.T) {
 				if tc.args != "" {
 					args = []string{tc.args}
 				}
-				env := []string{"WARDEN_IMAGE="}
+				env := []string{"WARDEN_RELAY_IMAGE="}
 				if tc.env != "" {
 					env = append(env, "WARDEN_CTR_CLI="+tc.env)
 				}
@@ -138,6 +138,58 @@ func TestResolvePrecedenceContainer(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Each variable is refused in a declaration of a driver the contract does not
+// give it to, and for another key (DRV-C9): WARDEN_CTR_CLI is the old
+// container driver's alone, and WARDEN_RELAY_IMAGE is relay_image of the three
+// that replace it too, each under its own table.
+func TestVariablesByDriver(t *testing.T) {
+	for _, tc := range []struct {
+		env, key string
+		drivers  []string
+	}{
+		{"WARDEN_CTR_CLI", "cli", []string{"container"}},
+		{"WARDEN_RELAY_IMAGE", "relay_image",
+			[]string{"finch", "podman", "docker", "container"}},
+	} {
+		for _, name := range []string{"finch", "podman", "docker", "container", "qemu"} {
+			declare := func(key string) error {
+				_, err := Resolve(name, []Setting{{Name: "it", Type: String,
+					Key: "driver." + name + "." + key, Env: tc.env,
+					Commands: []string{CmdRun}, Usage: "a setting"}}, CmdRun, nil,
+					"", []string{tc.env + "=x"})
+				return err
+			}
+			if err := declare(tc.key); (err == nil) != slices.Contains(tc.drivers, name) {
+				t.Errorf("%s for %s of %s: %v", tc.env, tc.key, name, err)
+			}
+			if err := declare("other"); err == nil {
+				t.Errorf("%s was taken for driver.%s.other", tc.env, name)
+			}
+		}
+	}
+}
+
+// The relay image's variable is WARDEN_RELAY_IMAGE: a driver that declares it
+// does not read WARDEN_IMAGE, which names the build's image.
+func TestRelayImageVariable(t *testing.T) {
+	settings := []Setting{{Name: "relay-image", Type: String,
+		Key: "driver.container.relay_image", Env: "WARDEN_RELAY_IMAGE",
+		Commands: []string{CmdRun}, Usage: "relay image reference"}}
+	s := mustResolve(t, "container", settings, CmdRun, nil, "",
+		[]string{"WARDEN_IMAGE=alpine:3.21", "WARDEN_RELAY_IMAGE=relay:1"})
+	if v, ok := s.String("relay-image"); !ok || v != "relay:1" {
+		t.Errorf("relay-image = %q, %v; want relay:1", v, ok)
+	}
+	if src := s.Source("relay-image"); !strings.Contains(src, "WARDEN_RELAY_IMAGE") {
+		t.Errorf("Source = %q, want it to name WARDEN_RELAY_IMAGE", src)
+	}
+	s = mustResolve(t, "container", settings, CmdRun, nil, "",
+		[]string{"WARDEN_IMAGE=alpine:3.21"})
+	if v, ok := s.String("relay-image"); ok {
+		t.Errorf("relay-image = %q from WARDEN_IMAGE", v)
 	}
 }
 
@@ -279,7 +331,7 @@ func TestResolveOldNames(t *testing.T) {
 			read := func(file string) (any, []string) {
 				s := mustResolve(t, tc.driverName, settings[tc.driverName], CmdRun,
 					nil, file,
-					[]string{"WARDEN_CTR_CLI=", "WARDEN_IMAGE="})
+					[]string{"WARDEN_CTR_CLI=", "WARDEN_RELAY_IMAGE="})
 				if v, ok := s.Age(tc.setting); ok {
 					return v, s.Warnings()
 				}
@@ -570,7 +622,7 @@ func TestCallWarnings(t *testing.T) {
 			var host driver.Host
 			if tc.command == CmdRun {
 				req.Start = &driver.Start{Contract: 1, Probe: tc.probe,
-					ConfigFile: file}
+					ConfigFile: file, GuestOS: "linux"}
 				host = &nullHost{}
 			}
 			if _, err := Call(context.Background(), d, tc.command, req,
@@ -585,7 +637,7 @@ func TestCallWarnings(t *testing.T) {
 }
 
 // The same settings through runMain, through Call and through Resolve, so
-// that a linked driver and a driver binary read alike.
+// that a driver's test of its commands reads as the driver does.
 func TestResolveSameThroughEveryPath(t *testing.T) {
 	file := writeFile(t, "[driver]\nimage_refresh_after = \"3d\"\n")
 	env := []string{}
@@ -594,8 +646,8 @@ func TestResolveSameThroughEveryPath(t *testing.T) {
 
 	var got []time.Duration
 	d := &Driver{Describe: Describe{Name: "qemu", Settings: qemuSettings,
-		Capabilities: Capabilities{Keep: "none", Containerfile: "translate",
-			GuestOS: []string{"linux"}}},
+		Guests:       []string{"vm:linux/arm64"},
+		Capabilities: Capabilities{Keep: "none", Containerfile: "translate"}},
 		Preflight: func(_ context.Context, start *driver.Start) error {
 			v, _ := start.Settings.Age("image-refresh-after")
 			got = append(got, v)
@@ -803,9 +855,9 @@ func TestResolveRefusesPlacesEqualFolded(t *testing.T) {
 	}
 }
 
-// DRV-C7, DRV-C12: the refusal is the same through Call, as a linked driver
-// runs, and through Main, as a driver binary runs: in the probe of run, and
-// first in a command that is not probed (doctor).
+// DRV-C7, DRV-C12: the refusal is the same through Call, as a driver's tests run
+// it, and through Main, as warden does: in the probe of run, and first in a command
+// that is not probed (doctor).
 func TestAnotherCaseThroughCallAndMain(t *testing.T) {
 	file := writeFile(t, "[Runtime]\nCLI = \"podman\"\n")
 	want := "[Runtime] CLI: keys are case-sensitive, and the container driver " +

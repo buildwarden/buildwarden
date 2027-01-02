@@ -33,17 +33,9 @@ func strayAllowed(rel, kind string) bool {
 	case kind == "new":
 		// Reference docs name the default, and tests pin what renders from it.
 		return strings.HasPrefix(rel, "docs/book/") ||
-			regexp.MustCompile(`^tools/[^/]+/README\.md$`).MatchString(rel) ||
 			strings.HasSuffix(rel, "_test.go")
 	}
-	// The old link, only in the named refusal and parsing cases: an AWS VPC
-	// resolver at 10.0.0.2, a relay VM init's old address being flushed, and
-	// a host route's gateway being parsed.
-	return map[string]bool{
-		"driver/firecracker/posture_test.go": true,
-		"cmd/relay/vmlink_test.go":           true,
-		"driver/firecracker/slots_test.go":   true,
-	}[rel]
+	return false
 }
 
 // straySkip are directories that hold no source: VCS and agent state, build

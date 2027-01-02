@@ -296,3 +296,134 @@ func TestE2EShell(t *testing.T) {
 	wantExit(t, code, 5, stderr)
 	e.noLeftovers(0)
 }
+
+// An upgrade and an uninstall while a build runs with the driver stop and name
+// the build, which goes on to its end; after it, both work.
+func TestE2EDriverInUse(t *testing.T) {
+	e, env, folder := installSandbox(t)
+	e.installFake(env, folder, "fake@1.0.0")
+	e.script("output started", "sleep 1h")
+	r := e.start(env, e.buildArgs()...)
+	r.waitFor("started")
+	for _, args := range [][]string{{"upgrade"}, {"uninstall", "fake"}} {
+		_, stderr, code := e.run("", env, append([]string{"driver"}, args...)...)
+		wantExit(t, code, 1, stderr)
+		wantIn(t, args[0], stderr, " is running with fake", "wait for the build, or stop it")
+	}
+	select {
+	case <-r.done:
+		t.Fatalf("the build ended:\n%s", r.output.String())
+	default:
+	}
+	if err := r.cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	<-r.done
+	_, stderr, code := e.run("", env, "driver", "upgrade")
+	wantExit(t, code, 0, stderr)
+	wantIn(t, "upgrade", stderr, "installed fake 1.1.0")
+}
+
+// An install the user stops ends with 130 and leaves no part of a driver, also one
+// that a build began, which has then no output directory either.
+func TestE2EInstallInterrupted(t *testing.T) {
+	e, env, folder := alone(t)
+	reg := strings.TrimPrefix(env[0], "WARDEN_REGISTRIES"+"=")
+	// A driver's file that never ends, as a server that is slow.
+	file := filepath.Join(reg, "files", "fake-1.1.0")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	for _, args := range [][]string{{"driver", "install", "fake@1.1.0"},
+		{"build", "--driver", "fake", "--output", out, e.ctx}} {
+		r := e.start(env, args...)
+		r.waitFor("copying fake 1.1.0")
+		if err := r.cmd.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		<-r.done
+		if code := r.cmd.ProcessState.ExitCode(); code != 130 {
+			t.Errorf("%q: exit code %d:\n%s", args, code, r.output.String())
+		}
+		left, err := os.ReadDir(folder)
+		if err != nil || len(left) != 2 || left[0].Name() != ".lock" ||
+			left[1].Name() != "stubrelay" { // which alone put there
+			t.Errorf("%q: the folder has %v, %v", args, left, err)
+		}
+	}
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the build's output directory: %v", err)
+	}
+}
+
+// While an image is being prepared nothing of the build exists yet: no output
+// directory, lock or record. Ctrl-C and SIGTERM end the driver and the build
+// there, with a build's exit codes, and leave no image.
+func TestE2EStopWhilePreparing(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		sig  os.Signal
+		code int
+		says string
+	}{
+		{"ctrl-c", os.Interrupt, 130, "warden: interrupted while preparing the image"},
+		{"sigterm", syscall.SIGTERM, 1,
+			"warden: terminated (SIGTERM) while preparing the image"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newE2E(t)
+			r := e.start(e.vmEnv("WARDEN_IMAGE=fake:1",
+				"WARDEN_FAKE_PREPARE_GATE="+filepath.Join(e.root, "never")), e.buildArgs()...)
+			r.waitFor("fake: preparing ")
+			if _, err := os.Stat(e.out()); !os.IsNotExist(err) {
+				t.Errorf("the output directory is there while preparing (%v)", err)
+			}
+			for _, f := range e.leftovers() {
+				if !strings.HasPrefix(filepath.Base(f), "warden-call-") {
+					t.Errorf("%s is there while preparing", f)
+				}
+			}
+			drivers := children(t, r.cmd.Process.Pid)
+			if len(drivers) != 1 {
+				t.Fatalf("warden has %d children, want the driver", len(drivers))
+			}
+			r.signal(tc.sig)
+			out, code := r.wait()
+			wantExit(t, code, tc.code, out)
+			wantIn(t, "output", out, tc.says)
+			gone(t, drivers[0], "the driver")
+			if _, err := os.Stat(e.fakeImage("fake:1")); !os.IsNotExist(err) {
+				t.Errorf("an image is there after it (%v)", err)
+			}
+			e.noLeftovers(0)
+		})
+	}
+}
+
+// Two builds that need one missing image at once prepare it once, and both run.
+func TestE2EPrepareTwiceAtOnce(t *testing.T) {
+	e := newE2E(t)
+	gate := filepath.Join(e.root, "gate")
+	env := e.vmEnv("WARDEN_IMAGE=fake:1", "WARDEN_FAKE_PREPARE_GATE="+gate)
+	first := e.start(env, e.buildArgs()...)
+	first.waitFor("fake: preparing ")
+	args := e.buildArgs()
+	args[len(args)-2] = filepath.Join(e.root, "out2")
+	second := e.start(env, args...)
+	second.waitFor("fake: waiting for another to prepare fake:1")
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*running{first, second} {
+		out, code := r.wait()
+		wantExit(t, code, 0, out)
+		wantIn(t, "output", out, "image: fake:1, prepared: "+e.fakeImage("fake:1"))
+	}
+	if strings.Contains(second.output.String(), "fake: preparing ") {
+		t.Errorf("the second prepared it too:\n%s", second.output.String())
+	}
+}

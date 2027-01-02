@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -9,12 +13,18 @@ import (
 )
 
 // The baseline is what initialize sets up in every build environment, from the
-// relay CA alone: trust-store and build-system integrations, and best-practice
-// defaults. It is not configurable (BOOT-05). A build sets anything else in its
-// own script, whose ENV lines override these.
+// relay's CA in the forms the relay serves it, and nothing else: trust-store and
+// build-system integrations, and best-practice defaults. It is not configurable
+// (BOOT-05). A build sets anything else in its own script, whose ENV lines
+// override these.
 
-// jksAlias is the warden CA's alias in the Java truststore.
-const jksAlias = "warden"
+// The Java truststore the relay serves, and its password. A truststore holds
+// only public certificates: the password is an integrity key, not a secret, and
+// changeit is the JDK's own default (relay-guest-api GUEST-59).
+const (
+	truststoreURL = "http://artifacts/ca.jks"
+	jksPassword   = "changeit"
+)
 
 // bundleEnv are the variables tools read for an explicit CA bundle path.
 var bundleEnv = []string{
@@ -28,9 +38,10 @@ var bundleEnv = []string{
 	"HEX_CACERTS_PATH",
 }
 
-// applyBaseline writes the Java truststore and the Bazel system rc, and returns
-// the baseline environment. bundle is the system CA bundle path ("" if none).
-func applyBaseline(ca *caCert, bundle string) (map[string]string, error) {
+// applyBaseline saves the relay's Java truststore, writes the Bazel system rc, and
+// returns the baseline environment. bundle is the system CA bundle path ("" if
+// none).
+func applyBaseline(bundle string) (map[string]string, error) {
 	env := map[string]string{
 		"SOURCE_DATE_EPOCH": "0",
 		"UV_NATIVE_TLS":     "1",
@@ -41,13 +52,9 @@ func applyBaseline(ca *caCert, bundle string) (map[string]string, error) {
 		}
 	}
 
-	jks, err := writeJKS(jksAlias, ca.cert, jksPassword)
-	if err != nil {
-		return nil, err
-	}
 	jksPath := filepath.Join(wardenDataDir(), "certs.jks")
-	if err := writeFileMkdir(jksPath, jks, 0o644); err != nil {
-		return nil, fmt.Errorf("writing Java truststore: %w", err)
+	if err := saveTruststore(jksPath); err != nil {
+		return nil, fmt.Errorf("Java truststore: %w", err) //nolint:staticcheck // a name
 	}
 	trust := filepath.ToSlash(jksPath)
 	jvm := "-Djavax.net.ssl.trustStore=" + trust +
@@ -63,11 +70,41 @@ func applyBaseline(ca *caCert, bundle string) (map[string]string, error) {
 	return env, nil
 }
 
+// saveTruststore writes the Java truststore the relay serves to path, unchanged.
+// There is no other source: a relay that does not serve it whole stops the build
+// before its script runs, since a build tool would only fail later, on a
+// certificate error that does not say why.
+func saveTruststore(path string) error {
+	data, status, err := relayGet(truststoreURL)
+	if asked := (*url.Error)(nil); errors.As(err, &asked) {
+		err = asked.Err // without the address, which the line below gives
+	}
+	if err != nil {
+		return fmt.Errorf("GET %s: %w", truststoreURL, err)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("GET %s: the relay answered %d, and it must serve its CA in "+
+			"this form (relay-guest-api GUEST-59)", truststoreURL, status)
+	}
+	return writeFileMkdir(path, data, 0o644)
+}
+
 func writeFileMkdir(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(path, data, mode)
+}
+
+// named is err said of the file p, without the system call's own words.
+func named(p string, err error) error {
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+		err = pe.Err
+	}
+	if le := (*os.LinkError)(nil); errors.As(err, &le) {
+		err = le.Err
+	}
+	return fmt.Errorf("%s: %w", p, err)
 }
 
 // shellEnvScript renders env as POSIX sh exports, sorted, plus a cd into

@@ -9,6 +9,11 @@
 // code as the contract gives them. For run it speaks the message stream on
 // standard input and output, and gives the driver a driver.Host over it.
 //
+// Main calls every command's function, run's Preflight and Run included, on
+// the goroutine Main itself runs on. A driver whose platform needs one
+// thread, the process's main thread, locks it in an init of its package main
+// (runtime.LockOSThread) and may rely on that: the vz driver does.
+//
 // The Go types are not the contract: they may change with the kit, and the
 // specification and its conformance suite are what a driver is held to.
 package drivercmd
@@ -20,6 +25,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/buildwarden/buildwarden/driver"
 )
@@ -78,6 +84,11 @@ type Driver struct {
 	// Prepare is image-prepare: it returns the prepared image's path, or ""
 	// when it already reported the outcome.
 	Prepare func(ctx context.Context, req *PrepareRequest) (path string, err error)
+	// PrepareProbe is the probe of an image-prepare for a build (DRV-89), which
+	// a driver that lists images has: the path of req's image when it is
+	// prepared, "" when Prepare can prepare it now, else why it cannot. It
+	// changes nothing.
+	PrepareProbe func(ctx context.Context, req *PrepareRequest) (path string, err error)
 	// List is image-list: it prints one line per image and returns how many.
 	List func(ctx context.Context, req *ListRequest) (count int, err error)
 	// Verify is image-verify: it prints one line per cached layer.
@@ -91,13 +102,20 @@ type Driver struct {
 	Ext func(ctx context.Context, req *ExtRequest, args []string) error
 }
 
-// Describe is what the driver's describe reports, besides the commands and
-// flags and keys the kit derives.
+// Describe is what the driver's describe reports, besides what the kit
+// derives: the commands, the flags and keys, spec_version and host.
 type Describe struct {
 	Name    string
 	Version string
 	Vendor  string
 	BugURL  string
+	// Guests are the guests the driver runs on this host, each written in
+	// full, <kind>:<os>/<arch> with the kind vm or container; the first is
+	// what it runs when it is named and no guest is asked for.
+	Guests []string
+	// External is what the driver needs on the host that nothing installs
+	// for it. Nil is nothing.
+	External *External
 	// Capabilities are reported as they are.
 	Capabilities Capabilities
 	// Settings are the driver's flags and keys; describe's flags and keys
@@ -107,23 +125,44 @@ type Describe struct {
 	Ext []ExtCommand
 	// Help is a paragraph of the driver's own per command.
 	Help map[string]string
-	// Commands, when not nil, are the commands describe lists, for a driver
-	// linked into warden whose other commands warden serves. Otherwise the
-	// kit lists the commands whose function is set.
+	// Commands, when not nil, are the commands describe lists, in place of those
+	// whose function is set.
 	Commands []string
+	// RelayChecks are the further relay_verify checks the driver offers
+	// beside seam 8's named ones, each named in the key's usage; the kit
+	// accepts them as relay_verify's value and the driver gives them their
+	// meaning. None by default. They are not reported in describe.
+	RelayChecks []string
 }
 
 // Capabilities are describe's capabilities (v1.md, describe).
 type Capabilities struct {
-	VM             bool     `json:"vm"`
-	Shell          bool     `json:"shell"`
-	Keep           string   `json:"keep"`
-	Exited         bool     `json:"exited"`
-	Containerfile  string   `json:"containerfile"`
-	GuestOS        []string `json:"guest_os"`
+	Shell  bool   `json:"shell"`
+	Keep   string `json:"keep"`
+	Exited bool   `json:"exited"`
+	// Containerfile is no longer in the contract and is read by no
+	// orchestrator (DRV-20). It is printed for a driver that still sets it.
+	Containerfile  string   `json:"containerfile,omitempty"`
 	ImageOS        []string `json:"image_os,omitempty"`
 	DefaultImageOS string   `json:"default_image_os,omitempty"`
+	// Images are the images Prepare takes by name, for builds that name one
+	// (DRV-87). Absent is none.
+	Images         []Image  `json:"images,omitempty"`
 	ReservedRanges []string `json:"reserved_ranges,omitempty"`
+	// RelayShapes are the driver's compatible entries: the relay's shapes,
+	// <name>/v<N>, and binary entries, binary:<os>/<arch>, it can run or
+	// build around (DRV-71). Absent is none, and every entry of the
+	// relay_shapes key is then refused.
+	RelayShapes []string `json:"relay_shapes,omitempty"`
+}
+
+// Image is an image a driver prepares by name.
+type Image struct {
+	Name string `json:"name"`
+	// OS is the image's system, one of image_os.
+	OS string `json:"os"`
+	// Default marks the image a build of a guest of OS uses when it names none.
+	Default bool `json:"default,omitempty"`
 }
 
 // ExtCommand is one of the driver's own subcommands.
@@ -144,13 +183,6 @@ func (s *Streams) stdin() io.Reader {
 		return os.Stdin
 	}
 	return s.Stdin
-}
-
-func (s *Streams) stdout() io.Writer {
-	if s.Stdout == nil {
-		return os.Stdout
-	}
-	return s.Stdout
 }
 
 func (s *Streams) stderr() io.Writer {
@@ -194,8 +226,13 @@ type SetupRequest struct {
 // PrepareRequest is image-prepare's request.
 type PrepareRequest struct {
 	Streams
-	OS       string
-	Source   string
+	OS     string
+	Source string
+	// ForBuild: Source is one of the driver's listed images, or "" for the
+	// default, and is wanted for a build (DRV-88). With Update, which only
+	// comes with it, newer media of the image is looked for first (DRV-90).
+	ForBuild bool
+	Update   bool
 	Verbose  bool
 	Settings driver.Settings
 }
@@ -237,8 +274,8 @@ type ExtRequest struct {
 }
 
 // Request is one command's request, the fields of every command's in one
-// value: Main decodes it from the request, and warden's linked transport
-// builds it in memory. Start is run's start message.
+// value: Main decodes it from the request, and a driver's test builds it in
+// memory for Call. Start is run's start message.
 type Request struct {
 	Contract   int             `json:"contract"`
 	Probe      bool            `json:"probe"`
@@ -251,6 +288,8 @@ type Request struct {
 	Verbose    bool            `json:"verbose"`
 	OS         string          `json:"os"`
 	Source     string          `json:"source"`
+	ForBuild   bool            `json:"for_build"`
+	Update     bool            `json:"update"`
 	KeepIDs    []string        `json:"keep_ids"`
 	Cache      bool            `json:"cache"`
 
@@ -279,12 +318,11 @@ type Result struct {
 	Kept     []string
 }
 
-// Call runs one command of d with req, as Main does in a driver process;
-// warden's linked transport calls it for a driver linked into warden. It
-// resolves and checks the driver's settings with Resolve, prints their
-// old-name warnings where the contract says (DRV-C11), answers a probe, and
-// calls the command's function; host is run's, and nil for every other
-// command. Its error is the command's failure, for ErrorObject to map.
+// Call runs one command of d with req, as Main does in a driver process; a driver's
+// tests call it. It resolves and checks the driver's settings with Resolve, prints
+// their old-name warnings where the contract says (DRV-C11), answers a probe, and
+// calls the command's function; host is run's, and nil for every other command. Its
+// error is the command's failure, for ErrorObject to map.
 func Call(ctx context.Context, d *Driver, command string, req *Request,
 	host driver.Host) (*Result, error) {
 	probe, set, err := settingsFor(d, command, req)
@@ -299,7 +337,7 @@ func Call(ctx context.Context, d *Driver, command string, req *Request,
 			fmt.Fprintln(req.stderr(), w)
 		}
 	}
-	if probe && command != CmdRun {
+	if probe && !asksDriver(command, req) {
 		return &Result{}, nil
 	}
 	res, err := dispatch(ctx, d, command, req, set, host)
@@ -307,6 +345,12 @@ func Call(ctx context.Context, d *Driver, command string, req *Request,
 		err = set.Err()
 	}
 	return res, err
+}
+
+// asksDriver reports whether a probe of command with req has a function of the
+// driver's to answer it, beside the kit's checks of the settings.
+func asksDriver(command string, req *Request) bool {
+	return command == CmdRun || command == CmdImagePrepare && req.ForBuild
 }
 
 // settingsFor checks req for command of d, and resolves the driver's
@@ -328,12 +372,19 @@ func settingsFor(d *Driver, command string, req *Request) (bool, driver.Settings
 	if err := checkContract(req.Contract, command); err != nil {
 		return false, nil, err
 	}
+	if command == CmdImagePrepare {
+		if err := checkForBuild(d, req); err != nil {
+			return false, nil, err
+		}
+	}
 	environ := req.Environ
 	if environ == nil {
 		environ = os.Environ()
 	}
-	set, err := Resolve(d.Describe.Name, d.Describe.Settings, command, args, configFile,
-		environ)
+	relay := RelayKeys{Compatible: d.Describe.Capabilities.RelayShapes,
+		Checks: d.Describe.RelayChecks}
+	set, err := ResolveRelay(d.Describe.Name, d.Describe.Settings, relay, command, args,
+		configFile, environ)
 	return probe, set, err
 }
 
@@ -355,12 +406,75 @@ func checkContract(v int, command string) error {
 	return nil
 }
 
+// checkForBuild refuses an image-prepare for a build whose source is none of the
+// images d lists for the request's os, and an update that is not for a build
+// (DRV-88, DRV-90): the orchestrator has read the list.
+func checkForBuild(d *Driver, req *Request) error {
+	if !req.ForBuild {
+		if req.Update {
+			return invalid("update is set, and for_build is not")
+		}
+		return nil
+	}
+	if slices.ContainsFunc(d.Describe.Capabilities.Images, func(i Image) bool {
+		return i.OS == req.OS && (i.Name == req.Source || req.Source == "" && i.Default)
+	}) {
+		return nil
+	}
+	return invalid("for_build is set, and %q is not a %s image the driver lists",
+		req.Source, req.OS)
+}
+
+// prepare is image-prepare, or its probe for a build. One for a build has a
+// path, unless it is a probe (DRV-88).
+func prepare(ctx context.Context, d *Driver, req *Request, set driver.Settings) (string,
+	error) {
+	pr := &PrepareRequest{Streams: req.Streams, OS: req.OS, Source: req.Source,
+		ForBuild: req.ForBuild, Update: req.Update, Verbose: req.Verbose, Settings: set}
+	if req.Probe {
+		return d.PrepareProbe(ctx, pr)
+	}
+	path, err := d.Prepare(ctx, pr)
+	if err == nil && path == "" && req.ForBuild {
+		err = errors.New("preparing the build's image gave no path")
+	}
+	return path, err
+}
+
+// checkGuest refuses a start whose guest_os none of the driver's guests has, in a
+// probe and in a build alike, before any function of the driver's runs and
+// so before any check of the host (DRV-84). An empty value is not listed.
+func checkGuest(d *Driver, guest string) error {
+	listed := GuestSystems(d.Describe.Guests)
+	if slices.Contains(listed, guest) {
+		return nil
+	}
+	return driver.Fixable("ask for the system of a guest the driver lists in guests",
+		"guest_os %q is not one this driver runs (%s)", guest,
+		strings.Join(listed, ", "))
+}
+
+// checkStart checks start's guest, and that an image to come is a probe's and
+// has no image beside it (DRV-91).
+func checkStart(d *Driver, s *driver.Start) error {
+	if err := checkGuest(d, s.GuestOS); err != nil {
+		return err
+	}
+	if s.ImagePending && (!s.Probe || s.Image != "") {
+		return invalid("image_pending is set in a build, or beside an image")
+	}
+	return nil
+}
+
 func dispatch(ctx context.Context, d *Driver, command string, req *Request,
 	set driver.Settings, host driver.Host) (*Result, error) {
 	res := &Result{}
 	var err error
 	switch command {
 	case CmdRun:
+		if err := checkStart(d, req.Start); err != nil {
+			return nil, err
+		}
 		req.Start.Settings = set
 		if req.Start.Probe {
 			if d.Preflight != nil {
@@ -383,8 +497,7 @@ func dispatch(ctx context.Context, d *Driver, command string, req *Request,
 		err = d.Setup(ctx, &SetupRequest{Streams: req.Streams, VM: req.VM,
 			Verbose: req.Verbose, Settings: set})
 	case CmdImagePrepare:
-		res.Path, err = d.Prepare(ctx, &PrepareRequest{Streams: req.Streams, OS: req.OS,
-			Source: req.Source, Verbose: req.Verbose, Settings: set})
+		res.Path, err = prepare(ctx, d, req, set)
 	case CmdImageList:
 		res.Count, err = d.List(ctx, &ListRequest{Streams: req.Streams, Settings: set})
 	case CmdImageVerify:

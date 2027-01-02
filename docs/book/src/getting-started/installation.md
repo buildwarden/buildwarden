@@ -1,95 +1,102 @@
 # Installation
 
+You need two things: `warden`, and what the driver that runs your builds needs on
+the machine. The driver itself `warden` downloads on the first build that needs it,
+from [BuildWarden's driver registry](#drivers-from-a-registry).
+
 ## Prerequisites
 
 Prerequisites vary by driver:
 
-### Container driver (any platform)
+### Container drivers (any platform)
 
-A container runtime is required. Any of the following will work:
+A container build needs a container runtime. Any of the following will work:
 
 - [Finch](https://github.com/runfinch/finch) (preferred on macOS; a build
   starts its VM when it is stopped, see
-  [finch's VM](../guide/configuration.md#finchs-vm))
+  [finch's VM](https://github.com/buildwarden/buildwarden-driver-container/blob/main/docs/guide.md#finchs-vm))
 - [Podman](https://podman.io/)
 - [Docker](https://docs.docker.com/get-docker/)
 
-`warden` runs the runtime by its name (`finch`, `podman` or `docker`), which
+The driver of your runtime has its name: `finch`, `podman` or `docker`. The three
+are one program under three names, developed in
+[buildwarden/buildwarden-driver-container](https://github.com/buildwarden/buildwarden-driver-container).
+
+The driver runs the runtime by its name (`finch`, `podman` or `docker`), which
 it looks up on `PATH`. If yours is installed outside `PATH`, as it often is
-for a CI job or a service, add its directory to `PATH`: the runtime setting
-takes one of the three names, not a path.
+for a CI job or a service, add its directory to `PATH`.
 
 ### QEMU driver
 
-Requires `qemu-system-{arch}` and `qemu-img`:
-
-```sh
-# macOS
-brew install qemu
-
-# Linux (Debian/Ubuntu)
-apt install qemu-system
-```
+Requires `qemu-system-{arch}` and `qemu-img`; the driver's
+[installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#qemu-driver) says how to install them.
+It runs on Linux and on Apple Silicon Macs: no qemu driver runs on Windows or an
+Intel Mac.
 
 ### Firecracker driver
 
-Requires an x86_64 Linux host with KVM (`/dev/kvm`), your user in the `kvm`
-group, and the `firecracker` binary (v1.17.0 or later) on `PATH`:
-
-```sh
-sudo usermod -aG kvm "$USER"     # then log in again
-v=v1.17.0
-curl -fsSLO https://github.com/firecracker-microvm/firecracker/releases/download/$v/firecracker-$v-x86_64.tgz
-curl -fsSLO https://github.com/firecracker-microvm/firecracker/releases/download/$v/firecracker-$v-x86_64.tgz.sha256.txt
-sha256sum -c firecracker-$v-x86_64.tgz.sha256.txt
-tar -xzf firecracker-$v-x86_64.tgz
-sudo install -m 0755 release-$v-x86_64/firecracker-$v-x86_64 /usr/local/bin/firecracker
-
-# Host networking and disk-image tools (Debian/Ubuntu)
-sudo apt install iproute2 nftables iptables qemu-utils genisoimage
-```
+Requires an x86_64 Linux host with KVM and the `firecracker` binary; the
+driver's [installation](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/installation.md) lists what else it needs.
 
 ### Hyper-V driver
 
-Requires Windows with Hyper-V and its management stack enabled, and
-membership in Hyper-V Administrators (or an elevated terminal). Building the
-relay boot disk from a source tree also needs Git Bash and WSL.
+Requires Windows on x86-64 with Hyper-V and its management stack enabled,
+membership in Hyper-V Administrators, and the driver's network service,
+`BuildWardenHyperVService`, which someone installs once from an elevated shell.
+Until it is there a build stops with its instructions. The driver's guide has
+[what it needs](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#what-a-host-needs),
+and [where to get the service](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/service.md#get-it).
 
 ### VZ driver
 
-Requires macOS on Apple Silicon. Virtualization.framework is built into macOS,
-but the vz driver is only in a `warden` you build [from source](#from-source)
-on the Mac: a released `warden` has none, and `--driver vz` says so (see the
-[drivers guide](../guide/drivers.md#vz-driver)). The build also needs the
-Xcode Command Line Tools (`xcode-select --install`).
+Requires macOS on Apple Silicon. The driver's
+[guide](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#requirements)
+has the requirements.
 
 ## One-liner Install
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
+curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh -s -- v0.7.0-dev.11
 ```
 
-This detects your OS and architecture, downloads the latest release, and installs `warden`, the container driver `warden-driver-container` and `warden-io` to `/usr/local/bin/`. The container driver is a program of its own, which warden finds beside itself; with it, the release is ready for the container driver out of the box. It is built without cgo, so it has no vz driver: for vz, build `warden` from source on the Mac and follow the [first-time VZ setup](#first-time-vz-setup).
+This detects your OS and architecture, downloads the release you name, and installs
+`warden` to `~/.local/bin`, or to the directory `INSTALL_DIR` names. It installs no
+driver.
+
+Until 1.0.0, name the pre-release, as here. With no version the line installs the
+latest full release, v0.5.0, which this page does not describe.
 
 ## From Releases
 
-Download the appropriate binary from [GitHub Releases](https://github.com/buildwarden/buildwarden/releases/latest):
+Download the file for your machine from the page of the release,
+[v0.7.0-dev.11](https://github.com/buildwarden/buildwarden/releases/tag/v0.7.0-dev.11).
+GitHub's "latest release" is never a pre-release, so it does not lead there.
 
 ```sh
 # macOS (Apple Silicon)
 tar xzf buildwarden_*_darwin_arm64.tar.gz
-mv warden warden-driver-container warden-io /usr/local/bin/
+mv warden /usr/local/bin/
 
 # Linux (x86_64)
 tar xzf buildwarden_*_linux_amd64.tar.gz
-mv warden warden-driver-container warden-io /usr/local/bin/
+mv warden /usr/local/bin/
 ```
 
-Keep `warden-driver-container` in the same directory as `warden`: warden
-looks for its drivers on `PATH`, then beside itself ([Drivers](../guide/drivers.md#where-a-driver-comes-from)).
+This is the same binary the one-liner installs. The one-liner does not run on Windows.
 
-These are the same binaries the one-liner installs, so the macOS one has no vz
-driver either.
+For Windows on x86-64, from v0.7.0-dev.11 on, a release has
+`buildwarden_<version>_windows_amd64.zip`, which holds `warden.exe`. Download it with
+`checksums.txt`, and compare the digest PowerShell prints with the file's line there:
+
+```powershell
+$zip = Get-Item buildwarden_*_windows_amd64.zip
+(Get-FileHash $zip).Hash.ToLower()
+Expand-Archive $zip -DestinationPath "$HOME\warden"
+& "$HOME\warden\warden.exe" --version
+```
+
+Add that directory to your `PATH`, or call `warden.exe` by its path. There is no file
+for Windows on Arm, where no driver runs.
 
 ## From Source
 
@@ -99,210 +106,149 @@ cd buildwarden
 make build
 ```
 
-Requires Go 1.26+ (managed via [mise](https://mise.jdx.dev/) if present). On
-a Mac it also needs the Xcode Command Line Tools: `make build` compiles the vz
-driver with cgo, which a release does not.
+Requires Go 1.26+ (managed via [mise](https://mise.jdx.dev/) if present).
 
 The build produces the following binaries in `dist/`:
 
 | Binary | Description |
 |--------|-------------|
-| `dist/warden` | Host binary (codesigned on macOS for VZ entitlement) |
-| `dist/warden-driver-container` | The container driver, which warden runs from beside itself (`warden-driver-container.exe` on Windows) |
-| `dist/warden-relay-linux-arm64` | Relay binary for VM/container use |
-| `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
-| `dist/warden-io-darwin-arm64` | Agent binary for macOS VZ builds |
+| `dist/warden` | Host binary |
+| `dist/warden-io-linux-amd64`, `dist/warden-io-linux-arm64` | Agent binary for Linux build environments |
+| `dist/warden-io-darwin-arm64` | Agent binary for macOS build environments |
+
+A driver has the agent inside it, so `warden` needs none of the agent files.
+
+## Drivers from a Registry
+
+A build uses an installed driver that fits it. When there is none, `warden` picks
+one from BuildWarden's driver registry, says so, and downloads it once:
+
+```
+[warden] driver: qemu for vm:linux/amd64 (driver: first that fits; guest: this machine's own)
+[warden] qemu is not installed: downloading it ([drivers] install = "never" turns this off)
+[warden] registry: https://buildwarden.github.io/buildwarden-registry
+[warden] downloading qemu 1.0.0-dev.2 for linux/amd64 from https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.2/warden-driver-qemu-linux-amd64
+[warden] installed qemu 1.0.0-dev.2: /home/ana/.local/share/warden/drivers/warden-driver-qemu
+```
+
+It checks first that the machine has what the driver needs, and afterwards that the
+file is the one the registry lists. `setup` and `image prepare` do the same.
+`doctor`, `clean` and every command that only looks download nothing, and neither
+does any command under `sudo`.
+
+To see the choice, or to install drivers yourself:
+
+```sh
+warden driver which          # what a build would use, or download
+warden driver install qemu   # install one now
+warden driver list
+```
+
+`[drivers] install = "never"` in `warden.toml`, or `WARDEN_DRIVER_INSTALL=never`,
+turns the downloads off, and `WARDEN_REGISTRIES` names registries of your own in
+place of BuildWarden's ([Driver registries](../guide/configuration.md#driver-registries),
+[Corporate Networks](../guide/corporate-networks.md)).
 
 ## First-time VZ Setup
 
-After building from source on macOS Apple Silicon:
-
-```sh
-make build                                # Builds + codesigns with virtualization entitlement
-sudo warden image prepare --driver vz     # Downloads macOS IPSW, restores VM, installs warden-io
-```
-
-The first `image prepare` downloads the latest supported macOS restore image
-(about 25 GB), creates a VM disk, boots it, and installs the warden-io agent;
-it runs under `sudo` because it writes root-owned files into the image. The
-image it prepares becomes the *active* image, which builds use.
-
-Later, the same command refreshes the active image's warden boot agent in
-place, with no download, and warns when Apple has published a newer macOS.
-Moving to that macOS is a separate step you choose:
-
-```sh
-sudo warden image prepare --driver vz            # refresh the active image in place
-sudo warden image prepare --driver vz --update   # restore the latest supported macOS and make it active
-warden image list                                # every prepared image, the active one first
-```
-
-You can also prepare from a `.ipsw` file you already have; it is read where it
-is and not copied. The [drivers guide](../guide/drivers.md#first-time-setup)
-covers sources, disk use and what to do when a build refuses an out-of-date
-image, and the [CLI reference](../guide/cli.md#warden-image-prepare) lists
-every option.
+Its macOS build image is prepared once: the
+[first-time VZ setup](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#first-time-vz-setup)
+in the driver's repository.
 
 ## First-time QEMU Setup
 
-```sh
-brew install qemu                           # macOS (or apt install qemu-system on Linux)
-make build                                  # dist/warden and the guest binaries
-tools/relay-vm/build-initramfs.sh           # Build relay VM kernel + initramfs
-tools/build-vm/build-initramfs.sh           # Build test VM initramfs (includes warden-io)
-dist/warden doctor --driver qemu
-```
-
-Run the VM drivers as `dist/warden` from this tree: `warden` finds the relay
-VM assets and the source it builds guest binaries from only in the tree its
-executable is in.
+Install QEMU, then `warden driver install qemu` and `warden doctor --driver qemu`:
+the driver's
+[installation](https://github.com/buildwarden/buildwarden-driver-qemu/blob/main/docs/installation.md#first-time-qemu-setup).
 
 ## First-time Firecracker Setup
 
-```sh
-make build
-tools/firecracker-vm/build-kernel.sh                       # pinned guest kernel
-ARCH=x86_64 NO_MODULES=1 tools/relay-vm/build-initramfs.sh # x86_64 relay initramfs
-tools/firecracker-vm/build-initramfs.sh                    # direct-boot initramfs
-sudo dist/warden setup --driver firecracker                # network slots (each boot)
-dist/warden doctor --driver firecracker
-```
-
-The kernel build needs `make`, `gcc`, `flex`, `bison`, `bc`, `libelf-dev` and
-`libssl-dev`. The slots do not survive a reboot; the
-[drivers guide](../guide/drivers.md#firecracker-driver) shows a systemd unit
-that re-creates them at boot. Setup refuses, with the fix, when the host's
-`FORWARD` policy is `ACCEPT` or firewalld is running, and while any slot is in
-use by a build or by VMs a `--keep-vms` build left running.
-
-Optionally cache the default disk image before the first build, so that
-build does not pay for the download and conversion:
-
-```sh
-dist/warden image prepare --driver firecracker   # ubuntu:24.04
-```
-
-The relay needs a DNS server that is not on the host itself. A host whose only
-resolver is local (a resolver-less systemd-resolved stub, a local dnsmasq, or
-WSL's `10.255.255.254`) gets an error that says how to fix it: give the host
-an off-host resolver, or name one in `[vm] dns`; see
-[Upstream DNS](../guide/drivers.md#upstream-dns).
-
-WSL2 is experimental: it needs nested virtualization and a custom WSL kernel
-built with `NF_TABLES_BRIDGE`, which the stock kernel leaves out, and WSL
-loses the slots and its iptables state whenever its VM shuts down, so re-run
-setup after each restart.
+Install the driver as yourself, with `warden driver install firecracker`, since
+`warden` downloads nothing under `sudo`; then make its network slots with `sudo
+warden setup --driver firecracker`. The driver's
+[installation](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/installation.md)
+has the whole of it.
 
 ## First-time Hyper-V Setup
 
-From a source tree, in Git Bash, then an elevated terminal for `setup`:
+Install the network service and prepare a Windows base image, once: the driver's
+[guide](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#what-a-host-needs).
 
-```sh
-tools/relay-vm/hyperv/refresh-cache.sh   # relay boot disk (needs WSL)
-warden setup --driver hyperv             # elevated, once: NAT and 4 build switches
-warden image prepare --driver hyperv     # Windows Server base image (about 11 GB)
-warden doctor --driver hyperv
-```
+## Upgrading: Drivers Are Downloaded
 
-`warden setup --driver hyperv` makes the durable network that builds run on
-without elevation: an Internal NAT switch with its host IP and NAT rule, and
-one Private build switch per build that can run at once, `warden-dev-0` to
-`warden-dev-3` by default. Pass `--slots N` (1 to 64) for more or fewer
-concurrent builds; re-running setup with a smaller number removes the
-switches above it that nothing is attached to. When the default NAT prefix, `192.168.240.0/20`, is
-already used on your network, pick another with `--nat-prefix` and
-`--host-ip`; every build then gives its relay an address in that prefix (see
-[Corporate Networks](../guide/corporate-networks.md#address-collisions-with-the-hyper-v-nat)).
+Earlier versions of `warden` carried copies of the drivers. It no longer runs them:
+every driver is now a program of its own, from the driver's own repository, and
+`warden` downloads the one a build needs ([above](#drivers-from-a-registry)). For
+someone who configured nothing:
 
-Each build's relay resolves names through the IPv4 DNS servers of the host's
-default-route interface, or only through `[vm] dns` when you set it. A host
-whose only resolver is on the host itself is refused before any VM boots,
-naming the interface and both fixes.
+- The first build that needs a driver downloads it. On a machine that may not
+  reach the network, install it ahead of time, or name a registry that the machine
+  can reach.
+- `--driver container`, and the name anywhere else, stops with an error: it is now
+  three drivers ([below](#upgrading-the-container-drivers)). A
+  `warden-driver-container` that an earlier install left beside `warden` is not
+  used, and you can delete it, as you can a `warden-io` or `warden-relay` there: a
+  release archive now holds `warden` alone, and a driver carries its own.
+- On Windows the Hyper-V driver now needs its own service,
+  `BuildWardenHyperVService`, installed once from an elevated shell ([Hyper-V
+  driver](#hyper-v-driver)). **If you installed the old one, `WardenHyperV`, remove
+  it.** Best before you upgrade, from an elevated shell: `warden hyperv service
+  uninstall`. This `warden` has no such command, so afterwards, from an elevated
+  shell: `sc.exe stop WardenHyperV`, then `sc.exe delete WardenHyperV`. Left in
+  place it no longer starts, because the command it runs is gone.
+- On Windows for Arm no driver runs a VM.
+- `warden clean --driver <name>` with the new driver also cleans up what builds of
+  the old copy left; for `container` that is the driver of the runtime it used.
 
-`warden doctor --driver hyperv` ends with a `Build network` block: the NAT it
-read back (`warden-dev-nat (192.168.240.0/20, host 192.168.240.1)`), the
-relay's resolvers and where they came from (`10.9.0.53 (from interface
-Ethernet)`), and each build switch `free` or `in use by` the VMs on it. A
-`BLOCKED` line there names its fix. An address other than the host IP on the
-NAT's vNIC, `vEthernet (warden-dev-nat)`, is a warning naming the
-`Remove-NetIPAddress` that clears it; setup leaves only the host IP there when
-it makes the NAT.
+A `warden-driver-<name>` that you put on `PATH` or beside `warden` yourself is
+used as before.
 
-## Upgrading an Existing VM Driver Install
+## Upgrading: the Container Drivers
 
-The VM drivers' relay-to-build link is now configurable (`[vm] build_link`),
-and the launchers that read it changed. If you set up a VM driver before this
-change, replace its launcher asset once: the Hyper-V relay boot VHDX
-(`tools/relay-vm/hyperv/refresh-cache.sh`), the vz prepared image
-(`sudo warden image prepare --driver vz`, in place), or the qemu and
-Firecracker direct-boot initramfs (their `build-initramfs.sh`). Until you do,
-a build refuses to start and names the command, and `warden doctor` reports
-the asset's link-channel stamp as `missing` or `stale`. The full table is in
-[Upgrading to the configurable build link](../guide/drivers.md#upgrading-to-the-configurable-build-link).
+The driver `container` became three, `finch`, `podman` and `docker`, one for each
+runtime, and `warden` no longer runs anything by that name. Wherever a driver is
+named, name the runtime you have, as `--driver docker`; or name no driver and ask
+for `--guest container:linux`, which uses the first of the three that is installed
+and whose runtime is there, and otherwise downloads the first whose runtime is.
 
-Hyper-V's per-build relay channel changed the relay boot disk and the durable
-network once more. On a host set up before it, run two commands once:
-`tools/relay-vm/hyperv/refresh-cache.sh`, since a build refuses a relay boot
-disk from before the change and names that command; and, elevated,
-`warden setup --driver hyperv`, which makes the per-build switches and retires
-the single `warden-dev` build switch of earlier setups. Until you do, durable
-(non-elevated) builds refuse to start and name `warden setup`; elevated and
-service builds make their own switch and need only the relay disk. The qemu
-and Firecracker relay initramfs need no rebuild.
+The old driver's settings are refused with one of the three, each with what to
+write in its place:
 
-<!-- TRANSITIONAL(runtime-former-values): this section is removed with the
-     "A path, or another runtime" subsection of guide/configuration.md, in
-     the change that prepares 1.0. -->
-## Upgrading: the Container Runtime Setting
+| Old | With `finch`, `podman` or `docker` |
+|---|---|
+| `--runtime docker`, `WARDEN_CTR_CLI`, `[driver.container] cli`, `[runtime] cli` | `--driver docker` |
+| `[driver.container] relay_image`, `[runtime] relay_image` | `[driver.docker] relay_image` |
+| `[driver.container] start_finch_vm` | `[driver.finch] start_vm` |
+| `[driver.container] relay_source`, `relay_shapes`, `relay_verify` | the same key in `[driver.docker]` |
+| `[build.driver.container]` | `[build.driver.docker]`, or `[build]` |
 
-Earlier releases ran whatever program `--runtime`, `WARDEN_CTR_CLI` or
-`[runtime] cli` named. The setting now takes `finch`, `podman` or `docker`
-and nothing else, wherever it is set. If yours names one of the three or is
-unset, nothing changes. Any other value is refused by the first command that
-uses the container runtime (`build`, `shell` and `doctor` with the container
-driver; `clean` with the container driver, `qemu` or `vz`), before anything
-is run, and the error says where the value is set and what to change.
+`WARDEN_RELAY_IMAGE` is read as before. If your old setting was a path to a
+runtime, add its directory to `PATH`; if it was a script that only set variables
+for one (`DOCKER_HOST`, `CONTAINER_HOST`), set them in the environment `warden`
+runs in. `nerdctl`, and a script that added `sudo` or arguments, have no
+replacement.
 
-Two kinds of value have a replacement:
-
-- A path to a supported runtime (`/opt/homebrew/bin/docker`), or its name in
-  another form (`Docker`, `docker.exe`): write the name, `docker`, and add
-  the runtime's directory to `PATH` if it is not there.
-- A wrapper script that only set variables for a supported runtime
-  (`DOCKER_HOST`, `DOCKER_CONTEXT`, `CONTAINER_HOST`): name the runtime and
-  set those variables in the environment `warden` runs in.
-
-`nerdctl`, and a wrapper that added `sudo` or arguments, have none.
-[A path, or another runtime](../guide/configuration.md#a-path-or-another-runtime)
-lists every value that stopped working and the message each one gets.
-
-## Upgrading: Driver Binaries and Renamed Keys
-
-The container driver is now a binary of its own, `warden-driver-container`,
-which warden runs from beside itself. The one-liner and the release archives
-install it; if you copy `warden` by hand, copy `warden-driver-container` into
-the same directory. `warden driver list` shows which file each driver name
-runs and where it was found, and a build records the same in its output's
-[`driver.json`](../guide/output.md#driverjson).
+## Upgrading: Renamed Keys
 
 A driver's settings moved into `[driver]` and `[driver.<name>]`. An existing
-`warden.toml` keeps working: the old names are read until BuildWarden 1.0,
+`warden.toml` keeps working: five old names are read until BuildWarden 1.0,
 and each one prints a warning naming its new key:
 
 ```
-[warden] warning: /src/repo/warden.toml: [runtime] cli is deprecated; use [driver.container] cli
+[warden] warning: /src/repo/warden.toml: [vm] image_min_grace is deprecated; use [driver] image_min_grace
 ```
 
-Rename them when you next edit the file. `[runtime] cli = "podman"` becomes:
+Rename them when you next edit the file. `[vm] image_min_grace = "48h"` becomes:
 
 ```toml
-[driver.container]
-cli = "podman"
+[driver]
+image_min_grace = "48h"
 ```
 
-[Renamed keys](../guide/configuration.md#renamed-keys) lists all seven. A file
-that sets both names of one key is refused. A driver's keys are now
-case-sensitive: `[Runtime] CLI` is refused with the spelling to write, see
+[Renamed keys](../guide/configuration.md#renamed-keys) lists them, and
+the two of the old container driver that are refused. A file that sets both names
+of one key is refused. A driver's keys are now case-sensitive: `[Runtime] CLI` is
+refused with the spelling to write, see
 [Keys are case-sensitive](../guide/configuration.md#keys-are-case-sensitive).
 `[runtime] driver` is warden's own key and does not change.
 
@@ -312,6 +258,12 @@ case-sensitive: `[Runtime] CLI` is refused with the spelling to write, see
 warden --version
 warden --help
 warden driver list   # the drivers warden finds, and the file each one runs
+warden driver which  # the driver a build would use here, and why
 ```
 
-BuildWarden auto-detects your container runtime for the container driver (trying finch, podman, docker in order, so podman rather than docker when both are running; on macOS and Windows a finch whose VM is stopped is passed over for one that is up, and its VM is started only when none is, see [finch's VM](../guide/configuration.md#finchs-vm)). Override with `--runtime` or the `WARDEN_CTR_CLI` environment variable; see [The container runtime](../guide/configuration.md#the-container-runtime).
+With nothing configured a build runs in a virtual machine of the machine's own
+system. For Linux container builds add `--guest container:linux`, or put
+`guest = "container:linux"` under `[runtime]` in `warden.toml`
+([how warden picks a driver](../guide/drivers.md#how-warden-picks-a-driver)).
+
+A container build uses the first of the drivers `finch`, `podman` and `docker` that is installed with its runtime, running or not; with none installed, it downloads the first whose runtime is here. Name another with `--driver`.

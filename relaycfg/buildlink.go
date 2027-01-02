@@ -7,10 +7,9 @@ import (
 )
 
 // BuildLink is the private segment between the relay and the build
-// environment, chosen by the orchestrator and pushed in the claim. A vm-mode
-// relay addresses its build interface with Relay inside Prefix, a host-mode
-// relay builds its netstack and DHCP lease from it, and every mode that has
-// it refuses upstream dials into Prefix.
+// environment, chosen by the orchestrator and pushed in the claim. A relay in a
+// VM addresses its build interface with Relay inside Prefix, gives Guest the
+// lease there, and refuses upstream dials into Prefix.
 type BuildLink struct {
 	// Prefix is the segment's network, e.g. "192.0.2.0/30".
 	Prefix string `json:"prefix"`

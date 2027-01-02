@@ -5,19 +5,18 @@ and conda-forge builds in particular - are driven by a native build script
 (`build.ps1` / `bld.bat`) or a `conda-build` recipe, not by `RUN` layers. So the
 Windows build-input model is **bring your own script**:
 
-- The driver places your `build.ps1` (or `.bat`) into the build context.
-- Inside the guest, `warden-io initialize` fetches it from the relay
-  (`http://cwd/build.ps1`), installs the per-build CA (`certutil -addstore -f
+- You name the script with `--script`, or once in `warden.toml` under
+  `[build.guest.windows]`. No file is looked for.
+- Inside the guest, `warden-io initialize` fetches it from the relay, installs the per-build CA (`certutil -addstore -f
   Root`), sets `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE` / ... for tools that bypass
   the system store, runs the script (`.ps1` via PowerShell, `.cmd`/`.bat` via
   cmd), and reports its exit code to the relay.
-- The default script name on Windows guests is `build.ps1` (vs `build.sh`
-  elsewhere); override with `warden build --script <name>`.
 
 Run it:
 
 ```sh
-warden build --driver qemu --guest-os windows examples/conda-forge-win
+warden build --driver qemu --guest windows \
+  --script examples/conda-forge-win/build.ps1 examples/conda-forge-win
 ```
 
 ## What `build.ps1` does (Phase 1 validation)

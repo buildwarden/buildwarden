@@ -49,7 +49,7 @@
       "additionalProperties": false,
       "required": ["rule", "severity", "file", "line", "check", "message"],
       "properties": {
-        "rule": {"type": "string", "description": "A rule ID such as RELAY-01."},
+        "rule": {"type": "string", "description": "A rule ID such as GLOBAL-08."},
         "severity": {"enum": ["MUST", "MUST-review", "SHOULD", "hint"]},
         "file": {"type": "string", "description": "A /-separated path from the repo root."},
         "line": {"type": "integer", "description": "0 for a file-level finding."},

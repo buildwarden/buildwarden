@@ -5,9 +5,25 @@
 // work is files under the temporary directory it is given.
 //
 // It declares one flag with a value (--greeting), one switch (--shout), one
-// key of its own ([driver.fake] greeting) and one common key
-// (image_refresh_after), which it only echoes: in a probe it prints each
-// value on stderr with the place it came from.
+// key of its own ([driver.fake] greeting) and six common keys
+// (image_refresh_after, and the relay's relay_shapes, relay_source,
+// relay_verify, relay_memory_mb and relay_cpus), which it only checks and
+// echoes: in a probe it prints each value on stderr with the place it came
+// from. Its compatible entries are a shape, conformance-shape/v1, and
+// binary:linux/native; it runs no relay of seam 8 and no virtual machine, so
+// it resolves nothing from them.
+//
+// It lists one guest, a linux container of the host's architecture.
+// WARDEN_FAKE_SECOND_GUEST names the system of a second one it lists after it,
+// and WARDEN_FAKE_CANNOT_RUN the system of a listed guest it refuses with a
+// fixable error, in a probe and in a build, as a host that cannot run that
+// guest does: the suite's tests of more than one guest use both.
+//
+// WARDEN_FAKE_VM, when set, makes its guests virtual machines' in describe, and
+// nothing else: warden then takes the images it lists by name, fake:1 and
+// fake:2, for a build. WARDEN_FAKE_DEFAULT_IMAGE makes the one it names the
+// default. WARDEN_FAKE_PREPARE_GATE names a file that preparing an image waits
+// for, so that a test can look at a machine where one is being prepared.
 //
 // WARDEN_FAKE_FAULT names one fault for the suite's self-test (faults.go).
 // WARDEN_FAKE_TEARDOWN, a Go duration, makes run's teardown take that long
@@ -22,12 +38,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 )
 
 const name = "fake"
+
+// version is what describe reports. A test that needs two versions of a driver
+// builds the fake twice, with -ldflags "-X main.version=<version>".
+var version = "1.0.0"
 
 // describe is what the fake's describe prints, less what a fault changes.
 func describe() map[string]any {
@@ -37,13 +58,18 @@ func describe() map[string]any {
 		commands = slices.DeleteFunc(commands, func(c string) bool { return c == "setup" })
 	}
 	return map[string]any{
-		"contract": []int{1}, "name": name, "version": "1.0.0", "vendor": "buildwarden",
+		"spec_version": []int{1}, "name": name, "version": version,
+		"vendor":   "buildwarden",
 		"bug_url":  "https://github.com/buildwarden/buildwarden/issues/new",
+		"host":     host(),
+		"guests":   guests(),
+		"external": external(),
 		"commands": commands,
-		"capabilities": map[string]any{"vm": false, "shell": true, "keep": "stopped",
-			"exited": true, "containerfile": "translate",
-			"guest_os": []string{"linux"},
-			"image_os": []string{"linux"}, "default_image_os": "linux"},
+		"capabilities": map[string]any{"shell": true, "keep": "stopped",
+			"exited":   true,
+			"image_os": []string{"linux"}, "default_image_os": "linux",
+			"images":       listedImages(),
+			"relay_shapes": relayShapes()},
 		"flags": []map[string]any{
 			{"name": "greeting", "value": true, "commands": greetingCommands,
 				"usage": "the greeting to echo " +
@@ -51,19 +77,131 @@ func describe() map[string]any {
 			{"name": "shout", "value": false, "commands": []string{"run"},
 				"usage": "echo the greeting in capitals"},
 		},
-		"keys": []map[string]any{
-			{"key": "driver.fake.greeting", "type": "string",
-				"commands": greetingCommands,
-				"usage":    "the greeting to echo"},
-			{"key": "driver.image_refresh_after", "type": "string",
-				"commands": []string{"run"},
-				"usage":    "an age, which the fake only echoes"},
-		},
+		"keys": keys(),
 		"ext": []map[string]any{{"path": []string{"echo"},
 			"usage": "print its arguments"}},
 		"help": map[string]string{
 			"doctor": "Checks nothing; a fake host is always ready."},
 	}
+}
+
+// keys are describe's keys, less what a fault changes.
+func keys() []map[string]any {
+	out := []map[string]any{
+		{"key": "driver.fake.greeting", "type": "string",
+			"commands": greetingCommands,
+			"usage":    "the greeting to echo"},
+		{"key": "driver.image_refresh_after", "type": "string",
+			"commands": []string{"run"},
+			"usage":    "an age, which the fake only echoes"},
+		{"key": "driver.relay_shapes", "type": "array",
+			"commands": []string{"run"},
+			"usage": "the relay's shapes and binary entries in order of " +
+				"preference (default [\"binary:linux/native\"]); " +
+				"the fake only checks and echoes them"},
+		{"key": "driver.relay_source", "type": "string",
+			"commands": []string{"run"},
+			"usage": "where the relay's release comes from (default: " +
+				"none, the fake runs stubrelay); only echoed"},
+		{"key": "driver.relay_verify", "type": "string",
+			"commands": []string{"run"},
+			"usage": "none (default), manifest or sha256:<hex>; only " +
+				"checked and echoed"},
+		{"key": "driver.relay_memory_mb", "type": "integer",
+			"commands": []string{"run"},
+			"usage": "the relay VM's memory in MiB (default: what the " +
+				"relay's release states); the fake has no VM and only " +
+				"checks and echoes it"},
+	}
+	if fault == faultOneVMKey {
+		return out
+	}
+	return append(out, map[string]any{"key": "driver.relay_cpus", "type": "integer",
+		"commands": []string{"run"},
+		"usage": "the relay VM's CPUs (default: 4, or half the host's, rounded up, " +
+			"whichever is lower); only checked and echoed"})
+}
+
+// host is the platform this binary is built for, less what a fault changes.
+func host() string {
+	if fault == faultAnotherHost {
+		return "plan9/" + runtime.GOARCH
+	}
+	return runtime.GOOS + "/" + runtime.GOARCH
+}
+
+// guests are describe's guests, one container of the host's architecture for
+// each of the fake's systems, less what a fault changes.
+func guests() []string {
+	var out []string
+	for _, system := range systems() {
+		g := "container:" + system
+		if os.Getenv("WARDEN_FAKE_VM") != "" {
+			g = "vm:" + system
+		}
+		if fault != faultPartGuest {
+			g += "/" + runtime.GOARCH
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// external is what the fake says it needs on the host: nothing, with the page
+// that says so, less what a fault changes.
+func external() map[string]any {
+	out := map[string]any{"executables": []string{},
+		"instructions": "https://github.com/buildwarden/buildwarden"}
+	switch fault {
+	case faultExternalPath:
+		out["executables"] = []string{"/usr/bin/fake"}
+	case faultNoURLHost:
+		out["instructions"] = "https:///fake"
+	}
+	return out
+}
+
+// systems are the systems of the fake's guests, the guest_os values it takes:
+// linux, and the one WARDEN_FAKE_SECOND_GUEST names.
+func systems() []string {
+	if second := os.Getenv("WARDEN_FAKE_SECOND_GUEST"); second != "" {
+		return []string{"linux", second}
+	}
+	return []string{"linux"}
+}
+
+// checkGuest checks start's guest against the systems by hand (DRV-84): one the
+// fake does not list is refused by name, and the listed one
+// WARDEN_FAKE_CANNOT_RUN names is refused as a host that cannot run it.
+func checkGuest(st *start) error {
+	accept := fault == faultAcceptGuest || (fault == faultAcceptGuestBuild && !st.Probe)
+	switch {
+	case !slices.Contains(systems(), st.GuestOS):
+		if accept {
+			return nil
+		}
+		return &fixable{msg: fmt.Sprintf("guest_os %q is not one the fake runs (%s)",
+			st.GuestOS, strings.Join(systems(), ", ")),
+			fix: "ask for a guest the fake lists"}
+	case fault == faultGuestInternal:
+		return fmt.Errorf("the fake broke checking guest %q", st.GuestOS)
+	case st.GuestOS == os.Getenv("WARDEN_FAKE_CANNOT_RUN"):
+		return &fixable{msg: fmt.Sprintf("this host cannot run a %s guest", st.GuestOS),
+			fix: "run it on a host that can, or unset WARDEN_FAKE_CANNOT_RUN"}
+	}
+	return nil
+}
+
+// compatible are the fake's compatible entries.
+var compatible = []string{"conformance-shape/v1", "binary:linux/native"}
+
+// relayShapes are the compatible entries describe declares, less what a
+// fault changes.
+func relayShapes() []string {
+	if fault == faultUnknownOSShape {
+		return []string{"conformance-shape/v1", "binary:beos/native"}
+	}
+	return compatible
 }
 
 // greetingCommands are the commands that take --greeting and read
@@ -125,6 +263,9 @@ type request struct {
 	OS         string   `json:"os"`
 	KeepIDs    []string `json:"keep_ids"`
 	Cache      bool     `json:"cache"`
+	Source     string   `json:"source"`
+	ForBuild   bool     `json:"for_build"`
+	Update     bool     `json:"update"`
 	fields     map[string]json.RawMessage
 }
 
@@ -195,8 +336,16 @@ func answer(command string, argv []string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if command == "image-prepare" {
+		if err := checkForBuild(req); err != nil {
+			return nil, err
+		}
+	}
 	if req.Probe {
 		cfg.echo()
+		if req.ForBuild {
+			return probeImage(req)
+		}
 		return map[string]any{}, nil
 	}
 	return commands[command](req, cfg, argv)

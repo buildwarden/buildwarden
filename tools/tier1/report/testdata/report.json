@@ -11,19 +11,19 @@
       "message": "string literal of 5000 bytes"
     },
     {
-      "rule": "RELAY-07",
+      "rule": "EXEC-01",
       "severity": "MUST",
-      "file": "relay/x.go",
+      "file": "cmd/warden-io/x.go",
       "line": 9,
-      "check": "relay-diskless",
-      "message": "os.Create in relay/"
+      "check": "executor-no-cgo",
+      "message": "import \"C\" in cmd/warden-io"
     }
   ],
   "hints": [
     {
       "rule": "GLOBAL-04",
       "severity": "hint",
-      "file": "relay",
+      "file": "ledger",
       "line": 0,
       "check": "tests-with-change",
       "message": "non-test code changed, no test changed"

@@ -22,11 +22,11 @@ func CacheDir() string {
 	return filepath.Join(os.TempDir(), "warden-cache")
 }
 
-// GuestBinary returns a path to cmd/<pkg> ("relay" or "warden-io") built for
+// GuestBinary returns a path to cmd/<pkg> (warden-io) built for
 // goos/goarch. Lookup order:
 //
 //  1. a prebuilt release binary next to the warden executable, named as
-//     `make build` names it (warden-relay-linux-arm64, warden-io-windows-amd64.exe, ...);
+//     `make build` names it (warden-io-linux-arm64, ...);
 //  2. a cached cross-build of this source tree, under CacheDir()/bin/<tree>
 //     (guestCachePath), that is newer than both the module's go.sum and the
 //     warden executable;
@@ -36,11 +36,11 @@ func CacheDir() string {
 // shares CacheDir(): one flat cache let a newer warden from another checkout
 // rebuild a guest binary from its own source, which this checkout's builds
 // then staged.
+//
+// It is not for a released driver, which embeds its guest files: the drivers'
+// own tests check that they do not call it.
 func GuestBinary(pkg, goos, goarch string) (string, error) {
 	name := pkg + "-" + goos + "-" + goarch
-	if pkg == "relay" {
-		name = "warden-" + name
-	}
 	if goos == "windows" {
 		name += ".exe"
 	}
@@ -129,6 +129,9 @@ func SetModuleRootForTests(root string) { testModuleRoot = root }
 // the module is not warden's source, and go build on it would run its code
 // on the host. A nested module of the tree (tools/tier1) or a module whose
 // path only starts the same does not match.
+//
+// It is not for a released driver, which embeds its guest files: the drivers'
+// own tests check that they do not call it.
 func ModuleRoot() (string, error) {
 	if testModuleRoot != "" {
 		return testModuleRoot, nil

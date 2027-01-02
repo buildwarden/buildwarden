@@ -13,6 +13,8 @@ package driverconformance
 import (
 	_ "embed"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // schemaJSON is v1.schema.json, a copy of specs/driver-contract's, which a
@@ -28,9 +30,19 @@ var contractCommands = []string{"run", "reap", "doctor", "setup", "image-prepare
 // flagCommands are the commands a driver's flag may name.
 var flagCommands = []string{"run", "doctor", "setup", "image-prepare", "clean"}
 
-// commonKeys are the common keys of contract version 1, each a string
-// holding an age.
-var commonKeys = []string{"image_refresh_after", "image_min_grace"}
+// commonKeys are the common keys of contract version 1, each with the TOML
+// type describe lists it with: the two ages and the relay's source and check
+// are strings, the relay's preference list an array of strings, and the two
+// sizes of the relay's virtual machine integers.
+var commonKeys = map[string]string{
+	"image_refresh_after": "string",
+	"image_min_grace":     "string",
+	"relay_shapes":        "array",
+	"relay_source":        "string",
+	"relay_verify":        "string",
+	"relay_memory_mb":     "integer",
+	"relay_cpus":          "integer",
+}
 
 // oldNames are the deprecated old names of version 1 by driver name, each
 // with its key.
@@ -56,8 +68,9 @@ var oldNames = map[string]map[string]string{
 // reserved on every command.
 var reservedFlags = map[string][]string{
 	"": {"driver", "config", "verbose", "color", "help", "version"},
-	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest-os",
-		"script", "image", "cpus", "memory", "keep-vms", "build-link"},
+	"run": {"capture", "output", "no-compress", "timeout", "tmpdir", "quiet", "guest",
+		"dockerfile", "script", "image", "cpus", "memory", "keep-vms", "build-link",
+		"no-auto-prepare", "auto-update"},
 	"doctor":        {"build-link"},
 	"image-prepare": {"os", "source"},
 	"clean":         {"cache"},
@@ -76,19 +89,31 @@ type describeKey struct {
 	Commands []string `json:"commands"`
 }
 
+// image is one entry of describe's capabilities.images.
+type image struct {
+	Name    string `json:"name"`
+	OS      string `json:"os"`
+	Default bool   `json:"default"`
+}
+
 // description is the part of describe the suite reads.
 type description struct {
-	Contract     []int    `json:"contract"`
-	Name         string   `json:"name"`
+	SpecVersion []int    `json:"spec_version"`
+	Name        string   `json:"name"`
+	Host        string   `json:"host"`
+	Guests      []string `json:"guests"`
+	External    struct {
+		Instructions string `json:"instructions"`
+	} `json:"external"`
 	Commands     []string `json:"commands"`
 	Capabilities struct {
-		VM             bool     `json:"vm"`
 		Shell          bool     `json:"shell"`
 		Keep           string   `json:"keep"`
 		Exited         bool     `json:"exited"`
-		GuestOS        []string `json:"guest_os"`
 		ImageOS        []string `json:"image_os"`
 		DefaultImageOS string   `json:"default_image_os"`
+		Images         []image  `json:"images"`
+		RelayShapes    []string `json:"relay_shapes"`
 	} `json:"capabilities"`
 	Flags []struct {
 		Name     string   `json:"name"`
@@ -100,4 +125,27 @@ type description struct {
 	Ext  []struct {
 		Path []string `json:"path"`
 	} `json:"ext"`
+}
+
+// guestOS are the systems of the driver's guests, each once and in the
+// guests' order: the values its start's guest_os takes, the first the
+// default.
+func (d *description) guestOS() []string {
+	var out []string
+	for _, g := range d.Guests {
+		_, platform, _ := strings.Cut(g, ":")
+		system, _, _ := strings.Cut(platform, "/")
+		if !slices.Contains(out, system) {
+			out = append(out, system)
+		}
+	}
+	return out
+}
+
+// vm reports whether the driver is a VM driver: it has a vm: guest, and so
+// takes start.vm.
+func (d *description) vm() bool {
+	return slices.ContainsFunc(d.Guests, func(g string) bool {
+		return strings.HasPrefix(g, "vm:")
+	})
 }

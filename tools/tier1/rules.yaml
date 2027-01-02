@@ -19,7 +19,7 @@ rules:
   GLOBAL-03: {check: [error-wrap]}
   GLOBAL-04: {check: [tests-with-change]}
   GLOBAL-07: {owner: "make test on the CI matrix"}
-  GLOBAL-08: {check: [seam-contract]}
+  GLOBAL-08: {check: [seam-contract, schema-doc]}
 
   EXEC-01: {check: [executor-no-cgo]}
   EXEC-03: {follow-up: "platform_*.go coverage for the trust path"}
@@ -30,12 +30,6 @@ rules:
   ORCH-02: {follow-up: "needs a model of which writes are input mutations"}
   ORCH-03: {check: [surface-docs]}
   ORCH-05: {owner: "the CI matrix"}
-
-  RELAY-01: {check: [ledger-single-writer]}
-  RELAY-02: {follow-up: "the round-trip test exists; a check that new serving paths use it does not"}
-  RELAY-05: {check: [schema-doc]}
-  RELAY-06: {follow-up: "a benchmark threshold, which needs the benchmark in CI"}
-  RELAY-07: {check: [relay-diskless]}
 
   SEC-02: {owner: "the security suite (docs/development/security-suite.md)"}
   SEC-06: {owner: "the security suite (docs/development/security-suite.md)"}
@@ -54,66 +48,45 @@ rules:
   UX-07: {follow-up: "a test, not a static check: defaults with no config"}
   UX-09: {follow-up: "a test, not a static check: exit-code tables"}
 
-# BOOT-07: the bootstrap surface and the document that owns the model. The
-# relay's guest-facing endpoints are the control plane (/ca.pem, /v1/output,
-# /v1/complete).
+# BOOT-07: the bootstrap surface this repository holds, and the document that
+# owns the model. The relay's part and each driver's are in their repositories.
 bootstrap:
   doc: docs/development/bootstrap.md
   surface:
     - "cmd/warden-io/initialize*.go"
     - cmd/warden-io/baseline.go
     - "cmd/warden-io/trust_*.go"
-    - cmd/warden-io/jks.go
     - bootstrap/
-    - relay/controlplane.go
-    - "cmd/relay/dhcp*.go"
-    - tools/relay-vm/
-    - driver/container/container.go
-    - "driver/container/images*"
-    - cmd/warden-pause/
     - driver/linuxguest/
     - driver/winguest/
-    - "driver/hyperv/winseed*.go"
-    - "driver/hyperv/relayseed*.go"
-    - driver/vz/image.go
-    - tools/build-vm/
-    - "driver/firecracker/slots*.go"
-    - driver/firecracker/deliver_linux.go
-    - "driver/firecracker/vm*.go"
-    - driver/firecracker/setup.go
-    - driver/firecracker/posture.go
-    - tools/firecracker-vm/
 
-# RELAY-05: under specs/, each <dir>/v<N>.schema.json has a v<N>.md beside
-# it, and the two change together. prose_only dirs hold documents only.
+# GLOBAL-08: under specs/, each <dir>/v<N>.schema.json has a v<N>.md beside
+# it, and the two change together. Today that is the driver contract.
 schema_doc:
   root: specs/
-  prose_only: [build-ledger]
 
 # GLOBAL-08, EXEC-04: versioned seams, each with the code that defines it
 # and the contract path a change to that code must also touch: for a seam
 # specified in this repository its specification under specs/, and for a
 # seam specified in the specs repository the file that pins the release of
 # its specification here (TEST-05). The collector seam has two
-# specifications and so two entries, one for each pin.
+# specifications and so two entries, one for each pin. The relay guest API has
+# none: the code that defines it is the relay's, in its own repository, and
+# what cmd/warden-io asks of it is executor-initialize's.
 seams:
   - name: relay-claim
     code: [relaycfg/relaycfg.go, relaycfg/tunnel.go, relaycfg/buildlink.go]
     contract: tools/conformance/relay-claim/go.mod
   - name: collector
-    code: [collector/collector.go, collector/paths.go, collector/store.go,
-           relay/collector_client.go]
+    code: [collector/collector.go, collector/paths.go, collector/store.go]
     contract: tools/conformance/collector-outputs/go.mod
   - name: collector
     code: [collector/collector.go, collector/paths.go, collector/signals.go,
-           collector/store.go, relay/collector_client.go]
+           collector/store.go]
     contract: tools/conformance/collector-inputs/go.mod
-  - name: relay-guest-api
-    code: [relay/controlplane.go, relay/heartbeat.go, relay/dns.go, cmd/relay/dhcp.go]
-    contract: tools/conformance/relay-guest-api/go.mod
   - name: executor-initialize
     code: [cmd/warden-io/main.go, cmd/warden-io/initialize.go,
-           cmd/warden-io/baseline.go, cmd/warden-io/jks.go,
+           cmd/warden-io/baseline.go,
            cmd/warden-io/platform_darwin.go, cmd/warden-io/platform_linux.go,
            cmd/warden-io/platform_windows.go, cmd/warden-io/trust_linux.go]
     contract: tools/conformance/executor-initialize/go.mod
@@ -121,12 +94,13 @@ seams:
     code: [bootstrap/bootstrap.go]
     contract: tools/conformance/bootstrap-config/go.mod
   - name: driver-contract
-    code: [driver/drivercmd/, driver/host.go, cmd/warden/drivercall.go,
-           cmd/warden/driverlookup.go, cmd/warden/buildseq.go,
-           cmd/warden/buildrecord.go]
+    code: [driver/drivercmd/, driver/host.go, internal/drivers/call.go,
+           internal/drivers/describe.go, internal/drivers/peer.go,
+           internal/drivers/lookup.go, internal/drivers/record.go,
+           internal/build/sequence.go]
     contract: specs/driver-contract/v1.md
 
 # UX-01, ORCH-03, UX-03: the user-facing surface and its reference docs.
 surface:
-  dir: cmd/warden/
+  dirs: [cmd/warden/, internal/]
   docs: [docs/book/src/guide/cli.md, docs/book/src/guide/configuration.md]

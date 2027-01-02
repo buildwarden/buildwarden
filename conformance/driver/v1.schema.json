@@ -70,6 +70,11 @@
       "type": "string",
       "pattern": "^[a-z0-9]{8}$"
     },
+    "claim-token": {
+      "description": "64 lowercase hexadecimal digits (DRV-85).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "driver-name": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9]{0,31}$"
@@ -242,15 +247,64 @@
         "usage"
       ]
     },
+    "external-names": {
+      "description": "Names of programs or services, each once and never a path.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"
+      }
+    },
     "describe": {
       "description": "What describe prints.",
       "type": "object",
       "properties": {
-        "contract": {
+        "spec_version": {
+          "description": "The versions of this contract the driver speaks.",
           "type": "array",
           "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/contract-version"
+          }
+        },
+        "host": {
+          "description": "The one host platform the driver's file is built for, <os>/<arch>.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+/[a-z0-9]+$"
+        },
+        "guests": {
+          "description": "The guests the driver runs on that host, <kind>:<os>/<arch>; the first is its default.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(vm|container):[a-z0-9]+/[a-z0-9]+$"
+          }
+        },
+        "external": {
+          "description": "What must be on the host that nothing installs for the driver. Absent is nothing.",
+          "type": "object",
+          "properties": {
+            "executables": {
+              "description": "Program names, each found on the host's PATH.",
+              "$ref": "#/$defs/external-names"
+            },
+            "services": {
+              "description": "Windows service names, each registered on the host.",
+              "$ref": "#/$defs/external-names"
+            },
+            "instructions": {
+              "description": "The URL of a page that says how to get them.",
+              "type": "string",
+              "pattern": "^https://",
+              "maxLength": 2048
+            }
           }
         },
         "name": {
@@ -298,9 +352,6 @@
         "capabilities": {
           "type": "object",
           "properties": {
-            "vm": {
-              "type": "boolean"
-            },
             "shell": {
               "type": "boolean"
             },
@@ -314,20 +365,6 @@
             "exited": {
               "type": "boolean"
             },
-            "containerfile": {
-              "enum": [
-                "translate",
-                "ignore"
-              ]
-            },
-            "guest_os": {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
             "image_os": {
               "type": "array",
               "minItems": 1,
@@ -339,20 +376,55 @@
             "default_image_os": {
               "type": "string"
             },
+            "images": {
+              "description": "The images image-prepare takes by name (DRV-87). Absent is none.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$"
+                  },
+                  "os": {
+                    "description": "One of image_os.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "default": {
+                    "description": "A build of a guest of os that names no image uses it. At most one of an os.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "os"
+                ]
+              }
+            },
             "reserved_ranges": {
               "type": "array",
               "items": {
                 "type": "string"
               }
+            },
+            "relay_shapes": {
+              "description": "The driver's compatible entries (DRV-71): the relay's shapes, <name>/v<N>, and the binary entries, binary:<os>/<arch>, it can run or build around. Absent is none.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^([a-z0-9]+(-[a-z0-9]+)*/v[1-9][0-9]*|binary:[a-z0-9]+/(amd64|arm64|native))$"
+              }
             }
           },
           "required": [
-            "vm",
             "shell",
             "keep",
-            "exited",
-            "containerfile",
-            "guest_os"
+            "exited"
           ]
         },
         "flags": {
@@ -398,9 +470,11 @@
         }
       },
       "required": [
-        "contract",
+        "spec_version",
         "name",
         "version",
+        "host",
+        "guests",
         "commands",
         "capabilities"
       ]
@@ -425,8 +499,7 @@
           ]
         },
         "claim_token": {
-          "type": "string",
-          "minLength": 1
+          "$ref": "#/$defs/claim-token"
         },
         "guest_os": {
           "type": "string"
@@ -447,6 +520,7 @@
           "type": "string"
         },
         "diagnostics_dir": {
+          "description": "The build's output directory. From claimed on, ca.cert.pem in it is the relay's certificate (DRV-92).",
           "$ref": "#/$defs/abs-path"
         },
         "state_file": {
@@ -470,9 +544,28 @@
         "probe": {
           "$ref": "#/$defs/probe"
         },
+        "image_pending": {
+          "description": "In a probe alone: the image is still to be prepared, and image is empty (DRV-91).",
+          "const": true
+        },
         "collector": {
           "description": "Reserved; never sent in version 1.",
           "not": {}
+        }
+      },
+      "dependentSchemas": {
+        "image_pending": {
+          "properties": {
+            "probe": {
+              "const": true
+            },
+            "image": {
+              "const": ""
+            }
+          },
+          "required": [
+            "probe"
+          ]
         }
       },
       "required": [
@@ -818,6 +911,14 @@
         "source": {
           "type": "string"
         },
+        "for_build": {
+          "description": "The image a build is about to use: source is a name of capabilities.images, or empty for the default (DRV-88).",
+          "type": "boolean"
+        },
+        "update": {
+          "description": "With for_build: look for newer media and take it (DRV-90).",
+          "type": "boolean"
+        },
         "config_file": {
           "$ref": "#/$defs/config-file"
         },
@@ -831,7 +932,27 @@
       "required": [
         "contract",
         "os"
-      ]
+      ],
+      "if": {
+        "properties": {
+          "update": {
+            "const": true
+          }
+        },
+        "required": [
+          "update"
+        ]
+      },
+      "then": {
+        "properties": {
+          "for_build": {
+            "const": true
+          }
+        },
+        "required": [
+          "for_build"
+        ]
+      }
     },
     "image-list": {
       "type": "object",

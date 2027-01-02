@@ -3,7 +3,9 @@
 # "Configuration", has the format).
 version: 1
 trunk: main                   # must equal the loop's config.yaml entry for this repository
-# Run in the checkout on the host platform; each must exit 0.
+# Run in the checkout on the host platform; each must exit 0. The loop sets
+# WF_TRUNK to the item's trunk for each, which the Makefile takes as tier 1's
+# default base.
 fast_gate:
   - [make, lint]
   - [make, test]
@@ -14,84 +16,95 @@ platform_gate:
   command: [make, lint]
 toolchain_check: [go, version]
 native:
-  prepare:
-    windows-hyperv: [[tools/relay-vm/hyperv/refresh-cache.sh]]
   check:                        # run by a native machine's install script
-    windows-hyperv: [[tools/relay-vm/hyperv/refresh-cache.sh, --check]]
     macos-finch: [[sh, -c, "finch vm status | grep -qx Running"]]
     macos-qemu: [[qemu-system-aarch64, --version]]
     qemu-any: [[qemu-system-aarch64, --version]]
-    macos-vz: [[sh, -c, "codesign -d --entitlements - dist/warden 2>&1 | grep -q com.apple.security.virtualization"]]
+  # Hosts every change owes a run of when it can reach them: CI has no macOS
+  # job (testing.md, "macOS").
+  required: [macos-any]
   # Per host, the paths that cannot reach it: a fix confined to them does not
   # send the host again (the loop's LOOP.md, "Native validation"). Each
-  # list is the driver packages the host's driver does not import, and docs/.
+  # list is the packages of the kit (driver/) that the host's separate driver,
+  # in its own repository, does not import, docs/, and the top-level prose
+  # files, which nothing in the build reads.
   # A host with no entry, and any path not listed, is sent again.
+  # macos-any runs every test (testing.md, "macOS"), so it lists only what no
+  # test's result on macOS depends on: not docs/development/, the specs'
+  # pages, SUMMARY.md or concepts/ (the seams page), which tests parse. The
+  # scan for stray link addresses (driver/buildlink) reads the whole tree, and
+  # finds the same on Linux.
   unaffected:
+    macos-any:
+      - .github/
+      - docs/design/
+      - docs/book/src/contributing/
+      - docs/book/src/design/
+      - docs/book/src/getting-started/
+      - docs/book/src/guide/
+      - docs/book/src/introduction.md
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     macos-vz:
-      - driver/container/
-      - driver/qemu/
-      - driver/hyperv/
-      - driver/firecracker/
-      - driver/linuxguest/
       - driver/winguest/
-      - driver/relayvm/
-      - driver/relaysource/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     macos-qemu:
-      - driver/container/
-      - driver/vz/
-      - driver/hyperv/
-      - driver/firecracker/
-      - driver/relaysource/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     qemu-any:
-      - driver/container/
-      - driver/vz/
-      - driver/hyperv/
-      - driver/firecracker/
-      - driver/relaysource/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     windows-hyperv:
-      - driver/container/
-      - driver/qemu/
-      - driver/vz/
-      - driver/firecracker/
       - driver/linuxguest/
       - driver/relayvm/
-      - driver/relaysource/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     linux-kvm:
-      - driver/container/
-      - driver/qemu/
-      - driver/vz/
-      - driver/hyperv/
       - driver/winguest/
-      - driver/relaysource/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     macos-finch:
-      - driver/qemu/
-      - driver/vz/
-      - driver/hyperv/
-      - driver/firecracker/
       - driver/linuxguest/
       - driver/winguest/
       - driver/relayvm/
       - driver/resolvers/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
     container-any:
-      - driver/qemu/
-      - driver/vz/
-      - driver/hyperv/
-      - driver/firecracker/
       - driver/linuxguest/
       - driver/winguest/
       - driver/relayvm/
       - driver/resolvers/
       - docs/
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - README.md
 # The paths whose change requires Jeff's final design review, by kind (the
 # loop's LOOP.md, "The final design review").
 triggers:
   seam: [specs/, conformance/, tools/conformance/, docs/book/src/concepts/seams.md]
   security:
-    [relay/, collector/, ledger/, bootstrap/, relaycfg/, .github/workflows/, SECURITY.md]
-  surface: [cmd/warden/, docs/book/src/guide/]
+    [collector/, ledger/, bootstrap/, relaycfg/, .github/workflows/, SECURITY.md]
+  surface: [cmd/warden/, internal/, docs/book/src/guide/]

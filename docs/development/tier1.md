@@ -14,9 +14,9 @@ that was there before the change, the same spirit as gofmt on touched lines
 (GLOBAL-02). `make lint` and a pull request's `tier1` job run it over the
 change against its base. The release workflow runs it over
 `last-release-tag..HEAD`, where the last release tag is the last tag without
-a suffix, and so does every push to `main` or a program trunk: a finding a
+a suffix, and so does every push to `main`: a finding a
 merge brings into the release range that its pull request did not have, such
-as a `Tier1-Allow` trailer a squash merge dropped, fails the trunk's head at
+as a `Tier1-Allow` trailer a squash merge dropped, fails `main`'s head at
 once and not first at a tag.
 
 An unsuppressed MUST or MUST-review finding fails the run, and a failed run
@@ -47,10 +47,9 @@ that lets the docs double as the linter's ruleset.
 
 - **Tier 1, deterministic:** `golangci-lint` + `go test` + custom static checks for
   the `automated`-tagged rules. Examples: a new exported symbol without a doc
-  comment (GLOBAL-01); a cgo import under `cmd/warden-io` (EXEC-01); a ledger write
-  outside `loop()` (RELAY-01); a surface change with no docs diff (UX-01, ORCH-03);
-  a schema change with no doc change (RELAY-05); an input mutation not landing under
-  `inputs/` (ORCH-02).
+  comment (GLOBAL-01); a cgo import under `cmd/warden-io` (EXEC-01); a surface
+  change with no docs diff (UX-01, ORCH-03); a schema change with no doc change
+  (GLOBAL-08); an input mutation not landing under `inputs/` (ORCH-02).
 - **Tier 2, judgment:** a review evaluates the `agent-judgment` rules against
   what the change ships. The review step is the development loop's, in
   [`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow);

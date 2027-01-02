@@ -125,11 +125,14 @@ file format is versioned by a different key, `registry_version`.
 Inputs: the guest spec asked for; the host platform; a driver named
 explicitly (`--driver`, `WARDEN_DRIVER`, `[runtime] driver`), if any; the
 preference list; the statements of installed drivers; and, when install is
-`auto`, the cached registry.
+`auto` and no installed driver fits, the registry.
 
 A driver's statement comes from running `describe` when it is installed, and
 from its registry entry when it is not. They are the same object, so the two
-cases do not differ after this point.
+cases do not differ in what is asked of them. They differ in their turn: an
+installed driver that fits comes before one that is only listed, whatever the
+order of the list, so that a build an installed driver can run reads no
+registry, and a new default does not replace the driver someone builds with.
 
 A candidate **fits** when all of these hold:
 
@@ -141,12 +144,16 @@ A candidate **fits** when all of these hold:
 
 Then:
 
-- **A driver is named.** It is the only candidate. If it does not fit, the
+- **A driver is named.** It is the only candidate: the installed one, else the
+  registry's. If it does not fit, the
   build stops with the criterion that failed; for criterion 4, the error names
   what is missing and prints `external.instructions`. No other driver is
   tried.
 - **No driver is named.** The candidates are the preference list, in order,
-  and the first that fits is selected. `warden` prints the selection and, with
+  and the first installed one that fits is selected. When none fits, the list
+  is gone through again over the names that are not installed, with their
+  registry entries, and the first that fits is selected. A registry that fails
+  ends the selection there: no later name is tried in its place. `warden` prints the selection and, with
   `--verbose`, each candidate passed over and why. If none fits, the error
   lists every candidate with its reason.
 - **After selection there is no fall-through.** A selected driver whose
@@ -192,7 +199,8 @@ What this replaces:
   mechanism, and it is `warden`'s;
 - `--runtime`, `WARDEN_CTR_CLI` and `[driver.container] cli`;
 - the name `container`, which is retired with no alias: the three may differ
-  in subtle ways and are checked one by one (Breaks).
+  in subtle ways and are checked one by one (Breaks). `warden` refuses the name,
+  before any lookup, wherever a driver is named or listed.
 
 The same rule says when another driver splits: when its prerequisites differ
 by variant, not otherwise.
@@ -240,8 +248,12 @@ reads two kinds of file under it:
 
 - **An entry is the driver's statement plus `location`.** A driver's release
   workflow makes it by running `describe` on the built binary and adding the
-  location, so the two cannot disagree. After an install `warden` runs
-  `describe` and refuses a driver whose statement is not its entry's.
+  location, so the two cannot disagree. A file that cannot run on the machine
+  that builds it has its entry made from the statement the same source gives
+  for the file's platform (the kit's `Describe.Statement`, which `describe`
+  itself is filled from). The kit's `driver-release` makes both. After an
+  install `warden` runs `describe` and refuses a driver whose statement is
+  not its entry's.
 - **`location`** is a URL, an absolute path, or a path relative to the file
   that holds the entry. A mirror with relative locations is a directory that
   can be copied whole. What it names is the driver's executable itself, not
@@ -276,11 +288,13 @@ form (a branch or a pages site) is settled in the step that creates it.
 name owns that name: entries for it in later registries are not read, so a
 public registry cannot supply a "newer" version of a privately named driver.
 
-**The cache.** `warden` keeps a copy of each per-name file it has read. A
-build reads the copy. The network is used only when a candidate is neither
-installed nor in the cache, and by `warden driver refresh`. A build with its
-driver installed contacts no registry, and nothing checks for updates on its
-own.
+**The cache.** `warden` keeps a copy of each per-name file it has read.
+`install` reads the registry each time it runs; `outdated` and `upgrade` work
+from the copies, and `refresh` renews them. A
+build whose installed drivers fit contacts no registry, and nothing checks for
+updates on its own. A build that needs a driver reads the registry, not the
+copy: a download comes next, or nothing fits, and a copy would hide a newer
+driver for ever.
 
 ## Install
 
@@ -288,8 +302,6 @@ own.
 [drivers]
 prefer     = ["vz", "hyperv", "firecracker", "qemu", "finch", "podman", "docker"]
 install    = "auto"        # auto | never
-registries = ["<BuildWarden's registry>"]
-dir        = ""            # default: the per-user data directory, warden/drivers
 
 [drivers.guest.windows]    # optional: the list for one guest OS
 prefer     = ["qemu", "hyperv"]
@@ -300,7 +312,10 @@ replaces it whole for builds whose guest is that OS; the two are not merged.
 
 - **`auto`** (default): when the selected driver is not installed, `warden`
   fetches it, saying so on stderr before the download, and records the entry
-  it came from in the build's `driver.json`.
+  it came from in that build's `driver.json`. Only the commands that put a
+  driver to work do this: `build`, `shell`, `setup` and `image prepare`. The
+  driver is checked against its entry first, so none is fetched that the
+  machine cannot use. Under `sudo` nothing is fetched.
 - **`never`**: no registry is read. A candidate that is not installed does
   not fit; a named driver that is not installed is an error that prints the
   `warden driver install` line that would fetch it.
@@ -309,12 +324,27 @@ replaces it whole for builds whose guest is that OS; the two are not merged.
   or on `PATH` by any other means work as they do today.
 - **Which version.** A named version is that version. Otherwise an installed
   driver is used as it is; nothing upgrades it implicitly. A driver being
-  installed is the newest entry for the host that is not yanked, not a
-  pre-release, and shares a `spec_version` with `warden`.
+  installed is the newest entry for the host that is not yanked and shares a
+  `spec_version` with `warden`. Pre-releases count only for a `warden` that is
+  itself a pre-release or built from source.
 - **Install writes one file** and does nothing else: it does not elevate,
-  register a service, or fetch a driver's externals.
+  register a service, or fetch a driver's externals. One version of a driver is
+  installed at a time, and a driver's file is not replaced or removed while a
+  build of the same user uses it or `warden clean` still needs it. The builds of
+  other users are not checked: the guide and the commands' help say so for a
+  directory that several users share.
 
-Lookup (DRV-6) gains the managed directory, after `PATH` and before
+**Where drivers come from and where they are kept is set by the environment
+only**: `WARDEN_REGISTRIES`, the registries in order, and `WARDEN_DRIVER_DIR`, the
+managed directory, by default the user's data directory, `warden/drivers`. A
+config file that has `[drivers] registries` or `[drivers] dir` is refused with the
+variable's name, because `warden.toml` may come with the repository being built,
+and either key would let that repository choose a program that runs on the host.
+Under `sudo` the managed directory is that of the user who ran it. The default
+registry is BuildWarden's; the variable replaces it whole, also when it is set
+and empty, which is no registry.
+
+Lookup (DRV-6) has the managed directory after `PATH` and before
 `warden`'s own directory: what the user arranged on `PATH` still wins, and
 `warden driver list` shows a managed driver that a `PATH` one shadows. A
 request for `name@version` that lookup answers with another version is an
@@ -324,10 +354,10 @@ Commands:
 
 | Command | Does |
 |---|---|
-| `warden driver list` | Installed drivers, where each was found, what shadows what (exists; gains versions and the managed directory) |
+| `warden driver list` | Installed drivers, where each was found, what shadows what, and their versions |
 | `warden driver which [--guest <spec>]` | The selection a build would make, and why |
 | `warden driver install <name>[@<version>]...` | Fetch into the managed directory |
-| `warden driver uninstall <name>[@<version>]` | Remove from it |
+| `warden driver uninstall <name>[@<version>]` | Remove from it, and say what the name then runs |
 | `warden driver refresh` | Re-read the cached registry files |
 | `warden driver outdated` | Installed drivers with a newer fitting entry in the cache |
 | `warden driver upgrade [<name>...]` | Install those |
@@ -344,7 +374,9 @@ build's input is configured explicitly, in one of two forms:
 | An image and a script | `image`, `script` | `container:` and `vm:` |
 
 For a `container:` guest the image is an OCI image reference and the script
-runs in it; for a `vm:` guest the image is the base disk image, as today.
+runs in it; for a `vm:` guest the image is the base disk image: a name that the
+driver lists (`capabilities.images`), which is prepared when it is missing, or a
+file (vz: or a URL), as `warden image prepare` prints one.
 
 Each key may be set at five levels, and the highest level that sets any of
 the three is the build's input, used exclusively: nothing of a lower level's
@@ -370,12 +402,20 @@ dockerfile = "Dockerfile"
 ```
 
 - A level that sets both `dockerfile` and `script` is an error that names
-  it.
+  it, and so is one that sets `dockerfile` and `image` (a Containerfile's image
+  is its `FROM`) or `image` alone.
 - A build with no input at any level stops and names the levels.
 - A Containerfile that reaches a `vm:` guest is an error with the two fixes:
   `--guest container:<os>`, or an image and a script.
-- A level may set `script` alone; the image is then the driver's default
-  one, as today.
+- A level may set `script` alone for a `vm:` guest; the image is then the
+  driver's default one, as today. For a `container:` guest it is an error: the
+  container driver has no default image.
+- Every build prints the input it uses, where it was set, and the lower levels
+  that are set and not used.
+- `warden build` and `warden shell` take the context directory, not a file.
+
+`WARDEN_IMAGE`, which named the container driver's relay image, is the build's
+image here, and `WARDEN_RELAY_IMAGE` takes its old meaning.
 
 Default file names that a project would not have to configure are a later
 discussion.
@@ -413,7 +453,8 @@ only `guests` and `external`.
 | Preference list: the built-in one | Native hypervisor first; container order as today | `[drivers] prefer`, then `[drivers.guest.<os>] prefer`, then `WARDEN_DRIVER_PREFER`, each replacing it whole |
 | Build input: none | Nothing is discovered; a build with no input stops | The five levels of The build input |
 | `install = "auto"` | A fresh machine works without a setup step | `[drivers] install`, `WARDEN_DRIVER_INSTALL` |
-| Registries: BuildWarden's | A default source, not a preferred one (GLOBAL-12) | `[drivers] registries`, `WARDEN_REGISTRIES`, replacing it whole |
+| Registries: BuildWarden's | A default source, not a preferred one (GLOBAL-12) | `WARDEN_REGISTRIES`, replacing it whole; no config key |
+| Managed directory: the user's data directory | Needs no privileges, and survives a cleared cache | `WARDEN_DRIVER_DIR`; no config key |
 | Version: installed, else newest fitting | Nothing changes under a user unasked | `name@version` |
 
 Named selections and fallbacks (GLOBAL-10, GLOBAL-11):
@@ -469,11 +510,18 @@ container micro-drivers on each host it is released for.
 
 | Removed or renamed | The error names |
 |---|---|
-| `--driver container`, `[runtime] driver = "container"` | `finch`, `podman`, `docker`, or leaving the driver unset with `--guest container:linux` |
-| `--runtime`, `WARDEN_CTR_CLI`, `[driver.container] cli` | `--driver <runtime>` |
+| `container` as a driver's name: `--driver`, `WARDEN_DRIVER`, `[runtime] driver`, a preference list | `finch`, `podman`, `docker`, or leaving the driver unset with `--guest container:linux` |
+| `qemu`, `hyperv` and `firecracker` compiled into `warden`, and `vz` beside it | Not an error: the first build downloads the driver, and says so |
+| `--runtime`, `WARDEN_CTR_CLI`, `[driver.container] cli`, with `finch`, `podman` or `docker` | `--driver <runtime>` |
+| `[driver.container] relay_image` and the relay's keys, with one of the three | The key in `[driver.<name>]` |
+| `[driver.container] start_finch_vm`, with one of the three | `[driver.finch] start_vm` |
+| `[build.driver.container]`, with one of the three, where the input would come from it or a lower level | `[build.driver.<name>]`, or `[build]` |
+| A container build with none of the three installed | Not an error: the first whose runtime is there is downloaded |
 | `--guest-os <os>` | `--guest <spec>` |
 | A Containerfile with a `vm:` guest | `--guest container:linux`, or a script and where to configure it |
-| A build whose input was discovered (`Dockerfile`, `build.sh` or `build.ps1` in the directory) | The levels at which an input is set |
+| A build whose input was discovered (`Dockerfile`, `Containerfile`, `build.sh` or `build.ps1` in the directory) | The levels at which an input is set |
+| `warden build <file>` | The directory, and `--dockerfile` or `--script` for the file |
+| `WARDEN_IMAGE` as the relay's image | `WARDEN_RELAY_IMAGE`, when `WARDEN_IMAGE` is set with no script; else the build's `input:` line shows `WARDEN_IMAGE` used or not used |
 | `contract` in `describe` | n/a (drivers; the kit carries it) |
 | The default build, formerly a Linux container | Not an error: the selection line on every build says what was chosen |
 

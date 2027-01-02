@@ -2,9 +2,11 @@ package relaycfg
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,14 +23,12 @@ func listen(t *testing.T) net.Listener {
 func TestClaimRoundTrip(t *testing.T) {
 	ln := listen(t)
 	addr := ln.Addr().String()
-	f := false
 	want := Config{
-		CollectorURL:     "http://10.0.2.2:9000",
-		CollectorToken:   "ctok",
-		CaptureMode:      "bodies",
-		UpstreamCACerts:  []string{"-----BEGIN CERTIFICATE-----\n"},
-		UpstreamSystemCA: &f,
-		Environment:      &Environment{Payload: []byte("{}"), Metadata: []byte{0xa0}},
+		CollectorURL:    "http://10.0.2.2:9000",
+		CollectorToken:  "ctok",
+		CaptureMode:     "bodies",
+		UpstreamCACerts: []string{"-----BEGIN CERTIFICATE-----\n"},
+		Environment:     &Environment{Payload: []byte("{}"), Metadata: []byte{0xa0}},
 	}
 	got := make(chan Config, 1)
 	served := make(chan error, 1)
@@ -51,7 +51,6 @@ func TestClaimRoundTrip(t *testing.T) {
 	}
 	c := <-got
 	if c.CollectorURL != want.CollectorURL || c.CaptureMode != "bodies" ||
-		c.UpstreamSystemCA == nil || *c.UpstreamSystemCA ||
 		string(c.Environment.Payload) != "{}" {
 		t.Fatalf("relay received %+v", c)
 	}
@@ -179,5 +178,31 @@ func TestStartFailureReported(t *testing.T) {
 	}
 	if err := <-served; err == nil || err.Error() != "boom" {
 		t.Fatalf("Serve err = %v, want boom", err)
+	}
+}
+
+// A claim always says which roots to trust: null for none, and never a
+// missing member (relay-claim, CLAIM-26).
+func TestConfigAlwaysHasUpstreamCACerts(t *testing.T) {
+	for want, cfg := range map[string]Config{
+		`"upstream_ca_certs":null`:  {},
+		`"upstream_ca_certs":["a"]`: {UpstreamCACerts: []string{"a"}},
+	} {
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s does not have %s", b, want)
+		}
+	}
+}
+
+// The claim always has upstream_ca_certs, null for none (relay-claim, CLAIM-26):
+// a claim that left it out would not say that the build trusts no certificate.
+func TestClaimSaysNoCACertificates(t *testing.T) {
+	b, err := json.Marshal(Config{})
+	if err != nil || !strings.Contains(string(b), `"upstream_ca_certs":null`) {
+		t.Errorf("a claim with none: %s, %v", b, err)
 	}
 }

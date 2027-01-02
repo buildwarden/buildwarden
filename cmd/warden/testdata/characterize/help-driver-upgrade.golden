@@ -1,0 +1,20 @@
+Install the newest version of each named driver, or of every installed one, when
+its registry has a newer one than is installed. It works from warden's copy of
+what the registry said, as warden driver outdated does: run warden driver refresh
+first for what the registry has now.
+
+A driver that a build of yours uses, or that warden clean still needs, is not
+replaced. The builds of other users, root's included, are not checked: in a
+folder that several users share, see first that nobody's build needs the driver.
+
+Usage:
+  warden driver upgrade [<name>...] [flags]
+
+Flags:
+  -h, --help   help for upgrade
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
+  -v, --verbose         verbose output

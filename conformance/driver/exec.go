@@ -57,6 +57,17 @@ func (o *outcome) errText() string {
 	return m + " " + f
 }
 
+// refusal is the message of the outcome's error object and, after a
+// semicolon, its fix when it has one: a line to show.
+func (o *outcome) refusal() string {
+	e, _ := o.result["error"].(map[string]any)
+	m, _ := e["msg"].(string)
+	if f, _ := e["fix"].(string); f != "" {
+		return m + "; " + f
+	}
+	return m
+}
+
 // same reports whether two outcomes end alike: the exit code and the code
 // of the error object.
 func (o *outcome) same(p *outcome) bool {

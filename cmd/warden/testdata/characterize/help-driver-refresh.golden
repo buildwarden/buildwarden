@@ -1,0 +1,19 @@
+Read again, from the registries (BuildWarden's own, or those of
+WARDEN_REGISTRIES), what they say of each
+installed driver and of each driver warden has a copy of. warden driver outdated
+and warden driver upgrade work from those copies. It installs nothing.
+
+A driver whose registry fails is named and the others are read; the exit code is
+then 1, and warden keeps the copy it had.
+
+Usage:
+  warden driver refresh [flags]
+
+Flags:
+  -h, --help   help for refresh
+
+Global Flags:
+      --color string    color output (auto, always, never)
+      --config string   config file to read, the only one that is (default: WARDEN_CONFIG, then ./warden.toml if it exists)
+      --driver string   driver to run: finch, podman, docker, qemu, vz, hyperv or firecracker, with @<version> for one version, or the name or path of another driver binary (default: the first installed one that fits the guest and this machine, else the first a build can download; see 'warden driver which')
+  -v, --verbose         verbose output

@@ -30,7 +30,7 @@ Each rule is a subsection headed by its ID and title, followed by two metadata
 lines and a body:
 
 ```markdown
-### RELAY-01 — Single-writer ledger
+### GLOBAL-08 — Component independence (asymmetric)
 
 **Severity:** MUST
 **Check:** automated + agent-judgment
@@ -45,8 +45,8 @@ This format is LINT-01's and is the same for every component.
 | Prefix     | Domain                                             | File |
 |------------|----------------------------------------------------|------|
 | `GLOBAL-`  | Cross-cutting principles                           | `global.md` |
-| `RELAY-`   | Relay (`relay/`, `cmd/relay/`)                     | `relay.md` |
-| `ORCH-`    | Orchestrator (`cmd/warden/`)                       | `orchestrator.md` |
+| `RELAY-`   | The relay, in its repository, and RELAY-05, the ledger's specification, in buildwarden/buildwarden-specs | `relay.md` lists them |
+| `ORCH-`    | Orchestrator (`cmd/warden/`, `internal/`)          | `orchestrator.md` |
 | `EXEC-`    | In-VM executor (`cmd/warden-io/`)                  | `in-vm-executor.md` |
 | `BOOT-`    | Build-environment bootstrap model (all drivers)    | `bootstrap.md` |
 | `UX-`      | UX / CLI / configuration                           | `ux-cli-config.md` |
@@ -81,14 +81,15 @@ vague to keep and must be sharpened or dropped.
 BuildWarden is three independently-meaningful applications, not three layers of
 one monolith (see GLOBAL-08):
 
-- **Relay** — `relay/` (library) + `cmd/relay/` (binary): the MITM proxy, DNS,
-  ledger writer, control plane, fairness scheduler. It keeps no build state on
-  disk; the **collector** (`collector/`, plus the standalone `cmd/collector/`) is
+- **Relay** — a program of its own repository,
+  [`buildwarden/buildwarden-relay`](https://github.com/buildwarden/buildwarden-relay):
+  the MITM proxy, DNS, ledger writer, control plane, fairness scheduler. It keeps no
+  build state on disk; the **collector** (`collector/`, plus the standalone `cmd/collector/`) is
   its single output path and input source, reached over a tunnel the host opens
   when it claims the relay (`relaycfg/`). The collector is part of the relay's
   public contract (GLOBAL-08, RELAY-07), not a fourth application.
-- **Orchestrator** — `cmd/warden/`: the host CLI, driver dispatch, config,
-  inspect, and image lifecycle.
+- **Orchestrator** — `cmd/warden/` and `internal/`: the host CLI, driver
+  dispatch, config, inspect, and image lifecycle.
 - **In-VM executor** — `cmd/warden-io/`: the build-environment guest agent
   (`initialize` / `fetch` / `post` / `trust`).
 
@@ -98,8 +99,8 @@ one monolith (see GLOBAL-08):
    tests, reproducibility, security boundaries, cross-platform, component
    independence, defaults and overrides, the reference implementation);
    GLOBAL-09 to GLOBAL-11 cover the whole repository.
-2. [`relay.md`](./relay.md) — the relay: ledger, serving, keys, modes, specs, the
-   collector, and configuration through its claim (RELAY-08).
+2. [`relay.md`](./relay.md) — where the relay's rules are, and the one of the
+   ledger's specification (RELAY-05).
 3. [`orchestrator.md`](./orchestrator.md)
 4. [`in-vm-executor.md`](./in-vm-executor.md)
    - [`bootstrap.md`](./bootstrap.md) — the bootstrap model every driver shares:

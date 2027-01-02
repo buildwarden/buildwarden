@@ -17,7 +17,7 @@ func scratch(t *testing.T) *gittest.Repo {
 		"old/name.go": "package old\n\nfunc Moved() {}\n",
 	})
 	r.Commit("change\n\nTier1-Allow: UX-01 cmd/warden/*: docs follow in the guide item\n"+
-		"Tier1-Allow: RELAY-07 relay/\n", map[string]string{
+		"Tier1-Allow: GLOBAL-08 specs/\n", map[string]string{
 		"edit.go": "1\n2\nthree\n4\n5\n6\n", "gone.go": "", "add.go": "a\nb\n",
 	})
 	r.Commit("rename", map[string]string{"old/name.go": "",
@@ -102,8 +102,8 @@ func TestSuppress(t *testing.T) {
 	rep := &report.Report{}
 	rep.Add(
 		report.Finding{Rule: "UX-01", Severity: report.Must, File: "cmd/warden/main.go"},
-		report.Finding{Rule: "UX-01", Severity: report.Must, File: "cmd/warden/x.go"},
-		report.Finding{Rule: "UX-01", Severity: report.Must, File: "cmd/relay/main.go"},
+		report.Finding{Rule: "UX-01", Severity: report.Must, File: "cmd/warden/driver.go"},
+		report.Finding{Rule: "UX-01", Severity: report.Must, File: "cmd/collector/main.go"},
 		report.Finding{Rule: "UX-03", Severity: report.Must, File: "cmd/warden/main.go"},
 	)
 	d.Suppress(rep)
@@ -127,11 +127,11 @@ func TestMatch(t *testing.T) {
 		glob, path string
 		want       bool
 	}{
-		{"relay/", "relay/a/b.go", true},
-		{"relay/", "relaycfg/a.go", false},
+		{"driver/", "driver/a/b.go", true},
+		{"driver/", "drivers/a.go", false},
 		{"driver/*.go", "driver/session.go", true},
-		{"driver/*.go", "driver/qemu/x.go", false},
-		{"cmd/**", "cmd/warden/x.go", true},
+		{"driver/*.go", "driver/console/x.go", false},
+		{"cmd/**", "cmd/warden/driver.go", true},
 		{"cmd/warden-io/initialize*.go", "cmd/warden-io/initialize_test.go", true},
 		{"a?c", "abc", true},
 		{"a.c", "abc", false},

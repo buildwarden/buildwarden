@@ -126,13 +126,12 @@ func TestUnknownKey(t *testing.T) {
 // TestSchemaDocConfig pins schema_doc's layout form: a pair list from the old
 // form, or a misspelt key, is an error rather than an empty check.
 func TestSchemaDocConfig(t *testing.T) {
-	yml := "schema_doc:\n  root: specs/\n  prose_only: [build-ledger]\n"
+	yml := "schema_doc:\n  root: specs/\n"
 	c, err := ParseConfig([]byte(yml))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SchemaDoc.Root != "specs/" || len(c.SchemaDoc.ProseOnly) != 1 ||
-		c.SchemaDoc.ProseOnly[0] != "build-ledger" {
+	if c.SchemaDoc.Root != "specs/" {
 		t.Errorf("schema_doc = %+v", c.SchemaDoc)
 	}
 	for _, bad := range []string{

@@ -1,19 +1,19 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/buildwarden/buildwarden/driver"
 	"github.com/buildwarden/buildwarden/driver/buildlink"
+	"github.com/buildwarden/buildwarden/internal/build"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/console"
+	"github.com/buildwarden/buildwarden/internal/drivers"
 )
 
 var version = "dev"
@@ -24,21 +24,10 @@ var (
 	flagVerbose bool
 	flagColor   string
 
-	// Build/shell flags: one set, accepted by every driver; each driver
-	// rejects only what it genuinely cannot use (validateFlagsForDriver).
-	flagCapture    string
-	flagOutput     string
-	flagNoCompress bool
-	flagScript     string
-	flagImage      string
-	flagGuestOS    string
-	flagTimeout    string
-	flagQuiet      bool
-	flagCPUs       int
-	flagMemoryMB   int
-	flagKeepVMs    bool
-	flagTempDir    string
-	flagBuildLink  string
+	// flagBuild are the flags of a build and a shell, but for the guest, which
+	// driver which has too.
+	flagBuild build.Flags
+	flagGuest string
 )
 
 var rootCmd = &cobra.Command{
@@ -50,50 +39,68 @@ var rootCmd = &cobra.Command{
 }
 
 var buildCmd = &cobra.Command{
-	Use:   "build [path]",
+	Use:   "build [directory]",
 	Args:  cobra.MaximumNArgs(1),
 	Short: "Run a build with network auditing",
 	Long: `Run a build with full network auditing, on any driver.
 
-The path argument can be:
-  - A directory (default: current directory) holding a Dockerfile, or for
-    VM drivers a build.sh / build.ps1
-  - A path to a specific Dockerfile or build script (context = its directory)
+The directory is the build context (default: the working directory).
+
+What to build is named, never found: a Containerfile, which builds only in a
+container, or a script, with the image it runs in. A script in a container
+needs an image; in a VM it is optional. The first of these that names
+anything is used, and nothing below it:
+  - --dockerfile, --script and --image
+  - WARDEN_DOCKERFILE, WARDEN_SCRIPT and WARDEN_IMAGE
+  - dockerfile, script and image in [build.driver.<name>], then
+    [build.guest.<os>], then [build] of warden.toml
+
+A VM's image is a file, or a name its driver prepares, such as ubuntu:24.04.
+A named image that is not on this machine yet is downloaded and prepared
+before the build starts, unless --no-auto-prepare is given.
 
 All network traffic during the build is recorded to a cryptographically
 signed ledger. The output directory is printed on completion.`,
-	Example: `  warden build
-  warden build ./my-project
-  warden build ./my-project/Dockerfile.prod
-  warden build --driver qemu --guest-os windows --cpus 8 --memory 16384 ./win-project`,
+	Example: `  warden build --script build.sh
+  warden build --guest container:linux --dockerfile Dockerfile
+  warden build --guest container:linux --script build.sh --image alpine:3.21
+  warden build --guest linux --script build.sh --image ubuntu:24.04
+  warden build --guest windows --script win/build.ps1 --cpus 8 ./win`,
 	RunE: runBuild,
 }
 
 var shellCmd = &cobra.Command{
-	Use:   "shell [path]",
+	Use:   "shell [directory]",
 	Args:  cobra.MaximumNArgs(1),
 	Short: "Open an interactive shell in the build environment",
 	Long: `Open an interactive shell in a network-audited build environment.
 
 Useful for debugging builds or exploring what network requests a build makes.
 All traffic is recorded to the ledger just as in a normal build. Drivers that
-cannot attach an interactive session say so.`,
-	Example: `  warden shell
-  warden shell ./my-project`,
+cannot attach an interactive session say so.
+
+The environment is a build's, so what to build is named as for warden build.`,
+	Example: `  warden shell --guest container:linux --dockerfile Dockerfile
+  warden shell --guest container:linux --script build.sh --image alpine:3.21`,
 	RunE: runShell,
 }
 
 func init() {
 	driver.WardenVersion = version
 	// The parse must agree with the scan that selected the driver.
-	rootCmd.PersistentPreRunE = func(*cobra.Command, []string) error { return checkScan() }
+	rootCmd.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
+		return checkScan(c)
+	}
 	rootCmd.SetUsageTemplate(usageTemplate)
 	rootCmd.PersistentFlags().StringVar(&flagConfig, "config", "",
 		"config file to read, the only one that is "+
 			"(default: WARDEN_CONFIG, then ./warden.toml if it exists)")
 	rootCmd.PersistentFlags().StringVar(&flagDriver, "driver", "",
-		"driver to run: container (default), qemu, vz, hyperv or firecracker, "+
-			"or the name or path of another driver binary")
+		"driver to run: "+driver.OrList(config.KnownDrivers)+", with @<version> for one "+
+			"version, or the name or path of another driver binary (default: the "+
+			"first installed one that fits the guest and this machine, else the "+
+			"first a build can download; see 'warden "+
+			"driver which')")
 	rootCmd.PersistentFlags().BoolVarP(&flagVerbose, "verbose", "v", false,
 		"verbose output")
 	rootCmd.PersistentFlags().StringVar(&flagColor, "color", "",
@@ -101,32 +108,43 @@ func init() {
 
 	for _, c := range []*cobra.Command{buildCmd, shellCmd} {
 		f := c.Flags()
-		f.StringVar(&flagCapture, "capture", "",
+		f.StringVar(&flagBuild.Capture, "capture", "",
 			"capture payloads (none, headers, bodies, all)")
-		f.StringVarP(&flagOutput, "output", "o", "",
+		f.StringVarP(&flagBuild.Output, "output", "o", "",
 			"output directory for build results (default: warden-output)")
-		f.BoolVar(&flagNoCompress, "no-compress", false,
+		f.BoolVar(&flagBuild.NoCompress, "no-compress", false,
 			"disable zstd compression of the ledger and CA certificate")
-		f.StringVar(&flagTimeout, "timeout", "",
+		f.StringVar(&flagBuild.Timeout, "timeout", "",
 			"maximum build duration (e.g., 10m, 1h)")
-		f.StringVar(&flagScript, "script", "",
-			"build script to run (VM drivers)")
-		f.StringVar(&flagImage, "image", "",
-			"base disk image for the build VM (VM drivers)")
-		f.StringVar(&flagGuestOS, "guest-os", "",
-			"guest OS for VM drivers: linux (default) or windows")
-		f.IntVar(&flagCPUs, "cpus", 0,
+		f.StringVar(&flagBuild.Dockerfile, "dockerfile", "",
+			"Containerfile to build, in a container only (default: "+
+				"WARDEN_DOCKERFILE, then dockerfile in warden.toml)")
+		f.StringVar(&flagBuild.Script, "script", "",
+			"script to run as the build (default: WARDEN_SCRIPT, then script in "+
+				"warden.toml)")
+		f.StringVar(&flagBuild.Image, "image", "",
+			"what the script runs in: an image reference for a container; for a VM, "+
+				"an image the driver prepares, such as ubuntu:24.04, or a disk "+
+				"image file (default: WARDEN_IMAGE, then image in warden.toml)")
+		f.BoolVar(&flagBuild.NoAutoPrepare, build.FlagNoPrepare, false,
+			"prepare no image: stop when the build's is not prepared on this "+
+				"machine (VM drivers; default: [vm] auto_prepare)")
+		f.BoolVar(&flagBuild.AutoUpdate, build.FlagUpdate, false,
+			"look for newer media of the build's named or default image first (VM "+
+				"drivers; default: [vm] auto_update)")
+		addGuestFlag(c)
+		f.IntVar(&flagBuild.CPUs, "cpus", 0,
 			"build VM vCPUs (VM drivers; default per driver)")
-		f.IntVar(&flagMemoryMB, "memory", 0,
+		f.IntVar(&flagBuild.MemoryMB, "memory", 0,
 			"build VM memory in MiB (VM drivers; default per driver)")
-		f.BoolVar(&flagKeepVMs, "keep-vms", false,
+		f.BoolVar(&flagBuild.KeepVMs, "keep-vms", false,
 			"leave VMs, disks and the work dir in place for inspection (VM drivers)")
-		f.StringVar(&flagTempDir, "tmpdir", "",
+		f.StringVar(&flagBuild.TempDir, "tmpdir", "",
 			"directory to create each build's private work dir in "+
 				"(default: the OS temp dir)")
 		addBuildLinkFlag(c)
 	}
-	buildCmd.Flags().BoolVarP(&flagQuiet, "quiet", "q", false,
+	buildCmd.Flags().BoolVarP(&flagBuild.Quiet, "quiet", "q", false,
 		"do not echo the guest build console (still captured to build-output.log)")
 
 	rootCmd.AddCommand(buildCmd)
@@ -137,7 +155,7 @@ func main() {
 	rootCmd.SetFlagErrorFunc(flagError)
 	fixableArgs(rootCmd)
 	if err := execute(os.Args[1:]); err != nil {
-		var es exitStatusError
+		var es console.ExitStatusError
 		if errors.As(err, &es) {
 			os.Exit(int(es))
 		}
@@ -147,15 +165,15 @@ func main() {
 		}
 		var fe *driver.FixableError
 		if errors.As(err, &fe) {
-			log.ErrorWithFix(err, fe.Fix)
+			console.Log.ErrorWithFix(err, fe.Fix)
 			os.Exit(1)
 		}
-		var de *driverError
+		var de *drivers.Error
 		if errors.As(err, &de) {
-			de.report()
+			de.Report()
 			os.Exit(1)
 		}
-		logError(err)
+		console.LogError(err)
 		os.Exit(1)
 	}
 }
@@ -178,10 +196,10 @@ func fixableArgs(c *cobra.Command) {
 }
 
 // resolveConfig loads the config file and applies the flags over it. The
-// driver it selects is found later (selectDriver), after the caller has said
+// driver it selects is found later (SelectDriver), after the caller has said
 // which file it read: the file can be a repository's.
-func resolveConfig() (*Config, error) {
-	cfg, err := LoadConfig()
+func resolveConfig() (*config.Config, error) {
+	cfg, err := config.Load(rootFlagChanged("config"), flagConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +207,13 @@ func resolveConfig() (*Config, error) {
 	driver.ConfigFile = cfg.File
 
 	if flagDriver != "" {
-		cfg.Runtime.Driver, cfg.Runtime.DriverSource = flagDriver, sourceFlag
+		cfg.Runtime.Driver, cfg.Runtime.DriverSource = flagDriver, config.SourceFlag
+	}
+	// The scan's value, which checkScan holds the parsed one to: the flag is
+	// not every command's.
+	if driverFlags.guestGiven {
+		cfg.Runtime.Guest, cfg.Runtime.GuestSource = driverFlags.guestValue,
+			config.SourceGuestFlag
 	}
 	if flagVerbose {
 		cfg.Output.Verbose = true
@@ -197,397 +221,76 @@ func resolveConfig() (*Config, error) {
 	if flagColor != "" {
 		cfg.Output.Color = flagColor
 	}
-	setColorMode(cfg.Output.Color)
+	console.SetColorMode(cfg.Output.Color)
 	return cfg, nil
 }
 
 // announcedConfig is resolveConfig for the commands that say on stderr which
 // config file they read, before any other line. doctor says it in its
 // report instead. A load that fails prints its error, which names the file.
-func announcedConfig() (*Config, error) {
+func announcedConfig() (*config.Config, error) {
 	cfg, err := resolveConfig()
-	if cfg != nil {
-		log.Info(configLine(cfg))
-	}
 	if err != nil {
 		return nil, err
 	}
+	driverFlags.Announce(cfg)
 	return cfg, nil
 }
 
-// validateGuestOS refuses a --guest-os the driver does not take: the bundled
-// drivers with today's messages, another driver by its describe's list.
-func validateGuestOS(guestOS, driverName string, caps capabilities) error {
-	if guestOS != "" && !contains(bundledDrivers, driverName) {
-		if !contains(caps.GuestOS, guestOS) {
-			return driver.Fixable("", "invalid --guest-os %q (driver %q takes %s)",
-				guestOS, driverName, strings.Join(caps.GuestOS, ", "))
-		}
-		return nil
-	}
-	switch guestOS {
-	case "", "linux", "windows":
-	default:
-		return driver.Fixable("",
-			"invalid --guest-os %q (want \"linux\" or \"windows\")", guestOS)
-	}
-	if guestOS == "windows" && driverName != "qemu" && driverName != "hyperv" {
-		return driver.Fixable("",
-			"--guest-os windows is currently only supported by "+
-				"--driver qemu or --driver hyperv")
-	}
-	return nil
-}
-
-// newRequest resolves config and flags into the BuildRequest every driver
-// takes. Precedence everywhere: flag, then the environment variable, then
-// the config file, then the driver's default.
-func newRequest(cfg *Config, sd *selectedDriver, args []string) (*driver.BuildRequest,
-	error) {
-	isVM := sd.caps().VM
-	if err := checkDriverFlags(sd); err != nil {
-		return nil, err
-	}
-
-	capture, err := resolveCapture(cfg)
-	if err != nil {
-		return nil, err
-	}
-	timeout, err := resolveTimeout()
-	if err != nil {
-		return nil, err
-	}
-	tempDir, err := resolveTempDir(cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	var link buildlink.Link
-	var dns []netip.Addr
-	if isVM {
-		if link, _, err = resolveBuildLink(cfg); err != nil {
-			return nil, err
-		}
-		dns = cfg.VM.DNSAddrs
-	}
-
-	path := ""
-	if len(args) > 0 {
-		path = args[0]
-	}
-	dockerfile, contextDir, script, err := resolveBuildInput(path, isVM, flagGuestOS,
-		flagScript)
-	if err != nil {
-		return nil, err
-	}
-
-	// Read here, before the output directory, the work directory or the
-	// relay exists; the claim sends what was read.
-	upstreamCAs, err := resolveUpstreamCAs(cfg, log.Info)
-	if err != nil {
-		return nil, err
-	}
-
-	return &driver.BuildRequest{
-		Script:           script,
-		ContextDir:       contextDir,
-		Image:            flagImage,
-		GuestOS:          flagGuestOS,
-		Containerfile:    dockerfile,
-		OutputDir:        resolveOutputDir(cfg),
-		CaptureMode:      capture,
-		Compress:         resolveCompress(cfg),
-		Quiet:            flagQuiet,
-		Timeout:          timeout,
-		CPUs:             vmFlagOr(flagCPUs, cfg.VM.CPUs, isVM),
-		MemoryMB:         vmFlagOr(flagMemoryMB, cfg.VM.MemoryMB, isVM),
-		KeepVMs:          flagKeepVMs,
-		BuildLink:        link,
-		DNS:              dns,
-		TempDir:          tempDir,
-		UpstreamCACerts:  upstreamCAs,
-		UpstreamSystemCA: resolveSystemCA(cfg),
-		Stdin:            os.Stdin,
-		Stdout:           os.Stdout,
-		Stderr:           os.Stderr,
-	}, nil
-}
-
-// checkDriverFlags refuses warden's flags of a build that the driver cannot
-// use; the driver's own it checks itself, in its probe.
-func checkDriverFlags(sd *selectedDriver) error {
-	d, caps := sd.name(), sd.caps()
-	if err := validateFlagsForDriver(caps.VM); err != nil {
-		return err
-	}
-	return validateGuestOS(flagGuestOS, d, caps)
-}
-
-// resolveCapture applies the flag, then warden.toml, then validates the mode.
-func resolveCapture(cfg *Config) (string, error) {
-	capture := flagCapture
-	if capture == "" {
-		capture = cfg.Build.Capture
-	}
-	if err := validateCapture(capture); err != nil {
-		return "", err
-	}
-	return capture, nil
-}
-
-// resolveOutputDir applies the flag, then warden.toml, then the default.
-func resolveOutputDir(cfg *Config) string {
-	if flagOutput != "" {
-		return flagOutput
-	}
-	if cfg.Build.OutputDir != "" {
-		return cfg.Build.OutputDir
-	}
-	return "warden-output"
-}
-
-// resolveCompress is on by default; an explicit compress=false in config wins
-// over the (negated) --no-compress flag's default.
-func resolveCompress(cfg *Config) bool {
-	if cfg.Build.Compress != nil && !*cfg.Build.Compress {
-		return false
-	}
-	return !flagNoCompress
-}
-
-// resolveSystemCA defaults to trusting the system CA bundle unless config opts
-// out.
-func resolveSystemCA(cfg *Config) bool {
-	if cfg.Relay.SystemCABundle != nil {
-		return *cfg.Relay.SystemCABundle
-	}
-	return true
-}
-
-// resolveTimeout parses the --timeout flag; empty means no timeout.
-func resolveTimeout() (time.Duration, error) {
-	if flagTimeout == "" {
-		return 0, nil
-	}
-	timeout, err := time.ParseDuration(flagTimeout)
-	if err != nil {
-		return 0, driver.Fixable(
-			"give a Go duration such as 30s, 10m or 1h",
-			"invalid --timeout: %v", err)
-	}
-	return timeout, nil
-}
-
-// resolveTempDir applies the flag, then warden.toml, and makes it absolute.
-func resolveTempDir(cfg *Config) (string, error) {
-	tempDir := flagTempDir
-	if tempDir == "" {
-		tempDir = cfg.Build.TempDir
-	}
-	if tempDir == "" {
-		return "", nil
-	}
-	abs, err := filepath.Abs(tempDir)
-	if err != nil {
-		return "", driver.Fixable("", "invalid --tmpdir: %v", err)
-	}
-	return abs, nil
+// addGuestFlag registers --guest on a command that selects a driver as a
+// build does (build, shell, driver which).
+func addGuestFlag(c *cobra.Command) {
+	c.Flags().StringVar(&flagGuest, "guest", "",
+		"what the build runs in, [vm:|container:]<os>[/<arch>], such as windows or "+
+			"container:linux (default: WARDEN_GUEST, then [runtime] guest, then a VM "+
+			"of this machine's own system, or the named driver's first guest)")
 }
 
 // addBuildLinkFlag registers --build-link on a command (build, shell, doctor).
 func addBuildLinkFlag(c *cobra.Command) {
-	c.Flags().StringVar(&flagBuildLink, "build-link", "",
+	c.Flags().StringVar(&flagBuild.BuildLink, "build-link", "",
 		"advanced: the VM drivers' relay-to-build link, a /30 "+
 			"(default: [vm] build_link, then "+buildlink.DefaultCIDR+")")
 }
 
-// resolveBuildLink returns the build link and where it came from: the flag,
-// then [vm] build_link (already checked at load), then the default. The flag
-// is checked here, before any driver work.
-func resolveBuildLink(cfg *Config) (buildlink.Link, string, error) {
-	if flagBuildLink != "" {
-		link, err := checkBuildLink(flagBuildLink)
-		if err != nil {
-			return buildlink.Link{}, "", driver.Fixable(
-				fmt.Sprintf("pass --build-link a valid /30, e.g. --build-link %s",
-					exampleBuildLink),
-				"--build-link: %v", err)
-		}
-		return link, "--build-link", nil
-	}
-	if cfg.VM.BuildLink != "" {
-		link, err := checkBuildLink(cfg.VM.BuildLink)
-		if err != nil {
-			return buildlink.Link{}, "", driver.Fixable("",
-				"[vm] build_link in %s: %v", cfg.VM.BuildLinkSource, err)
-		}
-		return link, cfg.VM.BuildLinkSource, nil
-	}
-	return buildlink.Default(), "default", nil
+// lineFlags are the flags of the line of c, a build or a shell, as parsed.
+func lineFlags(c *cobra.Command) *build.Flags {
+	flagBuild.Changed, flagBuild.DriverArgs = c.Flags().Changed, driverFlags.TypedFlags
+	return &flagBuild
 }
 
-// vmFlagOr returns flag when set or when the driver is not a VM driver;
-// otherwise the config default (VM-only flags default per driver).
-func vmFlagOr(flag, conf int, isVM bool) int {
-	if flag != 0 || !isVM {
-		return flag
-	}
-	return conf
-}
-
-// prepared is a build or shell that prepare readied: its configuration and
-// request, its driver, and the build's ID and hold on its lock and record.
-type prepared struct {
-	cfg  *Config
-	req  *driver.BuildRequest
-	sd   *selectedDriver
-	id   string
-	live *liveBuild
-	// done removes the stage directory and then the build's lock and record,
-	// or, with keep, leaves the record and lock for warden clean.
-	done func(keep bool)
-}
-
-// prepare resolves everything a build or shell needs and probes the driver's
-// run, then makes the build ID, takes the build's lock and writes its
-// record, and creates the output directory with driver.json and stages the
-// build script, in that order (DRV-33, DRV-45, DRV-56). A shell needs a
-// driver with capabilities.shell.
-func prepare(args []string, mode string) (*prepared, error) {
+// prepareLine readies the build or shell of the command line c with args.
+func prepareLine(c *cobra.Command, args []string, mode string) (*build.Prepared, error) {
 	cfg, err := announcedConfig()
 	if err != nil {
 		return nil, err
 	}
-	sd, err := selectDriver(cfg)
-	if err != nil {
-		return nil, err
-	}
-	if mode == driver.ModeShell && !sd.caps().Shell {
-		return nil, driver.Fixable(
-			"use warden build, or --driver container for an interactive shell",
-			"warden shell is not supported by --driver %s", sd.name())
-	}
-	req, err := newRequest(cfg, sd, args)
-	if err != nil {
-		return nil, err
-	}
-	p := &prepared{cfg: cfg, req: req, sd: sd}
-	if sd.bin != nil {
-		out, _ := filepath.Abs(req.OutputDir)
-		if err := checkUTF8Paths(map[string]string{"context": req.ContextDir,
-			"output": out, "temporary": req.TempDir}); err != nil {
-			return nil, err
-		}
-	}
-	if err := probeRun(p); err != nil {
-		return nil, err
-	}
-	dj, err := newDriverJSON(sd)
-	if err != nil {
-		return nil, err
-	}
-	p.id = driver.RandAlphaNum(8)
-	if p.live, err = startBuildRecord(newRecord(p)); err != nil {
-		return nil, err
-	}
-	unstage, err := stageBuild(req, sd.caps(), p.id, dj)
-	if err != nil {
-		_ = p.live.end()
-		return nil, err
-	}
-	p.done = func(keep bool) {
-		unstage()
-		if keep {
-			p.live.keep()
-			return
-		}
-		if err := p.live.end(); err != nil {
-			log.Info(fmt.Sprintf("warning: removing the build's lock and record: %v",
-				err))
-		}
-	}
-	return p, nil
+	return build.Prepare(cfg, &driverFlags.Chooser, lineFlags(c),
+		build.Line{Name: c.CommandPath(), Args: args, Mode: mode})
 }
 
-// probeRun probes the driver's run before anything is created (DRV-33).
-func probeRun(p *prepared) error {
-	probe := newStart(p.cfg, p.req, p.sd.caps(), "", "", "")
-	probe.Probe = true
-	if p.sd.bin != nil {
-		probe.Contract = p.sd.bin.contract
-		return p.sd.bin.probeRun(probe)
-	}
-	// The probe is given a copy, so that what it resolves (a VM driver's
-	// resolvers) is resolved again by the run.
-	probeReq := *p.req
-	_, err := callLinkedRun(context.Background(), p.sd.linked, p.sd.name(), p.cfg,
-		&probeReq, probe, nil)
-	return err
-}
-
-// newRecord is the record of the build p prepares (DRV-59): a driver binary's
-// path and digest, or for a linked driver warden's own path.
-func newRecord(p *prepared) buildRecord {
-	rec := buildRecord{
-		Driver: p.sd.name(), ID: p.id, Path: p.sd.found.Path, Linked: p.sd.linked != nil,
-		Contract: contractVersion, TempDir: p.req.TempDir,
-		StageDir: stageDir(p.req.TempDir, p.id), ConfigFile: absConfigFile(p.cfg),
-		Args: driverFlags.argsFor("run"),
-	}
-	if p.sd.bin != nil {
-		rec.Contract = p.sd.bin.contract
-		rec.SHA256, _ = fileSHA256(p.sd.found.Path)
-	}
-	return rec
-}
-
-// absConfigFile is the absolute path of the config file warden read, or ""
-// when it read none.
-func absConfigFile(cfg *Config) string {
-	if cfg.File == "" {
-		return ""
-	}
-	if abs, err := filepath.Abs(cfg.File); err == nil {
-		return abs
-	}
-	return cfg.File
-}
-
-func runBuild(_ *cobra.Command, args []string) error {
-	p, err := prepare(args, driver.ModeBuild)
+func runBuild(c *cobra.Command, args []string) error {
+	p, err := prepareLine(c, args, driver.ModeBuild)
 	if err != nil {
 		return err
 	}
-	out, err := runSequence(p, driver.ModeBuild)
-	p.done(out.leftovers)
+	out, err := build.Run(p, driver.ModeBuild)
+	p.Done(out.Leftovers)
 	if err != nil {
 		return err
 	}
-	return reportBuild(out, p.req)
+	return build.ReportBuild(out, p.Req)
 }
 
-func runShell(_ *cobra.Command, args []string) error {
-	p, err := prepare(args, driver.ModeShell)
+func runShell(c *cobra.Command, args []string) error {
+	p, err := prepareLine(c, args, driver.ModeShell)
 	if err != nil {
 		return err
 	}
-	out, err := runSequence(p, driver.ModeShell)
-	p.done(out.leftovers)
+	out, err := build.Run(p, driver.ModeShell)
+	p.Done(out.Leftovers)
 	if err != nil {
 		return err
 	}
-	return reportShell(out)
+	return build.ReportShell(out)
 }
-
-// exitStatusError ends warden with that exit code, the outcome already
-// reported.
-type exitStatusError int
-
-func (e exitStatusError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
-
-// Exit codes for build outcomes the user caused rather than warden: a
-// --timeout expiring (as timeout(1) reports it) and an interrupt (128+SIGINT).
-const (
-	exitTimedOut    = 124
-	exitInterrupted = 130
-)

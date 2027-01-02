@@ -104,7 +104,7 @@ func check(o options) (*report.Report, error) {
 	}
 	c := &coupling.Checker{Diff: d, Cfg: cfg, Index: ix, WholeTree: o.all}
 	r.Add(c.All()...)
-	sf, err := surface.Check(d, cfg.Surface.Dir, cfg.Surface.Docs, ix.Severity)
+	sf, err := surface.Check(d, cfg.Surface.Dirs, cfg.Surface.Docs, ix.Severity)
 	if err != nil {
 		return nil, err
 	}

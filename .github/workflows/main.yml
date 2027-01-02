@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # No job downloads a driver by accident; a test of a download names its own
+  # registry.
+  WARDEN_DRIVER_INSTALL: never
+
 jobs:
   # Classifies a PR's changed paths so that docs-only PRs skip the Go jobs.
   # Fail-open: every output is true unless each path was positively classified,
@@ -45,7 +50,7 @@ jobs:
               docs/development/*) rules=true ;;
               # The book includes specs/ documents, and specs/specs_test.go
               # reads every schema and document there and their book mirror
-              # pages and SUMMARY.md entries (RELAY-05).
+              # pages and SUMMARY.md entries.
               specs/*|docs/book/src/specs/*|docs/book/src/SUMMARY.md) book=true specs=true ;;
               docs/book/*) book=true ;;
               docs/*) ;;
@@ -94,8 +99,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DEFAULT: ${{ github.event.repository.default_branch }}
-        # A push that creates a branch (a program trunk cut at main's head)
-        # has an all-zero before; diff it against the default branch instead.
+        # A push that creates a branch has an all-zero before; diff it
+        # against the default branch instead.
         run: |
           if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
             BASE=$(git merge-base "origin/$DEFAULT" HEAD)
@@ -104,9 +109,9 @@ jobs:
           ./dist/tier1 -base "$BASE" || true
           exit "${code:-0}"
       # The release gate's tier 1, as release.yml runs it, on every
-      # push to a trunk or program trunk. The push's own tier1 judges only
-      # before..after, so a finding a merge brings into the release range
-      # (a Tier1-Allow trailer a squash dropped) would show first at a tag.
+      # push to main. The push's own tier1 judges only before..after, so a
+      # finding a merge brings into the release range (a Tier1-Allow trailer a
+      # squash dropped) would show first at a tag.
       - name: tier1 against the previous release
         if: github.event_name == 'push'
         run: |
@@ -119,8 +124,10 @@ jobs:
           path: tier1.json
 
   # What every platform does: build, and run every test (make test covers the
-  # product and tools/tier1). One job a platform, so a run
-  # takes one macOS and one Windows runner.
+  # product and tools/tier1). One job a platform. macOS is not here: GitHub
+  # often gives a macOS job no runner and cancels it, which turns ci-ok red
+  # with no code at fault. These commands run on a maintainer's Mac instead
+  # (docs/development/testing.md, "macOS").
   test:
     needs: changes
     if: needs.changes.outputs.gotests == 'true'
@@ -128,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         shell: bash
@@ -140,14 +147,31 @@ jobs:
       - run: make build
       - run: ./dist/warden --help
       - run: make test
+      # What only a real host and the network show, so make test skips it
+      # (TEST-01): this system's own CA certificates are read, with counts and
+      # times in the log (on Windows the first read is certutil's first run);
+      # the published relay is downloaded and checked; and, where it has a
+      # binary for the system, it is claimed with those certificates; and
+      # warden's default driver registry answers with a valid file of qemu.
+      # The relay listens on the ports 53, 80 and 443 of the loopback interface.
+      - if: matrix.os == 'ubuntu-latest'
+        run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
+      - name: live tests of the host's CA certificates, the relay and the driver registry
+        run: go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
+        env:
+          WARDEN_LIVE_TESTS: '1'
+          WARDEN_LIVE_ROOTS_OUT: ${{ runner.temp }}/host-roots.pem
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-latest'
+        with:
+          name: windows-host-roots
+          path: ${{ runner.temp }}/host-roots.pem
 
-  # What one platform is enough for runs on Linux, a job each.
-
-  # The keytool byte comparison, with a JDK. make test skips it where keytool
-  # cannot run. The keystore writer and keytool's output do not depend on the
-  # operating system.
-  keytool:
-    needs: changes
+  # The published relay has no Windows binary, so what a Windows host sends is
+  # claimed with here: the relay refuses a claim with a certificate it cannot
+  # use as a root.
+  windows-roots:
+    needs: [changes, test]
     if: needs.changes.outputs.gotests == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -155,13 +179,18 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - uses: actions/setup-java@v4
+      - uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: '21'
-      - run: go test ./cmd/warden-io -run Keytool -count=1 -v
+          name: windows-host-roots
+          path: ${{ runner.temp }}
+      # The relay listens on the ports 53, 80 and 443 of the loopback interface.
+      - run: sudo sysctl net.ipv4.ip_unprivileged_port_start=0
+      - run: go test ./driver/relaysource -run '^TestLiveClaim' -count=1 -v
         env:
-          WARDEN_REQUIRE_KEYTOOL: '1'
+          WARDEN_LIVE_TESTS: '1'
+          WARDEN_LIVE_ROOTS: ${{ runner.temp }}/host-roots.pem
+
+  # What one platform is enough for runs on Linux, a job each.
 
   tidy:
     needs: changes
@@ -192,15 +221,11 @@ jobs:
       # The release's own goreleaser run, as a snapshot: no tag, no signature,
       # nothing published. Otherwise only a release tag runs .goreleaser.yaml,
       # and its before hooks failed every release from v0.6.0 to v0.7.0-dev.2
-      # unseen. The image references are placeholders; release.yml passes the
-      # digests it pushed.
+      # unseen.
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: '~> v2'
           args: release --snapshot --clean --skip=sign,publish
-        env:
-          HOLDER_IMAGE: ghcr.io/buildwarden/holder@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          NETNS_IMAGE: ghcr.io/buildwarden/netns@sha256:0000000000000000000000000000000000000000000000000000000000000000
 
   # Build-only: docs.yml deploys from main and holds pages: write, so PRs build
   # the book here instead.
@@ -228,7 +253,7 @@ jobs:
   # track the filters or matrix names. It lists changes because a job skipped
   # after a failed need reports skipped, which would otherwise hide the failure.
   ci-ok:
-    needs: [changes, lint, tier1, test, keytool, tidy, release, book]
+    needs: [changes, lint, tier1, test, windows-roots, tidy, release, book]
     if: always()
     runs-on: ubuntu-latest
     steps:

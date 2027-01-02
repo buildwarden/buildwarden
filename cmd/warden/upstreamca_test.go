@@ -13,12 +13,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/buildwarden/buildwarden/driver"
+	"github.com/buildwarden/buildwarden/driver/hostroots"
+	"github.com/buildwarden/buildwarden/internal/config"
+	"github.com/buildwarden/buildwarden/internal/wardentest"
 )
 
 // caCert makes a self-signed certificate and returns its DER bytes and its
@@ -54,10 +56,10 @@ func caDirectory(t *testing.T) (dir string, sent []byte) {
 	_, b := caCert(t, "b")
 	der, _ := caCert(t, "c")
 	key := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: []byte(caKeyBody)})
-	write(t, dir, "a.pem", string(a))
-	write(t, dir, "b.pem", string(b)+string(key))
-	write(t, dir, "c.cer", string(der))
-	write(t, dir, "README", "the corporate roots\n")
+	wardentest.Write(t, dir, "a.pem", string(a))
+	wardentest.Write(t, dir, "b.pem", string(b)+string(key))
+	wardentest.Write(t, dir, "c.cer", string(der))
+	wardentest.Write(t, dir, "README", "the corporate roots\n")
 	return dir, append(append([]byte{}, a...), b...)
 }
 
@@ -83,69 +85,13 @@ func caLines(dir string, verbose bool) []string {
 			"from 2 files; 1 file skipped; 1 other entry not read")
 }
 
-// buildProject is a build context with a Dockerfile.
-func buildProject(t *testing.T) string {
+// buildLine is the arguments of a build or shell of the container driver in a
+// context of its own, whose input is named in the environment.
+func buildLine(t *testing.T) []string {
 	t.Helper()
 	dir := t.TempDir()
-	write(t, dir, "Dockerfile", "FROM alpine\n")
-	return dir
-}
-
-func caKeyFile(paths ...string) string {
-	return "[relay]\nupstream_ca_certs = [" + strings.Join(quoteAll(paths), ", ") + "]\n"
-}
-
-func quoteAll(ss []string) []string {
-	out := make([]string, len(ss))
-	for i, s := range ss {
-		out[i] = tomlString(s)
-	}
-	return out
-}
-
-// The variable replaces the key, split on the operating system's path-list
-// separator; LoadConfig no longer adds it to the key. (This was
-// TestLoadConfig_UpstreamCACertsEnv, which asserted the variable's paths
-// appended to LoadConfig's result.)
-func TestUpstreamCAPaths(t *testing.T) {
-	sep := string(os.PathListSeparator)
-	t.Run("the variable alone", func(t *testing.T) {
-		inConfigFiles(t, "")
-		t.Setenv(driver.CAFromEnv, "/path/to/ca.pem"+sep+"/other/ca.crt")
-		cfg, err := LoadConfig()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(cfg.Relay.UpstreamCACerts) != 0 {
-			t.Errorf("LoadConfig put the variable in the key: "+
-				"%q", cfg.Relay.UpstreamCACerts)
-		}
-		paths, source, err := upstreamCAPaths(cfg)
-		if err != nil || source != driver.CAFromEnv ||
-			strings.Join(paths, "|") != "/path/to/ca.pem|/other/ca.crt" {
-			t.Errorf("got %q from %s, %v", paths, source, err)
-		}
-	})
-	t.Run("the key alone", func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, err := LoadConfig()
-		if err != nil {
-			t.Fatal(err)
-		}
-		paths, source, err := upstreamCAPaths(cfg)
-		if err != nil || source != driver.CAFromConfig ||
-			strings.Join(paths, "|") != "/my/corp-ca.pem" {
-			t.Errorf("got %q from %s, %v", paths, source, err)
-		}
-	})
-	t.Run("an empty variable is not set", func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/my/corp-ca.pem"))
-		cfg, _ := LoadConfig()
-		_, source, err := upstreamCAPaths(cfg)
-		if err != nil || source != driver.CAFromConfig {
-			t.Errorf("source %s, %v", source, err)
-		}
-	})
+	nameInput(t, dir, "container")
+	return []string{dir}
 }
 
 // Both set is the transitional error where the paths are used, build,
@@ -154,13 +100,14 @@ func TestUpstreamCAPaths(t *testing.T) {
 func TestUpstreamCAsBothSet(t *testing.T) {
 	const msg = "WARDEN_UPSTREAM_CA_CERTS and [relay] upstream_ca_certs in "
 	setup := func(t *testing.T) {
-		inConfigFiles(t, caKeyFile("/etc/warden/corp.pem"))
+		wardentest.InConfigFiles(t, wardentest.CAKeyFile("/etc/warden/corp.pem"))
 		t.Setenv(driver.CAFromEnv, "/etc/warden/other.pem")
 		t.Setenv("PATH", t.TempDir())
+		t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
 	}
 	for name, run := range map[string]func() error{
-		"build": func() error { return runBuild(buildCmd, []string{buildProject(t)}) },
-		"shell": func() error { return runShell(shellCmd, []string{buildProject(t)}) },
+		"build": func() error { return runBuild(buildCmd, buildLine(t)) },
+		"shell": func() error { return runShell(shellCmd, buildLine(t)) },
 		"doctor": func() error {
 			doctorCmd.SetOut(&bytes.Buffer{})
 			defer doctorCmd.SetOut(nil)
@@ -169,10 +116,10 @@ func TestUpstreamCAsBothSet(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			setup(t)
-			captureLog(t)
+			wardentest.CaptureLog(t)
 			err := run()
 			var fe *driver.FixableError
-			if !errors.As(err, &fe) || !strings.HasPrefix(fe.Msg, msg+configPath(t)) {
+			if !errors.As(err, &fe) || !strings.HasPrefix(fe.Msg, msg+wardentest.ConfigPath(t)) {
 				t.Errorf("got %v, want the error %q", err, msg)
 			}
 		})
@@ -184,11 +131,11 @@ func TestUpstreamCAsBothSet(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			setup(t)
-			captureLog(t)
+			wardentest.CaptureLog(t)
 			if _, err := resolveConfig(); err != nil {
 				t.Fatalf("the configuration does not load: %v", err)
 			}
-			_ = captureStdout(t, func() {
+			_ = wardentest.CaptureStdout(t, func() {
 				err := run()
 				if err != nil && strings.Contains(err.Error(), driver.CAFromEnv) {
 					t.Errorf("%s uses the CA paths: %v", name, err)
@@ -211,20 +158,19 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 		{"--quiet", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inConfigFiles(t, "")
+			wardentest.InConfigFiles(t, "")
 			dir, sent := caDirectory(t)
 			t.Setenv(driver.CAFromEnv, dir)
-			flagVerbose, flagQuiet = tc.verbose, tc.quiet
-			t.Cleanup(func() { flagVerbose, flagQuiet = false, false })
-			stderr := captureLog(t)
+			flagVerbose, flagBuild.Quiet = tc.verbose, tc.quiet
+			t.Cleanup(func() { flagVerbose, flagBuild.Quiet = false, false })
+			stderr := wardentest.CaptureLog(t)
 			var req *driver.BuildRequest
-			stdout := captureStdout(t, func() {
+			stdout := wardentest.CaptureStdout(t, func() {
 				cfg, err := announcedConfig()
 				if err != nil {
 					t.Fatal(err)
 				}
-				req, err = newRequest(cfg, linkedSel(cfg),
-					[]string{buildProject(t)})
+				req, err = requestFor(t, cfg, config.KindContainer)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -233,6 +179,11 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 				"./warden.toml): defaults apply\n"
 			for _, l := range caLines(dir, tc.verbose) {
 				want += "[warden] " + l + "\n"
+			}
+			// The host's own certificates are read after the configured
+			// ones, and only --verbose counts them.
+			if tc.verbose {
+				want += "[warden] " + wardentest.HostRootsLine + "\n"
 			}
 			if stderr.String() != want {
 				t.Errorf("stderr:\n%s\nwant:\n%s", stderr, want)
@@ -252,24 +203,22 @@ func TestUpstreamCALinesOfABuild(t *testing.T) {
 }
 
 // doctor prints the same lines in its report, on stdout without the prefix,
-// after its config: line; with a path a build refuses it prints BLOCKED and
-// exits 1. Run in a child process, since doctor ends the process itself;
-// the container driver finds a docker that answers. A blocked doctor prints
-// no ok line.
+// after its config: line, and always the count of the host's certificates,
+// which it reads even when a configured path is refused; with a path a build refuses it prints BLOCKED and
+// exits 1. Run in a child process, since doctor ends the process itself. A
+// blocked doctor prints no ok line.
 func TestUpstreamCALinesOfDoctor(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake docker is a shell script")
-	}
 	missing := filepath.Join(t.TempDir(), "roots.pem")
 	noCert := t.TempDir()
-	write(t, noCert, "site.pem", "not a certificate\n")
+	wardentest.Write(t, noCert, "site.pem", "not a certificate\n")
 	for _, tc := range []struct {
 		name, paths string
 		lines       func(dir string) []string
 		exit        int
 	}{
 		{"a directory that gives certificates", "", func(dir string) []string {
-			return append(caLines(dir, false), "container runtime: docker", "ok")
+			return append(caLines(dir, false), wardentest.HostRootsLine,
+				"fake: hello", "ok")
 		}, 0},
 		{"a path that does not exist", missing, func(string) []string {
 			return []string{
@@ -277,7 +226,8 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 					" (from WARDEN_UPSTREAM_CA_CERTS) does not exist",
 				"upstream CA: to fix: name an existing file or directory of PEM " +
 					"certificates, or remove the path",
-				"container runtime: docker",
+				wardentest.HostRootsLine,
+				"fake: hello",
 			}
 		}, 1},
 		{"a path that gives no certificate", noCert, func(string) []string {
@@ -287,28 +237,26 @@ func TestUpstreamCALinesOfDoctor(t *testing.T) {
 				"upstream CA: BLOCKED: upstream CA path " + noCert +
 					" (from WARDEN_UPSTREAM_CA_CERTS) gives no certificate " +
 					"to send: 1 file skipped",
-				"upstream CA: to fix: put at least one PEM certificate in a " +
-					".pem, " +
-					".crt or .cer file there, or remove the path",
-				"container runtime: docker",
+				"upstream CA: to fix: put at least one well-formed PEM " +
+					"certificate that warden can read in a .pem, .crt or .cer file there, or remove the path",
+				wardentest.HostRootsLine,
+				"fake: hello",
 			}
 		}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inConfigFiles(t, "")
+			wardentest.InConfigFiles(t, "")
 			paths := tc.paths
 			if paths == "" {
 				paths, _ = caDirectory(t)
 			}
-			bin := t.TempDir()
-			writeScript(t, filepath.Join(bin, "docker"), "#!/bin/sh\necho 27.3.1\n")
 			self, err := os.Executable()
 			if err != nil {
 				t.Fatal(err)
 			}
 			child := exec.Command(self, "-test.run=^TestDoctorChild$")
-			child.Env = append(os.Environ(), doctorChildEnv+"=container",
-				driver.CAFromEnv+"="+paths, "PATH="+bin)
+			child.Env = append(os.Environ(), doctorChildEnv+"="+wardentest.UseFake(t, config.KindContainer),
+				driver.CAFromEnv+"="+paths)
 			var stdout, stderr bytes.Buffer
 			child.Stdout, child.Stderr = &stdout, &stderr
 			err = child.Run()
@@ -360,18 +308,19 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 		{"an empty entry", goodFile + sep, "WARDEN_UPSTREAM_CA_CERTS has an empty entry"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wd := inConfigFiles(t, "")
+			wd := wardentest.InConfigFiles(t, "")
+			t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
 			t.Setenv(driver.CAFromEnv, tc.variable)
 			tmp := t.TempDir()
-			flagTempDir, flagOutput = tmp, filepath.Join(wd, "out")
-			t.Cleanup(func() { flagOutput = "" })
-			captureLog(t)
-			err := runBuild(buildCmd, []string{buildProject(t)})
+			flagBuild.TempDir, flagBuild.Output = tmp, filepath.Join(wd, "out")
+			t.Cleanup(func() { flagBuild.Output = "" })
+			wardentest.CaptureLog(t)
+			err := runBuild(buildCmd, buildLine(t))
 			var fe *driver.FixableError
 			if !errors.As(err, &fe) || fe.Msg != tc.msg {
 				t.Fatalf("got %v, want %q", err, tc.msg)
 			}
-			if _, err := os.Stat(flagOutput); !os.IsNotExist(err) {
+			if _, err := os.Stat(flagBuild.Output); !os.IsNotExist(err) {
 				t.Errorf("the output directory was made: %v", err)
 			}
 			if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
@@ -381,20 +330,297 @@ func TestUpstreamCAErrorsStopABuildBeforeAnythingIsMade(t *testing.T) {
 	}
 }
 
-// No configured path: nothing is read or printed, and the request carries
-// no certificate.
-func TestNoUpstreamCAPath(t *testing.T) {
-	inConfigFiles(t, "")
-	stderr := captureLog(t)
+// A host whose certificates cannot be read stops the build before anything is
+// made, and blocks doctor; what was read with a warning does not, and the
+// warning is printed on each build.
+func TestHostRootsProblems(t *testing.T) {
+	wardentest.InConfigFiles(t, "")
+	t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
+	t.Cleanup(func() { config.ReadHostRoots = wardentest.HostRoots })
+	config.ReadHostRoots = func(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
+		return nil, errors.New("no bundle")
+	}
+	wardentest.CaptureLog(t)
+	tmp := t.TempDir()
+	flagBuild.TempDir = tmp
+	err := runBuild(buildCmd, buildLine(t))
+	var fe *driver.FixableError
+	if !errors.As(err, &fe) || fe.Msg != "the host's CA certificates: no bundle" ||
+		!strings.Contains(fe.Fix, "system_ca_bundle = false") {
+		t.Errorf("a build: %v", err)
+	}
+	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+		t.Errorf("the work directory was made: %v", entries)
+	}
+	var out bytes.Buffer
+	blocked, err := config.DoctorUpstreamCAs(&out, &config.Config{})
+	if err != nil || !blocked || !strings.Contains(out.String(),
+		"host CA certificates: BLOCKED: the host's CA certificates: no bundle\n") {
+		t.Errorf("doctor: blocked %v, %v:\n%s", blocked, err, &out)
+	}
+
+	config.ReadHostRoots = func(dir string, u hostroots.Unchecked, _ hostroots.Malformed) (*hostroots.Roots, error) {
+		r, err := wardentest.HostRoots(dir, u, hostroots.RefuseMalformed)
+		r.Warnings = []string{"warning: only the installed ones"}
+		return r, err
+	}
+	stderr := wardentest.CaptureLog(t)
 	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := newRequest(cfg, linkedSel(cfg), []string{buildProject(t)})
+	if _, err := requestFor(t, cfg, config.KindContainer); err != nil {
+		t.Fatal(err)
+	}
+	if stderr.String() != "[warden] warning: only the installed ones\n" {
+		t.Errorf("printed %q", stderr)
+	}
+}
+
+// system_ca_unchecked on a host that lacks a list to check its roots against:
+// unset and "warn" go on, and "stop" refuses a build and a shell before
+// anything is made, and blocks doctor. The host is a fake that answers as
+// Windows does (driver/hostroots' TestWindowsMissingLists).
+func TestSystemCAUnchecked(t *testing.T) {
+	t.Cleanup(func() { config.ReadHostRoots = wardentest.HostRoots })
+	const warning = "warning: not checked"
+	config.ReadHostRoots = func(dir string, u hostroots.Unchecked, _ hostroots.Malformed) (*hostroots.Roots, error) {
+		if u == hostroots.StopUnchecked {
+			return nil, &hostroots.UncheckedError{Missing: []string{"the list"}}
+		}
+		r, err := wardentest.HostRoots(dir, u, hostroots.RefuseMalformed)
+		r.Warnings = []string{warning}
+		return r, err
+	}
+	for _, conf := range []string{"", "[relay]\nsystem_ca_unchecked = \"warn\"\n"} {
+		wardentest.InConfigFiles(t, conf)
+		stderr := wardentest.CaptureLog(t)
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := requestFor(t, cfg, config.KindContainer)
+		if err != nil || req.HostRoots == nil || stderr.String() != "[warden] "+warning+"\n" {
+			t.Errorf("%q: %v, printed %q", conf, err, stderr)
+		}
+	}
+	refusedCASetting(t, "[relay]\nsystem_ca_unchecked = \"stop\"\n", func(string) string {
+		return "the host's CA certificates: they cannot be checked against the list, " +
+			"which this host does not have"
+	}, "[relay] system_ca_unchecked = \"warn\"", "upstream_ca_certs")
+}
+
+// Any other value is refused on every system, the empty string and another
+// letter case included, naming the file and the key. The host is not read. A
+// run that sends none of the host's roots does not use the key, and so does
+// not check it (UX-08).
+func TestSystemCAUncheckedRefused(t *testing.T) {
+	t.Cleanup(func() { config.ReadHostRoots = wardentest.HostRoots })
+	config.ReadHostRoots = func(string, hostroots.Unchecked, hostroots.Malformed) (*hostroots.Roots, error) {
+		t.Error("the host's certificates were read")
+		return nil, errors.New("read")
+	}
+	for _, value := range []string{"", "Stop", "ignore"} {
+		key := "system_ca_unchecked = \"" + value + "\"\n"
+		refusedCASetting(t, "[relay]\n"+key, func(file string) string {
+			return "[relay] system_ca_unchecked in " + file + ": \"" + value +
+				"\" is not \"warn\" or \"stop\""
+		}, "\"warn\" or \"stop\"")
+
+		wardentest.InConfigFiles(t, "[relay]\nsystem_ca_bundle = false\n"+key)
+		wardentest.CaptureLog(t)
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := requestFor(t, cfg, config.KindContainer); err != nil {
+			t.Errorf("%q with system_ca_bundle = false: %v", value, err)
+		}
+	}
+}
+
+// refusedCASetting runs a build, a shell and doctor's CA report with conf:
+// each gives msg, for the config file's path, and a fix that has every one of
+// fixes, and nothing is made.
+func refusedCASetting(t *testing.T, conf string, msg func(file string) string,
+	fixes ...string) {
+	t.Helper()
+	for name, run := range map[string]func([]string) error{
+		"build": func(line []string) error { return runBuild(buildCmd, line) },
+		"shell": func(line []string) error { return runShell(shellCmd, line) },
+	} {
+		wd := wardentest.InConfigFiles(t, conf)
+		t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
+		wardentest.CaptureLog(t)
+		tmp := t.TempDir()
+		flagBuild.TempDir, flagBuild.Output = tmp, filepath.Join(wd, "out")
+		err := run(buildLine(t))
+		flagBuild.Output = ""
+		var fe *driver.FixableError
+		if !errors.As(err, &fe) || fe.Msg != msg(wardentest.ConfigPath(t)) {
+			t.Fatalf("%s with %q: %v, want %q", name, conf, err, msg(wardentest.ConfigPath(t)))
+		}
+		for _, fix := range fixes {
+			if !strings.Contains(fe.Fix, fix) {
+				t.Errorf("%s: the fix %q does not say %q", name, fe.Fix, fix)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(wd, "out")); !os.IsNotExist(err) {
+			t.Errorf("%s made the output directory: %v", name, err)
+		}
+		if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+			t.Errorf("%s made the work directory: %v", name, entries)
+		}
+	}
+	wardentest.InConfigFiles(t, conf)
+	cfg, err := resolveConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.UpstreamCACerts != nil || stderr.Len() != 0 {
-		t.Errorf("request %q, printed %q", req.UpstreamCACerts, stderr)
+	var out bytes.Buffer
+	blocked, err := config.DoctorUpstreamCAs(&out, cfg)
+	want := "host CA certificates: BLOCKED: " + msg(wardentest.ConfigPath(t)) + "\n"
+	if err != nil || !blocked || !strings.HasPrefix(out.String(), want) {
+		t.Errorf("doctor: blocked %v, %v:\n%s\nwant %s", blocked, err, &out, want)
+	}
+}
+
+// v2Cert is a certificate of X.509 version 2, which is malformed: caCert's
+// with its version changed, as nothing here looks at its signature.
+func v2Cert(t *testing.T, name string) (*x509.Certificate, []byte) {
+	t.Helper()
+	der, _ := caCert(t, name)
+	der = bytes.Replace(der, []byte{0xa0, 3, 2, 1, 2}, []byte{0xa0, 3, 2, 1, 1}, 1)
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+// malformed_ca_certs, for a host and a configured path that each give one
+// malformed certificate: unset and "refuse" stop a build and a shell before
+// anything is made, with one error that names both, and block doctor; "skip"
+// and "allow" go on. A certificate's own text is escaped wherever it is shown.
+func TestMalformedCACerts(t *testing.T) {
+	t.Cleanup(func() { config.ReadHostRoots = wardentest.HostRoots })
+	hosts, _ := v2Cert(t, "the host's\x1b")
+	const reason = "it is of X.509 version 2"
+	bad := []hostroots.LeftOut{{Cert: hosts, From: "the store", Reason: reason}}
+	config.ReadHostRoots = func(dir string, u hostroots.Unchecked,
+		m hostroots.Malformed) (*hostroots.Roots, error) {
+		if m == hostroots.RefuseMalformed {
+			return nil, &hostroots.MalformedError{Certs: bad}
+		}
+		r, err := wardentest.HostRoots(dir, u, m)
+		if m == hostroots.SkipMalformed {
+			r.LeftOut = bad
+			r.Warnings = []string{"warning: not sent: the host's\x1b"}
+		}
+		return r, err
+	}
+	_, mine := v2Cert(t, "mine")
+	_, good := caCert(t, "good")
+	file := filepath.Join(t.TempDir(), "corp.pem")
+	if err := os.WriteFile(file, append(bytes.Clone(good), mine...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{"", "malformed_ca_certs = \"refuse\"\n"} {
+		wardentest.InConfigFiles(t, wardentest.CAKeyFile(file)+key)
+		t.Setenv(config.SourceEnv, wardentest.UseFake(t, config.KindContainer))
+		wardentest.CaptureLog(t)
+		tmp := t.TempDir()
+		flagBuild.TempDir = tmp
+		for name, err := range map[string]error{
+			"build": runBuild(buildCmd, buildLine(t)),
+			"shell": runShell(shellCmd, buildLine(t)),
+		} {
+			var fe *driver.FixableError
+			if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "CN=mine (SHA-256 ") ||
+				!strings.Contains(fe.Msg, "from "+file+": "+reason) ||
+				!strings.Contains(fe.Msg, "CN=the host's\\x1b (SHA-256 ") ||
+				!strings.Contains(fe.Msg, "from the store: "+reason) ||
+				!strings.Contains(fe.Fix, "[relay] malformed_ca_certs = \"skip\"") {
+				t.Errorf("%s with %q: %v", name, key, err)
+			}
+		}
+		if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+			t.Errorf("the work directory was made: %v", entries)
+		}
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		blocked, err := config.DoctorUpstreamCAs(&out, cfg)
+		if err != nil || !blocked ||
+			!strings.Contains(out.String(), "upstream CA: BLOCKED: malformed CA certificates: CN=mine") ||
+			!strings.Contains(out.String(), "host CA certificates: BLOCKED: malformed CA "+
+				"certificates: CN=the host's\\x1b") {
+			t.Errorf("doctor: blocked %v, %v:\n%s", blocked, err, &out)
+		}
+	}
+	for value, sent := range map[string][]byte{
+		"skip": good, "allow": append(bytes.Clone(good), mine...)} {
+		wardentest.InConfigFiles(t, wardentest.CAKeyFile(file)+"malformed_ca_certs = \""+value+"\"\n")
+		stderr := wardentest.CaptureLog(t)
+		cfg, err := resolveConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := requestFor(t, cfg, config.KindContainer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(req.UpstreamCACerts, sent) ||
+			(len(req.UpstreamCALeftOut) == 1) != (value == "skip") {
+			t.Errorf("%s: sends %s, leaves out %v", value, req.UpstreamCACerts,
+				req.UpstreamCALeftOut)
+		}
+		for _, line := range []string{"block 2 skipped: a malformed CERTIFICATE (" + reason,
+			"[warden] warning: not sent: the host's\\x1b\n"} {
+			if strings.Contains(stderr.String(), line) != (value == "skip") {
+				t.Errorf("%s: printed\n%q", value, stderr)
+			}
+		}
+	}
+}
+
+// Any other value is refused where there are certificates to look at, the
+// host's or configured ones, and not read where there are none (UX-08).
+func TestMalformedCACertsRefused(t *testing.T) {
+	_, good := caCert(t, "good")
+	file := filepath.Join(t.TempDir(), "corp.pem")
+	if err := os.WriteFile(file, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"", "Refuse", "warn"} {
+		key := "malformed_ca_certs = \"" + value + "\"\n"
+		msg := func(file string) string {
+			return "[relay] malformed_ca_certs in " + file + ": \"" + value +
+				"\" is not \"refuse\", \"skip\" or \"allow\""
+		}
+		refusedCASetting(t, "[relay]\n"+key, msg, "\"refuse\", \"skip\" or \"allow\"")
+
+		request := func(conf string) error {
+			wardentest.InConfigFiles(t, conf)
+			wardentest.CaptureLog(t)
+			cfg, err := resolveConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = requestFor(t, cfg, config.KindContainer)
+			return err
+		}
+		const none = "system_ca_bundle = false\n"
+		var fe *driver.FixableError
+		if err := request(wardentest.CAKeyFile(file) + none + key); !errors.As(err, &fe) ||
+			fe.Msg != msg(wardentest.ConfigPath(t)) {
+			t.Errorf("%q with a configured path alone: %v", value, err)
+		}
+		if err := request("[relay]\n" + none + key); err != nil {
+			t.Errorf("%q with no certificate at all: %v", value, err)
+		}
 	}
 }

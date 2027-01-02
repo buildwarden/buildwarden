@@ -148,19 +148,49 @@ func TestStamp(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckStamp(tt.path)
+			err := CheckStamp(tt.path, Channel)
 			if errors.Is(err, ErrNoStamp) != tt.missing {
 				t.Errorf("CheckStamp = %v, missing %v", err, tt.missing)
 			}
 			if (err == nil) != (tt.state == "current") {
 				t.Errorf("CheckStamp = %v", err)
 			}
-			if got := StampState(tt.path); got != tt.state {
+			if got := StampState(err); got != tt.state {
 				t.Errorf("StampState = %q, want %q", got, tt.state)
 			}
 		})
 	}
 	if n, err := ReadStamp(filepath.Join(dir, "ok")); n != Channel || err != nil {
 		t.Errorf("ReadStamp = %d, %v", n, err)
+	}
+}
+
+// An embedded stamp is judged by the file's rules: only its name in the
+// message differs, and one with no content is stale, as an empty file is.
+func TestEmbeddedStamp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "link-channel")
+	for name, tt := range map[string]struct {
+		body string
+		want int
+	}{
+		"current":       {"WARDEN_LINK_CHANNEL=1\n", Channel},
+		"stale":         {"WARDEN_LINK_CHANNEL=0\n", Channel},
+		"malformed":     {"WARDEN_LINK_CHANNEL=one\n", Channel},
+		"empty":         {"", Channel},
+		"other channel": {"WARDEN_LINK_CHANNEL=2\n", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(tt.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			file, embedded := CheckStamp(path, tt.want), CheckEmbeddedStamp([]byte(tt.body), tt.want)
+			if StampState(file) != StampState(embedded) {
+				t.Fatalf("file: %v; embedded: %v", file, embedded)
+			}
+			if file != nil && strings.ReplaceAll(file.Error(), path, "the embedded stamp") !=
+				embedded.Error() {
+				t.Errorf("file: %v; embedded: %v", file, embedded)
+			}
+		})
 	}
 }

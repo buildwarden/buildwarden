@@ -52,7 +52,7 @@ var (
 )
 
 // Load parses every docs/development/*.md under root except README.md, whose
-// RELAY-01 header is the format example.
+// GLOBAL-08 header is the format example.
 func Load(root string) (*Index, error) {
 	files, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(Dir), "*.md"))
 	if err != nil {

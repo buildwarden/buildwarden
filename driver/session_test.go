@@ -1,79 +1,108 @@
 package driver
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/buildwarden/buildwarden/relay"
+	"github.com/buildwarden/buildwarden/internal/ledgertest"
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// fakeRelay runs the real relay behind the real claim protocol, the way
-// cmd/relay does, with its guest listeners on loopback.
-func fakeRelay(t *testing.T, claimToken string) (claimAddr, guestHTTP string) {
+// fakeRelay is a relay made of the real claim protocol and the requests a relay
+// makes of the collector. It serves no guest: end is the build's exit. What a
+// real relay does is in the live tests of relaysource.
+func fakeRelay(t *testing.T, claimToken string) (claimAddr string, end func(code int)) {
 	t.Helper()
 	return fakeRelayWith(t, claimToken, nil)
 }
 
 // fakeRelayWith is fakeRelay with check run on each claim before the relay
-// starts, as a relay mode's start step runs; its error refuses the claim.
+// starts, as a relay's own checks do; its error refuses the claim.
 func fakeRelayWith(t *testing.T, claimToken string,
-	check func(relaycfg.Config) error) (claimAddr, guestHTTP string) {
+	check func(relaycfg.Config) error) (claimAddr string, end func(code int)) {
 	t.Helper()
-	claimLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	httpLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	httpsLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	ctrlLn, _ := net.Listen("tcp", "127.0.0.1:0")
-	dns, _ := net.ListenPacket("udp", "127.0.0.1:0")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	led := ledgertest.New(t, nil)
+	id := relaycfg.Identity{CACert: string(newTestCert(t, "relay").pem),
+		LedgerPublicKey: hex.EncodeToString(led.PublicKey())}
+	claimed := make(chan func(method, path string, body []byte) error, 1)
 	go func() {
-		_ = relaycfg.Serve(claimLn, claimToken,
-			func(c relaycfg.Config, rt http.RoundTripper) (relaycfg.Identity, error) {
+		_ = relaycfg.Serve(ln, claimToken,
+			func(c relaycfg.Config, tunnel http.RoundTripper) (relaycfg.Identity, error) {
 				if check != nil {
 					if err := check(c); err != nil {
 						return relaycfg.Identity{}, err
 					}
 				}
-				r, err := relay.Start(relay.Config{
-					CollectorURL:       c.CollectorURL,
-					CollectorToken:     c.CollectorToken,
-					CollectorTransport: rt,
-					CaptureMode:        c.CaptureMode,
-					SelfIP:             net.ParseIP("127.0.0.1"),
-					UpstreamDNS: []netip.Addr{
-						netip.MustParseAddr("127.0.0.1"),
-					},
-					UpstreamDNSSource: relay.SourceClaim,
-					DNSPacketConn:     dns,
-					HTTPListener:      httpLn,
-					HTTPSListener:     httpsLn,
-					ControlListener:   ctrlLn,
-				})
-				if err != nil {
-					return relaycfg.Identity{}, err
+				do := func(method, path string, body []byte) error {
+					req, err := http.NewRequest(method, c.CollectorURL+path,
+						bytes.NewReader(body))
+					if err != nil {
+						return err
+					}
+					req.Header.Set("Authorization", "Bearer "+c.CollectorToken)
+					resp, err := tunnel.RoundTrip(req)
+					if err != nil {
+						return err
+					}
+					_ = resp.Body.Close()
+					if resp.StatusCode != http.StatusOK {
+						return fmt.Errorf("%s %s: HTTP %d", method, path, resp.StatusCode)
+					}
+					return nil
 				}
-				return relaycfg.Identity{
-					CACert:          string(r.CACert()),
-					LedgerPublicKey: r.LedgerPublicKeyHex(),
-				}, nil
+				claimed <- do
+				return id, do(http.MethodPost, "/v1/ready", nil)
 			})
 	}()
-	return claimLn.Addr().String(), httpLn.Addr().String()
+	return ln.Addr().String(), func(code int) {
+		t.Helper()
+		do := <-claimed
+		if err := do(http.MethodPut, "/v1/ledger", led.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		if err := do(http.MethodPost, "/v1/complete",
+			fmt.Appendf(nil, `{"exit_code": %d}`, code)); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
-func guestClient(addr string) *http.Client {
-	return &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
-		},
-	}}
+// RandomToken makes the claim token DRV-85 requires of the orchestrator: 64
+// lowercase hex digits, fresh each time.
+func TestRandomTokenForm(t *testing.T) {
+	form := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	a, err := RandomToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := RandomToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{a, b} {
+		if !form.MatchString(tok) {
+			t.Errorf("RandomToken() = %q, not 64 lowercase hex digits", tok)
+		}
+	}
+	if a == b {
+		t.Errorf("RandomToken() returned %q twice", a)
+	}
 }
 
 func TestSessionClaimAndWait(t *testing.T) {
@@ -84,7 +113,7 @@ func TestSessionClaimAndWait(t *testing.T) {
 	}
 	defer s.Close()
 
-	claimAddr, guest := fakeRelay(t, "claim-secret")
+	claimAddr, end := fakeRelay(t, "claim-secret")
 	id, err := s.ClaimRelay(context.Background(), claimAddr, "claim-secret",
 		&BuildRequest{UpstreamSystemCA: true}, nil, nil, "")
 	if err != nil {
@@ -95,12 +124,7 @@ func TestSessionClaimAndWait(t *testing.T) {
 		t.Fatal("ca.cert.pem not written from the claim identity")
 	}
 
-	c := guestClient(guest)
-	resp, err := c.Get("http://artifacts/exit?code=7")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
+	end(7)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	err = s.Wait(ctx)
@@ -123,50 +147,50 @@ func TestSessionClaimAndWait(t *testing.T) {
 	}
 }
 
-func TestStageBuildScriptPrecedence(t *testing.T) {
-	work := t.TempDir()
+// The script a build runs is the one named, as given, or the Containerfile
+// named, translated. It was also looked for in the context, with an empty script
+// when there was none (TestStageBuildScriptPrecedence); what a user did not name
+// is now an error, for every guest, whatever the context holds.
+func TestStageBuildScriptForms(t *testing.T) {
 	ctx := t.TempDir()
 	_ = os.WriteFile(filepath.Join(ctx, "build.sh"), []byte("from-context"), 0o755)
 	_ = os.WriteFile(filepath.Join(ctx, "build.ps1"), []byte("from-context-ps"), 0o644)
-	explicit := filepath.Join(t.TempDir(), "x.sh")
-	_ = os.WriteFile(explicit, []byte("explicit"), 0o755)
+	own := filepath.Join(t.TempDir(), "x.sh")
+	_ = os.WriteFile(own, []byte("own"), 0o755)
 	df := filepath.Join(t.TempDir(), "Dockerfile")
 	_ = os.WriteFile(df, []byte("FROM alpine\nRUN echo translated\n"), 0o644)
-
-	read := func(req *BuildRequest) string {
-		p, err := StageBuildScript(req, work)
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct {
+		name string
+		req  BuildRequest
+		file string
+		want string // part of the staged script; empty is a refusal
+	}{
+		{"a script", BuildRequest{Script: own}, "build.sh", "own"},
+		{"a script for Windows", BuildRequest{Script: own, GuestOS: "windows"},
+			"build.ps1", "own"},
+		{"a Containerfile", BuildRequest{Containerfile: df}, "build.sh", "translated"},
+		{"neither", BuildRequest{}, "", ""},
+		{"neither for Windows", BuildRequest{GuestOS: "windows"}, "", ""},
+	} {
+		work := t.TempDir()
+		tc.req.ContextDir = ctx
+		p, err := StageBuildScript(&tc.req, work)
+		if tc.want == "" {
+			if left, _ := os.ReadDir(work); err == nil || len(left) != 0 {
+				t.Errorf("%s: staged %v, %v; want a refusal", tc.name, left, err)
+			}
+			continue
 		}
-		b, _ := os.ReadFile(p)
-		return string(b)
-	}
-	if got := read(&BuildRequest{
-		Script: explicit, ContextDir: ctx, Containerfile: df,
-	}); got != "explicit" {
-		t.Fatalf("explicit script: %q", got)
-	}
-	if got := read(&BuildRequest{
-		ContextDir: ctx, Containerfile: df,
-	}); !strings.Contains(got, "translated") {
-		t.Fatalf("containerfile translation: %q", got)
-	}
-	if got := read(&BuildRequest{ContextDir: ctx}); got != "from-context" {
-		t.Fatalf("context build.sh: %q", got)
-	}
-	if got := read(&BuildRequest{
-		ContextDir: ctx, GuestOS: "windows", Containerfile: df,
-	}); got != "from-context-ps" {
-		t.Fatalf("windows ignores containerfile, uses build.ps1: %q", got)
-	}
-	if got := read(&BuildRequest{GuestOS: "windows"}); got != "exit 0\r\n" {
-		t.Fatalf("windows no-op: %q", got)
+		got, _ := os.ReadFile(p)
+		if err != nil || filepath.Base(p) != tc.file || !strings.Contains(string(got), tc.want) {
+			t.Errorf("%s: %s holds %q, %v; want %s with %q", tc.name, p, got, err,
+				tc.file, tc.want)
+		}
 	}
 }
 
 func TestRecordInputsOnlyWhenTranslated(t *testing.T) {
 	ctx := t.TempDir()
-	_ = os.WriteFile(filepath.Join(ctx, "build.sh"), []byte("from-context"), 0o755)
 	explicit := filepath.Join(t.TempDir(), "x.sh")
 	_ = os.WriteFile(explicit, []byte("explicit"), 0o755)
 	df := filepath.Join(t.TempDir(), "Dockerfile")
@@ -179,12 +203,7 @@ func TestRecordInputsOnlyWhenTranslated(t *testing.T) {
 		recorded bool
 	}{
 		{"translated", BuildRequest{ContextDir: ctx, Containerfile: df}, true},
-		{"explicit script",
-			BuildRequest{Script: explicit, ContextDir: ctx, Containerfile: df}, false},
-		{"context script", BuildRequest{ContextDir: ctx}, false},
-		{"windows guest",
-			BuildRequest{ContextDir: ctx, GuestOS: "windows", Containerfile: df},
-			false},
+		{"a script", BuildRequest{Script: explicit, ContextDir: ctx}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := t.TempDir()

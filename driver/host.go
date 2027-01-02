@@ -8,13 +8,11 @@ import (
 	"github.com/buildwarden/buildwarden/relaycfg"
 )
 
-// The build dialogue as a driver's Go code sees it
-// (specs/driver-contract/v1.md, The build): warden sends Start, the driver
-// starts its relay and reports it with Host.ClaimRelay, starts the
-// environment once warden has claimed the relay and reports it with
-// Host.Started, and tears down when Host.Wait returns. A driver linked into
-// warden is given warden's Host; a driver binary built on the kit is given
-// one over its standard input and output.
+// The build dialogue as a driver's Go code sees it (specs/driver-contract/v1.md,
+// The build): warden sends Start, the driver starts its relay and reports it with
+// Host.ClaimRelay, starts the environment once warden has claimed the relay and
+// reports it with Host.Started, and tears down when Host.Wait returns. The kit
+// gives the driver a Host over its standard input and output.
 
 // Start is the start message: everything one build of a driver needs, and
 // nothing about the collector, which is warden's. Its fields are the
@@ -31,10 +29,11 @@ type Start struct {
 	ClaimToken string `json:"claim_token,omitempty"`
 	// GuestOS is the guest asked for, or the first the driver accepts.
 	GuestOS string `json:"guest_os"`
-	// Image is the image the user named, or empty.
+	// Image is the image a VM guest boots, as the user named it; empty is the
+	// driver's own, and for a container guest.
 	Image string `json:"image"`
-	// BaseImage is the FROM image of the build's Containerfile, for a driver
-	// that translates one; the driver resolves it.
+	// BaseImage is the image a container guest's build runs in: named beside
+	// the script, or the Containerfile's FROM. Empty for a VM guest.
 	BaseImage string `json:"base_image"`
 	// BuildScript is the staged build script's absolute path, which the
 	// collector serves; the driver may read it to describe the environment.
@@ -43,7 +42,9 @@ type Start struct {
 	// TempDir is where work directories are made; empty is the system's.
 	TempDir string `json:"tmpdir"`
 	// DiagnosticsDir is the build's output directory, where the driver may
-	// write relay.log and console.log and nothing else.
+	// write relay.log and console.log and nothing else. Once ClaimRelay has
+	// returned, ca.cert.pem there is the relay's certificate; what has that name
+	// before is an earlier build's (DRV-92).
 	DiagnosticsDir string `json:"diagnostics_dir,omitempty"`
 	// StateFile is the driver's to write for this build; attach and reap are
 	// given the same path.
@@ -51,7 +52,7 @@ type Start struct {
 	// Keep leaves what the driver's capabilities.keep names in place.
 	Keep    bool `json:"keep"`
 	Verbose bool `json:"verbose"`
-	// VM is the shared VM settings, sent to a driver with capabilities.vm.
+	// VM is the shared VM settings, sent to a driver with a vm: guest.
 	VM *StartVM `json:"vm,omitempty"`
 	// ConfigFile and Args are the driver's own configuration: the one config
 	// file warden read, and the driver's flags as --name=value or --name.
@@ -60,6 +61,10 @@ type Start struct {
 	// Probe asks for the checks the driver makes before any work, and
 	// nothing else.
 	Probe bool `json:"probe,omitempty"`
+	// ImagePending, in a probe alone, says that the build will boot an image
+	// that is not prepared yet, with Image empty: the checks are those of such a
+	// build, but for the ones that read the image.
+	ImagePending bool `json:"image_pending,omitempty"`
 	// Settings is the driver's configuration resolved from ConfigFile, Args
 	// and the environment, which the kit sets before it calls the driver's
 	// Preflight or Run. It is not part of the message.

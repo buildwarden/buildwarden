@@ -44,8 +44,3 @@ and each rule it changes, by name, with its current and proposed wording.
 
 Each platform path whose tier-2 validation the change does not add, so the gap
 is tracked (TEST-03).
-
-## Breaks
-
-On a program trunk only: each flag, subcommand or config key renamed or
-removed without an alias, and the error that names its replacement (UX-03).

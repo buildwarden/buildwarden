@@ -1,11 +1,12 @@
-// Package specs_test ties the ledger producer, the specification documents
-// under specs/ and the book's mirror of them together (RELAY-05), the book's
-// seams page to the pins of the seam specifications under tools/conformance/
-// (TEST-05), the driver contract's schema to its document's examples, and the
-// three Go copies of that contract's tables to its document. It holds no code
-// of its own: specs/ is a documentation tree, and this test only reads it,
-// through the exported relay and ledger APIs and, for the tables, the Go
-// source that holds them.
+// Package specs_test ties the specification documents under specs/ and the
+// book's mirror of them together, the book's seams page to the pins of the
+// specifications under tools/conformance/ (TEST-05), the driver contract's
+// schema to its document's examples, and the three Go copies of that
+// contract's tables to its document. It holds no code of its own: specs/ is a
+// documentation tree, and this test only reads it, with, for the tables, the
+// Go source that holds them. The ledger format's documents are in the
+// specifications repository, whose ledgercheck holds them; that a relay's
+// ledger names their schemas is a live test of driver/relaysource.
 package specs_test
 
 import (
@@ -16,15 +17,13 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-
-	"github.com/buildwarden/buildwarden/ledger"
-	"github.com/buildwarden/buildwarden/relay"
 )
 
 const draft202012 = "https://json-schema.org/draft/2020-12/schema"
@@ -92,20 +91,6 @@ func checkSchemas(fsys fs.FS) error {
 	return nil
 }
 
-// checkHeaderURIs fails unless each URI is the $id of exactly one schema file.
-func checkHeaderURIs(fsys fs.FS, uris []string) error {
-	ids, err := schemaIDs(fsys)
-	if err != nil {
-		return err
-	}
-	for _, u := range uris {
-		if n := len(ids[u]); n != 1 {
-			return fmt.Errorf("header schema %s is the $id of %d files, want 1", u, n)
-		}
-	}
-	return nil
-}
-
 // checkBookMirror fails unless every specs/ document has a mirror page under
 // docs/book/src/specs/ that includes it, listed in SUMMARY.md.
 func checkBookMirror(fsys fs.FS) error {
@@ -140,125 +125,7 @@ func checkBookMirror(fsys fs.FS) error {
 	return nil
 }
 
-// headerSchemas returns the schemas array of a ledger written by the relay
-// with its defaults.
-func headerSchemas(t *testing.T) []string {
-	t.Helper()
-	var buf bytes.Buffer
-	l, err := relay.NewLedger(relay.LedgerConfig{Writer: &buf})
-	if err != nil {
-		t.Fatalf("NewLedger: %v", err)
-	}
-	l.Finish()
-	h, _, err := ledger.ReadHeader(buf.Bytes())
-	if err != nil {
-		t.Fatalf("ReadHeader: %v", err)
-	}
-	if len(h.Meta.Schemas) == 0 {
-		t.Fatal("relay header lists no schemas")
-	}
-	return h.Meta.Schemas
-}
-
-// draftMark opens a working draft's status block (specs/README.md).
-const draftMark = "> **Working draft, unreleased.**"
-
-// draftListed is how the index names a working draft.
-const draftListed = "(working draft, unreleased)"
-
-// checkDrafts fails a specs/ document that opens with a working draft's
-// status block when the index does not list it as unreleased, or when base,
-// the branch a pull request targets or a push is to, is main: a draft
-// reaches main only finalized, when the program lands (RELAY-05).
-func checkDrafts(fsys fs.FS, base string) error {
-	docs, err := fs.Glob(fsys, "specs/*/v*.md")
-	if err != nil {
-		return fmt.Errorf("glob documents: %w", err)
-	}
-	index, err := fs.ReadFile(fsys, "specs/README.md")
-	if err != nil {
-		return fmt.Errorf("read the index: %w", err)
-	}
-	for _, doc := range docs {
-		data, err := fs.ReadFile(fsys, doc)
-		if err != nil {
-			return fmt.Errorf("read %s: %w", doc, err)
-		}
-		if !bytes.Contains(data, []byte(draftMark)) {
-			continue
-		}
-		if base == "main" {
-			return fmt.Errorf("%s is a working draft: it reaches main only "+
-				"finalized, when the program lands", doc)
-		}
-		link := "(" + strings.TrimPrefix(doc, "specs/") + ")"
-		listed := false
-		for _, line := range strings.Split(string(index), "\n") {
-			if strings.Contains(line, link) && strings.Contains(line, draftListed) {
-				listed = true
-			}
-		}
-		if !listed {
-			return fmt.Errorf("specs/README.md does not list %s as %s", doc,
-				draftListed)
-		}
-	}
-	return nil
-}
-
-// ciBase is the branch CI checks against: a pull request's base, or the
-// branch a push is to; empty outside CI.
-func ciBase() string {
-	if b := os.Getenv("GITHUB_BASE_REF"); b != "" {
-		return b
-	}
-	return os.Getenv("GITHUB_REF_NAME")
-}
-
-// TestDrafts: a working draft is listed as unreleased and kept off main.
-func TestDrafts(t *testing.T) {
-	const draftDoc = "specs/build-ledger/v2.md"
-	draft := file("# Ledger wire format, v2\n\n" + draftMark + " Not a released version " +
-		"of the ledger format.\n")
-	listed := file("# index\n\n- [Ledger wire format, v2 (working draft, unreleased)]" +
-		"(build-ledger/v2.md)\n")
-	for _, tc := range []struct {
-		name, base string
-		index      *fstest.MapFile
-		ok         bool
-	}{
-		{"listed, to the program trunk", "program/componentization", listed, true},
-		{"listed, no CI", "", listed, true},
-		{"to main", "main", listed, false},
-		{"not listed", "program/componentization", file("# index\n"), false},
-	} {
-		m := fixture()
-		m[draftDoc], m["specs/README.md"] = draft, tc.index
-		if err := checkDrafts(m, tc.base); (err == nil) != tc.ok {
-			t.Errorf("%s: checkDrafts = %v, want ok %v", tc.name, err, tc.ok)
-		}
-	}
-	if err := checkDrafts(fixture(), "main"); err != nil {
-		t.Errorf("no draft, on main: %v", err)
-	}
-	t.Setenv("GITHUB_BASE_REF", "")
-	t.Setenv("GITHUB_REF_NAME", "main")
-	if got := ciBase(); got != "main" {
-		t.Errorf("a push to main: ciBase = %q", got)
-	}
-	t.Setenv("GITHUB_BASE_REF", "program/componentization")
-	if got := ciBase(); got != "program/componentization" {
-		t.Errorf("a pull request: ciBase = %q", got)
-	}
-}
-
 func TestRepoSpecs(t *testing.T) {
-	if err := checkDrafts(repo(), ciBase()); err != nil {
-		t.Error(err)
-	}
-	if err := checkHeaderURIs(repo(), headerSchemas(t)); err != nil {
-		t.Error(err)
-	}
 	if err := checkSchemas(repo()); err != nil {
 		t.Error(err)
 	}
@@ -301,11 +168,9 @@ func TestChecks(t *testing.T) {
 	tests := []struct {
 		name   string
 		edit   func(fstest.MapFS)
-		uris   []string
 		wantOK bool
 	}{
 		{name: "clean", wantOK: true},
-		{name: "header URI with no file", uris: []string{"urn:missing"}},
 		{
 			name: "duplicate $id",
 			edit: func(m fstest.MapFS) {
@@ -343,10 +208,9 @@ func TestChecks(t *testing.T) {
 			if tt.edit != nil {
 				tt.edit(m)
 			}
-			uris := append([]string{"urn:a"}, tt.uris...)
 			var errs []error
 			for _, err := range []error{
-				checkHeaderURIs(m, uris), checkSchemas(m), checkBookMirror(m),
+				checkSchemas(m), checkBookMirror(m),
 			} {
 				if err != nil {
 					errs = append(errs, err)
@@ -371,7 +235,26 @@ const (
 
 var seamSpecs = []string{
 	"bootstrap-config", "collector-inputs", "collector-outputs",
-	"executor-initialize", "relay-claim", "relay-guest-api",
+	"driver-registry", "executor-initialize", "relay-claim", "relay-guest-api",
+	"relay-release-forms",
+}
+
+// ledgerSpecs are the ten directories of the ledger's format, each versioned by
+// itself. They have no command, so one module, tools/conformance/ledger/, pins
+// them all.
+var ledgerSpecs = []string{
+	"build-ledger", "metadata-artifact", "metadata-environment",
+	"metadata-environment-container", "metadata-http-body",
+	"metadata-http-headers", "metadata-http-open", "metadata-redacted",
+	"environment-oci-image", "environment-vm-disk-chain",
+}
+
+// pinModule is the go.mod that pins the specification of directory dir.
+func pinModule(dir string) string {
+	if slices.Contains(ledgerSpecs, dir) {
+		dir = "ledger"
+	}
+	return "tools/conformance/" + dir + "/go.mod"
 }
 
 var (
@@ -396,10 +279,10 @@ func seamRef(dir, version string) string {
 	return dir + "/" + version
 }
 
-// pinnedVersion returns the version tools/conformance/<dir>/go.mod requires
+// pinnedVersion returns the version the pin module of dir requires
 // the specification's module at, in the one-line or the block form.
 func pinnedVersion(fsys fs.FS, dir string) (string, error) {
-	file := "tools/conformance/" + dir + "/go.mod"
+	file := pinModule(dir)
 	data, err := fs.ReadFile(fsys, file)
 	if err != nil {
 		return "", fmt.Errorf("read pin module: %w", err)
@@ -426,7 +309,8 @@ func checkSeamRefs(fsys fs.FS) error {
 		return fmt.Errorf("read seams page: %w", err)
 	}
 	pins := map[string]string{}
-	for _, dir := range seamSpecs {
+	all := slices.Concat(seamSpecs, ledgerSpecs)
+	for _, dir := range all {
 		if pins[dir], err = pinnedVersion(fsys, dir); err != nil {
 			return err
 		}
@@ -466,7 +350,7 @@ func checkSeamRefs(fsys fs.FS) error {
 		}
 		linked[parts[len(parts)-1]+" "+dir] = true
 	}
-	for _, dir := range seamSpecs {
+	for _, dir := range all {
 		if !shown[dir] {
 			return fmt.Errorf("%s does not show the pin of %s", seamsPage, dir)
 		}
@@ -487,14 +371,15 @@ const (
 	specsURL   = "https://" + specsRepo
 	releasePin = "v0.1.0"
 	commitPin  = "v0.0.0-20261116000050-bc03f6fdc96e"
+	ledgerPins = "tools/conformance/ledger/go.mod"
 )
 
 // atTag and atCommit give the ref a fixture's page links a directory at.
 func atTag(dir string) string { return dir + "/v0.1.0" }
 func atCommit(string) string  { return "bc03f6fdc96e" }
 
-// seamFixture is a tree whose six pin modules each pin version, in the block
-// form go mod tidy writes, and whose seams page shows each pin and links each
+// seamFixture is a tree whose pin modules each pin version, in the block
+// form go mod tidy writes, the ledger's one all ten, and whose seams page shows each pin and links each
 // specification at ref(directory).
 func seamFixture(version string, ref func(string) string) fstest.MapFS {
 	m := fstest.MapFS{}
@@ -505,6 +390,13 @@ func seamFixture(version string, ref func(string) string) fstest.MapFS {
 			"\n\ngo 1.26.3\n\nrequire (\n" +
 			"\t" + specsRepo + "/conformance v0.1.0 // indirect\n" +
 			"\t" + specsRepo + "/" + dir + " " + version + " // indirect\n)\n")
+	}
+	ten := "module x/ledger\n\ngo 1.26.3\n\nrequire (\n"
+	for _, dir := range ledgerSpecs {
+		ten += "\t" + specsRepo + "/" + dir + " " + version + " // indirect\n"
+	}
+	m[ledgerPins] = file(ten + ")\n")
+	for _, dir := range slices.Concat(seamSpecs, ledgerSpecs) {
 		fmt.Fprintf(&page,
 			"| [%s](%s/blob/%s/%s/v1.md) ([cases](%s/tree/%s/%s/cases)) | `%s@%s` |\n",
 			dir, specsURL, ref(dir), dir, specsURL, ref(dir), dir, dir, version)
@@ -565,7 +457,33 @@ func TestSeamRefChecks(t *testing.T) {
 			fsys: seamFixture(releasePin, atTag),
 			edit: func(m fstest.MapFS) {
 				m[seamsPage] = file(string(m[seamsPage].Data) +
-					"[x](" + specsURL + "/blob/x/v1/build-ledger/v1.md)\n")
+					"[x](" + specsURL + "/blob/x/v1/driver-contract/v1.md)\n")
+			},
+		},
+		// Each of the ledger's ten is held by itself: one of them moved alone,
+		// one missing from the module, and one with no row on the page.
+		{
+			name: "one of the ledger's ten moved without the page",
+			fsys: seamFixture(releasePin, atTag),
+			edit: func(m fstest.MapFS) {
+				m[ledgerPins] = file(strings.Replace(string(m[ledgerPins].Data),
+					"metadata-redacted v0.1.0", "metadata-redacted v0.2.0", 1))
+			},
+		},
+		{
+			name: "one of the ledger's ten not pinned",
+			fsys: seamFixture(releasePin, atTag),
+			edit: func(m fstest.MapFS) {
+				m[ledgerPins] = file(strings.Replace(string(m[ledgerPins].Data),
+					"metadata-redacted v0.1.0", "x v0.1.0", 1))
+			},
+		},
+		{
+			name: "one of the ledger's ten not on the page",
+			fsys: seamFixture(releasePin, atTag),
+			edit: func(m fstest.MapFS) {
+				m[seamsPage] = file(regexp.MustCompile(`(?m)^.*metadata-redacted@.*\n`).
+					ReplaceAllString(string(m[seamsPage].Data), ""))
 			},
 		},
 	}
@@ -726,13 +644,25 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ def, doc string }{
-		{"describe", `{"contract": [1], "name": "x", "version": "1", "commands": ["run"],
-		  "capabilities": {"vm": false, "shell": false, "keep": "none", "exited": false,
-		  "containerfile": "translate", "guest_os": ["linux"]}}`},
-		{"describe", `{"contract": [1], "name": "Bad-Name", "version": "1",
-		  "commands": ["run", "reap"], "capabilities": {"vm": false, "shell": false,
-		  "keep": "none", "exited": false, "containerfile": "translate",
-		  "guest_os": ["linux"]}}`},
+		{"describe", describeWith(`["run", "reap"]`, `["run"]`)},
+		{"describe", describeWith(`"name": "x"`, `"name": "Bad-Name"`)},
+		// The statement's fields: each required one missing (contract is
+		// spec_version's old name), and each of another form.
+		{"describe", describeWith(`"spec_version"`, `"contract"`)},
+		{"describe", describeWith(`"host": "linux/amd64",`, ``)},
+		{"describe", describeWith(`"guests": ["vm:linux/amd64"],`, ``)},
+		{"describe", describeWith(`"spec_version": [1]`, `"spec_version": []`)},
+		{"describe", describeWith(`"spec_version": [1]`, `"spec_version": [1, 1]`)},
+		{"describe", describeWith(`"host": "linux/amd64"`, `"host": "linux"`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`, `[]`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`, `["linux/amd64"]`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`, `["vm:linux"]`)},
+		{"describe", describeWith(`["vm:linux/amd64"]`,
+			`["vm:linux/amd64", "vm:linux/amd64"]`)},
+		{"describe", describeWith(`["finch"]`, `["/usr/bin/finch"]`)},
+		{"describe", describeWith(`["finch"]`, `["finch", "finch"]`)},
+		{"describe", describeWith(`["Svc"]`, `["A Service"]`)},
+		{"describe", describeWith(`https://example.com`, `http://example.com`)},
 		{"describe-flag", `{"name": "x", "value": true, "commands": ["image-list"],
 		  "usage": "u"}`},
 		{"describe-key", `{"key": "vm.network", "type": "string", "commands": ["run"],
@@ -745,11 +675,31 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		  "context_dir": "/c", "probe": true, "claim_token": "t"}`},
 		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
 		  "context_dir": "/c", "probe": true, "collector": {}}`},
-		{"start", `{"type": "start", "contract": 1, "build_id": "ABC", "mode": "build",
-		  "claim_token": "t", "guest_os": "linux", "context_dir": "/c",
-		  "build_script": "/s", "diagnostics_dir": "/o", "state_file": "/f"}`},
+		{"start", startWithToken("ABC", hexToken)},
+		// The claim token's form (DRV-85): the suite's old 16 characters,
+		// upper-case hex, and one digit short and over.
+		{"start", startWithToken("k3v9x2ab", "a1b2c3d4e5f6g7h8")},
+		{"start", startWithToken("k3v9x2ab", strings.ToUpper(hexToken))},
+		{"start", startWithToken("k3v9x2ab", hexToken[1:])},
+		{"start", startWithToken("k3v9x2ab", hexToken+"0")},
 		{"relay-started", `{"type": "relay-started", "guest_os": "linux",
 		  "claim": {"network": "unix", "address": "/s"}}`},
+		// The images by name (DRV-87): an empty list, a name that is a path, a
+		// name with no os; and what only a probe, or a request for a build, has
+		// (DRV-91, DRV-90).
+		{"describe", describeWithImages(`[]`)},
+		{"describe", describeWithImages(`[{"name": "./x:1", "os": "linux"}]`)},
+		{"describe", describeWithImages(`[{"name": "X:1", "os": "linux"}]`)},
+		{"describe", describeWithImages(`[{"name": "x:1"}]`)},
+		{"start", strings.Replace(startWithToken("k3v9x2ab", hexToken), `"mode"`,
+			`"image_pending": true, "mode"`, 1)},
+		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
+		  "context_dir": "/c", "probe": true, "image": "/i", "image_pending": true}`},
+		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
+		  "context_dir": "/c", "probe": true, "image_pending": false}`},
+		{"image-prepare", `{"contract": 1, "os": "linux", "update": true}`},
+		{"image-prepare", `{"contract": 1, "os": "linux", "for_build": false,
+		  "update": true}`},
 		{"stop", `{"type": "stop", "reason": "bored"}`},
 		{"failed", `{"type": "failed"}`},
 		{"error", `{"code": "oops", "msg": "m"}`},
@@ -767,6 +717,73 @@ func TestDriverContractSchemaRefuses(t *testing.T) {
 		}
 		if sch.Validate(v) == nil {
 			t.Errorf("%s accepted %s", tc.def, tc.doc)
+		}
+	}
+}
+
+// describeWith is a valid describe with old replaced by with.
+func describeWith(old, with string) string {
+	const valid = `{"spec_version": [1], "name": "x", "version": "1",
+	  "host": "linux/amd64", "guests": ["vm:linux/amd64"],
+	  "external": {"executables": ["finch"], "services": ["Svc"],
+	    "instructions": "https://example.com/get"},
+	  "commands": ["run", "reap"], "capabilities": {"shell": false, "keep": "none",
+	  "exited": false}}`
+	if !strings.Contains(valid, old) {
+		panic("the valid describe has no " + old)
+	}
+	return strings.Replace(valid, old, with, 1)
+}
+
+// describeWithImages is a valid describe but for what images makes it.
+func describeWithImages(images string) string {
+	return describeWith(`"exited": false`, `"exited": false, "image_os": ["linux"],
+	  "images": `+images)
+}
+
+// hexToken is a claim token of the form DRV-85 gives.
+const hexToken = "9f2c4e7a1b3d5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8"
+
+// startWithToken is a start message for a build, valid but for what its build
+// ID and claim token make it.
+func startWithToken(id, token string) string {
+	return fmt.Sprintf(`{"type": "start", "contract": 1, "build_id": %q, "mode": "build",
+	  "claim_token": %q, "guest_os": "linux", "context_dir": "/c",
+	  "build_script": "/s", "diagnostics_dir": "/o", "state_file": "/f"}`, id, token)
+}
+
+// The start and the describe the refusals above alter are valid as they are,
+// so each is refused for what was altered alone.
+func TestDriverContractSchemaAccepts(t *testing.T) {
+	c, id, err := driverContractCompiler(repo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ def, doc string }{
+		{"start", startWithToken("k3v9x2ab", hexToken)},
+		{"describe", describeWith("", "")},
+		// A capability of an earlier text, which a driver's binary still prints
+		// (DRV-20).
+		{"describe", describeWith(`"exited": false`,
+			`"exited": false, "containerfile": "translate"`)},
+		{"describe", describeWithImages(`[{"name": "x:1.0_a-b", "os": "linux"},
+		  {"name": "y", "os": "linux", "default": true}]`)},
+		{"start", `{"type": "start", "contract": 1, "mode": "build", "guest_os": "linux",
+		  "context_dir": "/c", "probe": true, "image": "", "image_pending": true}`},
+		{"image-prepare", `{"contract": 1, "os": "linux", "source": "x:1",
+		  "for_build": true, "update": true}`},
+	} {
+		def, doc := tc.def, tc.doc
+		sch, err := c.Compile(id + "#/$defs/" + def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := jsonschema.UnmarshalJSON(strings.NewReader(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sch.Validate(v); err != nil {
+			t.Errorf("%s refused: %v", def, err)
 		}
 	}
 }

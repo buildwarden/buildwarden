@@ -148,15 +148,18 @@ intentional.
   the driver conformance suite (`conformance/driver/`, TEST-05). A driver the
   project did not write is a supported consumer of this contract. What such
   a driver must do to the relay and the executor is theirs to state, in the
-  two seams above, and not this contract's. The Go packages under `driver/`
+  two seams above, and not this contract's. The contract also states the
+  build-link guarantee (seam 7, DRV-79 to DRV-83): the isolation every
+  driver keeps between the build and anything but its relay, and proves in
+  its own native validation. The Go packages under `driver/`
   are a kit for writing a driver and are not part of the seam.
 
 Pre-1.0 these seams may still move. Post-1.0 they are stable and change rarely and
 deliberately, with explicit interface versioning. The driver contract is
 supported but **unstable before 1.0**: it may change in any release with no
 deprecation window, and a change to it updates its specification and its suite
-in the same change. The orchestrator's other internals (`cmd/warden`, and the
-Go API of the kit under `driver/`) are **not** covered by this obligation.
+in the same change. The orchestrator's other internals (`cmd/warden/`,
+`internal/`, and the Go API of the kit under `driver/`) are **not** covered by this obligation.
 Opening the driver contract does not make the orchestrator composable the
 other way: a conforming driver starts BuildWarden's relay and delivers
 BuildWarden's executor, and substitutes neither. `warden` cannot verify that
@@ -172,10 +175,16 @@ to one of those five seams changes its specification first: that
 specification is released, and the change here moves its pin,
 `tools/conformance/<specification>/go.mod`, to that release. For them
 those pin files are the contract documents the automated part checks.
-The ledger format stays in `specs/` (RELAY-05).
+The ledger format is specified there too (RELAY-05), in ten directories, each
+under its own version: a change to it is released there first in the same way,
+and `tools/conformance/ledger/go.mod` pins the ten. A pin on `main` is always a
+tag, which nobody can move: a release or, until BuildWarden 1.0.0, a pre-release,
+`vX.Y.Z-dev.N` or `-rc.N`. It is never a commit.
 
 The automated part requires a change touching a versioned seam to also change that
-seam's contract document.
+seam's contract document. It also holds a specification that is here, the driver
+contract's, to its schema: `v<N>.md` and `v<N>.schema.json` are side by side and
+change together.
 
 ---
 
@@ -250,7 +259,8 @@ version. So:
 
 - **Trust in a ledger is its operator's.** A ledger is exactly as
   trustworthy as the orchestrator, the host and the infrastructure that
-  produced it ([What the record proves](../../specs/build-ledger/v1.md#what-the-record-proves)).
+  produced it ("What the record proves" in the ledger's specification, which
+  [Component seams](../book/src/concepts/seams.md) links).
   Nothing makes BuildWarden's project, releases or keys a root of that
   trust.
 - **The ledger records the build's inputs and its environment**,

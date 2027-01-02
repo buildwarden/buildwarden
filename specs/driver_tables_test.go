@@ -19,8 +19,8 @@ import (
 
 // driverTables are the contract's tables of version 1: the reserved flag
 // names by command ("" for every command), the commands a flag may name, the
-// common keys with their TOML type, and the old names by driver name, each
-// mapped to its key.
+// common keys with their TOML type ("" in a copy that holds their names
+// only), and the old names by driver name, each mapped to its key.
 type driverTables struct {
 	reserved     map[string][]string
 	flagCommands []string
@@ -32,15 +32,15 @@ type driverTables struct {
 // it and the names of its variables, "" where it holds no such table. The
 // three are kept apart on purpose, one per party of the contract, each held to
 // the specification and not to the others, so they are read from source rather
-// than imported: the suite may import nothing under driver/ or cmd/warden, and
-// cmd/warden is a main package.
+// than imported: the suite may import nothing under driver/ or internal/.
 type driverTableCopy struct {
 	dir                                          string
 	reserved, flagCommands, commonKeys, oldNames string
 }
 
 var driverTableCopies = []driverTableCopy{
-	{"cmd/warden", "reservedFlags", "", "commonKeys", "oldKeyNames"},
+	{"internal/drivers", "reservedFlags", "", "commonKeys", ""},
+	{"internal/config", "", "", "", "OldKeyNames"}, // the names of drivers are there
 	{"driver/drivercmd", "ReservedFlags", "flagCommands", "commonKeys", "oldNames"},
 	{"conformance/driver", "reservedFlags", "flagCommands", "commonKeys", "oldNames"},
 }
@@ -78,11 +78,16 @@ func specDriverTables(fsys fs.FS) (*driverTables, error) {
 		return nil, err
 	}
 	for _, r := range rows {
-		// The table states the type in words; every key of version 1 is "A
-		// string holding an age".
+		// The table states the type in words: "A string", "A string
+		// holding an age", "An array of strings" or "A whole number".
 		typ := "unstated: " + r[1]
-		if strings.HasPrefix(r[1], "A string") {
+		switch {
+		case strings.HasPrefix(r[1], "A string"):
 			typ = "string"
+		case r[1] == "An array of strings":
+			typ = "array"
+		case r[1] == "A whole number":
+			typ = "integer"
 		}
 		t.commonKeys[words(r[0])[0]] = typ
 	}
@@ -147,11 +152,10 @@ func mdTable(doc, heading string) ([][]string, error) {
 	return rows[2:], nil // the header and its rule
 }
 
-// goDriverTables reads c's tables from its package's source. Its common keys
-// take the type "string": each of the three copies treats a common key as a
-// string holding an age (warden reads it as one, the kit requires Age, the
-// suite requires "string"), so a common key of any other type in v1.md fails
-// the comparison.
+// goDriverTables reads c's tables from its package's source. A copy of the
+// common keys is a map from each key to its TOML type (the kit's and the
+// suite's), compared with v1.md's types, or a list of their names only
+// (warden's, which reads none of their values), whose type is "".
 func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 	vals, err := goStringValues(fsys, c.dir)
 	if err != nil {
@@ -173,7 +177,7 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 		return nil, err
 	}
 	reserved, ok := v.(map[string]any)
-	if !ok {
+	if !ok && c.reserved != "" {
 		return nil, fmt.Errorf("%s.%s is not a map", c.dir, c.reserved)
 	}
 	t.reserved = map[string][]string{}
@@ -190,15 +194,12 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 	if v, err = get(c.commonKeys); err != nil {
 		return nil, err
 	}
-	t.commonKeys = map[string]string{}
-	for _, k := range strs(v) {
-		t.commonKeys[k] = "string"
-	}
+	t.commonKeys = goCommonKeys(v)
 	if v, err = get(c.oldNames); err != nil {
 		return nil, err
 	}
 	byName, ok := v.(map[string]any)
-	if !ok {
+	if !ok && c.oldNames != "" {
 		return nil, fmt.Errorf("%s.%s is not a map", c.dir, c.oldNames)
 	}
 	t.oldNames = map[string]map[string]string{}
@@ -210,6 +211,22 @@ func goDriverTables(fsys fs.FS, c driverTableCopy) (*driverTables, error) {
 		}
 	}
 	return t, nil
+}
+
+// goCommonKeys is a copy of the common keys: a map from each key to its TOML
+// type, or a list of names, each of the type "".
+func goCommonKeys(v any) map[string]string {
+	out := map[string]string{}
+	if typed, ok := v.(map[string]any); ok {
+		for k, typ := range typed {
+			out[k], _ = typ.(string)
+		}
+		return out
+	}
+	for _, k := range strs(v) {
+		out[k] = ""
+	}
+	return out
 }
 
 // strs is v's strings, or nil when v is not a list of strings.
@@ -351,7 +368,8 @@ func checkDriverTables(fsys fs.FS) error {
 		if err != nil {
 			return err
 		}
-		if !reflect.DeepEqual(norm(got.reserved), norm(want.reserved)) {
+		if c.reserved != "" &&
+			!reflect.DeepEqual(norm(got.reserved), norm(want.reserved)) {
 			errs = append(errs, fmt.Sprintf("%s.%s = %v, v1.md's Reserved flag "+
 				"names = %v", c.dir, c.reserved, got.reserved, want.reserved))
 		}
@@ -361,11 +379,18 @@ func checkDriverTables(fsys fs.FS) error {
 				"commands = %v", c.dir, c.flagCommands, got.flagCommands,
 				want.flagCommands))
 		}
-		if !reflect.DeepEqual(got.commonKeys, want.commonKeys) {
+		wantKeys := want.commonKeys
+		if untyped(got.commonKeys) {
+			wantKeys = map[string]string{}
+			for k := range want.commonKeys {
+				wantKeys[k] = ""
+			}
+		}
+		if c.commonKeys != "" && !reflect.DeepEqual(got.commonKeys, wantKeys) {
 			errs = append(errs, fmt.Sprintf("%s.%s = %v, v1.md's common keys = %v",
 				c.dir, c.commonKeys, got.commonKeys, want.commonKeys))
 		}
-		if !reflect.DeepEqual(got.oldNames, want.oldNames) {
+		if c.oldNames != "" && !reflect.DeepEqual(got.oldNames, want.oldNames) {
 			errs = append(errs, fmt.Sprintf("%s.%s = %v, v1.md's Old names = %v",
 				c.dir, c.oldNames, got.oldNames, want.oldNames))
 		}
@@ -374,6 +399,16 @@ func checkDriverTables(fsys fs.FS) error {
 		return fmt.Errorf("%s", strings.Join(errs, "\n"))
 	}
 	return nil
+}
+
+// untyped reports whether a copy of the common keys holds their names only.
+func untyped(keys map[string]string) bool {
+	for _, typ := range keys {
+		if typ != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // The three copies of the driver contract's tables, in warden, the kit and
@@ -406,11 +441,20 @@ func TestDriverContractTablesChecks(t *testing.T) {
 		t.Fatalf("unedited: %v", err)
 	}
 	for _, tc := range []struct{ name, file, old, new string }{
-		{"a reserved flag", "cmd/warden/drivercall.go", `"build-link"},`, `"link"},`},
+		{"a reserved flag", "internal/drivers/describe.go", `"build-link"},`, `"link"},`},
 		{"a flag command", "driver/drivercmd/drivercmd.go", `CmdImagePrepare, CmdClean}`,
 			`CmdImagePrepare}`},
 		{"a common key", "conformance/driver/contract.go",
-			`{"image_refresh_after", "image_min_grace"}`, `{"image_refresh_after"}`},
+			`"relay_verify":        "string",`, ``},
+		{"a common key's type in a copy", "driver/drivercmd/settings.go",
+			`"relay_shapes":        "array",`, `"relay_shapes":        "string",`},
+		{"a common key in warden's list", "internal/drivers/describe.go",
+			`"relay_verify", "relay_memory_mb", "relay_cpus"}`,
+			`"relay_verify", "relay_memory_mb"}`},
+		{"an old name in warden's list", "internal/config/drivers.go", `"vm.network":`,
+			`"vm.net":`},
+		{"a whole number's type in a copy", "conformance/driver/contract.go",
+			`"relay_cpus":          "integer",`, `"relay_cpus":          "string",`},
 		{"an old name", "driver/drivercmd/settings.go", `"runtime.cli":`,
 			`"runtime.cmd":`},
 		{"a common key's type", driverContractDoc,

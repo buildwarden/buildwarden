@@ -16,7 +16,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +46,9 @@ type Surface struct {
 // driverRoot is the directory of the bundled drivers, whose Setting
 // literals are read in it and in each directory directly under it.
 const driverRoot = "driver/"
+
+// anyDepth is the depth of a directory read whole.
+const anyDepth = -1
 
 // Extract parses files (path to source) without type-checking: their flag
 // calls, toml tags and string literals, and their drivercmd.Setting
@@ -264,20 +269,21 @@ func tomlKey(f *ast.Field) string {
 	return key
 }
 
-// Check compares the surface in dir's non-test Go files, and the Setting
-// literals of the non-test Go files of driver/ and of each directory directly
-// under it, at the diff's base and HEAD. It runs when the diff touches dir or
-// driver/. sev gives each rule's severity.
-func Check(d *diff.Diff, dir string, docs []string,
+// Check compares the surface in the non-test Go files under dirs, and the
+// Setting literals of the non-test Go files of driver/ and of each directory
+// directly under it, at the diff's base and HEAD. It runs when the diff touches
+// one of dirs or driver/. sev gives each rule's severity.
+func Check(d *diff.Diff, dirs []string, docs []string,
 	sev func(string) report.Severity) ([]report.Finding, error) {
-	if !touched(d, dir) && !touched(d, driverRoot) {
+	if !touched(d, driverRoot) &&
+		!slices.ContainsFunc(dirs, func(dir string) bool { return touched(d, dir) }) {
 		return nil, nil
 	}
-	base, err := loadAll(d, d.Base, dir)
+	base, err := loadAll(d, d.Base, dirs)
 	if err != nil {
 		return nil, err
 	}
-	head, err := loadAll(d, d.Head, dir)
+	head, err := loadAll(d, d.Head, dirs)
 	if err != nil {
 		return nil, err
 	}
@@ -344,10 +350,14 @@ func touched(d *diff.Diff, dir string) bool {
 	return false
 }
 
-// loadAll is dir's surface at rev with the drivers' Setting literals added;
-// the literals that stand for an alias are dir's alone.
-func loadAll(d *diff.Diff, rev, dir string) (*Surface, error) {
-	s, err := extract(sources(d, rev, dir, 0), true)
+// loadAll is the surface of dirs at rev with the drivers' Setting literals added;
+// the literals that stand for an alias are those of dirs alone.
+func loadAll(d *diff.Diff, rev string, dirs []string) (*Surface, error) {
+	files := map[string]string{}
+	for _, dir := range dirs {
+		maps.Copy(files, sources(d, rev, dir, anyDepth))
+	}
+	s, err := extract(files, true)
 	if err != nil {
 		return nil, err
 	}
@@ -364,13 +374,13 @@ func loadAll(d *diff.Diff, rev, dir string) (*Surface, error) {
 }
 
 // sources are the non-test Go files at rev in dir and in its directories
-// down to depth below it.
+// down to depth below it, or in all of them for anyDepth.
 func sources(d *diff.Diff, rev, dir string, depth int) map[string]string {
 	files := map[string]string{}
 	for _, p := range d.List(rev, dir) {
 		rest := strings.TrimPrefix(p, dir)
-		if strings.Count(rest, "/") > depth || !strings.HasSuffix(p, ".go") ||
-			strings.HasSuffix(p, "_test.go") {
+		if depth != anyDepth && strings.Count(rest, "/") > depth ||
+			!strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			continue
 		}
 		if src, ok := d.Show(rev, p); ok {

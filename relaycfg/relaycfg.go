@@ -32,18 +32,8 @@
 // private segment between the relay and the build environment. It is optional
 // on the wire and validated the same way for every mode (BuildLink.Parse); a
 // claim that fails validation is refused with 400 and does not consume the
-// relay. What each mode does with it:
-//
-//	mode       with build_link                         without
-//	vm         flushes the build interface's IPv4      keeps the address already on
-//	           addresses, adds relay/len, serves the   the build interface as its
-//	           guest's DHCP lease on that interface,   self address and blocked
-//	           and blocks upstream dials into prefix   prefix; refuses the claim if
-//	                                                   the interface has none
-//	host       builds its netstack, ARP, DHCP and      falls back to --subnet
-//	           listeners on relay/guest/prefix, and
-//	           blocks upstream dials into prefix
-//	container  refuses the claim                       as before
+// relay. What a relay does with it is the claim specification's, relay-claim in
+// buildwarden/buildwarden-specs, under "Modes".
 //
 // A start callback refuses a claim it cannot apply by returning an error that
 // wraps ErrRefused: Serve answers 400 and stays claimable.
@@ -86,6 +76,23 @@
 // the only fallback, and it never leaves the list. The relay logs the list it
 // took and its source when it is claimed. A relay that predates upstream_dns
 // refuses a claim carrying it ("unknown field \"upstream_dns\"").
+//
+// # Upstream exceptions
+//
+// Config.UpstreamAllow (JSON "upstream_allow") lists private, link-local and
+// metadata addresses that a build may reach through a relay that otherwise
+// refuses them. A claimant may send it (Claim); this repository's own relay
+// does not refuse those addresses in vm mode and does not take the field, so
+// Serve answers a claim that carries it as any unknown field ("unknown field
+// \"upstream_allow\"").
+//
+// # Downloads at completion
+//
+// Config.TrailingDownloadTimeout (JSON "trailing_download_timeout_seconds") is
+// how long a relay waits when the build completes for the exchanges still in
+// progress. A claimant may send it (Claim), and leaves it out for no wait;
+// this repository's own relay never waits and does not take the field, so
+// Serve refuses it as unknown too.
 package relaycfg
 
 import (
@@ -129,11 +136,10 @@ type Config struct {
 	CollectorToken string `json:"collector_token"`
 	// CaptureMode is "", "none", "headers", "bodies" or "all".
 	CaptureMode string `json:"capture_mode,omitempty"`
-	// UpstreamCACerts are extra PEM bundles trusted for upstream TLS.
-	UpstreamCACerts []string `json:"upstream_ca_certs,omitempty"`
-	// UpstreamSystemCA, when false, excludes the system pool (only honored
-	// together with UpstreamCACerts).
-	UpstreamSystemCA *bool `json:"upstream_system_ca,omitempty"`
+	// UpstreamCACerts are the PEM bundles trusted for upstream TLS. The
+	// field is always in a claim: nil is null, which tells a relay to open no
+	// upstream TLS connection, as it has no roots of its own.
+	UpstreamCACerts []string `json:"upstream_ca_certs"`
 	// Environment, when set, is recorded as the ledger's first entry.
 	Environment *Environment `json:"environment,omitempty"`
 	// BuildLink, when set, is the segment the relay serves the build on
@@ -143,6 +149,16 @@ type Config struct {
 	// the order the relay asks them (see the package doc for its validation
 	// and the default when it is absent).
 	UpstreamDNS []string `json:"upstream_dns,omitempty"`
+	// UpstreamAllow, when set, is the private addresses a build may reach
+	// through the relay (CheckUpstreamAllow). Only Claim sends it, as
+	// "upstream_allow"; Serve refuses a claim that carries it (claimBody).
+	UpstreamAllow []string `json:"-"`
+	// TrailingDownloadTimeout, when not 0, is how many seconds the relay
+	// waits at the build's completion for the exchanges in progress, or -1
+	// for no limit. Only Claim sends it, as
+	// "trailing_download_timeout_seconds"; Serve refuses a claim that carries
+	// it (claimBody).
+	TrailingDownloadTimeout int64 `json:"-"`
 }
 
 // ParseUpstreamDNS validates a claim's upstream_dns list and returns its
@@ -373,7 +389,7 @@ var ErrRejected = errors.New("relaycfg: claim rejected")
 // Claim pushes cfg to the relay listening at addr (host:port), retrying
 // connection failures until the relay answers or ctx ends.
 func Claim(ctx context.Context, addr, token string, cfg Config) (Identity, error) {
-	body, err := json.Marshal(cfg)
+	body, err := claimBody(cfg)
 	if err != nil {
 		return Identity{}, err
 	}
