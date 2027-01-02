@@ -4,11 +4,11 @@
 # Requires: a working container runtime and the network. The builds run with the
 # released separate driver of that runtime, which this script installs:
 # INTEGRATION_DRIVER names it with its version. The Makefile holds the default;
-# another is make integration-test INTEGRATION_DRIVER=finch@1.0.0-dev.1.
+# another is make integration-test INTEGRATION_DRIVER=finch@1.0.0-dev.2.
 set -euo pipefail
 
 WARDEN="${WARDEN:-./dist/warden}"   # make build writes dist/warden
-: "${INTEGRATION_DRIVER:?name the driver to build with, as docker@1.0.0-dev.1, or run make integration-test}"
+: "${INTEGRATION_DRIVER:?name the driver to build with, as docker@1.0.0-dev.2, or run make integration-test}"
 DRIVER="${INTEGRATION_DRIVER%@*}"   # finch, podman or docker
 PASS=0
 FAIL=0

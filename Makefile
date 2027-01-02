@@ -25,7 +25,7 @@ release-build:
 # The released separate driver the integration tests install, as
 # <name>@<version>, and run every build with. It is one of finch, podman and
 # docker, and the host needs that runtime.
-INTEGRATION_DRIVER ?= docker@1.0.0-dev.1
+INTEGRATION_DRIVER ?= docker@1.0.0-dev.2
 integration-test:
 	INTEGRATION_DRIVER='$(INTEGRATION_DRIVER)' ./test-integration.sh
 

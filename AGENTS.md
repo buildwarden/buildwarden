@@ -55,6 +55,8 @@ readings of it decide most cases:
   If `go` misbehaves, run it through `mise exec -- go ...`.
 - CI does not run on macOS. The host `macos-any` runs the commands in
   [`testing.md`](docs/development/testing.md), "macOS", on a Mac.
+- A host that validates a round's released files runs the steps of
+  [`testing.md`](docs/development/testing.md), "A round's released files".
 - Work on a feature branch and push it at each green checkpoint; never push
   `main` or a program trunk, force-push, or delete a remote branch. Merging a
   pull request is the human's call.

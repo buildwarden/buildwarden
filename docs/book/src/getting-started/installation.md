@@ -56,16 +56,21 @@ has the requirements.
 ## One-liner Install
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
+curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh -s -- v0.7.0-dev.11
 ```
 
-This detects your OS and architecture, downloads the latest release, and installs
+This detects your OS and architecture, downloads the release you name, and installs
 `warden` to `~/.local/bin`, or to the directory `INSTALL_DIR` names. It installs no
 driver.
 
+Until 1.0.0, name the pre-release, as here. With no version the line installs the
+latest full release, v0.5.0, which this page does not describe.
+
 ## From Releases
 
-Download the appropriate binary from [GitHub Releases](https://github.com/buildwarden/buildwarden/releases/latest):
+Download the file for your machine from the page of the release,
+[v0.7.0-dev.11](https://github.com/buildwarden/buildwarden/releases/tag/v0.7.0-dev.11).
+GitHub's "latest release" is never a pre-release, so it does not lead there.
 
 ```sh
 # macOS (Apple Silicon)
@@ -122,8 +127,8 @@ one from BuildWarden's driver registry, says so, and downloads it once:
 [warden] driver: qemu for vm:linux/amd64 (driver: first that fits; guest: this machine's own)
 [warden] qemu is not installed: downloading it ([drivers] install = "never" turns this off)
 [warden] registry: https://buildwarden.github.io/buildwarden-registry
-[warden] downloading qemu 1.0.0-dev.1 for linux/amd64 from https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.1/warden-driver-qemu-linux-amd64
-[warden] installed qemu 1.0.0-dev.1: /home/ana/.local/share/warden/drivers/warden-driver-qemu
+[warden] downloading qemu 1.0.0-dev.2 for linux/amd64 from https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.2/warden-driver-qemu-linux-amd64
+[warden] installed qemu 1.0.0-dev.2: /home/ana/.local/share/warden/drivers/warden-driver-qemu
 ```
 
 It checks first that the machine has what the driver needs, and afterwards that the

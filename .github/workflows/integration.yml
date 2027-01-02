@@ -38,7 +38,7 @@ env:
   # The released separate driver this job builds with; make integration-test
   # reads it too. warden's kit and the driver's are pinned apart: moving this
   # version is a change like any other.
-  INTEGRATION_DRIVER: docker@1.0.0-dev.1
+  INTEGRATION_DRIVER: docker@1.0.0-dev.2
 
 jobs:
   tier1:
