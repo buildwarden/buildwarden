@@ -179,8 +179,7 @@ The ledger format is specified there too (RELAY-05), in ten directories, each
 under its own version: a change to it is released there first in the same way,
 and `tools/conformance/ledger/go.mod` pins the ten. A pin on `main` is always a
 tag, which nobody can move: a release or, until BuildWarden 1.0.0, a pre-release,
-`vX.Y.Z-dev.N` or `-rc.N`. It is never a commit. On a program trunk a specification
-may also be at a commit of the specs repository until it is tagged.
+`vX.Y.Z-dev.N` or `-rc.N`. It is never a commit.
 
 The automated part requires a change touching a versioned seam to also change that
 seam's contract document. It also holds a specification that is here, the driver

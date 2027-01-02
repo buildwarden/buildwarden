@@ -99,8 +99,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DEFAULT: ${{ github.event.repository.default_branch }}
-        # A push that creates a branch (a program trunk cut at main's head)
-        # has an all-zero before; diff it against the default branch instead.
+        # A push that creates a branch has an all-zero before; diff it
+        # against the default branch instead.
         run: |
           if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
             BASE=$(git merge-base "origin/$DEFAULT" HEAD)
@@ -109,9 +109,9 @@ jobs:
           ./dist/tier1 -base "$BASE" || true
           exit "${code:-0}"
       # The release gate's tier 1, as release.yml runs it, on every
-      # push to a trunk or program trunk. The push's own tier1 judges only
-      # before..after, so a finding a merge brings into the release range
-      # (a Tier1-Allow trailer a squash dropped) would show first at a tag.
+      # push to main. The push's own tier1 judges only before..after, so a
+      # finding a merge brings into the release range (a Tier1-Allow trailer a
+      # squash dropped) would show first at a tag.
       - name: tier1 against the previous release
         if: github.event_name == 'push'
         run: |

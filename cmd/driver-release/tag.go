@@ -9,45 +9,34 @@ import (
 	"strings"
 )
 
-// The branches a tag may be on. A pre-release may be on either: a driver runs this
-// at its kit pin, which stays the same while its repository moves from the
-// program's branch to main, and it releases from both.
-var (
-	releaseBranches    = []string{"main"}
-	preReleaseBranches = []string{"main", "program/componentization"}
-)
+// releaseBranch is the branch a tag must be on, a pre-release's too.
+const releaseBranch = "main"
 
 // tagForm is a tag that releases a driver: v and a version from 1.0.0 on, with
 // nothing after it or with -dev.N or -rc.N, N from 1.
 var tagForm = regexp.MustCompile(
-	`^v([1-9][0-9]*\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(-(?:dev|rc)\.[1-9][0-9]*)?)$`)
+	`^v([1-9][0-9]*\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:dev|rc)\.[1-9][0-9]*)?)$`)
 
-// parseTag is the version that tag releases and the branches its commit must be
-// on one of.
-func parseTag(tag string) (version string, branches []string, err error) {
+// parseTag is the version that tag releases.
+func parseTag(tag string) (string, error) {
 	m := tagForm.FindStringSubmatch(tag)
-	switch {
-	case m == nil:
-		return "", nil, fmt.Errorf("the tag %q makes no release: give vX.Y.Z-dev.N or "+
-			"vX.Y.Z-rc.N, N from 1, on %s, or vX.Y.Z on %s, from v1.0.0 on", tag,
-			strings.Join(preReleaseBranches, " or "),
-			strings.Join(releaseBranches, " or "))
-	case m[2] != "":
-		return m[1], preReleaseBranches, nil
+	if m == nil {
+		return "", fmt.Errorf("the tag %q makes no release: give vX.Y.Z-dev.N or "+
+			"vX.Y.Z-rc.N, N from 1, or vX.Y.Z, from v1.0.0 on, on %s", tag,
+			releaseBranch)
 	}
-	return m[1], releaseBranches, nil
+	return m[1], nil
 }
 
 // runCheckTag refuses a tag of no release's form and one whose commit is not
-// on a branch of that form's, as the clone in the working directory has them from
-// origin.
+// on the release branch, as the clone in the working directory has it from origin.
 func runCheckTag(args []string, stdout io.Writer) error {
 	rest, err := parse(noFlags(), args, 1, 1)
 	if err != nil {
 		return err
 	}
 	tag := rest[0]
-	version, branches, err := parseTag(tag)
+	version, err := parseTag(tag)
 	if err != nil {
 		return err
 	}
@@ -57,30 +46,20 @@ func runCheckTag(args []string, stdout io.Writer) error {
 	if err := has(commit, "the tag "+tag); err != nil {
 		return err
 	}
-	// One branch that has the commit is enough. One that this clone has not
-	// refuses the tag only when no other has it.
-	var missing error
-	for _, branch := range branches {
-		remote := "refs/remotes/origin/" + branch
-		if err := has(remote, "the branch "+branch+" of origin"); err != nil {
-			missing = errors.Join(missing, err)
-			continue
-		}
-		err := git("merge-base", "--is-ancestor", commit, remote)
-		if err == nil {
-			fmt.Fprintln(stdout, version)
-			return nil
-		}
+	remote := "refs/remotes/origin/" + releaseBranch
+	if err := has(remote, "the branch "+releaseBranch+" of origin"); err != nil {
+		return err
+	}
+	if err := git("merge-base", "--is-ancestor", commit, remote); err != nil {
 		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-			return err
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return fmt.Errorf("the tag %s is not on %s: tag a commit of it", tag,
+				releaseBranch)
 		}
+		return err
 	}
-	if missing != nil {
-		return missing
-	}
-	return fmt.Errorf("the tag %s is not on %s: tag a commit of it", tag,
-		strings.Join(branches, " or "))
+	fmt.Fprintln(stdout, version)
+	return nil
 }
 
 // has refuses a clone that has not the ref, which it calls what.

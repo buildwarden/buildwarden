@@ -5,9 +5,9 @@
 # directive. Run it through make:
 #
 #   make pin-specs SPECS="relay-claim@v0.2.0 collector-outputs@v0.1.1"
-#   make pin-specs SPECS="relay-claim@<commit>" # for a program trunk alone
+#   make pin-specs SPECS="relay-claim@<commit>" # on a branch only
 #   make pin-specs SPECS="ledger@v0.1.0"   # the ten of the ledger's format
-#   make pin-specs SPECS="ledger@<commit>" # the same, for a program trunk
+#   make pin-specs SPECS="ledger@<commit>" # the same, on a branch only
 #   make pin-specs SPECS=latest     # every one at its newest release
 #   make pin-specs SPECS=newest     # every one at its highest version,
 #                                   # pre-releases included
@@ -21,8 +21,9 @@
 #
 # A version named in SPECS may be a pre-release, vX.Y.Z-dev.N or -rc.N, which
 # main may pin until BuildWarden 1.0.0. It may be a commit, for a specification
-# that is not tagged yet, which a program trunk alone may pin: check-pins.sh holds
-# main to tags. A pin that SPECS does not name stays as it is, at a commit too.
+# that is not tagged yet, on a branch in progress: check-pins.sh holds a pull
+# request and main to tags. A pin that SPECS does not name stays as it is, at a
+# commit too.
 #
 # It is given SPECS or REF, never both and never neither: it has no default.
 #
@@ -33,10 +34,9 @@
 # harness version that has no tag yet; the module then gets one replace line
 # pointing the harness at the same commit. It gets it whether or not that tag is
 # there, so that a tag pushed later, on another commit, leaves the pin as it was
-# written, and check-pins.sh, which writes it again, does not fail for it. On the
-# pinned commit itself it does: Go gives the commit by its tag, and the line goes.
-# A release's harness has its tag; that is asked before the module is written, not
-# found out from a failed build.
+# written. On the pinned commit itself it does not: Go gives the commit by its tag,
+# and the line goes. A release's harness has its tag; that is asked before the
+# module is written, not found out from a failed build.
 #
 # Every module is written and its command built in a scratch directory first,
 # and only when all of them build are the files moved into place and the refs
@@ -204,8 +204,8 @@ else
 		plan_one "$d" "$v"
 	done
 	# A suite's module that is left as it is must be on a release, or at a
-	# commit, where check-pins.sh says what it may replace. A release with a
-	# replace line is neither.
+	# commit, where it may replace the harness. A release with a replace line is
+	# neither.
 	for d in $dirs; do
 		grep -q "^$d " "$plan" && continue
 		mod="$root/$d/go.mod"

@@ -118,7 +118,7 @@ buildwarden/
 │   │   ├── targets/              # Target files: the disk collector, warden as a registry client, warden-io
 │   │   ├── conformance.sh        # make conformance: every pinned suite against each target
 │   │   ├── pin-specs.sh          # make pin-specs: moves the pins and the seams page's refs together
-│   │   └── check-pins.sh         # The conformance workflow's pin job: which versions and commits a pin may be at, and what it may replace
+│   │   └── check-pins.sh         # The conformance workflow's pin job: the versions a pin may be at, as make pin-specs writes them
 │   ├── native/               # Scripts the native machines run
 │   │   └── released-files.sh     # A round's released files, built with on each host (testing.md)
 │   └── tier1/                # Tier-1 static checks, run by make lint (own Go module; LINT-02)
@@ -185,7 +185,7 @@ follows are in
 
 All ledger writes go through one writer in the relay, so records are strictly
 ordered. The rule is RELAY-01 in the relay's
-[`docs/rules.md`](https://github.com/buildwarden/buildwarden-relay/blob/program/componentization/docs/rules.md).
+[`docs/rules.md`](https://github.com/buildwarden/buildwarden-relay/blob/main/docs/rules.md).
 
 ### Trust and the baseline
 

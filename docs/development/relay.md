@@ -3,7 +3,7 @@
 The relay is a program of its own repository,
 [buildwarden-relay](https://github.com/buildwarden/buildwarden-relay), and so are
 the rules for it but one, in that repository's
-[`docs/rules.md`](https://github.com/buildwarden/buildwarden-relay/blob/program/componentization/docs/rules.md). They keep the numbers they had
+[`docs/rules.md`](https://github.com/buildwarden/buildwarden-relay/blob/main/docs/rules.md). They keep the numbers they had
 here, which the other documents cite:
 
 | Rule | What it asks |

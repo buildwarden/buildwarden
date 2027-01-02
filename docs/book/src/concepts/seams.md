@@ -59,10 +59,8 @@ pins them all, `tools/conformance/ledger/go.mod`. The last column above is that 
 the tag `<directory>/vX.Y.Z` for a release, or, for a branch in progress that
 pins an unreleased commit of the specifications, that commit. `main` pins
 tags only: releases and, until BuildWarden 1.0.0, pre-releases, `vX.Y.Z-dev.N` or
-`-rc.N`. A pull request to a program trunk may pin a specification at a
-commit until it is tagged, with the harness it names taken from the same commit
-by a `replace` line; the ledger's directories that are at a commit are all at
-one.
+`-rc.N`. A branch that pins a specification at a commit takes the harness it
+names from the same commit, by a `replace` line.
 
 The claim that `warden` and `cmd/collector` send is the one that the version of
 `relay-claim` pinned here defines. It always has `upstream_ca_certs`, `null`
@@ -89,7 +87,7 @@ page together (and the copies of two schemas: the manifest's of
 
 ```sh
 make pin-specs SPECS="relay-claim@v0.2.0"   # the named specifications, to releases
-make pin-specs SPECS="relay-claim@<commit>" # the same, to a commit, on a program trunk
+make pin-specs SPECS="relay-claim@<commit>" # the same, to a commit, on a branch
 make pin-specs SPECS="ledger@v0.1.0"        # the ledger's ten directories, to that release of each
 make pin-specs SPECS="ledger@<commit>"      # the same, to one commit
 make pin-specs SPECS=latest                 # every one, to its newest release

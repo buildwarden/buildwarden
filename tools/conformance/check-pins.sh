@@ -10,19 +10,9 @@
 # it. A branch in progress may pin one, so the workflow does not run this on a
 # branch push.
 #
-# On a pull request to a program trunk (GITHUB_BASE_REF program/...), and
-# nowhere else, a specification may be at a commit too, before it is tagged; one
-# replace line then takes the version of the harness that it names from the same
-# commit, as that may have no tag either. The pin stays good when both are tagged
-# on a later commit, but for a pull request to main. A tag of the harness on the
-# pinned commit itself makes it stale: Go gives the commit by that tag then, and
-# pin-specs writes no replace line.
-#
 # The ledger's format has one file for its ten directories,
 # tools/conformance/ledger/go.mod, held to the same, and to naming all ten. It
-# requires no harness. On a pull request to a program trunk, and nowhere else,
-# it may name a commit of the specifications too, one for all that are at a
-# commit: the ten move there before they are tagged.
+# requires no harness.
 #
 #   tools/conformance/check-pins.sh     # from the repository root
 set -eu
@@ -31,13 +21,7 @@ repo=github.com/buildwarden/buildwarden-specs
 harness=$repo/conformance
 dirs="bootstrap-config collector-inputs collector-outputs driver-registry executor-initialize relay-claim relay-guest-api relay-release-forms"
 ledger="build-ledger metadata-artifact metadata-environment metadata-environment-container metadata-http-body metadata-http-headers metadata-http-open metadata-redacted environment-oci-image environment-vm-disk-chain"
-pseudo_re='[0-9]{14}-[0-9a-f]{12}$'
 tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$'
-commits_allowed=""
-# Empty in the weekly run, which is on main and has no base: held as main is.
-case "${GITHUB_BASE_REF:-}" in
-program/*) commits_allowed=1 ;;
-esac
 fail=0
 specs=""
 
@@ -57,7 +41,6 @@ for d in $dirs; do
 	json=$(go mod edit -json "$mod")
 	pin=""
 	hv=""
-	commit="" # the one the specification is pinned at, if it is at one
 	for line in $(echo "$json" | jq -r '.Require // [] | .[] | "\(.Path)@\(.Version)"'); do
 		p=${line%@*}
 		v=${line##*@}
@@ -69,28 +52,16 @@ for d in $dirs; do
 	done
 	if [ -z "$pin" ]; then
 		bad "$mod does not require $repo/$d"
-	elif is_tag "$pin"; then
-		:
-	elif [ -z "$commits_allowed" ] || ! echo "$pin" | grep -Eq "$pseudo_re"; then
+	elif ! is_tag "$pin"; then
 		bad "$mod pins $d at $pin, not a tag vX.Y.Z, vX.Y.Z-dev.N or vX.Y.Z-rc.N"
-	else
-		commit=${pin##*-}
 	fi
 	if [ -z "$hv" ]; then
 		bad "$mod does not require the harness, $harness"
 	elif ! is_tag "$hv"; then
 		bad "$mod names the harness at $hv, not a tag vX.Y.Z, vX.Y.Z-dev.N or vX.Y.Z-rc.N"
 	fi
-	replaces=$(echo "$json" | jq -r '.Replace // [] | .[] | "\(.Old.Path)@\(.Old.Version // "")=\(.New.Path)@\(.New.Version // "")"')
-	for r in $replaces; do
-		to=${r#*=}
-		if [ -z "$commit" ]; then
-			bad "$mod carries a replace line for ${r%%@*}"
-		elif [ "${r%%=*}" != "$harness@$hv" ] || [ "${to%%@*}" != "$harness" ] ||
-			! echo "$to" | grep -Eq "$pseudo_re" || [ "${to##*-}" != "$commit" ]; then
-			bad "$mod replaces ${r%%=*} by $to: with $d at commit $commit, only $harness@$hv may be replaced, by the harness at that commit"
-		fi
-	done
+	replaces=$(echo "$json" | jq -r '.Replace // [] | .[] | .Old.Path')
+	[ -z "$replaces" ] || bad "$mod carries a replace line for $replaces"
 	specs="$specs $d@$pin"
 done
 
@@ -101,19 +72,12 @@ else
 	json=$(go mod edit -json "$mod")
 	replaces=$(echo "$json" | jq -r '.Replace // [] | .[] | .Old.Path')
 	[ -z "$replaces" ] || bad "$mod carries a replace line for $replaces"
-	commit=""
 	for d in $ledger; do
 		pin=$(echo "$json" | jq -r --arg m "$repo/$d" '.Require // [] | .[] | select(.Path == $m) | .Version')
 		if [ -z "$pin" ]; then
 			bad "$mod does not require $repo/$d: it pins all ten of the ledger's directories"
-		elif is_tag "$pin"; then
-			:
-		elif [ -z "$commits_allowed" ] || ! echo "$pin" | grep -Eq "$pseudo_re"; then
+		elif ! is_tag "$pin"; then
 			bad "$mod pins $d at $pin, not a tag vX.Y.Z, vX.Y.Z-dev.N or vX.Y.Z-rc.N"
-		elif [ -n "$commit" ] && [ "$commit" != "${pin##*-}" ]; then
-			bad "$mod pins $d at commit ${pin##*-}, and another at $commit: those at a commit name one"
-		else
-			commit=${pin##*-}
 		fi
 		specs="$specs $d@$pin"
 	done

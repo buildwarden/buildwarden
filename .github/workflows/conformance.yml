@@ -70,8 +70,8 @@ permissions:
 jobs:
   # On a pull request and on main every pin is a tag, a pre-release's included
   # until BuildWarden 1.0.0, with no replace line, as make pin-specs writes it
-  # (Decision 7); to a program trunk one may be at a commit until it is tagged. A branch push may pin an
-  # unreleased commit of the specifications, so this job does not run there.
+  # (Decision 7). A branch push may pin an unreleased commit of the
+  # specifications, so this job does not run there.
   pin:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest

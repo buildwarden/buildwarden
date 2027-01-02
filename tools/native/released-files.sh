@@ -26,8 +26,7 @@ SERVICE=0.1.0 # the Hyper-V network service
 
 GITHUB=https://github.com/buildwarden
 REGISTRY=https://buildwarden.github.io/buildwarden-registry
-# The program branch's: main's is the old one until the program lands.
-INSTALL_SH=https://raw.githubusercontent.com/buildwarden/buildwarden/program/componentization/install.sh
+INSTALL_SH=https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh
 # Docker Hub's own image, from Amazon's copy, which has no limit of pulls that
 # another build on the machine could have used up.
 IMAGE=public.ecr.aws/docker/library/alpine:3.20

@@ -94,8 +94,8 @@ func script(t *testing.T, dir, name string, env ...string) (string, error) {
 	return string(out), err
 }
 
-// A pull request to main, one to a program trunk and the weekly run on main,
-// which has no base, may pin a release or a pre-release of the specifications and
+// A pull request, whatever its base, and the weekly run on main, which has none,
+// may pin a release or a pre-release of the specifications and
 // the harness, and no other suffix. main once took releases alone. What that was
 // for holds: a pin on main is a tag nobody can move, so no commit reaches it
 // (TestCheckPinsSuiteAtACommit, TestCheckPinsLedger).
@@ -103,7 +103,7 @@ func TestCheckPinsTags(t *testing.T) {
 	for version, pinned := range map[string]bool{"v1.2.0": true, "v1.2.0-dev.3": true,
 		"v1.2.0-rc.1": true, "v1.2.0-beta.1": false, "v1.2.0-dev": false} {
 		dir, path := pinTree(t, version)
-		for _, base := range []string{"main", "program/componentization", ""} {
+		for _, base := range []string{"main", "program/next", ""} {
 			out, err := script(t, dir, "check-pins.sh", "PATH="+path, "GITHUB_BASE_REF="+base)
 			if pinned && err != nil {
 				t.Errorf("%s, base %q: %v\n%s", version, base, err, out)
@@ -177,16 +177,16 @@ exec sh '`+self+`'
 	}
 }
 
-// The ledger's ten may be at a commit to a program trunk alone, all ten are
-// there, and those at a commit are at one.
+// The ledger's ten are at tags, and all ten are there. While the componentization
+// program ran, a pull request to its branch could have them at a commit; that
+// exception is gone, and no base lifts the rule it was made to.
 func TestCheckPinsLedger(t *testing.T) {
-	const other = "v0.0.0-20261117000050-0123456789ab"
-	but := func(dir, version string) func(string) string {
+	but := func(dir, version, rest string) func(string) string {
 		return func(d string) string {
 			if d == dir {
 				return version
 			}
-			return commitPin
+			return rest
 		}
 	}
 	for _, tc := range []struct {
@@ -194,18 +194,17 @@ func TestCheckPinsLedger(t *testing.T) {
 		version    func(string) string
 		want       string // in the refusal; empty when the pins pass
 	}{
-		{"a commit to a program trunk", "program/componentization",
-			but("", ""), ""},
-		{"a commit beside a release", "program/componentization",
-			but("metadata-artifact", "v0.1.0"), ""},
-		{"a commit to main", "main", but("", ""),
+		{"two tags", "main", but("metadata-artifact", "v0.1.0", "v0.2.0-dev.1"), ""},
+		{"a commit to main", "main", but("", "", commitPin),
+			"pins build-ledger at " + commitPin + ", not a tag"},
+		{"a commit to another branch", "program/next", but("", "", commitPin),
 			"pins build-ledger at " + commitPin + ", not a tag"},
 		// The workflow's scheduled run has no base, and is on main.
-		{"a commit and no base", "", but("", ""), "not a tag"},
-		{"one is missing", "program/componentization", but("metadata-artifact", ""),
+		{"a commit and no base", "", but("", "", commitPin), "not a tag"},
+		{"one at a commit", "main", but("metadata-artifact", commitPin, "v0.1.0"),
+			"pins metadata-artifact at " + commitPin + ", not a tag"},
+		{"one is missing", "main", but("metadata-artifact", "", "v0.1.0"),
 			"does not require " + specsRepo + "/metadata-artifact"},
-		{"two commits", "program/componentization", but("metadata-artifact", other),
-			"those at a commit name one"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, path := pinTree(t, "v1.2.0")
@@ -232,58 +231,43 @@ func pinSuite(t *testing.T, dir, d, version, after string) {
 			"\n\t"+specsRepo+"/"+d+" "+version+"\n)\n"+after)
 }
 
-// A specification may be at a commit to a program trunk alone, with at most the
-// harness it names taken from the same commit. This test once held every
-// specification but the ledger's to a tag on a program trunk too; since
-// then a suite may be pinned there before its tag, as the ledger's ten could.
-// What it was for holds: no commit reaches main, nor any other replace line.
+// A specification is at a tag and has no replace line, on a pull request
+// whatever its base and with none. While the componentization program ran, a pull
+// request to its branch could have one at a commit, with the harness from that
+// commit; the cases that took such a pin now refuse it. What the test was for
+// holds, with no exception: no commit reaches main, nor any replace line.
 func TestCheckPinsSuiteAtACommit(t *testing.T) {
 	const (
-		trunk   = "program/componentization"
 		harness = specsRepo + "/conformance"
-		replace = "\nreplace " + harness + " v0.3.0-dev.11 => "
+		replace = "\nreplace " + harness + " v0.3.0-dev.11 => " + harness + " " + commitPin + "\n"
 	)
 	for _, tc := range []struct {
-		name, base, version, after string
-		want                       string // in the refusal; empty when the pins pass
+		name, version, after string
+		want                 string // in the refusal
 	}{
-		{"with the harness at the commit", trunk, commitPin,
-			replace + harness + " " + commitPin + "\n", ""},
-		{"with a harness that is tagged", trunk, commitPin, "", ""},
-		{"to main", "main", commitPin, replace + harness + " " + commitPin + "\n",
+		{"with the harness at the commit", commitPin, replace,
 			"pins relay-claim at " + commitPin + ", not a tag"},
-		// The workflow's scheduled run has no base, and is on main.
-		{"and no base", "", commitPin, "", "pins relay-claim at " + commitPin},
-		{"with the harness at another commit", trunk, commitPin,
-			replace + harness + " v0.0.0-20261117000050-0123456789ab\n",
-			"may be replaced, by the harness at that commit"},
-		{"with the harness in a directory", trunk, commitPin, replace + "../conformance\n",
-			"may be replaced, by the harness at that commit"},
-		{"with another module replaced", trunk, commitPin,
-			"\nreplace example.com/x => " + harness + " " + commitPin + "\n",
-			"may be replaced, by the harness at that commit"},
-		{"a release with a replace line", trunk, "v1.2.0",
-			replace + harness + " " + commitPin + "\n",
+		{"with a harness that is tagged", commitPin, "",
+			"pins relay-claim at " + commitPin + ", not a tag"},
+		{"a release with a replace line", "v1.2.0", replace,
 			"carries a replace line for " + harness},
-		{"a pre-release with a replace line, to main", "main", "v1.2.0-dev.1",
-			replace + harness + " " + commitPin + "\n",
+		{"a pre-release with a replace line", "v1.2.0-dev.1", replace,
 			"carries a replace line for " + harness},
-		{"a pre-release with a replace line, and no base", "", "v1.2.0-dev.1",
-			replace + harness + " " + commitPin + "\n",
-			"carries a replace line for " + harness},
+		{"with another module replaced", "v1.2.0-dev.1",
+			"\nreplace example.com/x => ../x\n", "carries a replace line for example.com/x"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir, path := pinTree(t, "v1.2.0")
-			pinSuite(t, dir, "relay-claim", tc.version, tc.after)
-			out, err := script(t, dir, "check-pins.sh", "PATH="+path,
-				"GITHUB_BASE_REF="+tc.base)
-			if tc.want == "" && err != nil {
-				t.Fatalf("refused: %v\n%s", err, out)
-			}
-			if tc.want != "" && (err == nil || !strings.Contains(out, tc.want)) {
-				t.Fatalf("want a refusal with %q, got %v\n%s", tc.want, err, out)
-			}
-		})
+		// The workflow's scheduled run has no base, and is on main.
+		for _, base := range []string{"main", "program/next", ""} {
+			t.Run(tc.name+", base "+base, func(t *testing.T) {
+				dir, path := pinTree(t, "v1.2.0")
+				pinSuite(t, dir, "relay-claim", tc.version, tc.after)
+				out, err := script(t, dir, "check-pins.sh", "PATH="+path,
+					"GITHUB_BASE_REF="+base)
+				if err == nil || !strings.Contains(out, tc.want) {
+					t.Fatalf("want a refusal with %q, got %v\n%s", tc.want, err, out)
+				}
+			})
+		}
 	}
 }
 
@@ -369,9 +353,8 @@ func proxyEnv(t *testing.T, proxy string) []string {
 }
 
 // A suite's pin at a commit takes the harness from that commit whether or not the
-// harness's version has its tag on another commit. The pin job writes every pin
-// again and wants no change, so a pin that depended on the tag would fail each
-// pull request from the moment somebody pushed one.
+// harness's version has its tag on another commit: what a branch pinned stays what
+// make pin-specs writes for it, whoever pushes a tag meanwhile.
 func TestPinSpecsSuiteOutlastsTheHarnessTag(t *testing.T) {
 	const (
 		mod     = "tools/conformance/relay-claim/go.mod"

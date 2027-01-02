@@ -146,7 +146,7 @@ answered `502 upstream unreachable` by the build's own relay.
 
 ## Firecracker Driver — Isolation by Configuration
 
-The build link's class, its parts and their checks are in the driver's guide, [The build link](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/program/componentization/docs/driver.md#the-build-link).
+The build link's class, its parts and their checks are in the driver's guide, [The build link](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-build-link).
 
 The Firecracker driver uses the same two VMs as QEMU, but the link between
 them is on the host: a network slot that `sudo warden setup --driver

@@ -19,7 +19,6 @@ tamper-evident ledger and streams all of its outputs to a host-side
 | The package layout | [`docs/book/src/contributing/structure.md`](docs/book/src/contributing/structure.md) |
 | The bootstrap model every driver follows | [`docs/development/bootstrap.md`](docs/development/bootstrap.md) |
 | Designs of open work (draft or active), and the template of what a design states | [`docs/design/`](docs/design/) |
-| The componentization program: where it ends, the seams, the phases and their order | `docs/program/componentization.md` in [`buildwarden/buildwarden-ai-workflow`](https://github.com/buildwarden/buildwarden-ai-workflow), while the program runs; how its items run is the loop's `LOOP.md`, "Program items" |
 | The seam specifications (the claim, the collector, the relay guest API, the ledger format and its metadata schemas, `initialize`, the bootstrap config) and the driver registry's, the version of each this repository pins, and their conformance suites | [`docs/book/src/concepts/seams.md`](docs/book/src/concepts/seams.md); the pins in `tools/conformance/<directory>/go.mod`, the ledger's ten in `tools/conformance/ledger/go.mod`, moved only by `make pin-specs` |
 | The driver contract | [`specs/`](specs/README.md): `driver-contract/v1.md` beside its `v1.schema.json`, with its suite in `conformance/driver/` |
 | The static checks `make lint` runs on a change (tier 1) | [`docs/development/tier1.md`](docs/development/tier1.md); `tools/tier1/` |
@@ -58,7 +57,7 @@ readings of it decide most cases:
 - A host that validates a round's released files runs the steps of
   [`testing.md`](docs/development/testing.md), "A round's released files".
 - Work on a feature branch and push it at each green checkpoint; never push
-  `main` or a program trunk, force-push, or delete a remote branch. Merging a
+  `main`, force-push, or delete a remote branch. Merging a
   pull request is the human's call.
 - A user-facing change updates its reference docs in the same change (UX-01), and
   a change to a component's flow updates its pseudocode in `overview.md`.
