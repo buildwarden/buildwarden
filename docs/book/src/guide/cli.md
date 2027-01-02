@@ -162,8 +162,8 @@ registry:
 [warden] driver: vz for vm:darwin/arm64 (driver: first that fits; guest: this machine's own)
 [warden] vz is not installed: downloading it ([drivers] install = "never" turns this off)
 [warden] registry: https://buildwarden.github.io/buildwarden-registry
-[warden] downloading vz 1.0.0-dev.1 for darwin/arm64 from https://github.com/buildwarden/buildwarden-driver-vz/releases/download/v1.0.0-dev.1/warden-driver-vz-darwin-arm64
-[warden] installed vz 1.0.0-dev.1: /Users/ana/Library/Application Support/warden/drivers/warden-driver-vz
+[warden] downloading vz 1.0.0-dev.2 for darwin/arm64 from https://github.com/buildwarden/buildwarden-driver-vz/releases/download/v1.0.0-dev.2/warden-driver-vz-darwin-arm64
+[warden] installed vz 1.0.0-dev.2: /Users/ana/Library/Application Support/warden/drivers/warden-driver-vz
 ```
 
 These lines are printed with `--quiet` too. Which version it takes, and the checks,
@@ -197,7 +197,7 @@ ERROR: no driver fits vm:linux/amd64 (this machine's own):
   finch: runs container:linux/amd64, not vm:linux/amd64
   podman: runs container:linux/amd64, not vm:linux/amd64
   docker: runs container:linux/amd64, not vm:linux/amd64
-To fix: install firecracker (see https://github.com/buildwarden/buildwarden-driver-firecracker/blob/v1.0.0-dev.1/docs/installation.md), or qemu-system-x86_64 and qemu-img (see https://github.com/buildwarden/buildwarden-driver-qemu/blob/v1.0.0-dev.1/docs/installation.md), ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
+To fix: install firecracker (see https://github.com/buildwarden/buildwarden-driver-firecracker/blob/v1.0.0-dev.2/docs/installation.md), or qemu-system-x86_64 and qemu-img (see https://github.com/buildwarden/buildwarden-driver-qemu/blob/v1.0.0-dev.2/docs/installation.md), ask for another guest with --guest, or name a driver with --driver; a container build is --guest container:linux
 ```
 
 Where no registry was read, the error begins `no installed driver fits`, says why
@@ -789,7 +789,7 @@ driver: qemu for vm:linux/amd64 (driver: first that fits; guest: this machine's 
   vz           runs on darwin/arm64, not linux/amd64
   hyperv       runs on windows/amd64, not linux/amd64
   firecracker  firecracker is not on PATH
-  qemu         fits (would download 1.0.0-dev.1 from https://buildwarden.github.io/buildwarden-registry)
+  qemu         fits (would download 1.0.0-dev.2 from https://buildwarden.github.io/buildwarden-registry)
   finch        not considered
   podman       not considered
   docker       not considered

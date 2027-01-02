@@ -22,7 +22,7 @@ Build systems pull hundreds of dependencies from dozens of registries. Today, if
 ### Install
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh
+curl -sSfL https://raw.githubusercontent.com/buildwarden/buildwarden/main/install.sh | sh -s -- v0.7.0-dev.11
 ```
 
 Or download from [Releases](https://github.com/buildwarden/buildwarden/releases), or build from source:

@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "{\"ok\":true,\"service_version\":\"dev\"}"

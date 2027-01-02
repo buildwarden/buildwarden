@@ -60,8 +60,8 @@ which use the installed file, do not:
 ```json
 {"installed_from": {
    "registry": "https://buildwarden.github.io/buildwarden-registry",
-   "location": "https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.1/warden-driver-qemu-linux-amd64",
-   "digest": "sha256:695908cb..."}}
+   "location": "https://github.com/buildwarden/buildwarden-driver-qemu/releases/download/v1.0.0-dev.2/warden-driver-qemu-linux-amd64",
+   "digest": "sha256:a2b44ef6..."}}
 ```
 
 `digest` is the one the registry lists, empty when it lists none. The file is not

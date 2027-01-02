@@ -699,8 +699,10 @@ there and cannot be read stops the build whatever the setting. With
 `system_ca_bundle = false` leaves the host's certificates out. The relay then
 trusts only those of `upstream_ca_certs`. With none listed either, the
 build asks for HTTP only: the relay has no root to trust an HTTPS server
-with. A relay older than 1.0.0-dev.1, named with `relay_source` or `relay_image`,
-trusts the CA certificates of its own image too, whatever is set here.
+with. A relay older than 1.0.0-dev.1 trusts the CA certificates of its own image
+too, whatever is set here. Such a relay runs when `relay_image` names its image, or
+`relay_source` its one binary; only a driver older than `1.0.0-dev.2` also takes its
+whole release in `relay_source`.
 
 A host on which no CA certificate to send can be read stops the build, with an
 error that names the first few that were left out, if any: install the system's CA certificates (the `ca-certificates` package on most Linux
@@ -1061,7 +1063,7 @@ from the release that has this setting, `v1.0.0-dev.1`. The drivers
 [vz](https://github.com/buildwarden/buildwarden-driver-vz/blob/main/docs/guide.md#the-relay),
 [hyperv](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/docs/driver.md#the-relay),
 [firecracker](https://github.com/buildwarden/buildwarden-driver-firecracker/blob/main/docs/driver.md#the-relay))
-run that release by default. With a relay that does not take the key, such as
+run a later one by default. With a relay that does not take the key, such as
 the binary of an older one in `relay_source`, a build that sets it stops before its build
 environment starts:
 

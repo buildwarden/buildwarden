@@ -76,7 +76,9 @@ Where each tier runs today:
   read and the relay takes. On macOS the host `macos-any` runs them, with the
   Mac's own CA certificates.
 - Tier 2: native sessions on the development loop's native machines, with
-  the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml).
+  the per-host commands of [`loop-profile.yaml`](./loop-profile.yaml). A round
+  of releases is then run from its released files alone ([A round's released
+  files](#a-rounds-released-files)).
 
 **Caveat, baked into the rule:** scoping tests to touched paths is where tiering can
 quietly fail. A change made for one driver can break another through a shared
@@ -117,6 +119,69 @@ make test
 make conformance TARGETS="collector-disk warden-client"
 WARDEN_LIVE_TESTS=1 go test ./driver/hostroots ./driver/relaysource ./internal/drivers -run '^TestLive' -count=1 -p 1 -v
 ```
+
+#### A round's released files
+
+After a round of releases, which ends with the drivers' entries in the registry,
+each native host builds with what a user downloads: `warden` from its release,
+alone in a new directory, the driver from the published registry, and the relay
+that driver downloads. Nothing of a source tree is used.
+[`tools/native/released-files.sh`](../../tools/native/released-files.sh) is the
+whole of it:
+
+```sh
+tools/native/released-files.sh v0.7.0-dev.11 <new directory> <step>
+```
+
+It holds the versions of the drivers, the relay and the Hyper-V network service
+that the round released, at its top: a new round moves them there. It unsets every
+`WARDEN_*` variable and refuses to start with a `warden-driver-*` on `PATH`. The
+directory keeps the output of each command. It exits 0 for a pass and 3 when the
+host could not run the case, which is neither a pass nor a fail: the message says
+what is missing. That is also its answer while a driver of the round is not in the
+registry yet, so the hosts need not wait for each other.
+
+A build passes when it exits 0; the driver of the round was downloaded and, for the
+build that downloaded it, `driver.json` has `installed_from` with the digest of the
+file that ran; `driver.json` and `relay.log` name the round's versions; and `warden
+inspect` finds every signature valid and lists the address the script fetched. That
+is an `https` address, but where a VM driver boots its own small Linux, which has
+no client for one: that build fetches over `http`, and a second one, in a
+distribution's image, over `https`.
+
+| Host | Steps, and what is typed between them | Builds |
+|---|---|---|
+| `macos-vz` | `macos-vz`. The macOS image is prepared already | vz, with no driver named |
+| `macos-qemu` | `macos-qemu` | qemu, twice |
+| `macos-finch` | `macos-finch` | finch |
+| `linux-kvm` | `linux-kvm`; the `sudo` line it prints, which is `warden setup` with the driver by its path; `linux-kvm-builds`, with the same directory; the `sudo` line it prints, which puts the machine's own network slots back | firecracker and qemu, twice each, and a container |
+| `windows-hyperv` | The service, below; then `windows-hyperv`, with a directory of its own, in Git Bash | hyperv, on the durable network `warden-dev`, and a container |
+
+The container build names no driver, so it uses the first of `finch`, `podman` and
+`docker` whose runtime the machine has; that runtime must be running.
+
+**The Hyper-V service.** The Windows machine's service is changed for the released
+one first, so its round is attended. No build may run from the first step to the
+last. All three run from the root of the loop's checkout, whose
+`.dev\hyperv-service-installed` records which service is installed
+([the driver's `AGENTS.md`](https://github.com/buildwarden/buildwarden-driver-hyperv/blob/main/AGENTS.md)).
+
+1. `windows-service`, with a new directory: downloads the service, checks it against
+   its `.sha256`, unpacks it, and copies the installed one and its record to
+   `before`, since `uninstall` deletes the installed file.
+2. In an elevated PowerShell, the two lines it prints: the new file's `uninstall`,
+   then its `install`.
+3. `windows-service-record`, with the same directory: checks that the installed file
+   is the released one and answers with its version, and writes the record. The
+   released service stays installed.
+
+To undo it: in an elevated PowerShell, `before\warden-hyperv-service.exe uninstall`,
+then the same file's `install`; then the step `windows-service-undo`, with the same
+directory, which puts the old record back. If `install` says that the service is
+marked for deletion, close the Services console and run it again. A build that ended
+between the two commands leaves its switch, `warden-<id>`: once the service answers,
+`warden clean --driver hyperv` removes it with what else is left of the build, or, when
+nothing else is, `warden-hyperv-service.exe request teardown_network --build-id <id>`.
 
 ---
 

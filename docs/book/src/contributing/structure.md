@@ -119,6 +119,8 @@ buildwarden/
 │   │   ├── conformance.sh        # make conformance: every pinned suite against each target
 │   │   ├── pin-specs.sh          # make pin-specs: moves the pins and the seams page's refs together
 │   │   └── check-pins.sh         # The conformance workflow's pin job: which versions and commits a pin may be at, and what it may replace
+│   ├── native/               # Scripts the native machines run
+│   │   └── released-files.sh     # A round's released files, built with on each host (testing.md)
 │   └── tier1/                # Tier-1 static checks, run by make lint (own Go module; LINT-02)
 │       ├── cmd/tier1/            # Entry point: flags, stages, exit codes
 │       ├── diff/                 # Base, changed paths and lines, Tier1-Allow trailers
